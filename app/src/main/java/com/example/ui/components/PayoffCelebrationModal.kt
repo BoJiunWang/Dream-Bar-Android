@@ -1,11 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -19,13 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditScore
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,15 +31,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,9 +54,13 @@ import com.example.R
 import com.example.domain.model.CelebrationEvent
 import com.example.domain.model.CelebrationMode
 import com.example.ui.theme.ChartPalette
+import com.example.ui.theme.SeedMistCyan
+import com.example.ui.theme.StatusAlmostDoneLight
 import com.example.ui.theme.StatusPaidOffLight
 import com.example.ui.theme.monoNumericStyle
+import com.example.ui.theme.motionScheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.PI
@@ -64,59 +68,121 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 檔案層級：UI / 分期慶祝彈窗動效元件（PayoffCelebrationModal）
- * 套用模式：State-Driven Animation Composable
- * 原生 API：Jetpack Compose Animatable + Canvas 物理粒子煙火系統
+ * 檔案層級：UI / Material Design 3 Expressive 分期慶祝彈窗動效（PayoffCelebrationModal）
+ * 套用模式：State-Driven Choreographed M3 Expressive Spring Animation
+ * 原生 API：Jetpack Compose Animatable + ExpressiveMotionScheme + Canvas 5 群煙火粒子系統
  *
  * 為什麼這樣設計（Why）：
- * 完整支援 3 種慶祝模式：
- * 1. NEW_INSTALLMENT（新增分期）
- * 2. SINGLE_PERIOD（單期完成推進）
- * 3. PAID_OFF（全數繳清）
- * 共用「進度格依序點亮」開場動效；當 PAID_OFF 模式最後一格點亮後，
- * 立即觸發 5 群彩色煙火爆炸動畫，並同步淡入完整點亮的慶祝進度格。
+ * 1. 全彈窗遵循 M3 Expressive 物理彈簧動效（defaultSpatial / fastSpatial / defaultEffects），
+ *    包含彈窗彈簧進場、Squircle 圖示徽章微旋轉彈跳與 Shape-Morphing 確認按鈕。
+ * 2. 進度跑格規則嚴格統一：
+ *    - NEW_INSTALLMENT（新增分期）：若已繳期數為 0，進度格以中性軌道色（無填色）依序彈出就位，
+ *      絕不誤亮已完成顏色；若建檔時已填寫部分已繳期數，才依統一規則跑到該格。
+ *    - SINGLE_PERIOD（單期完成）與 PAID_OFF（全數繳清）：前期「進度格依序點亮」的節奏、顏色
+ *      （Primary）與彈簧高度形變完全一致；唯有在 PAID_OFF 最後一格點亮瞬間，所有進度格同步
+ *      轉為翡翠綠慶祝色並引爆 5 群彩色煙火。
  */
 @Composable
 fun PayoffCelebrationModal(
     event: CelebrationEvent,
     onDismiss: () -> Unit
 ) {
+    val motion = MaterialTheme.motionScheme
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val displayBlocks = event.totalPeriods.coerceIn(1, 16)
-    val targetLit = if (event.mode == CelebrationMode.PAID_OFF) {
-        displayBlocks
-    } else {
-        ((event.paidPeriods.toFloat() / event.totalPeriods.coerceAtLeast(1)) * displayBlocks)
+    val targetLit = when (event.mode) {
+        CelebrationMode.PAID_OFF -> displayBlocks
+        CelebrationMode.SINGLE_PERIOD -> ((event.paidPeriods.toFloat() / event.totalPeriods.coerceAtLeast(1)) * displayBlocks)
             .toInt()
-            .coerceIn(if (event.mode == CelebrationMode.NEW_INSTALLMENT) 0 else 1, displayBlocks)
+            .coerceIn(1, displayBlocks)
+        CelebrationMode.NEW_INSTALLMENT -> ((event.paidPeriods.toFloat() / event.totalPeriods.coerceAtLeast(1)) * displayBlocks)
+            .toInt()
+            .coerceIn(0, displayBlocks)
     }
 
+    // 所有模式共用：步驟 1 中性軌道格依序進場（revealedTrackCount），步驟 2 有已繳期數時統一依序上色（currentLit）
+    var revealedTrackCount by remember(event) { mutableIntStateOf(0) }
     var currentLit by remember(event) { mutableIntStateOf(0) }
+    var paidOffFinaleActive by remember(event) { mutableStateOf(false) }
+
+    val modalScale = remember(event) { Animatable(0.84f) }
+    val modalAlpha = remember(event) { Animatable(0f) }
+    val iconRotation = remember(event) { Animatable(-14f) }
     val fireworkProgress = remember(event) { Animatable(0f) }
-    val paidOffFadeIn = remember(event) { Animatable(if (event.mode == CelebrationMode.PAID_OFF) 0f else 1f) }
 
     LaunchedEffect(event) {
+        revealedTrackCount = 0
         currentLit = 0
+        paidOffFinaleActive = false
         fireworkProgress.snapTo(0f)
-        val stepDelay = (520L / displayBlocks.coerceAtLeast(1)).coerceIn(30L, 90L)
-        for (i in 1..targetLit) {
-            delay(stepDelay)
-            currentLit = i
+
+        // M3 Expressive 彈窗彈簧進場 + 圖示徽章物理回彈
+        launch {
+            modalScale.snapTo(0.84f)
+            modalScale.animateTo(1f, animationSpec = motion.defaultSpatialSpec())
         }
+        launch {
+            modalAlpha.snapTo(0f)
+            modalAlpha.animateTo(1f, animationSpec = motion.fastEffectsSpec())
+        }
+        launch {
+            iconRotation.snapTo(-14f)
+            iconRotation.animateTo(0f, animationSpec = motion.fastSpatialSpec())
+        }
+
+        // 階段一：中性進度格由左至右輕快彈入（讓新增分期 0/N 也有 M3 Expressive 節奏感，但保持無色）
+        val trackRevealDelay = (220L / displayBlocks.coerceAtLeast(1)).coerceIn(16L, 32L)
+        for (i in 1..displayBlocks) {
+            revealedTrackCount = i
+            delay(trackRevealDelay)
+        }
+
+        // 階段二：SINGLE_PERIOD 與 PAID_OFF（及已有已繳期數之項目）執行「完全相同」的逐格上色跑進度動畫
+        if (targetLit > 0) {
+            delay(80L)
+            val fillStepDelay = (560L / displayBlocks.coerceAtLeast(1)).coerceIn(42L, 84L)
+            for (i in 1..targetLit) {
+                currentLit = i
+                delay(fillStepDelay)
+            }
+        }
+
+        // 階段三：僅在 PAID_OFF 最後一格跑完後，觸發翡翠綠轉色與 5 群彩色煙火大慶祝
         if (event.mode == CelebrationMode.PAID_OFF) {
-            // 最後一格點亮後觸發 5 群彩色煙火與完整進度淡入
-            paidOffFadeIn.animateTo(1f, tween(350))
-            fireworkProgress.animateTo(1f, tween(1600, easing = LinearEasing))
+            delay(70L)
+            paidOffFinaleActive = true
+            fireworkProgress.animateTo(1f, tween(2100, easing = LinearEasing))
         }
     }
 
     val iconScale by animateFloatAsState(
-        targetValue = if (currentLit >= targetLit) 1f else 0.72f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (paidOffFinaleActive) 1.12f else if (revealedTrackCount > 0) 1f else 0.72f,
+        animationSpec = motion.fastSpatialSpec(),
         label = "celebration_icon_scale"
+    )
+    val badgeCornerRadius by animateDpAsState(
+        targetValue = if (paidOffFinaleActive) 38.dp else 24.dp,
+        animationSpec = motion.defaultSpatialSpec(),
+        label = "celebration_badge_morph"
+    )
+
+    val badgeContainerColor by animateColorAsState(
+        targetValue = when {
+            paidOffFinaleActive -> StatusPaidOffLight.copy(alpha = 0.22f)
+            event.mode == CelebrationMode.NEW_INSTALLMENT -> MaterialTheme.colorScheme.secondaryContainer
+            else -> MaterialTheme.colorScheme.primaryContainer
+        },
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "celebration_badge_bg"
+    )
+    val badgeIconTint by animateColorAsState(
+        targetValue = when {
+            paidOffFinaleActive -> StatusPaidOffLight
+            event.mode == CelebrationMode.NEW_INSTALLMENT -> MaterialTheme.colorScheme.onSecondaryContainer
+            else -> MaterialTheme.colorScheme.primary
+        },
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "celebration_badge_tint"
     )
 
     Dialog(
@@ -129,7 +195,7 @@ fun PayoffCelebrationModal(
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
-            // PAID_OFF 模式：5 群彩色煙火爆炸 Canvas 層
+            // PAID_OFF 終場：5 群彩色煙火爆炸 Canvas 層
             if (event.mode == CelebrationMode.PAID_OFF && fireworkProgress.value > 0f) {
                 FiveBurstFireworksCanvas(
                     progress = fireworkProgress.value,
@@ -138,45 +204,51 @@ fun PayoffCelebrationModal(
             }
 
             Surface(
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 8.dp,
+                shape = RoundedCornerShape(32.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
                 shadowElevation = 12.dp,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        scaleX = modalScale.value
+                        scaleY = modalScale.value
+                        alpha = modalAlpha.value
+                    }
                     .testTag("celebration_modal")
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    val accent = when (event.mode) {
-                        CelebrationMode.PAID_OFF -> StatusPaidOffLight
-                        else -> MaterialTheme.colorScheme.primary
-                    }
                     val icon = when (event.mode) {
                         CelebrationMode.NEW_INSTALLMENT -> Icons.Default.CreditScore
                         CelebrationMode.SINGLE_PERIOD -> Icons.Default.CheckCircle
                         CelebrationMode.PAID_OFF -> Icons.Default.Celebration
                     }
 
+                    // M3 Expressive Squircle 形變圖示徽章
                     Box(
                         modifier = Modifier
-                            .size(72.dp)
-                            .scale(iconScale)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.16f)),
+                            .size(78.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                                rotationZ = iconRotation.value
+                            }
+                            .clip(RoundedCornerShape(badgeCornerRadius))
+                            .background(badgeContainerColor),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = accent,
+                            tint = badgeIconTint,
                             modifier = Modifier.size(40.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
 
                     Text(
                         text = when (event.mode) {
@@ -215,52 +287,93 @@ fun PayoffCelebrationModal(
                         textAlign = TextAlign.Center
                     )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
 
-                    // 共用進度格依序點亮動畫
+                    // M3 Expressive 統一進度格動效：
+                    // - 新增分期 0 期：全為中性未上色軌道，僅優雅彈簧展開
+                    // - 單期完成與全數繳清：初期逐格點亮動效、色彩與彈跳完全一致
+                    // - 全數繳清最後一格點亮後：全體平滑轉為翡翠慶祝色並放煙火
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .alpha(if (event.mode == CelebrationMode.PAID_OFF) (0.4f + 0.6f * paidOffFadeIn.value) else 1f),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            .height(24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         for (index in 1..displayBlocks) {
+                            val isRevealed = index <= revealedTrackCount
                             val isLit = index <= currentLit
-                            val scaleY by animateFloatAsState(
-                                targetValue = if (isLit) 1f else 0.7f,
-                                animationSpec = tween(220, easing = FastOutSlowInEasing),
-                                label = "block_scale_$index"
+                            val isNewestPop = isLit && index == currentLit
+
+                            val blockHeight by animateDpAsState(
+                                targetValue = when {
+                                    !isRevealed -> 4.dp
+                                    paidOffFinaleActive -> 18.dp
+                                    isNewestPop -> 22.dp
+                                    isLit -> 17.dp
+                                    else -> 11.dp
+                                },
+                                animationSpec = motion.fastSpatialSpec(),
+                                label = "block_h_$index"
                             )
+                            val blockCorner by animateDpAsState(
+                                targetValue = when {
+                                    paidOffFinaleActive -> 9.dp
+                                    isLit -> 8.dp
+                                    else -> 5.dp
+                                },
+                                animationSpec = motion.fastSpatialSpec(),
+                                label = "block_r_$index"
+                            )
+                            val blockColor by animateColorAsState(
+                                targetValue = when {
+                                    paidOffFinaleActive -> StatusPaidOffLight
+                                    isLit -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                                animationSpec = motion.defaultEffectsSpec(),
+                                label = "block_c_$index"
+                            )
+                            val blockAlpha by animateFloatAsState(
+                                targetValue = if (isRevealed) 1f else 0f,
+                                animationSpec = motion.fastEffectsSpec(),
+                                label = "block_a_$index"
+                            )
+
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height((16 * scaleY).dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(
-                                        if (isLit) accent
-                                        else MaterialTheme.colorScheme.surfaceVariant
-                                    )
+                                    .height(blockHeight)
+                                    .graphicsLayer { alpha = blockAlpha }
+                                    .clip(RoundedCornerShape(blockCorner))
+                                    .background(blockColor)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    Text(
-                        text = "${event.paidPeriods} / ${event.totalPeriods}  •  NT$${numFmt.format(event.amountPerPeriod)}",
-                        style = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainer
+                    ) {
+                        Text(
+                            text = "${event.paidPeriods} / ${event.totalPeriods}  •  NT$${numFmt.format(event.amountPerPeriod)}",
+                            style = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.Bold),
+                            color = if (paidOffFinaleActive) StatusPaidOffLight else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(22.dp))
 
-                    Button(
+                    ExpressiveButton(
                         onClick = onDismiss,
+                        variant = ExpressiveButtonVariant.FILLED,
+                        size = ExpressiveButtonSize.MEDIUM,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("celebration_dismiss_button"),
-                        shape = MaterialTheme.shapes.medium
+                            .testTag("celebration_dismiss_button")
                     ) {
                         Text(stringResource(R.string.celebrate_btn))
                     }
@@ -271,49 +384,99 @@ fun PayoffCelebrationModal(
 }
 
 /**
- * 5 群錯開時間的彩色煙火爆炸動畫（模擬放射初速與重力下墜）。
+ * 5 群錯開時間的彩色煙火爆炸動畫（含雙環星芒、動態尾跡與重力下墜）。
  */
 @Composable
 private fun FiveBurstFireworksCanvas(
     progress: Float,
     modifier: Modifier = Modifier
 ) {
-    data class BurstSpec(val cxRatio: Float, val cyRatio: Float, val startOffset: Float, val color: Color)
+    data class BurstSpec(
+        val cxRatio: Float,
+        val cyRatio: Float,
+        val startOffset: Float,
+        val primaryColor: Color,
+        val secondaryColor: Color
+    )
 
     val bursts = remember {
         listOf(
-            BurstSpec(0.18f, 0.24f, 0.00f, ChartPalette[1]),
-            BurstSpec(0.82f, 0.22f, 0.12f, ChartPalette[3]),
-            BurstSpec(0.50f, 0.14f, 0.22f, StatusPaidOffLight),
-            BurstSpec(0.22f, 0.78f, 0.30f, ChartPalette[6]),
-            BurstSpec(0.78f, 0.76f, 0.40f, ChartPalette[5])
+            BurstSpec(0.18f, 0.20f, 0.00f, ChartPalette[1], StatusAlmostDoneLight),
+            BurstSpec(0.82f, 0.18f, 0.11f, ChartPalette[3], SeedMistCyan),
+            BurstSpec(0.50f, 0.12f, 0.20f, StatusPaidOffLight, Color(0xFFFFD54F)),
+            BurstSpec(0.20f, 0.80f, 0.28f, ChartPalette[2], ChartPalette[4]),
+            BurstSpec(0.80f, 0.78f, 0.36f, ChartPalette[5], ChartPalette[6])
         )
     }
 
     Canvas(modifier = modifier) {
-        val particlesPerBurst = 18
+        val particlesPerBurst = 22
         bursts.forEach { burst ->
-            val localT = ((progress - burst.startOffset) / 0.62f).coerceIn(0f, 1f)
+            val localT = ((progress - burst.startOffset) / 0.58f).coerceIn(0f, 1f)
             if (localT <= 0f || localT >= 1f) return@forEach
 
             val origin = Offset(size.width * burst.cxRatio, size.height * burst.cyRatio)
-            val maxRadius = minOf(size.width, size.height) * 0.24f
-            val alpha = (1f - localT).coerceIn(0f, 1f)
-            val eased = 1f - (1f - localT) * (1f - localT)
+            val maxRadius = minOf(size.width, size.height) * 0.27f
+            val alpha = (1f - localT * localT).coerceIn(0f, 1f)
+            val eased = 1f - (1f - localT) * (1f - localT) * (1f - localT)
+            val tailT = (localT - 0.12f).coerceAtLeast(0f)
+            val tailEased = 1f - (1f - tailT) * (1f - tailT) * (1f - tailT)
 
+            // 中心爆炸閃光光暈
+            if (localT < 0.35f) {
+                val flashAlpha = (1f - localT / 0.35f) * 0.45f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = flashAlpha),
+                            burst.primaryColor.copy(alpha = flashAlpha * 0.5f),
+                            Color.Transparent
+                        ),
+                        center = origin,
+                        radius = maxRadius * 0.65f
+                    ),
+                    radius = maxRadius * 0.65f,
+                    center = origin
+                )
+            }
+
+            // 放射粒子與拖曳尾跡
             for (i in 0 until particlesPerBurst) {
-                val angle = (2.0 * PI * i / particlesPerBurst) + (burst.startOffset * 3.0)
-                val speedFactor = if (i % 2 == 0) 1f else 0.68f
-                val dist = maxRadius * eased * speedFactor
-                val gravity = 46f * localT * localT
-                val px = origin.x + (cos(angle) * dist).toFloat()
-                val py = origin.y + (sin(angle) * dist).toFloat() + gravity
-                val particleColor = if (i % 3 == 0) Color.White else burst.color
+                val angle = (2.0 * PI * i / particlesPerBurst) + (burst.startOffset * 2.5)
+                val ringFactor = if (i % 2 == 0) 1f else 0.64f
+                val gravity = 58f * localT * localT
+                val tailGravity = 58f * tailT * tailT
+
+                val dist = maxRadius * eased * ringFactor
+                val tailDist = maxRadius * tailEased * ringFactor
+
+                val head = Offset(
+                    origin.x + (cos(angle) * dist).toFloat(),
+                    origin.y + (sin(angle) * dist).toFloat() + gravity
+                )
+                val tail = Offset(
+                    origin.x + (cos(angle) * tailDist).toFloat(),
+                    origin.y + (sin(angle) * tailDist).toFloat() + tailGravity
+                )
+
+                val particleColor = when (i % 3) {
+                    0 -> Color.White
+                    1 -> burst.primaryColor
+                    else -> burst.secondaryColor
+                }
+
+                drawLine(
+                    color = particleColor.copy(alpha = alpha * 0.65f),
+                    start = tail,
+                    end = head,
+                    strokeWidth = (3.2f * (1f - localT * 0.4f)).dp.toPx(),
+                    cap = StrokeCap.Round
+                )
 
                 drawCircle(
                     color = particleColor.copy(alpha = alpha),
-                    radius = (5.5f * (1f - localT * 0.5f)).dp.toPx(),
-                    center = Offset(px, py)
+                    radius = (4.8f * (1f - localT * 0.45f)).dp.toPx(),
+                    center = head
                 )
             }
         }

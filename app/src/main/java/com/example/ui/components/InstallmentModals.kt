@@ -1,8 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,23 +16,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,19 +53,31 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 檔案層級：UI / 新增編輯分期與銀行設定表單彈窗
+ * 檔案層級：UI / 新增編輯分期與銀行設定表單彈窗（M3 Expressive 版本）
  * 套用模式：Controlled Form Composable（State Hoisting + 邊界驗證對齊 Firestore Rules）
  *
  * 為什麼這樣設計（Why）：
- * 在前端表單層先完成與 firestore.rules 一致的邊界檢查（金額 > 0、期數 1..360、日期 1..31），
- * 避免無效資料寫入本地或觸發遠端規則拒絕，同時提供自動計算每期金額與常用銀行快選晶片。
+ * 全表單採用 M3 Expressive 高層級表面（surfaceContainerHigh）、膠囊形 Tonal 輸入欄位、
+ * Connected Button Group 分類切換與 Shape-Morphing 操作按鈕，並於前端落實所有欄位邊界檢查。
  */
-private val DEFAULT_TW_BANKS = listOf("玉山銀行", "國泰世華", "中國信託", "台新銀行", "台北富邦", "永豐銀行")
+private val DEFAULT_TW_BANKS = listOf(
+    "玉山銀行", "國泰世華", "中國信託", "台新銀行",
+    "台北富邦", "永豐銀行", "聯邦銀行", "星展銀行"
+)
+
+@Composable
+private fun expressiveFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = Color.Transparent
+)
 
 @Composable
 fun InstallmentFormDialog(
     initialItem: InstallmentItem?,
     existingBanks: List<String>,
+    bankSettings: List<BankSetting>,
     onDismiss: () -> Unit,
     onSave: (InstallmentItem, Boolean) -> Unit
 ) {
@@ -102,30 +116,32 @@ fun InstallmentFormDialog(
     val quickBanks = remember(existingBanks) {
         (existingBanks + DEFAULT_TW_BANKS).distinct().take(8)
     }
+    val fieldShape = RoundedCornerShape(18.dp)
+    val fieldColors = expressiveFieldColors()
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
-                .heightIn(max = 680.dp)
+                .heightIn(max = 690.dp)
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(22.dp)) {
                 Text(
                     text = stringResource(
                         if (isNew) R.string.modal_add_installment else R.string.modal_edit_installment
                     ),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Column(
                     modifier = Modifier
@@ -138,6 +154,8 @@ fun InstallmentFormDialog(
                         onValueChange = { itemName = it; validationError = false },
                         label = { Text(stringResource(R.string.field_item_name)) },
                         singleLine = true,
+                        shape = fieldShape,
+                        colors = fieldColors,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_item_name")
@@ -145,15 +163,27 @@ fun InstallmentFormDialog(
 
                     OutlinedTextField(
                         value = bankName,
-                        onValueChange = { bankName = it; validationError = false },
+                        onValueChange = { input ->
+                            bankName = input
+                            validationError = false
+                            if (isNew) {
+                                bankSettings.firstOrNull {
+                                    it.bankName.trim().equals(input.trim(), ignoreCase = true)
+                                }?.let { matched ->
+                                    billingDayText = matched.statementClosingDay.toString()
+                                }
+                            }
+                        },
                         label = { Text(stringResource(R.string.field_bank_name)) },
                         singleLine = true,
+                        shape = fieldShape,
+                        colors = fieldColors,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_bank_name")
                     )
 
-                    // 常用銀行快選列
+                    // 常用銀行快選膠囊列
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -161,10 +191,25 @@ fun InstallmentFormDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         quickBanks.forEach { bank ->
-                            AssistChip(
-                                onClick = { bankName = bank },
-                                label = { Text(bank) }
-                            )
+                            val isChosen = bankName.trim().equals(bank.trim(), ignoreCase = true)
+                            ExpressiveButton(
+                                onClick = {
+                                    bankName = bank
+                                    validationError = false
+                                    if (isNew) {
+                                        bankSettings.firstOrNull {
+                                            it.bankName.trim().equals(bank.trim(), ignoreCase = true)
+                                        }?.let { matched ->
+                                            billingDayText = matched.statementClosingDay.toString()
+                                        }
+                                    }
+                                },
+                                variant = if (isChosen) ExpressiveButtonVariant.FILLED else ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(bank, style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
 
@@ -185,6 +230,8 @@ fun InstallmentFormDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             textStyle = monoNumericStyle(15f),
                             singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("input_total_amount")
@@ -196,6 +243,8 @@ fun InstallmentFormDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             textStyle = monoNumericStyle(15f),
                             singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -217,6 +266,8 @@ fun InstallmentFormDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             textStyle = monoNumericStyle(15f),
                             singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("input_total_periods")
@@ -228,6 +279,8 @@ fun InstallmentFormDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             textStyle = monoNumericStyle(15f),
                             singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -240,6 +293,8 @@ fun InstallmentFormDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             textStyle = monoNumericStyle(15f),
                             singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
@@ -248,6 +303,8 @@ fun InstallmentFormDialog(
                             label = { Text(stringResource(R.string.field_purchase_date)) },
                             textStyle = monoNumericStyle(14f),
                             singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
                             modifier = Modifier.weight(1.3f)
                         )
                     }
@@ -257,43 +314,47 @@ fun InstallmentFormDialog(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        InstallmentCategory.entries.forEach { cat ->
-                            FilterChip(
-                                selected = category == cat,
-                                onClick = { category = cat },
-                                label = { Text(stringResource(cat.labelRes)) }
-                            )
-                        }
-                    }
+                    ExpressiveConnectedButtonGroup(
+                        items = InstallmentCategory.entries,
+                        selectedItem = category,
+                        onItemSelected = { category = it },
+                        labelProvider = { cat -> stringResource(cat.labelRes) },
+                        equalWeights = false,
+                        showCheckmarkWhenSelected = true
+                    )
 
                     OutlinedTextField(
                         value = notes,
                         onValueChange = { notes = it.take(500) },
                         label = { Text(stringResource(R.string.field_notes)) },
                         maxLines = 2,
+                        shape = fieldShape,
+                        colors = fieldColors,
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = stringResource(R.string.field_reminder_enabled),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Switch(
-                            checked = reminderEnabled,
-                            onCheckedChange = { reminderEnabled = it }
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.field_reminder_enabled),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Switch(
+                                checked = reminderEnabled,
+                                onCheckedChange = { reminderEnabled = it }
+                            )
+                        }
                     }
 
                     if (validationError) {
@@ -311,11 +372,15 @@ fun InstallmentFormDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) {
+                    ExpressiveButton(
+                        onClick = onDismiss,
+                        variant = ExpressiveButtonVariant.TEXT,
+                        size = ExpressiveButtonSize.SMALL
+                    ) {
                         Text(stringResource(R.string.ledger_cancel))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    ExpressiveButton(
                         onClick = {
                             val totalAmt = totalAmountText.toLongOrNull() ?: 0L
                             val totalP = totalPeriodsText.toIntOrNull() ?: 0
@@ -326,7 +391,7 @@ fun InstallmentFormDialog(
 
                             if (itemName.isBlank() || bankName.isBlank() || totalAmt <= 0L || totalP !in 1..360) {
                                 validationError = true
-                                return@Button
+                                return@ExpressiveButton
                             }
                             val result = InstallmentItem(
                                 id = initialItem?.id ?: "",
@@ -347,6 +412,8 @@ fun InstallmentFormDialog(
                             )
                             onSave(result, isNew)
                         },
+                        variant = ExpressiveButtonVariant.FILLED,
+                        size = ExpressiveButtonSize.SMALL,
                         modifier = Modifier.testTag("save_installment_button")
                     ) {
                         Text(stringResource(R.string.action_save))
@@ -360,109 +427,252 @@ fun InstallmentFormDialog(
 @Composable
 fun BankSettingsDialog(
     bankSettings: List<BankSetting>,
+    existingBanks: List<String>,
     onDismiss: () -> Unit,
     onSaveBank: (BankSetting, Boolean) -> Unit,
-    onDeleteBank: (String) -> Unit
+    onDeleteBank: (String) -> Unit,
+    onSavedFeedback: (String) -> Unit = {},
+    onDeletedFeedback: (String) -> Unit = {}
 ) {
     var editingId by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
     var bankName by remember { mutableStateOf("") }
     var closingDay by remember { mutableStateOf("15") }
     var dueDay by remember { mutableStateOf("28") }
+    var validationError by remember { mutableStateOf(false) }
+
+    val configuredNames = remember(bankSettings) {
+        bankSettings.map { it.bankName.trim().lowercase() }.toSet()
+    }
+    val unconfiguredLedgerBanks = remember(existingBanks, configuredNames) {
+        existingBanks.filter { it.trim().lowercase() !in configuredNames }
+    }
+    val quickPickBanks = remember(existingBanks) {
+        (existingBanks + DEFAULT_TW_BANKS).distinct().take(10)
+    }
+
+    val fieldShape = RoundedCornerShape(18.dp)
+    val fieldColors = expressiveFieldColors()
+
+    fun selectBankForForm(name: String) {
+        validationError = false
+        val matched = bankSettings.firstOrNull {
+            it.bankName.trim().equals(name.trim(), ignoreCase = true)
+        }
+        if (matched != null) {
+            editingId = matched.id
+            bankName = matched.bankName
+            closingDay = matched.statementClosingDay.toString()
+            dueDay = matched.paymentDueDay.toString()
+        } else {
+            editingId = null
+            bankName = name
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
-                .heightIn(max = 620.dp)
+                .heightIn(max = 700.dp)
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(22.dp)) {
                 Text(
                     text = stringResource(R.string.bank_modal_title),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                OutlinedTextField(
-                    value = bankName,
-                    onValueChange = { bankName = it.take(60) },
-                    label = { Text(stringResource(R.string.field_bank_name)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("bank_setting_name_input")
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = closingDay,
-                        onValueChange = { closingDay = it.filter { c -> c.isDigit() }.take(2) },
-                        label = { Text(stringResource(R.string.bank_field_closing)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = monoNumericStyle(15f),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = dueDay,
-                        onValueChange = { dueDay = it.filter { c -> c.isDigit() }.take(2) },
-                        label = { Text(stringResource(R.string.bank_field_due)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = monoNumericStyle(15f),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Button(
-                    onClick = {
-                        if (bankName.isBlank()) return@Button
-                        val cDay = (closingDay.toIntOrNull() ?: 15).coerceIn(1, 31)
-                        val dDay = (dueDay.toIntOrNull() ?: 28).coerceIn(1, 31)
-                        val existing = bankSettings.firstOrNull { it.id == editingId }
-                        val setting = BankSetting(
-                            id = existing?.id ?: "",
-                            bankName = bankName.trim(),
-                            statementClosingDay = cDay,
-                            paymentDueDay = dDay,
-                            createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                            updatedAt = System.currentTimeMillis()
-                        )
-                        onSaveBank(setting, existing == null)
-                        editingId = null
-                        bankName = ""
-                        closingDay = "15"
-                        dueDay = "28"
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("save_bank_setting_btn")
-                ) {
-                    Text(stringResource(R.string.bank_add_button))
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider()
-                Spacer(modifier = Modifier.height(10.dp))
-
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (unconfiguredLedgerBanks.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.bank_unconfigured_hint),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            unconfiguredLedgerBanks.forEach { bank ->
+                                val isChosen = bankName.trim().equals(bank.trim(), ignoreCase = true)
+                                ExpressiveButton(
+                                    onClick = { selectBankForForm(bank) },
+                                    variant = if (isChosen) ExpressiveButtonVariant.FILLED else ExpressiveButtonVariant.TONAL,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(bank, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = stringResource(R.string.bank_quick_pick),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        quickPickBanks.forEach { bank ->
+                            val isChosen = bankName.trim().equals(bank.trim(), ignoreCase = true)
+                            ExpressiveButton(
+                                onClick = { selectBankForForm(bank) },
+                                variant = if (isChosen) ExpressiveButtonVariant.FILLED else ExpressiveButtonVariant.OUTLINED,
+                                size = ExpressiveButtonSize.SMALL,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(bank, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = bankName,
+                        onValueChange = {
+                            bankName = it.take(60)
+                            validationError = false
+                        },
+                        label = { Text(stringResource(R.string.field_bank_name)) },
+                        singleLine = true,
+                        shape = fieldShape,
+                        colors = fieldColors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("bank_setting_name_input")
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = closingDay,
+                            onValueChange = {
+                                closingDay = it.filter { c -> c.isDigit() }.take(2)
+                                validationError = false
+                            },
+                            label = { Text(stringResource(R.string.bank_field_closing)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            textStyle = monoNumericStyle(15f),
+                            singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("bank_setting_closing_input")
+                        )
+                        OutlinedTextField(
+                            value = dueDay,
+                            onValueChange = {
+                                dueDay = it.filter { c -> c.isDigit() }.take(2)
+                                validationError = false
+                            },
+                            label = { Text(stringResource(R.string.bank_field_due)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            textStyle = monoNumericStyle(15f),
+                            singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("bank_setting_due_input")
+                        )
+                    }
+
+                    if (validationError) {
+                        Text(
+                            text = stringResource(R.string.bank_validation_error),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (editingId != null) {
+                            ExpressiveButton(
+                                onClick = {
+                                    editingId = null
+                                    bankName = ""
+                                    closingDay = "15"
+                                    dueDay = "28"
+                                    validationError = false
+                                },
+                                variant = ExpressiveButtonVariant.TEXT,
+                                size = ExpressiveButtonSize.MEDIUM
+                            ) {
+                                Text(stringResource(R.string.bank_cancel_edit))
+                            }
+                        }
+                        ExpressiveButton(
+                            onClick = {
+                                val trimmedName = bankName.trim()
+                                val cDay = closingDay.toIntOrNull()
+                                val dDay = dueDay.toIntOrNull()
+                                if (trimmedName.isEmpty() || cDay == null || cDay !in 1..31 || dDay == null || dDay !in 1..31) {
+                                    validationError = true
+                                    return@ExpressiveButton
+                                }
+                                val existing = bankSettings.firstOrNull { it.id == editingId }
+                                    ?: bankSettings.firstOrNull {
+                                        it.bankName.trim().equals(trimmedName, ignoreCase = true)
+                                    }
+                                val setting = BankSetting(
+                                    id = existing?.id ?: "",
+                                    bankName = trimmedName,
+                                    statementClosingDay = cDay,
+                                    paymentDueDay = dDay,
+                                    createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                                onSaveBank(setting, existing == null)
+                                onSavedFeedback(trimmedName)
+                                editingId = null
+                                bankName = ""
+                                closingDay = "15"
+                                dueDay = "28"
+                                validationError = false
+                            },
+                            variant = ExpressiveButtonVariant.FILLED,
+                            size = ExpressiveButtonSize.MEDIUM,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("save_bank_setting_btn")
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (editingId != null) R.string.bank_update_button else R.string.bank_add_button
+                                )
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+
                     if (bankSettings.isEmpty()) {
                         Text(
                             text = stringResource(R.string.bank_empty_hint),
@@ -471,13 +681,18 @@ fun BankSettingsDialog(
                         )
                     } else {
                         bankSettings.forEach { bank ->
+                            val isConfirmingDelete = pendingDeleteId == bank.id
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                shape = MaterialTheme.shapes.small,
+                                color = if (editingId == bank.id) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                },
+                                shape = RoundedCornerShape(18.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
@@ -496,23 +711,72 @@ fun BankSettingsDialog(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    IconButton(onClick = {
-                                        editingId = bank.id
-                                        bankName = bank.bankName
-                                        closingDay = bank.statementClosingDay.toString()
-                                        dueDay = bank.paymentDueDay.toString()
-                                    }) {
-                                        Icon(
-                                            Icons.Default.Edit,
-                                            contentDescription = stringResource(R.string.ledger_edit)
-                                        )
-                                    }
-                                    IconButton(onClick = { onDeleteBank(bank.id) }) {
-                                        Icon(
-                                            Icons.Default.Delete,
-                                            contentDescription = stringResource(R.string.ledger_delete),
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
+
+                                    AnimatedContent(
+                                        targetState = isConfirmingDelete,
+                                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                        label = "bank_dialog_delete_confirm_${bank.id}"
+                                    ) { confirming ->
+                                        if (confirming) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                ExpressiveButton(
+                                                    onClick = { pendingDeleteId = null },
+                                                    variant = ExpressiveButtonVariant.TEXT,
+                                                    size = ExpressiveButtonSize.SMALL,
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                                ) {
+                                                    Text(stringResource(R.string.ledger_cancel))
+                                                }
+                                                ExpressiveButton(
+                                                    onClick = {
+                                                        pendingDeleteId = null
+                                                        if (editingId == bank.id) {
+                                                            editingId = null
+                                                            bankName = ""
+                                                        }
+                                                        onDeleteBank(bank.id)
+                                                        onDeletedFeedback(bank.bankName)
+                                                    },
+                                                    variant = ExpressiveButtonVariant.DANGER,
+                                                    size = ExpressiveButtonSize.SMALL,
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                    modifier = Modifier.testTag("confirm_delete_bank_${bank.id}")
+                                                ) {
+                                                    Text(stringResource(R.string.ledger_delete_confirm))
+                                                }
+                                            }
+                                        } else {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                ExpressiveIconButton(
+                                                    onClick = {
+                                                        pendingDeleteId = null
+                                                        editingId = bank.id
+                                                        bankName = bank.bankName
+                                                        closingDay = bank.statementClosingDay.toString()
+                                                        dueDay = bank.paymentDueDay.toString()
+                                                        validationError = false
+                                                    },
+                                                    icon = Icons.Default.Edit,
+                                                    contentDescription = stringResource(R.string.ledger_edit),
+                                                    style = ExpressiveIconButtonStyle.STANDARD,
+                                                    visualSize = 38.dp,
+                                                    iconSize = 18.dp,
+                                                    modifier = Modifier.testTag("edit_bank_${bank.id}")
+                                                )
+                                                ExpressiveIconButton(
+                                                    onClick = { pendingDeleteId = bank.id },
+                                                    icon = Icons.Default.Delete,
+                                                    contentDescription = stringResource(R.string.ledger_delete),
+                                                    style = ExpressiveIconButtonStyle.DANGER_TONAL,
+                                                    visualSize = 38.dp,
+                                                    iconSize = 18.dp,
+                                                    modifier = Modifier.testTag("delete_bank_${bank.id}")
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -522,7 +786,11 @@ fun BankSettingsDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) {
+                    ExpressiveButton(
+                        onClick = onDismiss,
+                        variant = ExpressiveButtonVariant.TONAL,
+                        size = ExpressiveButtonSize.SMALL
+                    ) {
                         Text(stringResource(R.string.action_close))
                     }
                 }

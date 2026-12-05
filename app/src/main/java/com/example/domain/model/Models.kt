@@ -173,38 +173,3 @@ data class FinancialSummary(
     val paidOffCount: Int,
     val bankSummaryRows: List<BankSummaryRow>
 )
-
-@Immutable
-data class ExtractedInstallmentDraft(
-    val draftId: String,
-    val selected: Boolean = true,
-    val itemName: String,
-    val bankName: String,
-    val totalAmount: Long,
-    val totalPeriods: Int,
-    val remainingPeriods: Int,
-    val amountPerPeriod: Long,
-    val billingDay: Int,
-    val purchaseDate: String,
-    val category: InstallmentCategory,
-    val notes: String = ""
-)
-
-@Immutable
-data class DocumentAnalysisResult(
-    val fileName: String,
-    val documentTitle: String,
-    val documentType: String,
-    val summary: String,
-    val keyHighlights: List<String>,
-    val suggestedQuestions: List<String>,
-    val extractedInstallments: List<ExtractedInstallmentDraft>
-)
-
-@Immutable
-data class DocumentChatMessage(
-    val id: String,
-    val isUser: Boolean,
-    val text: String,
-    val isStreaming: Boolean = false
-)

@@ -9,17 +9,17 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,12 +40,12 @@ import com.example.domain.model.InstallmentItem
 import com.example.system.ShareCardRenderer
 
 /**
- * 檔案層級：UI / 可分享進度卡片預覽彈窗（Zero-PII）
+ * 檔案層級：UI / 可分享進度卡片預覽彈窗（M3 Expressive 版本，Zero-PII）
  * 套用模式：Presenter / Adapter Integration
  *
  * 為什麼這樣設計（Why）：
- * 讓使用者在分享前先預覽即時換算的分期進度卡片（支援淺／深色風格切換），
- * 確認完全不含個資（Email、姓名）後，一鍵產出高解析度 PNG 呼叫 Android ShareSheet。
+ * 以 M3 Expressive 高層級表面（surfaceContainerHigh）、Connected Button Group（淺色／深色卡片切換）
+ * 與 Shape-Morphing 按鈕呈現無個資 PNG 分享預覽。
  */
 @Composable
 fun ShareCardDialog(
@@ -68,11 +68,11 @@ fun ShareCardDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(22.dp)) {
                 Text(
                     text = stringResource(R.string.share_card_title),
                     style = MaterialTheme.typography.titleLarge,
@@ -85,24 +85,27 @@ fun ShareCardDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !darkCard,
-                        onClick = { darkCard = false },
-                        label = { Text(stringResource(R.string.share_card_light)) },
-                        modifier = Modifier.testTag("share_card_light_chip")
-                    )
-                    FilterChip(
-                        selected = darkCard,
-                        onClick = { darkCard = true },
-                        label = { Text(stringResource(R.string.share_card_dark)) },
-                        modifier = Modifier.testTag("share_card_dark_chip")
-                    )
-                }
+                ExpressiveConnectedButtonGroup(
+                    items = listOf(false, true),
+                    selectedItem = darkCard,
+                    onItemSelected = { darkCard = it },
+                    labelProvider = { isDark ->
+                        stringResource(
+                            if (isDark) R.string.share_card_dark else R.string.share_card_light
+                        )
+                    },
+                    iconProvider = { isDark ->
+                        if (isDark) Icons.Default.DarkMode else Icons.Default.LightMode
+                    },
+                    tagProvider = { isDark ->
+                        if (isDark) "share_card_dark_chip" else "share_card_light_chip"
+                    },
+                    equalWeights = true
+                )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Image(
                     bitmap = previewBitmap.asImageBitmap(),
@@ -111,7 +114,7 @@ fun ShareCardDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1080f / 640f)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(20.dp))
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -120,17 +123,23 @@ fun ShareCardDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) {
+                    ExpressiveButton(
+                        onClick = onDismiss,
+                        variant = ExpressiveButtonVariant.TEXT,
+                        size = ExpressiveButtonSize.SMALL
+                    ) {
                         Text(stringResource(R.string.action_close))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    ExpressiveButton(
                         onClick = {
                             ShareCardRenderer.shareCardImage(context, previewBitmap, item.itemName)
                         },
+                        variant = ExpressiveButtonVariant.FILLED,
+                        size = ExpressiveButtonSize.SMALL,
                         modifier = Modifier.testTag("share_card_confirm_btn")
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = null)
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.share_card_action))
                     }
