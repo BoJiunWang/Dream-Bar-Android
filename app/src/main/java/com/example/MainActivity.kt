@@ -21,12 +21,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -111,7 +111,12 @@ private enum class AppDestination(
     val tag: String
 ) {
     DASHBOARD(R.string.nav_dashboard, Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_dashboard"),
-    LEDGER(R.string.nav_ledger, Icons.Filled.FormatListBulleted, Icons.Outlined.FormatListBulleted, "nav_ledger"),
+    LEDGER(
+        R.string.nav_ledger,
+        Icons.AutoMirrored.Filled.FormatListBulleted,
+        Icons.AutoMirrored.Outlined.FormatListBulleted,
+        "nav_ledger"
+    ),
     TOOLS(R.string.nav_tools, Icons.Filled.Tune, Icons.Outlined.Tune, "nav_tools")
 }
 

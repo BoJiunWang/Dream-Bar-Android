@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDone
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.filled.TrendingDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -330,7 +330,7 @@ fun DashboardScreen(
                             title = stringResource(R.string.kpi_remaining_debt),
                             value = "NT$${numFmt.format(animatedRemainingDebt.roundToLong())}",
                             subtitle = null,
-                            icon = Icons.Default.TrendingDown,
+                            icon = Icons.AutoMirrored.Filled.TrendingDown,
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             iconBgColor = MaterialTheme.colorScheme.primaryContainer,

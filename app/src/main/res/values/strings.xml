@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">分期帳本</string>
+    <string name="app_name">心願進度條</string>
 
     <!-- Navigation -->
     <string name="nav_dashboard">總覽</string>
@@ -31,17 +31,17 @@
     <string name="dashboard_title">財務總覽</string>
     <string name="dashboard_subtitle">信用卡分期現金流與清償進度</string>
     <string name="kpi_monthly_due">本月應繳總額</string>
-    <string name="kpi_remaining_debt">剩餘負債總額</string>
+    <string name="kpi_remaining_debt">剩餘分期總額</string>
     <string name="kpi_payoff_progress">整體清償進度</string>
     <string name="kpi_estimated_payoff">預估全數繳清</string>
     <string name="kpi_next_month_freed">下月將釋放 %1$s</string>
     <string name="kpi_all_clear">已全數繳清</string>
     <string name="kpi_active_count">進行中 %1$d 筆 · 已結清 %2$d 筆</string>
-    <string name="chart_donut_title">剩餘負債分佈</string>
+    <string name="chart_donut_title">剩餘分期分佈</string>
     <string name="chart_dim_bank">銀行</string>
     <string name="chart_dim_category">分類</string>
     <string name="chart_dim_item">項目</string>
-    <string name="chart_timeline_title">未來剩餘餘額曲線</string>
+    <string name="chart_timeline_title">未來分期金額曲線</string>
     <string name="chart_range_12m">12 個月</string>
     <string name="chart_range_full">完整期程</string>
     <string name="chart_milestone_label">本月繳清：%1$s</string>
@@ -123,7 +123,7 @@
 
     <!-- Custom Categories -->
     <string name="section_custom_categories">自訂消費分類</string>
-    <string name="section_custom_categories_desc">除了 7 種內建分類外，可自由新增專屬分類，建立分期與負債圓餅圖皆會同步套用。</string>
+    <string name="section_custom_categories_desc">除了 7 種內建分類外，可自由新增專屬分類，建立分期與統計圓餅圖皆會同步套用。</string>
     <string name="custom_category_input_label">輸入新分類名稱（最多 40 字）</string>
     <string name="custom_category_add_btn">新增</string>
     <string name="custom_category_empty_hint">尚未建立自訂分類，可於此處新增，或在「新增分期」表單中直接輸入。</string>

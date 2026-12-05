@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "InstallmentLedger"
+rootProject.name = "DreamProgress"
 
 include(":app")
