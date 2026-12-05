@@ -144,6 +144,7 @@
     <string name="ai_file_too_large">檔案超過 20 MB 上限，請壓縮後重試。</string>
     <string name="ai_retry">重新嘗試</string>
     <string name="ai_clear_doc">更換文件</string>
+    <string name="ai_draft_meta">%1$s · NT$%2$s/期 · 總額 NT$%3$s</string>
 
     <!-- Tools, Export & Settings -->
     <string name="tools_title">匯出、提醒與設定</string>

@@ -1,11 +1,8 @@
 package com.example
 
-import android.app.LocaleManager
+import android.app.Activity
 import android.content.Context
-import android.content.res.Configuration
-import android.os.Build
 import android.os.Bundle
-import android.os.LocaleList
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -41,7 +38,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,7 +49,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -64,6 +59,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.core.AuthManager
+import com.example.core.LocaleHelper
 import com.example.core.configureAppCheck
 import com.example.data.local.LedgerDatabase
 import com.example.data.local.PreferencesRepository
@@ -87,7 +83,6 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /**
  * 檔案層級：Presentation / 應用程式主入口（MainActivity）
@@ -114,6 +109,12 @@ private enum class AppDestination(
 }
 
 class MainActivity : ComponentActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        val savedLanguage = LocaleHelper.getSavedLanguage(newBase)
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase, savedLanguage))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -144,8 +145,9 @@ private fun InstallmentLedgerRoot() {
         HybridLedgerRepository(dao = dao, remote = remote)
     }
 
+    val initialLanguage = remember(baseContext) { LocaleHelper.getSavedLanguage(baseContext) }
     val preferences by preferencesRepository.preferencesFlow.collectAsStateWithLifecycle(
-        initialValue = com.example.domain.model.AppPreferences()
+        initialValue = com.example.domain.model.AppPreferences(language = initialLanguage)
     )
 
     // 監聽 Firebase Auth 狀態，並於啟動時嘗試靜默 Google 登入
@@ -175,79 +177,70 @@ private fun InstallmentLedgerRoot() {
         ReminderScheduler.syncSchedule(appContext, preferences.globalReminderEnabled)
     }
 
-    // 即時套用 App 內雙語語系（同時同步系統 Per-App LocaleManager）
-    val localizedContext = remember(baseContext, preferences.language) {
-        createLocalizedContext(baseContext, preferences.language)
-    }
-    val localizedConfig = remember(localizedContext) { localizedContext.resources.configuration }
+    InstallmentLedgerTheme(themeMode = preferences.themeMode) {
+        val uid = currentUser?.uid
+        // 依 UID 隔離 ViewModel 與 Firestore 監聽生命週期
+        key(uid ?: "guest") {
+            val ledgerViewModel: LedgerViewModel = viewModel(
+                key = "ledger_${uid ?: "guest"}",
+                factory = viewModelFactory {
+                    initializer {
+                        LedgerViewModel(
+                            currentUid = uid,
+                            repository = hybridRepository,
+                            preferencesRepository = preferencesRepository
+                        )
+                    }
+                }
+            )
+            val aiViewModel: AiAnalyzerViewModel = viewModel(
+                key = "ai_${uid ?: "guest"}"
+            )
 
-    CompositionLocalProvider(
-        LocalContext provides localizedContext,
-        LocalConfiguration provides localizedConfig
-    ) {
-        InstallmentLedgerTheme(themeMode = preferences.themeMode) {
-            val uid = currentUser?.uid
-            // 依 UID 隔離 ViewModel 與 Firestore 監聽生命週期
-            key(uid ?: "guest") {
-                val ledgerViewModel: LedgerViewModel = viewModel(
-                    key = "ledger_${uid ?: "guest"}",
-                    factory = viewModelFactory {
-                        initializer {
-                            LedgerViewModel(
-                                currentUid = uid,
-                                repository = hybridRepository,
-                                preferencesRepository = preferencesRepository
-                            )
+            MainAppScaffold(
+                ledgerViewModel = ledgerViewModel,
+                aiViewModel = aiViewModel,
+                userEmail = currentUser?.email,
+                userName = currentUser?.displayName,
+                isSignedIn = currentUser != null,
+                isSigningIn = isSigningIn,
+                onGoogleSignInClick = {
+                    isSigningIn = true
+                    AuthManager.onGoogleSignInClicked(
+                        context = baseContext,
+                        credentialManager = credentialManager,
+                        scope = scope,
+                        onAuthSuccess = {
+                            isSigningIn = false
+                            currentUser = Firebase.auth.currentUser
+                        },
+                        onAuthError = {
+                            isSigningIn = false
+                        },
+                        onAuthCancelled = {
+                            isSigningIn = false
                         }
-                    }
-                )
-                val aiViewModel: AiAnalyzerViewModel = viewModel(
-                    key = "ai_${uid ?: "guest"}"
-                )
-
-                MainAppScaffold(
-                    ledgerViewModel = ledgerViewModel,
-                    aiViewModel = aiViewModel,
-                    userEmail = currentUser?.email,
-                    userName = currentUser?.displayName,
-                    isSignedIn = currentUser != null,
-                    isSigningIn = isSigningIn,
-                    onGoogleSignInClick = {
-                        isSigningIn = true
-                        AuthManager.onGoogleSignInClicked(
-                            context = baseContext,
-                            credentialManager = credentialManager,
-                            scope = scope,
-                            onAuthSuccess = {
-                                isSigningIn = false
-                                currentUser = Firebase.auth.currentUser
-                            },
-                            onAuthError = {
-                                isSigningIn = false
-                            },
-                            onAuthCancelled = {
-                                isSigningIn = false
-                            }
-                        )
-                    },
-                    onSignOutClick = {
-                        AuthManager.signOut(
-                            credentialManager = credentialManager,
-                            scope = scope,
-                            beforeFirebaseSignOut = {
-                                ledgerViewModel.stopCloudSyncForSignOut()
-                            },
-                            onSignOutComplete = {
-                                currentUser = null
-                            }
-                        )
-                    },
-                    onLanguageApplied = { lang ->
-                        ledgerViewModel.setLanguage(lang)
-                        applySystemPerAppLocale(baseContext, lang)
-                    }
-                )
-            }
+                    )
+                },
+                onSignOutClick = {
+                    AuthManager.signOut(
+                        credentialManager = credentialManager,
+                        scope = scope,
+                        beforeFirebaseSignOut = {
+                            ledgerViewModel.stopCloudSyncForSignOut()
+                        },
+                        onSignOutComplete = {
+                            currentUser = null
+                        }
+                    )
+                },
+                onLanguageApplied = { lang ->
+                    ledgerViewModel.setLanguage(lang)
+                    (baseContext as? Activity)?.let { activity ->
+                        LocaleHelper.applyLanguageAndRecreate(activity, lang)
+                    } ?: LocaleHelper.saveLanguage(appContext, lang)
+                }
+            )
         }
     }
 }
@@ -519,27 +512,5 @@ private fun MainAppScaffold(
             event = activeCelebration,
             onDismiss = ledgerViewModel::dismissCelebration
         )
-    }
-}
-
-private fun createLocalizedContext(base: Context, language: AppLanguage): Context {
-    val locale = when (language) {
-        AppLanguage.ZH_TW -> Locale.TRADITIONAL_CHINESE
-        AppLanguage.EN -> Locale.ENGLISH
-    }
-    val config = Configuration(base.resources.configuration).apply {
-        setLocale(locale)
-    }
-    return base.createConfigurationContext(config)
-}
-
-private fun applySystemPerAppLocale(context: Context, language: AppLanguage) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        try {
-            val lm = context.getSystemService(LocaleManager::class.java)
-            lm?.applicationLocales = LocaleList.forLanguageTags(language.tag)
-        } catch (_: Exception) {
-            // 安全忽略不支援環境
-        }
     }
 }

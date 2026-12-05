@@ -37,7 +37,8 @@ class PreferencesRepository(private val context: Context) {
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
         val theme = ThemeMode.entries.firstOrNull { it.name == prefs[Keys.THEME_MODE] }
             ?: ThemeMode.SYSTEM
-        val language = AppLanguage.fromTag(prefs[Keys.LANGUAGE_TAG])
+        val language = prefs[Keys.LANGUAGE_TAG]?.let { AppLanguage.fromTag(it) }
+            ?: com.example.core.LocaleHelper.getSavedLanguage(context)
         val reminder = prefs[Keys.GLOBAL_REMINDER] ?: true
         AppPreferences(
             themeMode = theme,

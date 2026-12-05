@@ -169,17 +169,19 @@ fun AiAnalyzerScreen(
                     ) {
                         Button(
                             onClick = {
-                                documentPicker.launch(
-                                    arrayOf(
-                                        "application/pdf",
-                                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                                        "text/csv",
-                                        "text/plain",
-                                        "image/*"
+                                runCatching {
+                                    documentPicker.launch(
+                                        arrayOf(
+                                            "application/pdf",
+                                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                                            "text/csv",
+                                            "text/plain",
+                                            "image/*"
+                                        )
                                     )
-                                )
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -193,9 +195,11 @@ fun AiAnalyzerScreen(
 
                         FilledTonalButton(
                             onClick = {
-                                photoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
+                                runCatching {
+                                    photoPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -421,7 +425,12 @@ fun AiAnalyzerScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "${draft.bankName} · NT$${numFmt.format(draft.amountPerPeriod)}/期 · 總額 NT$${numFmt.format(draft.totalAmount)}",
+                                            text = stringResource(
+                                                R.string.ai_draft_meta,
+                                                draft.bankName,
+                                                numFmt.format(draft.amountPerPeriod),
+                                                numFmt.format(draft.totalAmount)
+                                            ),
                                             style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Normal),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

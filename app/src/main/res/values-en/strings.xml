@@ -144,6 +144,7 @@
     <string name="ai_file_too_large">File exceeds the 20 MB limit. Please try a smaller file.</string>
     <string name="ai_retry">Retry</string>
     <string name="ai_clear_doc">Change File</string>
+    <string name="ai_draft_meta">%1$s · NT$%2$s/mo · Total NT$%3$s</string>
 
     <!-- Tools, Export & Settings -->
     <string name="tools_title">Tools, Reminders &amp; Settings</string>
