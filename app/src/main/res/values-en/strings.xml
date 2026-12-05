@@ -97,6 +97,7 @@
     <string name="field_billing_day">Billing Day (1–31)</string>
     <string name="field_purchase_date">Purchase Date (YYYY-MM-DD)</string>
     <string name="field_category">Category</string>
+    <string name="field_category_hint">Pick below or type a custom category</string>
     <string name="field_notes">Notes (Optional)</string>
     <string name="field_reminder_enabled">Enable 09:00 due-date reminder</string>
     <string name="action_save">Save</string>
@@ -119,6 +120,17 @@
     <string name="section_bank_settings">Bank Info &amp; Billing Schedules</string>
     <string name="section_bank_settings_desc">Configure each bank\'s monthly statement closing day and payment due day for auto-settlement and reminders.</string>
     <string name="bank_manage_action">Add / Manage Banks</string>
+
+    <!-- Custom Categories -->
+    <string name="section_custom_categories">Custom Categories</string>
+    <string name="section_custom_categories_desc">Create custom categories alongside the 7 built-in presets for installment forms and breakdown charts.</string>
+    <string name="custom_category_input_label">New category name (max 40 chars)</string>
+    <string name="custom_category_add_btn">Add</string>
+    <string name="custom_category_empty_hint">No custom categories yet. Add one here or type directly inside the installment form.</string>
+    <string name="custom_category_added_toast">Added custom category \"%1$s\"</string>
+    <string name="custom_category_deleted_toast">Removed custom category \"%1$s\"</string>
+    <string name="custom_category_exists_hint">This category already exists</string>
+    <string name="custom_category_builtin_label">Built-in Presets</string>
 
     <!-- Celebration Modal & Building Upgrade Overlay -->
     <string name="celebrate_new_title">Installment Added!</string>

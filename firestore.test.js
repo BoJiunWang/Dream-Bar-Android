@@ -152,6 +152,25 @@ test("Installment validation rejects ghost fields, id field, invalid bounds, and
     )
   );
 
+  // Accept user-defined custom category (1..40 chars)
+  await assertSucceeds(
+    col.doc("inst_custom_cat").set(validInstallmentPayload(ALICE_UID, { category: "寵物用品" }))
+  );
+  await assertSucceeds(
+    col.doc("inst_custom_cat").update({
+      category: "Car Maintenance",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject empty or overly long category (>40 chars)
+  await assertFails(
+    col.doc("inst_empty_cat").set(validInstallmentPayload(ALICE_UID, { category: "" }))
+  );
+  await assertFails(
+    col.doc("inst_long_cat").set(validInstallmentPayload(ALICE_UID, { category: "a".repeat(41) }))
+  );
+
   // Reject createdAt mutation on update
   await assertSucceeds(col.doc("inst_immut").set(validInstallmentPayload(ALICE_UID)));
   await assertFails(

@@ -67,82 +67,77 @@ fun ShareCardDialog(
     }
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp
-        ) {
-            Column(modifier = Modifier.padding(22.dp)) {
-                Text(
-                    text = stringResource(R.string.share_card_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.share_card_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        ExpressiveDialogSurface {
+            Text(
+                text = stringResource(R.string.share_card_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.share_card_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
-                Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-                ExpressiveConnectedButtonGroup(
-                    items = listOf(false, true),
-                    selectedItem = darkCard,
-                    onItemSelected = { darkCard = it },
-                    labelProvider = { isDark ->
-                        stringResource(
-                            if (isDark) R.string.share_card_dark else R.string.share_card_light
-                        )
-                    },
-                    iconProvider = { isDark ->
-                        if (isDark) Icons.Default.DarkMode else Icons.Default.LightMode
-                    },
-                    tagProvider = { isDark ->
-                        if (isDark) "share_card_dark_chip" else "share_card_light_chip"
-                    },
-                    equalWeights = true
-                )
+            ExpressiveConnectedButtonGroup(
+                items = listOf(false, true),
+                selectedItem = darkCard,
+                onItemSelected = { darkCard = it },
+                labelProvider = { isDark ->
+                    stringResource(
+                        if (isDark) R.string.share_card_dark else R.string.share_card_light
+                    )
+                },
+                iconProvider = { isDark ->
+                    if (isDark) Icons.Default.DarkMode else Icons.Default.LightMode
+                },
+                tagProvider = { isDark ->
+                    if (isDark) "share_card_dark_chip" else "share_card_light_chip"
+                },
+                equalWeights = true,
+                onElevatedSurface = true
+            )
 
-                Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-                Image(
-                    bitmap = previewBitmap.asImageBitmap(),
-                    contentDescription = item.itemName,
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1080f / 640f)
-                        .clip(RoundedCornerShape(20.dp))
-                )
+            Image(
+                bitmap = previewBitmap.asImageBitmap(),
+                contentDescription = item.itemName,
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1080f / 640f)
+                    .clip(RoundedCornerShape(20.dp))
+            )
 
-                Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                ExpressiveButton(
+                    onClick = onDismiss,
+                    variant = ExpressiveButtonVariant.TEXT,
+                    size = ExpressiveButtonSize.SMALL
                 ) {
-                    ExpressiveButton(
-                        onClick = onDismiss,
-                        variant = ExpressiveButtonVariant.TEXT,
-                        size = ExpressiveButtonSize.SMALL
-                    ) {
-                        Text(stringResource(R.string.action_close))
-                    }
+                    Text(stringResource(R.string.action_close))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                ExpressiveButton(
+                    onClick = {
+                        ShareCardRenderer.shareCardImage(context, previewBitmap, item.itemName)
+                    },
+                    variant = ExpressiveButtonVariant.FILLED,
+                    size = ExpressiveButtonSize.SMALL,
+                    modifier = Modifier.testTag("share_card_confirm_btn")
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    ExpressiveButton(
-                        onClick = {
-                            ShareCardRenderer.shareCardImage(context, previewBitmap, item.itemName)
-                        },
-                        variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.SMALL,
-                        modifier = Modifier.testTag("share_card_confirm_btn")
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.share_card_action))
-                    }
+                    Text(stringResource(R.string.share_card_action))
                 }
             }
         }

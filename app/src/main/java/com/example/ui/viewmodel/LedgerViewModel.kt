@@ -11,6 +11,7 @@ import com.example.domain.model.CelebrationEvent
 import com.example.domain.model.CelebrationMode
 import com.example.domain.model.DonutDimension
 import com.example.domain.model.FinancialSummary
+import com.example.domain.model.InstallmentCategory
 import com.example.domain.model.InstallmentItem
 import com.example.domain.model.LedgerSortOption
 import com.example.domain.model.LedgerStatusFilter
@@ -55,6 +56,7 @@ data class LedgerUiState(
     val filteredInstallments: List<InstallmentItem> = emptyList(),
     val bankSettings: List<BankSetting> = emptyList(),
     val availableBanks: List<String> = emptyList(),
+    val customCategories: List<String> = emptyList(),
     val summary: FinancialSummary = FinancialSummaryCalculator.calculateSummary(emptyList(), emptyList()),
     val filters: LedgerFilterState = LedgerFilterState(),
     val guestPendingMigrationCount: Int = 0,
@@ -95,17 +97,29 @@ class LedgerViewModel(
         localInstallmentsFlow,
         localBankSettingsFlow,
         _filters,
+        preferencesRepository.preferencesFlow,
         combine(_guestPendingCount, _isMigrating, _syncError, _celebrationQueue, _canUndoAdvanceAll) {
                 guestCount, migrating, syncErr, queue, canUndo ->
             AuxState(guestCount, migrating, syncErr, queue.firstOrNull(), canUndo)
         }
-    ) { items, banks, filters, aux ->
+    ) { items, banks, filters, prefs, aux ->
         val summary = FinancialSummaryCalculator.calculateSummary(items, banks)
         val availableBanks = (items.map { it.bankName } + banks.map { it.bankName })
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
             .sorted()
+        val seenCategories = LinkedHashSet<String>()
+        val customCategories = buildList {
+            (prefs.customCategories + items.map { it.category })
+                .map { it.trim() }
+                .filter { InstallmentCategory.isCustom(it) }
+                .forEach { cat ->
+                    if (seenCategories.add(cat.lowercase())) {
+                        add(cat)
+                    }
+                }
+        }
         val filtered = applyFiltersAndSort(items, filters)
 
         LedgerUiState(
@@ -113,6 +127,7 @@ class LedgerViewModel(
             filteredInstallments = filtered,
             bankSettings = banks,
             availableBanks = availableBanks,
+            customCategories = customCategories,
             summary = summary,
             filters = filters,
             guestPendingMigrationCount = aux.guestCount,
@@ -289,14 +304,19 @@ class LedgerViewModel(
     fun saveInstallment(item: InstallmentItem, isNew: Boolean, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            val normalizedCategory = InstallmentCategory.normalizeForStorage(item.category)
             val normalized = item.copy(
                 id = item.id.ifBlank { "inst_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
                 totalPeriods = item.totalPeriods.coerceIn(1, 360),
                 remainingPeriods = item.remainingPeriods.coerceIn(0, item.totalPeriods.coerceIn(1, 360)),
                 billingDay = item.billingDay.coerceIn(1, 31),
+                category = normalizedCategory,
                 updatedAt = now,
                 createdAt = if (isNew) now else item.createdAt
             )
+            if (InstallmentCategory.isCustom(normalizedCategory)) {
+                preferencesRepository.addCustomCategory(normalizedCategory)
+            }
             val result = repository.upsertInstallment(currentUid, normalized, isNew = isNew)
             result.onFailure { _syncError.value = it.localizedMessage }
             if (isNew) {
@@ -321,9 +341,16 @@ class LedgerViewModel(
     fun importInstallments(items: List<InstallmentItem>, onImported: (Int) -> Unit) {
         if (items.isEmpty()) return
         viewModelScope.launch {
-            val res = repository.upsertInstallments(currentUid, items)
+            val normalizedItems = items.map { item ->
+                val normCat = InstallmentCategory.normalizeForStorage(item.category)
+                if (InstallmentCategory.isCustom(normCat)) {
+                    preferencesRepository.addCustomCategory(normCat)
+                }
+                item.copy(category = normCat)
+            }
+            val res = repository.upsertInstallments(currentUid, normalizedItems)
             res.onFailure { _syncError.value = it.localizedMessage }
-            onImported(items.size)
+            onImported(normalizedItems.size)
         }
     }
 
@@ -451,6 +478,14 @@ class LedgerViewModel(
         viewModelScope.launch { preferencesRepository.setGlobalReminderEnabled(enabled) }
     }
 
+    fun addCustomCategory(name: String) {
+        viewModelScope.launch { preferencesRepository.addCustomCategory(name) }
+    }
+
+    fun removeCustomCategory(name: String) {
+        viewModelScope.launch { preferencesRepository.removeCustomCategory(name) }
+    }
+
     private fun applyFiltersAndSort(
         items: List<InstallmentItem>,
         filters: LedgerFilterState
@@ -461,7 +496,8 @@ class LedgerViewModel(
                 item.itemName.lowercase().contains(query) ||
                 item.bankName.lowercase().contains(query) ||
                 item.notes.lowercase().contains(query) ||
-                item.category.zhLabel.contains(query)
+                InstallmentCategory.displayLabel(item.category, isEnglish = false).lowercase().contains(query) ||
+                InstallmentCategory.displayLabel(item.category, isEnglish = true).lowercase().contains(query)
             val matchesBank = filters.selectedBank == null || item.bankName == filters.selectedBank
             val matchesStatus = when (filters.statusFilter) {
                 LedgerStatusFilter.ALL -> true

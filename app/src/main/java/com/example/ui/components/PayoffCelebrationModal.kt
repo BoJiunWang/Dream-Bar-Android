@@ -23,9 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditScore
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -203,13 +203,10 @@ fun PayoffCelebrationModal(
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(32.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
+            ExpressiveDialogSurface(
                 shadowElevation = 12.dp,
+                contentPadding = PaddingValues(24.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
                     .graphicsLayer {
                         scaleX = modalScale.value
                         scaleY = modalScale.value
@@ -218,7 +215,7 @@ fun PayoffCelebrationModal(
                     .testTag("celebration_modal")
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     val icon = when (event.mode) {
@@ -353,17 +350,14 @@ fun PayoffCelebrationModal(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainer
-                    ) {
-                        Text(
-                            text = "${event.paidPeriods} / ${event.totalPeriods}  •  NT$${numFmt.format(event.amountPerPeriod)}",
-                            style = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.Bold),
-                            color = if (paidOffFinaleActive) StatusPaidOffLight else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                        )
-                    }
+                    ExpressiveBadge(
+                        text = "${event.paidPeriods} / ${event.totalPeriods}  •  NT$${numFmt.format(event.amountPerPeriod)}",
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        contentColor = if (paidOffFinaleActive) StatusPaidOffLight else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textStyle = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.Bold),
+                        horizontalPadding = 14.dp,
+                        verticalPadding = 6.dp
+                    )
 
                     Spacer(modifier = Modifier.height(22.dp))
 

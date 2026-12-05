@@ -28,15 +28,7 @@ service cloud.firestore {
     }
 
     function isValidCategory(category) {
-      return category in [
-        'ELECTRONICS',
-        'APPLIANCES',
-        'TRAVEL',
-        'INSURANCE_MEDICAL',
-        'EDUCATION',
-        'SHOPPING',
-        'OTHER'
-      ];
+      return category is string && category.size() >= 1 && category.size() <= 40;
     }
 
     function isValidUserProfile(data, userId) {

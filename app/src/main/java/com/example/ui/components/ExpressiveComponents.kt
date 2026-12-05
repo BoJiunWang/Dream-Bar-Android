@@ -1,26 +1,25 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,9 +27,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,16 +43,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -59,21 +58,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.theme.motionScheme
 
 /**
- * 檔案層級：UI / Material Design 3 Expressive 元件庫（ExpressiveComponents）
- * 套用模式：Composite Pattern + Design System Component Kit
+ * 檔案層級：UI / Material Design 3 Expressive 互動動作元件庫（ExpressiveComponents）
+ * 套用模式：Composite Pattern + Shared Design System Kit
  * 原生 API：MutableInteractionSource、Spring Physics、Accessibility Role Semantics、HapticFeedback
  *
  * 為什麼這樣設計（Why）：
- * Google Material Design 3 Expressive 的核心辨識特徵包含：
- * 1. Shape Morphing（按壓與選取時以物理彈簧改變圓角幾何形狀，從膠囊圓角瞬變為圓潤方角）。
- * 2. Connected Button Groups（取代傳統 SegmentedButton 與鬆散 FilterChip，未選項目彼此貼合、
- *    選中項目彈出成完整膠囊形狀並切換高對比色）。
- * 3. Split Button（主動作與展開選單以 2.dp 間隙連結，右側箭頭伴隨彈簧旋轉與圓角形變）。
- * 4. Tonal Surface Cards 與粗軌端點進度條（Expressive Linear Progress Indicator）。
- * 集中封裝於單一元件庫可確保全 App 手感、無障礙觸控區（≥ 48dp）與動效完全一致。
+ * 全專案所有按鈕、圖示按鈕、浮動動作鈕、快選膠囊、連結按鈕群組、分離式按鈕與原地刪除確認
+ * 皆集中由此檔輸出，確保：
+ * 1. 全 App 統一具備 M3 Expressive Shape Morphing 與物理彈簧回饋（fastSpatial / defaultSpatial）。
+ * 2. 明亮與深色模式下，任何快選膠囊與按鈕群組皆擁有高對比邊框與清晰選中態，不再出現各頁面樣式分歧。
+ * 3. 無障礙觸控面積（≥ 48dp）與觸覺回饋於底層一次收斂，避免重複樣板碼。
  */
 enum class ExpressiveButtonVariant {
     FILLED,
@@ -85,19 +83,17 @@ enum class ExpressiveButtonVariant {
 
 enum class ExpressiveButtonSize(
     val minHeight: Dp,
-    val restingRadius: Dp,
-    val pressedRadius: Dp,
     val horizontalPadding: Dp,
     val iconSize: Dp
 ) {
-    SMALL(40.dp, 20.dp, 10.dp, 14.dp, 16.dp),
-    MEDIUM(48.dp, 24.dp, 12.dp, 20.dp, 18.dp),
-    LARGE(56.dp, 28.dp, 14.dp, 24.dp, 20.dp)
+    SMALL(40.dp, 14.dp, 16.dp),
+    MEDIUM(48.dp, 20.dp, 18.dp),
+    LARGE(56.dp, 24.dp, 20.dp)
 }
 
 /**
  * M3 Expressive Shape-Morphing 按鈕：
- * 靜止時為飽和膠囊圓角，按壓瞬間以 fastSpatial 彈簧形變為圓潤方角（Squircle）並伴隨微幅縮放。
+ * 靜止時為等比例膠囊圓角（50%），按壓瞬間以 fastSpatial 彈簧形變為圓潤方角（26%）並微幅縮放。
  */
 @Composable
 fun ExpressiveButton(
@@ -192,7 +188,7 @@ enum class ExpressiveIconButtonStyle {
 
 /**
  * M3 Expressive 形變圖示按鈕：
- * 靜止為正圓形，按壓時以物理彈簧 morph 為 12.dp 圓角方塊，確保 ≥ 48dp 無障礙觸控面積。
+ * 靜止為正圓形，按壓時以物理彈簧 morph 為 11.dp 圓角方塊，確保 ≥ 48dp 無障礙觸控面積。
  */
 @Composable
 fun ExpressiveIconButton(
@@ -271,10 +267,195 @@ fun ExpressiveIconButton(
 }
 
 /**
+ * M3 Expressive Shape-Morphing 浮動動作鈕（FAB）：
+ * 靜止為 20.dp 圓潤方角（Squircle），按壓瞬間以 fastSpatial 彈簧變形為 28.dp 圓角並微縮放。
+ */
+@Composable
+fun ExpressiveFab(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    val motion = MaterialTheme.motionScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val radius by animateDpAsState(
+        targetValue = if (isPressed) 28.dp else 20.dp,
+        animationSpec = motion.fastSpatialSpec(),
+        label = "expressive_fab_radius"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = motion.fastSpatialSpec(),
+        label = "expressive_fab_scale"
+    )
+
+    FloatingActionButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(radius),
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        elevation = FloatingActionButtonDefaults.elevation(
+            defaultElevation = 4.dp,
+            pressedElevation = 2.dp
+        ),
+        interactionSource = interactionSource,
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+    ) {
+        Icon(imageVector = icon, contentDescription = contentDescription)
+    }
+}
+
+/**
+ * M3 Expressive 統一快選選項膠囊（Select Chip）：
+ * 專為銀行快選與標籤選擇設計，確保在明亮與深色模式下皆極易辨識：
+ * - 未選取：高對比 `surfaceContainerLowest` 底色 + 清晰 `1.25.dp` `outline` 邊框 + `primary` 文字
+ *   （對齊「銀行資訊與結帳日」的高辨識度外框樣式，絕不融入高層級彈窗背景）。
+ * - 已選取：飽和 `primary` 填色 + `onPrimary` 粗體文字 + 勾選圖示 + 彈簧圓角形變。
+ */
+@Composable
+fun ExpressiveSelectChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showCheckmark: Boolean = true
+) {
+    val motion = MaterialTheme.motionScheme
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val cornerPercent by animateIntAsState(
+        targetValue = if (isPressed) 28 else 50,
+        animationSpec = motion.fastSpatialSpec(),
+        label = "select_chip_corner"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = motion.fastSpatialSpec(),
+        label = "select_chip_scale"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        },
+        animationSpec = motion.fastEffectsSpec(),
+        label = "select_chip_bg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.primary
+        },
+        animationSpec = motion.fastEffectsSpec(),
+        label = "select_chip_fg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outline
+        },
+        animationSpec = motion.fastEffectsSpec(),
+        label = "select_chip_border"
+    )
+
+    Surface(
+        onClick = {
+            if (!selected) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            onClick()
+        },
+        shape = RoundedCornerShape(percent = cornerPercent),
+        color = containerColor,
+        contentColor = contentColor,
+        border = BorderStroke(1.25.dp, borderColor),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .defaultMinSize(minHeight = 40.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .semantics {
+                role = Role.RadioButton
+                this.selected = selected
+            }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (selected && showCheckmark) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * M3 Expressive 橫向捲動快選列：
+ * 統一封裝所有銀行快選列表，確保新增分期與銀行資訊設定的選項外觀與觸感完全一致。
+ */
+@Composable
+fun <T> ExpressiveSelectChipRow(
+    items: List<T>,
+    isSelected: (T) -> Boolean,
+    labelProvider: @Composable (T) -> String,
+    onItemClick: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    showCheckmark: Boolean = true,
+    tagProvider: ((T) -> String)? = null
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { item ->
+            ExpressiveSelectChip(
+                label = labelProvider(item),
+                selected = isSelected(item),
+                onClick = { onItemClick(item) },
+                showCheckmark = showCheckmark,
+                modifier = tagProvider?.invoke(item)?.let { Modifier.testTag(it) } ?: Modifier
+            )
+        }
+    }
+}
+
+/**
  * M3 Expressive 連結按鈕群組（Connected Button Group）：
- * 官方 M3 Expressive 用於取代傳統 SegmentedButton 與鬆散 FilterChip 的單選控制項。
- * - 相鄰按鈕以 2.dp 間隙緊密連結，首尾為大圓角（22.dp），中間交界為小圓角（6.dp）。
- * - 選中項目透過彈簧動態（fastSpatial）變形為完整膠囊（22.dp 四角全圓），並呈現高對比底色。
+ * - 相鄰按鈕以 3.dp 間隙緊密連結，首尾為大圓角（22.dp），中間交界為小圓角（6.dp）。
+ * - 選中項目以 fastSpatial 彈簧變形為完整膠囊並呈現高對比底色。
+ * - 當放置於高層級彈窗（`onElevatedSurface = true`）時，未選項目自動改採 `surfaceContainerLowest`
+ *   搭配柔和邊框，確保在明亮模式下同樣具備明確輪廓，絕不與彈窗背景融為一體。
  */
 @Composable
 fun <T> ExpressiveConnectedButtonGroup(
@@ -286,7 +467,8 @@ fun <T> ExpressiveConnectedButtonGroup(
     iconProvider: ((T) -> ImageVector)? = null,
     tagProvider: ((T) -> String)? = null,
     equalWeights: Boolean = true,
-    showCheckmarkWhenSelected: Boolean = false
+    showCheckmarkWhenSelected: Boolean = false,
+    onElevatedSurface: Boolean = false
 ) {
     val motion = MaterialTheme.motionScheme
     val haptic = LocalHapticFeedback.current
@@ -337,10 +519,10 @@ fun <T> ExpressiveConnectedButtonGroup(
                 label = "cbg_end_$index"
             )
             val containerColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
+                targetValue = when {
+                    isSelected -> MaterialTheme.colorScheme.primary
+                    onElevatedSurface -> MaterialTheme.colorScheme.surfaceContainerLowest
+                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
                 },
                 animationSpec = motion.fastEffectsSpec(),
                 label = "cbg_bg_$index"
@@ -354,6 +536,9 @@ fun <T> ExpressiveConnectedButtonGroup(
                 animationSpec = motion.fastEffectsSpec(),
                 label = "cbg_fg_$index"
             )
+            val border = if (!isSelected && onElevatedSurface) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            } else null
 
             val shape = RoundedCornerShape(
                 topStart = startCorner,
@@ -383,6 +568,7 @@ fun <T> ExpressiveConnectedButtonGroup(
                 shape = shape,
                 color = containerColor,
                 contentColor = contentColor,
+                border = border,
                 interactionSource = interactionSource,
                 modifier = itemMod
             ) {
@@ -535,191 +721,69 @@ fun ExpressiveSplitButton(
 }
 
 /**
- * M3 Expressive 高對比層級卡片：
- * 改用 surfaceContainerLow / surfaceContainer 等色階呈現立體感，配合 26.dp 圓潤大圓角，乾淨無厚重灰影。
+ * M3 Expressive 原地刪除確認共用元件（Inline Delete Action）：
+ * 統一總覽銀行列、帳本分期卡片、工具設定銀行列與銀行管理彈窗的刪除確認互動，
+ * 搭配 fastEffectsSpec 滑順淡入淡出，避免各頁面重複撰寫 AnimatedContent 與按鈕樣式。
  */
 @Composable
-fun ExpressiveCard(
+fun ExpressiveInlineDeleteAction(
+    isConfirming: Boolean,
+    onRequestDelete: () -> Unit,
+    onCancelDelete: () -> Unit,
+    onConfirmDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    shape: RoundedCornerShape = RoundedCornerShape(26.dp),
-    border: BorderStroke? = null,
-    contentPadding: PaddingValues = PaddingValues(18.dp),
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = shape,
-        color = containerColor,
-        contentColor = contentColor,
-        border = border
-    ) {
-        Column(
-            modifier = Modifier.padding(contentPadding),
-            content = content
-        )
-    }
-}
-
-/**
- * M3 Expressive 區段標題列：左側搭配圓潤方角高彩度圖示徽章（Squircle Icon Container），右側可放動作按鈕。
- */
-@Composable
-fun ExpressiveSectionHeader(
-    icon: ImageVector,
-    title: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-    iconTint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-    trailing: (@Composable () -> Unit)? = null
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(iconContainerColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-        if (trailing != null) {
-            Spacer(modifier = Modifier.width(8.dp))
-            trailing()
-        }
-    }
-}
-
-/**
- * M3 Expressive 線性進度條（含分段間隙與末端停駐點 Stop Indicator）：
- * 粗圓角軌道搭配物理彈簧推進動畫，還原官方 Material Design 3 Expressive 進度指示器細節。
- */
-@Composable
-fun ExpressiveLinearProgressBar(
-    progress: Float,
-    modifier: Modifier = Modifier,
-    activeColor: Color = MaterialTheme.colorScheme.primary,
-    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    height: Dp = 10.dp
+    deleteButtonTag: String? = null,
+    confirmButtonTag: String? = null,
+    leadingActions: (@Composable RowScope.() -> Unit)? = null
 ) {
     val motion = MaterialTheme.motionScheme
-    val animatedProgress by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = motion.defaultSpatialSpec(),
-        label = "expressive_linear_progress"
-    )
-
-    Canvas(
+    AnimatedContent(
+        targetState = isConfirming,
+        transitionSpec = {
+            fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+        },
+        label = "expressive_inline_delete",
         modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-    ) {
-        val h = size.height
-        val radius = h / 2f
-        val gap = 4.dp.toPx()
-        val activeW = (size.width * animatedProgress).coerceIn(0f, size.width)
-
-        // 未完成軌道區段（與已完成區段保持 4dp 呼吸間隙）
-        val trackStart = if (activeW > 0f) (activeW + gap).coerceAtMost(size.width) else 0f
-        val trackW = (size.width - trackStart).coerceAtLeast(0f)
-        if (trackW > 0f) {
-            drawRoundRect(
-                color = trackColor,
-                topLeft = Offset(trackStart, 0f),
-                size = Size(trackW, h),
-                cornerRadius = CornerRadius(radius, radius)
-            )
-            // M3 Expressive 末端停駐圓點（Stop Indicator）
-            if (animatedProgress < 0.98f) {
-                drawCircle(
-                    color = activeColor,
-                    radius = (h * 0.24f).coerceAtLeast(2.dp.toPx()),
-                    center = Offset(size.width - radius, radius)
+    ) { confirming ->
+        if (confirming) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExpressiveButton(
+                    onClick = onCancelDelete,
+                    variant = ExpressiveButtonVariant.TEXT,
+                    size = ExpressiveButtonSize.SMALL,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(stringResource(R.string.ledger_cancel))
+                }
+                ExpressiveButton(
+                    onClick = onConfirmDelete,
+                    variant = ExpressiveButtonVariant.DANGER,
+                    size = ExpressiveButtonSize.SMALL,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = confirmButtonTag?.let { Modifier.testTag(it) } ?: Modifier
+                ) {
+                    Text(stringResource(R.string.ledger_delete_confirm))
+                }
+            }
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                leadingActions?.invoke(this)
+                ExpressiveIconButton(
+                    onClick = onRequestDelete,
+                    icon = Icons.Default.Delete,
+                    contentDescription = stringResource(R.string.ledger_delete),
+                    style = ExpressiveIconButtonStyle.DANGER_TONAL,
+                    visualSize = 38.dp,
+                    iconSize = 18.dp,
+                    modifier = deleteButtonTag?.let { Modifier.testTag(it) } ?: Modifier
                 )
             }
         }
-
-        // 已完成進度膠囊
-        if (activeW > 0f) {
-            drawRoundRect(
-                color = activeColor,
-                topLeft = Offset.Zero,
-                size = Size(activeW.coerceAtLeast(h), h),
-                cornerRadius = CornerRadius(radius, radius)
-            )
-        }
-    }
-}
-
-/**
- * M3 Expressive 浮動工具列（Floating Toolbar）：
- * 膠囊造型高對比工具列，搭配主畫面捲動或底部快捷操作呈現輕盈懸浮層次。
- */
-@Composable
-fun ExpressiveFloatingToolbar(
-    modifier: Modifier = Modifier,
-    vibrant: Boolean = true,
-    content: @Composable RowScope.() -> Unit
-) {
-    val container = if (vibrant) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
-    }
-    val contentColor = if (vibrant) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(32.dp),
-        color = container,
-        contentColor = contentColor,
-        shadowElevation = 6.dp,
-        tonalElevation = 4.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content
-        )
     }
 }

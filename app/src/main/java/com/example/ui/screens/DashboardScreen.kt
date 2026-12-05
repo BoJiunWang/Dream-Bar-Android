@@ -1,12 +1,8 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +25,6 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
@@ -59,15 +54,17 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.engine.FinancialSummaryCalculator
 import com.example.domain.model.DonutDimension
+import com.example.domain.model.InstallmentCategory
 import com.example.domain.model.TimelineRange
+import com.example.ui.components.ExpressiveBadge
 import com.example.ui.components.ExpressiveButton
 import com.example.ui.components.ExpressiveButtonSize
 import com.example.ui.components.ExpressiveButtonVariant
 import com.example.ui.components.ExpressiveCard
-import com.example.ui.components.ExpressiveIconButton
-import com.example.ui.components.ExpressiveIconButtonStyle
+import com.example.ui.components.ExpressiveInlineDeleteAction
 import com.example.ui.components.ExpressiveLinearProgressBar
 import com.example.ui.components.ExpressiveSectionHeader
+import com.example.ui.components.ExpressiveSurfacePanel
 import com.example.ui.components.InteractiveDonutChartCard
 import com.example.ui.components.RemainingBalanceAreaChartCard
 import com.example.ui.theme.SeedMistCyan
@@ -110,7 +107,7 @@ fun DashboardScreen(
         FinancialSummaryCalculator.calculateDonutSlices(
             items = uiState.installments,
             dimension = uiState.filters.donutDimension,
-            categoryLabelProvider = { if (isEnglish) it.category.enLabel else it.category.zhLabel }
+            categoryLabelProvider = { InstallmentCategory.displayLabel(it.category, isEnglish) }
         )
     }
 
@@ -206,36 +203,21 @@ fun DashboardScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = if (isSignedIn) {
-                                        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f)
-                                    },
-                                    onClick = { if (!isSignedIn) onSignInClick() },
+                                ExpressiveBadge(
+                                    text = stringResource(
+                                        if (isSignedIn) R.string.auth_cloud_synced else R.string.auth_guest_badge
+                                    ),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(
+                                        alpha = if (isSignedIn) 0.94f else 0.88f
+                                    ),
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    leadingIcon = if (isSignedIn) Icons.Default.CloudDone else Icons.Default.Smartphone,
+                                    leadingIconTint = if (isSignedIn) StatusPaidOffLight else primaryColor,
+                                    horizontalPadding = 12.dp,
+                                    verticalPadding = 8.dp,
+                                    onClick = if (!isSignedIn) onSignInClick else null,
                                     modifier = Modifier.testTag("dashboard_auth_badge")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isSignedIn) Icons.Default.CloudDone else Icons.Default.Smartphone,
-                                            contentDescription = null,
-                                            tint = if (isSignedIn) StatusPaidOffLight else primaryColor,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = stringResource(
-                                                if (isSignedIn) R.string.auth_cloud_synced else R.string.auth_guest_badge
-                                            ),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
+                                )
                             }
 
                             Spacer(modifier = Modifier.height(16.dp))
@@ -245,21 +227,18 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.08f)
-                                ) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.kpi_active_count,
-                                            summary.activeCount,
-                                            summary.paidOffCount
-                                        ),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                    )
-                                }
+                                ExpressiveBadge(
+                                    text = stringResource(
+                                        R.string.kpi_active_count,
+                                        summary.activeCount,
+                                        summary.paidOffCount
+                                    ),
+                                    containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.08f),
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    horizontalPadding = 12.dp,
+                                    verticalPadding = 7.dp
+                                )
                                 ExpressiveButton(
                                     onClick = onAddClick,
                                     variant = ExpressiveButtonVariant.FILLED,
@@ -479,15 +458,13 @@ fun DashboardScreen(
                                 val matchedSetting = uiState.bankSettings.firstOrNull {
                                     it.bankName.trim().equals(row.bankName.trim(), ignoreCase = true)
                                 }
-                                Surface(
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
-                                    modifier = Modifier.fillMaxWidth()
+                                ExpressiveSurfacePanel(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    cornerRadius = 20.dp,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                                 ) {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
@@ -512,17 +489,14 @@ fun DashboardScreen(
                                                     color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Surface(
-                                                    shape = RoundedCornerShape(50),
-                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(R.string.bank_col_count, row.activeCount),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                                    )
-                                                }
+                                                ExpressiveBadge(
+                                                    text = stringResource(R.string.bank_col_count, row.activeCount),
+                                                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                                    contentColor = MaterialTheme.colorScheme.primary,
+                                                    textStyle = MaterialTheme.typography.labelSmall,
+                                                    horizontalPadding = 7.dp,
+                                                    verticalPadding = 2.dp
+                                                )
                                             }
                                             Spacer(modifier = Modifier.height(2.dp))
                                             val unset = stringResource(R.string.bank_day_unset)
@@ -553,48 +527,16 @@ fun DashboardScreen(
                                         }
                                         if (matchedSetting != null) {
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            AnimatedContent(
-                                                targetState = pendingDeleteBankId == matchedSetting.id,
-                                                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                                                label = "dash_bank_del_${matchedSetting.id}"
-                                            ) { confirming ->
-                                                if (confirming) {
-                                                    Row(
-                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        ExpressiveButton(
-                                                            onClick = { pendingDeleteBankId = null },
-                                                            variant = ExpressiveButtonVariant.TEXT,
-                                                            size = ExpressiveButtonSize.SMALL,
-                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                                        ) {
-                                                            Text(stringResource(R.string.ledger_cancel))
-                                                        }
-                                                        ExpressiveButton(
-                                                            onClick = {
-                                                                pendingDeleteBankId = null
-                                                                onDeleteBankSetting(matchedSetting.id, matchedSetting.bankName)
-                                                            },
-                                                            variant = ExpressiveButtonVariant.DANGER,
-                                                            size = ExpressiveButtonSize.SMALL,
-                                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                                        ) {
-                                                            Text(stringResource(R.string.ledger_delete_confirm))
-                                                        }
-                                                    }
-                                                } else {
-                                                    ExpressiveIconButton(
-                                                        onClick = { pendingDeleteBankId = matchedSetting.id },
-                                                        icon = Icons.Default.Delete,
-                                                        contentDescription = stringResource(R.string.ledger_delete),
-                                                        style = ExpressiveIconButtonStyle.DANGER_TONAL,
-                                                        visualSize = 38.dp,
-                                                        iconSize = 18.dp,
-                                                        modifier = Modifier.testTag("dash_delete_bank_${matchedSetting.id}")
-                                                    )
-                                                }
-                                            }
+                                            ExpressiveInlineDeleteAction(
+                                                isConfirming = pendingDeleteBankId == matchedSetting.id,
+                                                onRequestDelete = { pendingDeleteBankId = matchedSetting.id },
+                                                onCancelDelete = { pendingDeleteBankId = null },
+                                                onConfirmDelete = {
+                                                    pendingDeleteBankId = null
+                                                    onDeleteBankSetting(matchedSetting.id, matchedSetting.bankName)
+                                                },
+                                                deleteButtonTag = "dash_delete_bank_${matchedSetting.id}"
+                                            )
                                         }
                                     }
                                 }

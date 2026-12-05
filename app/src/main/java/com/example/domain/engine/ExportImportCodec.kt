@@ -48,7 +48,7 @@ object ExportImportCodec {
                 listOf(
                     sanitizeCell(item.itemName),
                     sanitizeCell(item.bankName),
-                    item.category.zhLabel,
+                    sanitizeCell(InstallmentCategory.displayLabel(item.category, isEnglish = false)),
                     item.totalAmount.toString(),
                     item.totalPeriods.toString(),
                     item.remainingPeriods.toString(),
@@ -73,7 +73,7 @@ object ExportImportCodec {
             val cols = listOf(
                 escapeCsv(item.itemName),
                 escapeCsv(item.bankName),
-                escapeCsv(item.category.zhLabel),
+                escapeCsv(InstallmentCategory.displayLabel(item.category, isEnglish = false)),
                 item.totalAmount.toString(),
                 item.totalPeriods.toString(),
                 item.remainingPeriods.toString(),
@@ -112,7 +112,7 @@ object ExportImportCodec {
                     put("amountPerPeriod", item.amountPerPeriod)
                     put("billingDay", item.billingDay)
                     put("purchaseDate", item.purchaseDate)
-                    put("category", item.category.name)
+                    put("category", InstallmentCategory.normalizeForStorage(item.category))
                     put("notes", item.notes)
                     put("reminderEnabled", item.reminderEnabled)
                     if (item.lastAutoSettledCycle != null) {
@@ -175,7 +175,7 @@ object ExportImportCodec {
                         amountPerPeriod = perPeriod,
                         billingDay = billingDay,
                         purchaseDate = obj.optString("purchaseDate", todayStr).ifBlank { todayStr }.take(20),
-                        category = InstallmentCategory.fromRaw(obj.optString("category", "OTHER")),
+                        category = InstallmentCategory.normalizeForStorage(obj.optString("category", "OTHER")),
                         notes = obj.optString("notes", "").take(500),
                         reminderEnabled = obj.optBoolean("reminderEnabled", true),
                         lastAutoSettledCycle = obj.optString("lastAutoSettledCycle", "").ifBlank { null },
@@ -241,7 +241,7 @@ object ExportImportCodec {
             val col2Num = cols[2].replace(Regex("[^0-9]"), "").toLongOrNull()
             val (category, totalAmount, totalPeriods, remainingPeriods, billingDay, notes) =
                 if (col2Num == null && cols.size >= 6) {
-                    val cat = InstallmentCategory.fromRaw(cols[2])
+                    val cat = InstallmentCategory.normalizeForStorage(cols[2].removeSurrounding("\""))
                     val amt = cols[3].replace(Regex("[^0-9]"), "").toLongOrNull() ?: continue
                     val totP = cols[4].replace(Regex("[^0-9]"), "").toIntOrNull()?.coerceIn(1, 360) ?: 1
                     val remP = cols[5].replace(Regex("[^0-9]"), "").toIntOrNull()?.coerceIn(0, totP) ?: totP
@@ -253,7 +253,7 @@ object ExportImportCodec {
                     val totP = cols[3].replace(Regex("[^0-9]"), "").toIntOrNull()?.coerceIn(1, 360) ?: 1
                     val remP = cols.getOrNull(4)?.replace(Regex("[^0-9]"), "")?.toIntOrNull()?.coerceIn(0, totP) ?: totP
                     val bDay = cols.getOrNull(5)?.replace(Regex("[^0-9]"), "")?.toIntOrNull()?.coerceIn(1, 31) ?: 15
-                    val cat = InstallmentCategory.fromRaw(cols.getOrNull(6))
+                    val cat = InstallmentCategory.normalizeForStorage(cols.getOrNull(6)?.removeSurrounding("\""))
                     val noteStr = cols.getOrNull(7)?.trim()?.removeSurrounding("\"") ?: ""
                     ParsedBatchRow(cat, amt, totP, remP, bDay, noteStr)
                 }
@@ -338,7 +338,7 @@ object ExportImportCodec {
     }
 
     private data class ParsedBatchRow(
-        val category: InstallmentCategory,
+        val category: String,
         val totalAmount: Long,
         val totalPeriods: Int,
         val remainingPeriods: Int,

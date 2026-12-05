@@ -95,7 +95,7 @@ object ShareCardRenderer {
             textSize = 28f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        val categoryLabel = if (isEnglish) item.category.enLabel else item.category.zhLabel
+        val categoryLabel = com.example.domain.model.InstallmentCategory.displayLabel(item.category, isEnglish)
         val tagText = "${item.bankName}  •  $categoryLabel"
         val tagWidth = chipTextPaint.measureText(tagText) + 52f
         canvas.drawRoundRect(RectF(64f, 56f, 64f + tagWidth, 112f), 28f, 28f, pillPaint)
