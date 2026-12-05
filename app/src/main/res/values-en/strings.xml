@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Installment Ledger</string>
+    <string name="app_name">Dream Progress</string>
 
     <!-- Navigation -->
     <string name="nav_dashboard">Overview</string>
@@ -31,9 +31,9 @@
     <string name="dashboard_title">Financial Overview</string>
     <string name="dashboard_subtitle">Installment cashflow &amp; payoff milestones</string>
     <string name="kpi_monthly_due">Due This Month</string>
-    <string name="kpi_remaining_debt">Remaining Debt</string>
+    <string name="kpi_remaining_debt">Remaining Balance</string>
     <string name="kpi_payoff_progress">Overall Payoff</string>
-    <string name="kpi_estimated_payoff">Est. Debt-Free</string>
+    <string name="kpi_estimated_payoff">Est. Payoff</string>
     <string name="kpi_next_month_freed">Next mo. freed: %1$s</string>
     <string name="kpi_all_clear">All Paid Off</string>
     <string name="kpi_active_count">%1$d active · %2$d paid off</string>
@@ -41,7 +41,7 @@
     <string name="chart_dim_bank">Bank</string>
     <string name="chart_dim_category">Category</string>
     <string name="chart_dim_item">Item</string>
-    <string name="chart_timeline_title">Projected Remaining Balance</string>
+    <string name="chart_timeline_title">Projected Installment Balance</string>
     <string name="chart_range_12m">12 Months</string>
     <string name="chart_range_full">Full Term</string>
     <string name="chart_milestone_label">Paid off this month: %1$s</string>
@@ -138,7 +138,7 @@
     <string name="celebrate_single_title">Period Complete!</string>
     <string name="celebrate_single_sub">%1$s reached period %2$d / %3$d</string>
     <string name="celebrate_paidoff_title">Completely Paid Off!</string>
-    <string name="celebrate_paidoff_sub">%1$s (NT$%2$s) is now debt-free!</string>
+    <string name="celebrate_paidoff_sub">%1$s (NT$%2$s) is completely paid off!</string>
     <string name="celebrate_btn_new">Let\'s Go!</string>
     <string name="celebrate_btn">Awesome!</string>
     <string name="section_animations_preview">Animation Preview</string>
