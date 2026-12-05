@@ -375,7 +375,15 @@ fun PayoffCelebrationModal(
                             .fillMaxWidth()
                             .testTag("celebration_dismiss_button")
                     ) {
-                        Text(stringResource(R.string.celebrate_btn))
+                        Text(
+                            stringResource(
+                                if (event.mode == CelebrationMode.NEW_INSTALLMENT) {
+                                    R.string.celebrate_btn_new
+                                } else {
+                                    R.string.celebrate_btn
+                                }
+                            )
+                        )
                     }
                 }
             }

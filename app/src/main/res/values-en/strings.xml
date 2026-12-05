@@ -72,7 +72,7 @@
     <string name="sort_billing_day">Billing Day</string>
     <string name="sort_purchase_desc">Newest Purchase</string>
     <string name="ledger_empty_title">No installments yet</string>
-    <string name="ledger_empty_desc">Tap the button below to add manually, or scan a bill with AI.</string>
+    <string name="ledger_empty_desc">Tap the "+" button below to add your first installment, or batch-import in Tools.</string>
     <string name="ledger_period_ratio">%1$d / %2$d left</string>
     <string name="ledger_per_month">NT$%1$s / mo</string>
     <string name="ledger_remaining_amount">Left NT$%1$s</string>
@@ -127,8 +127,9 @@
     <string name="celebrate_single_sub">%1$s reached period %2$d / %3$d</string>
     <string name="celebrate_paidoff_title">Completely Paid Off!</string>
     <string name="celebrate_paidoff_sub">%1$s (NT$%2$s) is now debt-free!</string>
+    <string name="celebrate_btn_new">Let\'s Go!</string>
     <string name="celebrate_btn">Awesome!</string>
-    <string name="section_animations_preview">Celebration Animations</string>
+    <string name="section_animations_preview">Animation Preview</string>
     <string name="anim_preview_new">New Plan</string>
     <string name="anim_preview_single">Period Paid</string>
     <string name="anim_preview_paidoff">Paid-Off Fireworks</string>
@@ -166,14 +167,20 @@
     <string name="reminder_due_tomorrow_title">Due Tomorrow: %1$s</string>
     <string name="reminder_due_body">%1$s · NT$%2$s due (%3$d periods left)</string>
 
-    <string name="section_export">Google Sheets &amp; Backups</string>
+    <string name="section_export">Spreadsheet Export &amp; Backup</string>
+    <string name="export_sheets_title">Export to Google Sheets / Excel</string>
+    <string name="export_sheets_desc">For desktop financial analysis or printing; optionally include live per-period &amp; balance formulas.</string>
     <string name="export_formula_toggle">Include Google Sheets Formulas</string>
-    <string name="export_copy_tsv">Copy TSV for Sheets</string>
-    <string name="export_tsv_copied">TSV copied to clipboard!</string>
-    <string name="export_csv">Share UTF-8 CSV</string>
-    <string name="export_json">Export JSON Backup</string>
-    <string name="import_json">Restore from JSON</string>
-    <string name="import_paste_title">Batch Paste Import (TSV / CSV)</string>
+    <string name="export_copy_tsv">Copy TSV</string>
+    <string name="export_tsv_copied">TSV copied — ready to paste into Google Sheets!</string>
+    <string name="export_csv">Share CSV</string>
+    <string name="export_backup_title">Full Backup &amp; Restore (JSON)</string>
+    <string name="export_backup_desc">Bundle all installments and bank billing cycles into one file for device transfer or offline archiving.</string>
+    <string name="export_json">Export JSON</string>
+    <string name="import_json">Restore JSON</string>
+    <string name="import_paste_title">Batch Paste from Spreadsheet</string>
+    <string name="import_paste_desc">Copy multiple rows from Excel or Google Sheets and paste here to add installments in bulk.</string>
+    <string name="import_paste_sample_btn">Insert Sample</string>
     <string name="import_paste_hint">Columns: Item, Bank, TotalAmount, TotalPeriods, Remaining, BillingDay</string>
     <string name="import_paste_btn">Parse &amp; Import</string>
     <string name="import_success_msg">Successfully imported %1$d items!</string>

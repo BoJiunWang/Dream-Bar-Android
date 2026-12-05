@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
@@ -633,7 +634,7 @@ fun ToolsSettingsScreen(
                 }
             }
 
-            // 5. Google Sheets TSV/公式、CSV、JSON 備份還原與多列貼上批次匯入
+            // 5. 試算表匯出、完整 JSON 備份還原與多列貼上批次匯入（分區明確說明各自用途）
             item(key = "export_card") {
                 ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ExpressiveSectionHeader(
@@ -644,163 +645,253 @@ fun ToolsSettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(14.dp))
 
+                    // (A) 匯出至試算表（Google Sheets / Excel）
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = stringResource(R.string.export_formula_toggle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f)
+                                text = stringResource(R.string.export_sheets_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                            Switch(
-                                checked = includeSheetsFormulas,
-                                onCheckedChange = { includeSheetsFormulas = it }
+                            Text(
+                                text = stringResource(R.string.export_sheets_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ExpressiveButton(
-                            onClick = {
-                                val tsv = ExportImportCodec.toTsv(
-                                    uiState.installments,
-                                    includeFormulas = includeSheetsFormulas
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.export_formula_toggle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
                                 )
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Installments TSV", tsv))
-                                onShowMessage(context.getString(R.string.export_tsv_copied))
-                            },
-                            enabled = uiState.installments.isNotEmpty(),
-                            variant = ExpressiveButtonVariant.TONAL,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("copy_tsv_btn")
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.export_copy_tsv))
-                        }
-                        ExpressiveButton(
-                            onClick = {
-                                val csv = ExportImportCodec.toCsvUtf8(uiState.installments)
-                                ShareCardRenderer.shareTextFile(
-                                    context = context,
-                                    fileName = "installment_ledger.csv",
-                                    mimeType = "text/csv",
-                                    content = csv
+                                Switch(
+                                    checked = includeSheetsFormulas,
+                                    onCheckedChange = { includeSheetsFormulas = it }
                                 )
-                            },
-                            enabled = uiState.installments.isNotEmpty(),
-                            variant = ExpressiveButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("export_csv_btn")
-                        ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.export_csv))
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ExpressiveButton(
-                            onClick = {
-                                val json = ExportImportCodec.toJsonBackup(
-                                    uiState.installments,
-                                    uiState.bankSettings
-                                )
-                                ShareCardRenderer.shareTextFile(
-                                    context = context,
-                                    fileName = "installment_ledger_backup.json",
-                                    mimeType = "application/json",
-                                    content = json
-                                )
-                            },
-                            enabled = uiState.installments.isNotEmpty() || uiState.bankSettings.isNotEmpty(),
-                            variant = ExpressiveButtonVariant.OUTLINED,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(stringResource(R.string.export_json))
-                        }
-                        ExpressiveButton(
-                            onClick = {
-                                runCatching {
-                                    jsonImportLauncher.launch(arrayOf("application/json", "text/plain"))
-                                }
-                            },
-                            variant = ExpressiveButtonVariant.OUTLINED,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.import_json))
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = stringResource(R.string.import_paste_title),
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = pasteInput,
-                        onValueChange = { pasteInput = it },
-                        placeholder = { Text(stringResource(R.string.import_paste_hint)) },
-                        minLines = 3,
-                        maxLines = 5,
-                        shape = RoundedCornerShape(20.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = Color.Transparent
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("batch_paste_input")
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    ExpressiveButton(
-                        onClick = {
-                            val parsed = ExportImportCodec.parseBatchPaste(pasteInput)
-                            if (parsed.isEmpty()) {
-                                onShowMessage(context.getString(R.string.import_empty_error))
-                            } else {
-                                onImportInstallments(parsed)
-                                pasteInput = ""
-                                onShowMessage(context.getString(R.string.import_success_msg, parsed.size))
                             }
-                        },
-                        enabled = pasteInput.isNotBlank(),
-                        variant = ExpressiveButtonVariant.FILLED,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("batch_paste_import_btn")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ExpressiveButton(
+                                    onClick = {
+                                        val tsv = ExportImportCodec.toTsv(
+                                            uiState.installments,
+                                            includeFormulas = includeSheetsFormulas
+                                        )
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cm.setPrimaryClip(ClipData.newPlainText("Installments TSV", tsv))
+                                        onShowMessage(context.getString(R.string.export_tsv_copied))
+                                    },
+                                    enabled = uiState.installments.isNotEmpty(),
+                                    variant = ExpressiveButtonVariant.TONAL,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("copy_tsv_btn")
+                                ) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.export_copy_tsv),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                ExpressiveButton(
+                                    onClick = {
+                                        val csv = ExportImportCodec.toCsvUtf8(uiState.installments)
+                                        ShareCardRenderer.shareTextFile(
+                                            context = context,
+                                            fileName = "installment_ledger.csv",
+                                            mimeType = "text/csv",
+                                            content = csv
+                                        )
+                                    },
+                                    enabled = uiState.installments.isNotEmpty(),
+                                    variant = ExpressiveButtonVariant.OUTLINED,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("export_csv_btn")
+                                ) {
+                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.export_csv),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // (B) 完整本機備份與還原（JSON）
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(stringResource(R.string.import_paste_btn))
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.export_backup_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.export_backup_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ExpressiveButton(
+                                    onClick = {
+                                        val json = ExportImportCodec.toJsonBackup(
+                                            uiState.installments,
+                                            uiState.bankSettings
+                                        )
+                                        ShareCardRenderer.shareTextFile(
+                                            context = context,
+                                            fileName = "installment_ledger_backup.json",
+                                            mimeType = "application/json",
+                                            content = json
+                                        )
+                                    },
+                                    enabled = uiState.installments.isNotEmpty() || uiState.bankSettings.isNotEmpty(),
+                                    variant = ExpressiveButtonVariant.TONAL,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("export_json_btn")
+                                ) {
+                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.export_json),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                ExpressiveButton(
+                                    onClick = {
+                                        runCatching {
+                                            jsonImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                                        }
+                                    },
+                                    variant = ExpressiveButtonVariant.OUTLINED,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("import_json_btn")
+                                ) {
+                                    Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.import_json),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // (C) 從試算表批次貼上匯入
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.import_paste_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ExpressiveButton(
+                                    onClick = {
+                                        pasteInput = "MacBook Air,玉山銀行,36000,12,10,15\nDyson 吸塵器,國泰世華,18000,6,4,20"
+                                    },
+                                    variant = ExpressiveButtonVariant.TEXT,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(stringResource(R.string.import_paste_sample_btn))
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.import_paste_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedTextField(
+                                value = pasteInput,
+                                onValueChange = { pasteInput = it },
+                                placeholder = { Text(stringResource(R.string.import_paste_hint)) },
+                                minLines = 3,
+                                maxLines = 5,
+                                shape = RoundedCornerShape(18.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = Color.Transparent
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("batch_paste_input")
+                            )
+                            ExpressiveButton(
+                                onClick = {
+                                    val parsed = ExportImportCodec.parseBatchPaste(pasteInput)
+                                    if (parsed.isEmpty()) {
+                                        onShowMessage(context.getString(R.string.import_empty_error))
+                                    } else {
+                                        onImportInstallments(parsed)
+                                        pasteInput = ""
+                                        onShowMessage(context.getString(R.string.import_success_msg, parsed.size))
+                                    }
+                                },
+                                enabled = pasteInput.isNotBlank(),
+                                variant = ExpressiveButtonVariant.FILLED,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("batch_paste_import_btn")
+                            ) {
+                                Text(stringResource(R.string.import_paste_btn))
+                            }
+                        }
                     }
                 }
             }

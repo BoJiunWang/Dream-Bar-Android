@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -112,10 +113,10 @@ fun ExpressiveButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed && enabled) size.pressedRadius else size.restingRadius,
+    val cornerPercent by animateIntAsState(
+        targetValue = if (isPressed && enabled) 26 else 50,
         animationSpec = motion.fastSpatialSpec(),
-        label = "expressive_btn_radius"
+        label = "expressive_btn_radius_pct"
     )
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.965f else 1f,
@@ -160,7 +161,7 @@ fun ExpressiveButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(cornerRadius),
+        shape = RoundedCornerShape(percent = cornerPercent),
         colors = colors,
         border = border,
         elevation = ButtonDefaults.buttonElevation(
