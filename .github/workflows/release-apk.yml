@@ -82,7 +82,13 @@ jobs:
               printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
             elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
               echo "Restoring app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret..."
-              echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+              python3 -c '
+          import base64, os, re
+          raw = os.environ["GOOGLE_SERVICES_JSON_BASE64"]
+          cleaned = re.sub(r"\s+", "", raw)
+          cleaned += "=" * ((4 - len(cleaned) % 4) % 4)
+          open("app/google-services.json", "wb").write(base64.b64decode(cleaned))
+          '
             else
               echo "::warning::app/google-services.json not found and no GOOGLE_SERVICES_JSON secret set. Firebase Cloud Sync & Google Sign-In will be disabled in this APK."
             fi
@@ -100,16 +106,39 @@ jobs:
           VERSION_TAG="${{ needs.check-version.outputs.version_tag }}"
           mkdir -p dist
 
+          decode_b64_env() {
+            ENV_NAME="$1" OUT_FILE="$2" python3 - <<'PY'
+          import base64, os, re, sys
+          env_name = os.environ["ENV_NAME"]
+          out_file = os.environ["OUT_FILE"]
+          raw = os.environ.get(env_name, "")
+          lines = [l.strip() for l in raw.splitlines() if not l.strip().startswith("-----")]
+          cleaned = re.sub(r"\s+", "", "".join(lines))
+          cleaned += "=" * ((4 - len(cleaned) % 4) % 4)
+          try:
+              data = base64.b64decode(cleaned, validate=True)
+          except Exception as e:
+              print(f"::error::{env_name} is not valid Base64 (len={len(cleaned)}): {e}", file=sys.stderr)
+              sys.exit(1)
+          if len(data) < 100:
+              print(f"::error::{env_name} decoded to only {len(data)} bytes; please verify the secret contains the Base64 of the .jks file.", file=sys.stderr)
+              sys.exit(1)
+          with open(out_file, "wb") as f:
+              f.write(data)
+          print(f"Successfully decoded {out_file} ({len(data)} bytes)")
+          PY
+          }
+
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "Using Release Upload Keystore from GitHub Secrets..."
-            echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
+            decode_b64_env RELEASE_KEYSTORE_BASE64 my-upload-key.jks
             export KEYSTORE_PATH="${GITHUB_WORKSPACE}/my-upload-key.jks"
             ./gradlew assembleRelease --no-daemon
             APK_SRC="app/build/outputs/apk/release/app-release.apk"
           else
             if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
               echo "Restoring debug.keystore from DEBUG_KEYSTORE_BASE64 secret..."
-              echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+              decode_b64_env DEBUG_KEYSTORE_BASE64 debug.keystore
             elif [ -f "debug.keystore.base64" ] && [ ! -f "debug.keystore" ]; then
               echo "Decoding project debug.keystore.base64..."
               base64 --decode debug.keystore.base64 > debug.keystore
