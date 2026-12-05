@@ -197,5 +197,27 @@
     <string name="import_paste_btn">解析並匯入</string>
     <string name="import_success_msg">成功匯入 %1$d 筆資料！</string>
     <string name="import_empty_error">未偵測到有效分期列，請確認欄位格式。</string>
+
+    <!-- App Update (GitHub Releases) -->
+    <string name="section_app_update">版本檢查與更新</string>
+    <string name="section_app_update_desc">透過 GitHub Releases 檢查最新版本，有新版時可直接下載 APK 覆蓋升級。</string>
+    <string name="update_current_version">目前版本：v%1$s</string>
+    <string name="update_auto_check_switch">開啟 App 時自動檢查新版本</string>
+    <string name="update_check_btn">立即檢查更新</string>
+    <string name="update_checking">檢查中…</string>
+    <string name="update_up_to_date">目前已是最新版本（%1$s）</string>
+    <string name="update_available_banner">發現新版本 %1$s，可立即下載更新！</string>
+    <string name="update_view_btn">查看並下載</string>
+    <string name="update_dialog_title">發現新版本！</string>
+    <string name="update_release_notes_label">更新內容</string>
+    <string name="update_release_notes_empty">此版本未填寫更新說明。</string>
+    <string name="update_download_apk">下載新版 APK</string>
+    <string name="update_open_release_page">開啟 GitHub Release 頁面</string>
+    <string name="update_later_btn">稍後再說</string>
+    <string name="update_error_invalid_repo">請輸入正確格式：owner/repo（或貼上完整 GitHub 網址）</string>
+    <string name="update_error_not_found">找不到該 Repository 或尚未建立任何正式 Release（請確認 Repo 為公開）</string>
+    <string name="update_error_rate_limit">GitHub API 查詢次數已達上限，請稍後再試</string>
+    <string name="update_error_network">檢查失敗，請確認網路連線後再試</string>
+
     <string name="app_version_footer">分期帳本 v%1$s · Room SQLite + Firebase Sync</string>
 </resources>

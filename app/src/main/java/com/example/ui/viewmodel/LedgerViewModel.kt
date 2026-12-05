@@ -1,6 +1,9 @@
 package com.example.ui.viewmodel
 
+import com.example.BuildConfig
 import com.example.data.local.PreferencesRepository
+import com.example.data.remote.AppUpdateState
+import com.example.data.remote.GitHubReleaseUpdateChecker
 import com.example.data.repository.LedgerRepository
 import com.example.domain.engine.AutoSettlementEngine
 import com.example.domain.engine.FinancialSummaryCalculator
@@ -80,6 +83,12 @@ class LedgerViewModel(
     private var previousAdvanceAllSnapshot: List<InstallmentItem>? = null
     private val _canUndoAdvanceAll = MutableStateFlow(false)
     private var autoSettlementChecked = false
+
+    private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    val updateState: StateFlow<AppUpdateState> = _updateState.asStateFlow()
+
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
     private var remoteSyncJob: Job? = null
 
@@ -484,6 +493,43 @@ class LedgerViewModel(
 
     fun removeCustomCategory(name: String) {
         viewModelScope.launch { preferencesRepository.removeCustomCategory(name) }
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAutoCheckUpdates(enabled) }
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) {
+                _updateState.value = AppUpdateState.Checking
+            }
+            val result = GitHubReleaseUpdateChecker.checkLatestRelease(
+                rawRepoInput = GitHubReleaseUpdateChecker.DEFAULT_GITHUB_REPO,
+                currentVersion = BuildConfig.VERSION_NAME
+            )
+            when (result) {
+                is AppUpdateState.UpdateAvailable -> {
+                    _updateState.value = result
+                    _showUpdateDialog.value = true
+                }
+                else -> {
+                    if (!silent) {
+                        _updateState.value = result
+                    }
+                }
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        if (_updateState.value is AppUpdateState.UpdateAvailable) {
+            _showUpdateDialog.value = true
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _showUpdateDialog.value = false
     }
 
     private fun applyFiltersAndSort(

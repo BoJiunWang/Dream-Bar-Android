@@ -197,5 +197,27 @@
     <string name="import_paste_btn">Parse &amp; Import</string>
     <string name="import_success_msg">Successfully imported %1$d items!</string>
     <string name="import_empty_error">No valid rows found. Check column formatting.</string>
+
+    <!-- App Update (GitHub Releases) -->
+    <string name="section_app_update">App Updates (GitHub Releases)</string>
+    <string name="section_app_update_desc">Check GitHub Releases for newer versions and download the latest APK directly.</string>
+    <string name="update_current_version">Current Version: v%1$s</string>
+    <string name="update_auto_check_switch">Auto-check for updates on launch</string>
+    <string name="update_check_btn">Check for Updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">You are up to date (%1$s)</string>
+    <string name="update_available_banner">New version %1$s is available!</string>
+    <string name="update_view_btn">View &amp; Download</string>
+    <string name="update_dialog_title">Update Available!</string>
+    <string name="update_release_notes_label">Release Notes</string>
+    <string name="update_release_notes_empty">No release notes provided.</string>
+    <string name="update_download_apk">Download Latest APK</string>
+    <string name="update_open_release_page">Open GitHub Release Page</string>
+    <string name="update_later_btn">Later</string>
+    <string name="update_error_invalid_repo">Enter a valid owner/repo slug or GitHub URL</string>
+    <string name="update_error_not_found">Repository or published release not found (make sure repo is public)</string>
+    <string name="update_error_rate_limit">GitHub API rate limit reached. Try again later</string>
+    <string name="update_error_network">Update check failed. Check your network connection</string>
+
     <string name="app_version_footer">Installment Ledger v%1$s · Room SQLite + Firebase Sync</string>
 </resources>
