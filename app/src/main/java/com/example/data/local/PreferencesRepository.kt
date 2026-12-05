@@ -35,6 +35,7 @@ class PreferencesRepository(private val context: Context) {
         val LANGUAGE_TAG = stringPreferencesKey("language_tag")
         val GLOBAL_REMINDER = booleanPreferencesKey("global_reminder_enabled")
         val CUSTOM_CATEGORIES_JSON = stringPreferencesKey("custom_categories_json")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -44,11 +45,13 @@ class PreferencesRepository(private val context: Context) {
             ?: com.example.core.LocaleHelper.getSavedLanguage(context)
         val reminder = prefs[Keys.GLOBAL_REMINDER] ?: true
         val customCategories = decodeCategories(prefs[Keys.CUSTOM_CATEGORIES_JSON])
+        val autoCheck = prefs[Keys.AUTO_CHECK_UPDATES] ?: true
         AppPreferences(
             themeMode = theme,
             language = language,
             globalReminderEnabled = reminder,
-            customCategories = customCategories
+            customCategories = customCategories,
+            autoCheckUpdates = autoCheck
         )
     }
 
@@ -83,6 +86,12 @@ class PreferencesRepository(private val context: Context) {
             val updated = decodeCategories(prefs[Keys.CUSTOM_CATEGORIES_JSON])
                 .filterNot { it.equals(cleaned, ignoreCase = true) }
             prefs[Keys.CUSTOM_CATEGORIES_JSON] = encodeCategories(updated)
+        }
+    }
+
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.AUTO_CHECK_UPDATES] = enabled
         }
     }
 

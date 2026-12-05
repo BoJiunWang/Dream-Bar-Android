@@ -70,11 +70,13 @@ import com.example.core.LocaleHelper
 import com.example.core.configureAppCheck
 import com.example.data.local.LedgerDatabase
 import com.example.data.local.PreferencesRepository
+import com.example.data.remote.AppUpdateState
 import com.example.data.remote.FirestoreLedgerDataSource
 import com.example.data.repository.HybridLedgerRepository
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.InstallmentItem
 import com.example.system.ReminderScheduler
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.BankSettingsDialog
 import com.example.ui.components.ExpressiveFab
 import com.example.ui.components.InstallmentFormDialog
@@ -256,8 +258,18 @@ private fun MainAppScaffold(
 
     val uiState by ledgerViewModel.uiState.collectAsStateWithLifecycle()
     val preferences by ledgerViewModel.preferences.collectAsStateWithLifecycle()
+    val updateState by ledgerViewModel.updateState.collectAsStateWithLifecycle()
+    val showUpdateDialog by ledgerViewModel.showUpdateDialog.collectAsStateWithLifecycle()
 
     val isEnglish = preferences.language == AppLanguage.EN
+
+    var hasCheckedUpdatesOnLaunch by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(preferences.autoCheckUpdates) {
+        if (!hasCheckedUpdatesOnLaunch && preferences.autoCheckUpdates) {
+            hasCheckedUpdatesOnLaunch = true
+            ledgerViewModel.checkForAppUpdate(silent = true)
+        }
+    }
 
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.DASHBOARD) }
     var showInstallmentForm by remember { mutableStateOf(false) }
@@ -499,6 +511,12 @@ private fun MainAppScaffold(
                                         )
                                     }
                                 },
+                                updateState = updateState,
+                                onAutoCheckUpdatesToggle = ledgerViewModel::setAutoCheckUpdates,
+                                onCheckForUpdate = {
+                                    ledgerViewModel.checkForAppUpdate(silent = false)
+                                },
+                                onOpenUpdateDialog = ledgerViewModel::openUpdateDialog,
                                 onPreviewCelebration = ledgerViewModel::previewCelebration,
                                 onImportInstallments = { items ->
                                     ledgerViewModel.importInstallments(items) {}
@@ -575,6 +593,15 @@ private fun MainAppScaffold(
         PayoffCelebrationModal(
             event = activeCelebration,
             onDismiss = ledgerViewModel::dismissCelebration
+        )
+    }
+
+    val availableUpdate = updateState as? AppUpdateState.UpdateAvailable
+    if (showUpdateDialog && availableUpdate != null) {
+        AppUpdateDialog(
+            currentVersion = availableUpdate.currentVersion,
+            release = availableUpdate.release,
+            onDismiss = ledgerViewModel::dismissUpdateDialog
         )
     }
 }

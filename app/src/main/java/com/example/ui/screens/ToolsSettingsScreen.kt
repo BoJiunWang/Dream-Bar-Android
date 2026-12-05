@@ -34,14 +34,17 @@ import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.remote.AppUpdateState
+import com.example.data.remote.UpdateErrorType
 import com.example.domain.engine.ExportImportCodec
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.AppPreferences
@@ -117,6 +122,10 @@ fun ToolsSettingsScreen(
     onDeleteBank: (String, String) -> Unit,
     onAddCustomCategory: (String) -> Unit,
     onDeleteCustomCategory: (String) -> Unit,
+    updateState: AppUpdateState,
+    onAutoCheckUpdatesToggle: (Boolean) -> Unit,
+    onCheckForUpdate: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
     onPreviewCelebration: (CelebrationMode) -> Unit,
     onImportInstallments: (List<InstallmentItem>) -> Unit,
     onImportBanks: (List<BankSetting>) -> Unit,
@@ -955,7 +964,159 @@ fun ToolsSettingsScreen(
                 }
             }
 
-            // 6. 版本號頁尾
+            // 6. GitHub Releases 版本檢查與更新卡片
+            item(key = "app_update_card") {
+                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    ExpressiveSectionHeader(
+                        icon = Icons.Default.SystemUpdate,
+                        title = stringResource(R.string.section_app_update),
+                        subtitle = stringResource(R.string.section_app_update_desc),
+                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        trailing = {
+                            ExpressiveBadge(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                horizontalPadding = 10.dp,
+                                verticalPadding = 4.dp
+                            )
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    ExpressiveSwitchRow(
+                        title = stringResource(R.string.update_auto_check_switch),
+                        checked = preferences.autoCheckUpdates,
+                        onCheckedChange = onAutoCheckUpdatesToggle,
+                        switchModifier = Modifier.testTag("auto_check_updates_switch")
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    val isChecking = updateState is AppUpdateState.Checking
+                    ExpressiveButton(
+                        onClick = onCheckForUpdate,
+                        enabled = !isChecking,
+                        variant = ExpressiveButtonVariant.FILLED,
+                        size = ExpressiveButtonSize.MEDIUM,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("check_update_btn")
+                    ) {
+                        if (isChecking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.update_checking))
+                        } else {
+                            Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.update_check_btn))
+                        }
+                    }
+
+                    when (updateState) {
+                        is AppUpdateState.UpToDate -> {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            ExpressiveSurfacePanel(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                                cornerRadius = 16.dp,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.update_up_to_date, updateState.latestTag),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+
+                        is AppUpdateState.UpdateAvailable -> {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            ExpressiveSurfacePanel(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                cornerRadius = 18.dp,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.update_available_banner,
+                                            updateState.release.tagName
+                                        ),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ExpressiveButton(
+                                        onClick = onOpenUpdateDialog,
+                                        variant = ExpressiveButtonVariant.FILLED,
+                                        size = ExpressiveButtonSize.SMALL,
+                                        modifier = Modifier.testTag("open_update_dialog_btn")
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.update_view_btn),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        is AppUpdateState.Error -> {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            val errorRes = when (updateState.errorType) {
+                                UpdateErrorType.INVALID_REPO -> R.string.update_error_invalid_repo
+                                UpdateErrorType.REPO_OR_RELEASE_NOT_FOUND -> R.string.update_error_not_found
+                                UpdateErrorType.RATE_LIMITED -> R.string.update_error_rate_limit
+                                UpdateErrorType.NETWORK_ERROR -> R.string.update_error_network
+                            }
+                            ExpressiveSurfacePanel(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                                cornerRadius = 16.dp,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(errorRes),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                        }
+
+                        AppUpdateState.Idle, AppUpdateState.Checking -> Unit
+                    }
+                }
+            }
+
+            // 7. 版本號頁尾
             item(key = "version_footer") {
                 Text(
                     text = stringResource(R.string.app_version_footer, BuildConfig.VERSION_NAME),

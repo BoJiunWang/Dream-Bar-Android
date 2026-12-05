@@ -132,7 +132,8 @@ data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.ZH_TW,
     val globalReminderEnabled: Boolean = true,
-    val customCategories: List<String> = emptyList()
+    val customCategories: List<String> = emptyList(),
+    val autoCheckUpdates: Boolean = true
 )
 
 enum class LedgerStatusFilter { ALL, ACTIVE, ALMOST_DONE, PAID_OFF }
