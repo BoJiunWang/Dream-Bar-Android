@@ -1,0 +1,79 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * 檔案層級：Data / Room DAO 資料存取層
+ * 套用模式：Data Access Object (DAO) Pattern
+ * 原生 API：Jetpack Room + Kotlin Flow
+ *
+ * 為什麼這樣設計（Why）：
+ * 所有查詢回傳 Flow 供 Compose 層響應式觀察，所有寫入皆為 suspend 函式於背景執行，
+ * 並以 ownerScope 區隔訪客資料與不同 Google 帳號的本地快取，確保切換帳號零資料污染。
+ */
+@Dao
+interface LedgerDao {
+
+    @Query("SELECT * FROM installments WHERE ownerScope = :ownerScope ORDER BY updatedAt DESC")
+    fun observeInstallments(ownerScope: String): Flow<List<InstallmentEntity>>
+
+    @Query("SELECT * FROM installments WHERE ownerScope = :ownerScope ORDER BY updatedAt DESC")
+    suspend fun getInstallmentsOnce(ownerScope: String): List<InstallmentEntity>
+
+    @Query("SELECT * FROM installments ORDER BY updatedAt DESC")
+    suspend fun getAllInstallmentsForReminder(): List<InstallmentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertInstallment(entity: InstallmentEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertInstallments(entities: List<InstallmentEntity>)
+
+    @Query("DELETE FROM installments WHERE id = :id AND ownerScope = :ownerScope")
+    suspend fun deleteInstallment(id: String, ownerScope: String)
+
+    @Query("DELETE FROM installments WHERE ownerScope = :ownerScope")
+    suspend fun deleteAllInstallmentsForScope(ownerScope: String)
+
+    @Transaction
+    suspend fun replaceInstallmentsForScope(ownerScope: String, entities: List<InstallmentEntity>) {
+        deleteAllInstallmentsForScope(ownerScope)
+        if (entities.isNotEmpty()) {
+            upsertInstallments(entities)
+        }
+    }
+
+    @Query("SELECT * FROM bank_settings WHERE ownerScope = :ownerScope ORDER BY bankName ASC")
+    fun observeBankSettings(ownerScope: String): Flow<List<BankSettingEntity>>
+
+    @Query("SELECT * FROM bank_settings WHERE ownerScope = :ownerScope ORDER BY bankName ASC")
+    suspend fun getBankSettingsOnce(ownerScope: String): List<BankSettingEntity>
+
+    @Query("SELECT * FROM bank_settings ORDER BY bankName ASC")
+    suspend fun getAllBankSettingsForReminder(): List<BankSettingEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBankSetting(entity: BankSettingEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBankSettings(entities: List<BankSettingEntity>)
+
+    @Query("DELETE FROM bank_settings WHERE id = :id AND ownerScope = :ownerScope")
+    suspend fun deleteBankSetting(id: String, ownerScope: String)
+
+    @Query("DELETE FROM bank_settings WHERE ownerScope = :ownerScope")
+    suspend fun deleteAllBankSettingsForScope(ownerScope: String)
+
+    @Transaction
+    suspend fun replaceBankSettingsForScope(ownerScope: String, entities: List<BankSettingEntity>) {
+        deleteAllBankSettingsForScope(ownerScope)
+        if (entities.isNotEmpty()) {
+            upsertBankSettings(entities)
+        }
+    }
+}

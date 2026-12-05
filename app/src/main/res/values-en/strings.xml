@@ -1,0 +1,187 @@
+<resources>
+    <string name="app_name">Installment Ledger</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Overview</string>
+    <string name="nav_ledger">Ledger</string>
+    <string name="nav_ai">AI Scan</string>
+    <string name="nav_tools">Tools</string>
+
+    <!-- Categories -->
+    <string name="cat_electronics">Electronics</string>
+    <string name="cat_appliances">Home &amp; Appliances</string>
+    <string name="cat_travel">Travel &amp; Transit</string>
+    <string name="cat_insurance_medical">Insurance &amp; Medical</string>
+    <string name="cat_education">Education</string>
+    <string name="cat_shopping">Shopping</string>
+    <string name="cat_other">Other</string>
+
+    <!-- Auth & Cloud Sync -->
+    <string name="auth_guest_badge">Local Guest Mode</string>
+    <string name="auth_cloud_synced">Cloud Synced</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="auth_sign_out">Sign Out</string>
+    <string name="auth_migrate_banner_title">%1$d local guest installments found</string>
+    <string name="auth_migrate_banner_desc">Migrate to your Google Cloud Ledger in one tap for multi-device sync.</string>
+    <string name="auth_migrate_action">Migrate Now</string>
+    <string name="auth_migrated_toast">Migrated %1$d installments to cloud!</string>
+    <string name="auth_section_title">Account &amp; Cloud Sync</string>
+    <string name="auth_guest_desc">Stored locally in SQLite. Sign in with Google to enable real-time Firebase Firestore sync.</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">Financial Overview</string>
+    <string name="dashboard_subtitle">Installment cashflow &amp; payoff milestones</string>
+    <string name="kpi_monthly_due">Due This Month</string>
+    <string name="kpi_remaining_debt">Remaining Debt</string>
+    <string name="kpi_payoff_progress">Overall Payoff</string>
+    <string name="kpi_estimated_payoff">Est. Debt-Free</string>
+    <string name="kpi_next_month_freed">Next mo. freed: %1$s</string>
+    <string name="kpi_all_clear">All Paid Off</string>
+    <string name="kpi_active_count">%1$d active · %2$d paid off</string>
+    <string name="chart_donut_title">Remaining Balance Breakdown</string>
+    <string name="chart_dim_bank">Bank</string>
+    <string name="chart_dim_category">Category</string>
+    <string name="chart_dim_item">Item</string>
+    <string name="chart_timeline_title">Projected Remaining Balance</string>
+    <string name="chart_range_12m">12 Months</string>
+    <string name="chart_range_full">Full Term</string>
+    <string name="chart_milestone_label">Paid off this month: %1$s</string>
+    <string name="chart_monthly_payment">Monthly payment: %1$s</string>
+    <string name="bank_summary_title">Bank Statement Summary</string>
+    <string name="bank_summary_manage">Billing Dates</string>
+    <string name="bank_summary_empty">No active installments yet. Tap Add to start tracking.</string>
+    <string name="bank_col_count">%1$d plans</string>
+    <string name="bank_col_closing_due">Close Day %1$s · Due Day %2$s</string>
+    <string name="bank_day_unset">—</string>
+
+    <!-- Ledger -->
+    <string name="ledger_title">Installment Ledger</string>
+    <string name="ledger_add">Add Plan</string>
+    <string name="ledger_search_hint">Search item, bank, or notes…</string>
+    <string name="ledger_filter_all">All</string>
+    <string name="ledger_filter_active">Active</string>
+    <string name="ledger_filter_almost">Almost Done</string>
+    <string name="ledger_filter_paid">Paid Off</string>
+    <string name="ledger_all_banks">All Banks</string>
+    <string name="ledger_advance_all">Advance All -1</string>
+    <string name="ledger_undo">Undo</string>
+    <string name="ledger_advanced_msg">Advanced %1$d active plans by 1 period</string>
+    <string name="ledger_sort_label">Sort</string>
+    <string name="sort_remaining_asc">Remaining: Low to High</string>
+    <string name="sort_remaining_desc">Remaining: High to Low</string>
+    <string name="sort_monthly_desc">Monthly: High to Low</string>
+    <string name="sort_billing_day">Billing Day</string>
+    <string name="sort_purchase_desc">Newest Purchase</string>
+    <string name="ledger_empty_title">No installments yet</string>
+    <string name="ledger_empty_desc">Tap the button below to add manually, or scan a bill with AI.</string>
+    <string name="ledger_period_ratio">%1$d / %2$d left</string>
+    <string name="ledger_per_month">NT$%1$s / mo</string>
+    <string name="ledger_remaining_amount">Left NT$%1$s</string>
+    <string name="ledger_billing_day_badge">Day %1$d</string>
+    <string name="ledger_delete_confirm">Confirm</string>
+    <string name="ledger_cancel">Cancel</string>
+    <string name="ledger_share_card">Share Card</string>
+    <string name="ledger_edit">Edit</string>
+    <string name="ledger_delete">Delete</string>
+    <string name="ledger_minus_one">Minus 1</string>
+    <string name="ledger_plus_one">Plus 1</string>
+
+    <!-- Add/Edit Modal & Bank Settings -->
+    <string name="modal_add_installment">New Installment</string>
+    <string name="modal_edit_installment">Edit Installment</string>
+    <string name="field_item_name">Item Name</string>
+    <string name="field_bank_name">Bank Name</string>
+    <string name="field_total_amount">Total Amount (NT$)</string>
+    <string name="field_total_periods">Total Periods</string>
+    <string name="field_remaining_periods">Remaining Periods</string>
+    <string name="field_amount_per_period">Amount Per Period (NT$)</string>
+    <string name="field_billing_day">Billing Day (1–31)</string>
+    <string name="field_purchase_date">Purchase Date (YYYY-MM-DD)</string>
+    <string name="field_category">Category</string>
+    <string name="field_notes">Notes (Optional)</string>
+    <string name="field_reminder_enabled">Enable 09:00 due-date reminder</string>
+    <string name="action_save">Save</string>
+    <string name="action_close">Close</string>
+    <string name="validation_required">Please enter valid item, bank, amount, and periods</string>
+
+    <string name="bank_modal_title">Bank Statement &amp; Due Dates</string>
+    <string name="bank_field_closing">Closing Day (1–31)</string>
+    <string name="bank_field_due">Due Day (1–31)</string>
+    <string name="bank_add_button">Save Bank Schedule</string>
+    <string name="bank_empty_hint">Configure bank closing and due days for auto-settlement and accurate reminders.</string>
+
+    <!-- Celebration Modal -->
+    <string name="celebrate_new_title">Installment Added!</string>
+    <string name="celebrate_new_sub">Now tracking %1$s (%2$s)</string>
+    <string name="celebrate_single_title">Period Complete!</string>
+    <string name="celebrate_single_sub">%1$s reached period %2$d / %3$d</string>
+    <string name="celebrate_paidoff_title">Completely Paid Off!</string>
+    <string name="celebrate_paidoff_sub">%1$s (NT$%2$s) is now debt-free!</string>
+    <string name="celebrate_btn">Awesome!</string>
+
+    <!-- Share Card Dialog -->
+    <string name="share_card_title">Progress Card (Zero-PII)</string>
+    <string name="share_card_subtitle">Rendered live from today\'s balance, ready for Notion, LINE, or Photos</string>
+    <string name="share_card_light">Light Card</string>
+    <string name="share_card_dark">Dark Card</string>
+    <string name="share_card_action">Share Card Image (PNG)</string>
+
+    <!-- AI Analyzer -->
+    <string name="ai_title">AI Bill Analyzer</string>
+    <string name="ai_subtitle">Upload PDF, Office docs, or bill screenshots to extract installments and ask questions</string>
+    <string name="ai_pick_document">Pick Document (PDF / Office)</string>
+    <string name="ai_pick_photo">Pick Bill Photo / Screenshot</string>
+    <string name="ai_analyzing">Gemini is analyzing your statement and extracting installments…</string>
+    <string name="ai_summary_title">Document Summary</string>
+    <string name="ai_highlights_title">Key Highlights</string>
+    <string name="ai_extracted_title">Extracted Installments (%1$d)</string>
+    <string name="ai_no_installments">No installment plans detected in this file. You can still ask questions below.</string>
+    <string name="ai_import_selected">Import Selected (%1$d)</string>
+    <string name="ai_imported_toast">Imported %1$d installments into ledger!</string>
+    <string name="ai_chat_title">Document Q&amp;A</string>
+    <string name="ai_chat_hint">Ask anything about this statement…</string>
+    <string name="ai_send">Send</string>
+    <string name="ai_file_too_large">File exceeds the 20 MB limit. Please try a smaller file.</string>
+    <string name="ai_retry">Retry</string>
+    <string name="ai_clear_doc">Change File</string>
+
+    <!-- Tools, Export & Settings -->
+    <string name="tools_title">Tools, Reminders &amp; Settings</string>
+    <string name="section_appearance">Appearance &amp; Language</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="language_label">Display Language</string>
+    <string name="lang_zh_tw">繁體中文</string>
+    <string name="lang_en">English</string>
+
+    <string name="section_reminders">Payment Reminders &amp; Calendar</string>
+    <string name="reminder_global_switch">Daily 09:00 Payment Reminders</string>
+    <string name="reminder_global_desc">Notify locally at 09:00 the day before and on each due date</string>
+    <string name="reminder_permission_grant">Grant Notification Permission</string>
+    <string name="reminder_permission_granted">Notifications Permitted</string>
+    <string name="reminder_test_btn">Send Test Notification</string>
+    <string name="reminder_test_sent">Test notification dispatched!</string>
+    <string name="reminder_export_ics">Export All to Calendar (.ics)</string>
+    <string name="notification_channel_name">Installment Due Reminders</string>
+    <string name="notification_channel_desc">09:00 notifications on the day before and day of due dates</string>
+    <string name="test_notif_title">Installment Ledger Test</string>
+    <string name="test_notif_body">Your daily 09:00 payment reminder is working properly!</string>
+    <string name="reminder_due_today_title">Due Today: %1$s</string>
+    <string name="reminder_due_tomorrow_title">Due Tomorrow: %1$s</string>
+    <string name="reminder_due_body">%1$s · NT$%2$s due (%3$d periods left)</string>
+
+    <string name="section_export">Google Sheets &amp; Backups</string>
+    <string name="export_formula_toggle">Include Google Sheets Formulas</string>
+    <string name="export_copy_tsv">Copy TSV for Sheets</string>
+    <string name="export_tsv_copied">TSV copied to clipboard!</string>
+    <string name="export_csv">Share UTF-8 CSV</string>
+    <string name="export_json">Export JSON Backup</string>
+    <string name="import_json">Restore from JSON</string>
+    <string name="import_paste_title">Batch Paste Import (TSV / CSV)</string>
+    <string name="import_paste_hint">Columns: Item, Bank, TotalAmount, TotalPeriods, Remaining, BillingDay</string>
+    <string name="import_paste_btn">Parse &amp; Import</string>
+    <string name="import_success_msg">Successfully imported %1$d items!</string>
+    <string name="import_empty_error">No valid rows found. Check column formatting.</string>
+    <string name="app_version_footer">Installment Ledger v%1$s · Room SQLite + Firebase Sync</string>
+</resources>

@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "UserLedgerProfile": {
+      "title": "User Ledger Profile",
+      "description": "Per-user ledger preferences and metadata stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "globalReminderEnabled": {
+          "type": "boolean",
+          "description": "Whether daily 09:00 due-date reminders are enabled."
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["SYSTEM", "LIGHT", "DARK"],
+          "description": "Preferred UI theme mode."
+        },
+        "languageTag": {
+          "type": "string",
+          "enum": ["zh-TW", "en", "system"],
+          "description": "Preferred display language tag."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "createdAt", "updatedAt"]
+    },
+    "InstallmentItem": {
+      "title": "Installment Item",
+      "description": "A personal credit card installment record belonging to a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "itemName": {
+          "type": "string",
+          "description": "Name of the purchased item or installment plan."
+        },
+        "bankName": {
+          "type": "string",
+          "description": "Issuing bank name."
+        },
+        "totalAmount": {
+          "type": "integer",
+          "description": "Total installment amount in TWD."
+        },
+        "totalPeriods": {
+          "type": "integer",
+          "description": "Total number of installment periods."
+        },
+        "remainingPeriods": {
+          "type": "integer",
+          "description": "Remaining unpaid periods."
+        },
+        "amountPerPeriod": {
+          "type": "integer",
+          "description": "Amount due per billing period."
+        },
+        "billingDay": {
+          "type": "integer",
+          "description": "Monthly billing day (1 to 31)."
+        },
+        "purchaseDate": {
+          "type": "string",
+          "description": "Purchase date in YYYY-MM-DD format."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "ELECTRONICS",
+            "APPLIANCES",
+            "TRAVEL",
+            "INSURANCE_MEDICAL",
+            "EDUCATION",
+            "SHOPPING",
+            "OTHER"
+          ],
+          "description": "Installment spending category."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user notes."
+        },
+        "reminderEnabled": {
+          "type": "boolean",
+          "description": "Whether payment reminders are enabled for this installment."
+        },
+        "lastAutoSettledCycle": {
+          "type": "string",
+          "description": "Optional YYYY-MM cycle key of the last automatic period deduction."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "itemName",
+        "bankName",
+        "totalAmount",
+        "totalPeriods",
+        "remainingPeriods",
+        "amountPerPeriod",
+        "billingDay",
+        "purchaseDate",
+        "category",
+        "notes",
+        "reminderEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BankSetting": {
+      "title": "Bank Setting",
+      "description": "Credit card statement closing day and payment due day per bank.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "bankName": {
+          "type": "string",
+          "description": "Bank display name."
+        },
+        "statementClosingDay": {
+          "type": "integer",
+          "description": "Monthly statement closing day (1 to 31)."
+        },
+        "paymentDueDay": {
+          "type": "integer",
+          "description": "Monthly payment due day (1 to 31)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "bankName",
+        "statementClosingDay",
+        "paymentDueDay",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserLedgerProfile" },
+      "description": "Per-user ledger preferences and account document."
+    },
+    "/users/{userId}/installments/{installmentId}": {
+      "schema": { "$ref": "#/entities/InstallmentItem" },
+      "description": "Per-user credit card installment plans."
+    },
+    "/users/{userId}/bankSettings/{bankSettingId}": {
+      "schema": { "$ref": "#/entities/BankSetting" },
+      "description": "Per-user bank statement closing and payment due day settings."
+    }
+  }
+}
