@@ -1,0 +1,187 @@
+<resources>
+    <string name="app_name">分期帳本</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">總覽</string>
+    <string name="nav_ledger">帳本</string>
+    <string name="nav_ai">AI 解析</string>
+    <string name="nav_tools">工具設定</string>
+
+    <!-- Categories -->
+    <string name="cat_electronics">3C電子</string>
+    <string name="cat_appliances">家電家具</string>
+    <string name="cat_travel">交通旅遊</string>
+    <string name="cat_insurance_medical">保險醫療</string>
+    <string name="cat_education">教育進修</string>
+    <string name="cat_shopping">購物消費</string>
+    <string name="cat_other">其他</string>
+
+    <!-- Auth & Cloud Sync -->
+    <string name="auth_guest_badge">訪客本地模式</string>
+    <string name="auth_cloud_synced">雲端已同步</string>
+    <string name="auth_sign_in_google">使用 Google 登入</string>
+    <string name="auth_sign_out">登出帳號</string>
+    <string name="auth_migrate_banner_title">偵測到 %1$d 筆本地訪客分期紀錄</string>
+    <string name="auth_migrate_banner_desc">一鍵遷移至您的 Google 雲端帳本，跨裝置即時同步不遺失。</string>
+    <string name="auth_migrate_action">一鍵遷移</string>
+    <string name="auth_migrated_toast">已成功遷移 %1$d 筆分期至雲端帳本！</string>
+    <string name="auth_section_title">帳號與雲端同步</string>
+    <string name="auth_guest_desc">目前資料儲存在本機 SQLite。登入 Google 帳號即可啟用 Firebase Firestore 跨裝置即時同步。</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">財務總覽</string>
+    <string name="dashboard_subtitle">信用卡分期現金流與清償進度</string>
+    <string name="kpi_monthly_due">本月應繳總額</string>
+    <string name="kpi_remaining_debt">剩餘負債總額</string>
+    <string name="kpi_payoff_progress">整體清償進度</string>
+    <string name="kpi_estimated_payoff">預估全數繳清</string>
+    <string name="kpi_next_month_freed">下月將釋放 %1$s</string>
+    <string name="kpi_all_clear">已全數繳清</string>
+    <string name="kpi_active_count">進行中 %1$d 筆 · 已結清 %2$d 筆</string>
+    <string name="chart_donut_title">剩餘負債分佈</string>
+    <string name="chart_dim_bank">銀行</string>
+    <string name="chart_dim_category">分類</string>
+    <string name="chart_dim_item">項目</string>
+    <string name="chart_timeline_title">未來剩餘餘額曲線</string>
+    <string name="chart_range_12m">12 個月</string>
+    <string name="chart_range_full">完整期程</string>
+    <string name="chart_milestone_label">本月繳清：%1$s</string>
+    <string name="chart_monthly_payment">該月應繳：%1$s</string>
+    <string name="bank_summary_title">各銀行帳單彙整</string>
+    <string name="bank_summary_manage">管理結帳日</string>
+    <string name="bank_summary_empty">尚無進行中分期，點擊「新增分期」開始記錄您的帳本。</string>
+    <string name="bank_col_count">%1$d 筆</string>
+    <string name="bank_col_closing_due">結帳 %1$s 日 · 扣款 %2$s 日</string>
+    <string name="bank_day_unset">未設</string>
+
+    <!-- Ledger -->
+    <string name="ledger_title">分期帳本</string>
+    <string name="ledger_add">新增分期</string>
+    <string name="ledger_search_hint">搜尋項目名稱、銀行或備註…</string>
+    <string name="ledger_filter_all">全部</string>
+    <string name="ledger_filter_active">分期中</string>
+    <string name="ledger_filter_almost">即將繳清</string>
+    <string name="ledger_filter_paid">已繳清</string>
+    <string name="ledger_all_banks">所有銀行</string>
+    <string name="ledger_advance_all">全部 -1 期</string>
+    <string name="ledger_undo">復原</string>
+    <string name="ledger_advanced_msg">已將 %1$d 筆進行中分期推進一期</string>
+    <string name="ledger_sort_label">排序</string>
+    <string name="sort_remaining_asc">剩餘期數少到多</string>
+    <string name="sort_remaining_desc">剩餘期數多到少</string>
+    <string name="sort_monthly_desc">月繳金額高到低</string>
+    <string name="sort_billing_day">帳單日先後</string>
+    <string name="sort_purchase_desc">購買日期最新</string>
+    <string name="ledger_empty_title">尚未建立分期項目</string>
+    <string name="ledger_empty_desc">點擊右下角按鈕手動新增，或前往「AI 解析」直接匯入信用卡帳單。</string>
+    <string name="ledger_period_ratio">剩餘 %1$d / %2$d 期</string>
+    <string name="ledger_per_month">NT$%1$s / 期</string>
+    <string name="ledger_remaining_amount">餘額 NT$%1$s</string>
+    <string name="ledger_billing_day_badge">每月 %1$d 日</string>
+    <string name="ledger_delete_confirm">確認刪除</string>
+    <string name="ledger_cancel">取消</string>
+    <string name="ledger_share_card">分享卡片</string>
+    <string name="ledger_edit">編輯</string>
+    <string name="ledger_delete">刪除</string>
+    <string name="ledger_minus_one">減一期</string>
+    <string name="ledger_plus_one">加一期</string>
+
+    <!-- Add/Edit Modal & Bank Settings -->
+    <string name="modal_add_installment">新增分期項目</string>
+    <string name="modal_edit_installment">編輯分期項目</string>
+    <string name="field_item_name">項目名稱</string>
+    <string name="field_bank_name">發卡銀行</string>
+    <string name="field_total_amount">分期總金額 (NT$)</string>
+    <string name="field_total_periods">總期數</string>
+    <string name="field_remaining_periods">剩餘期數</string>
+    <string name="field_amount_per_period">每期金額 (NT$)</string>
+    <string name="field_billing_day">每月帳單日 (1–31)</string>
+    <string name="field_purchase_date">消費日期 (YYYY-MM-DD)</string>
+    <string name="field_category">消費分類</string>
+    <string name="field_notes">備註（選填）</string>
+    <string name="field_reminder_enabled">啟用此筆 09:00 繳款提醒</string>
+    <string name="action_save">儲存</string>
+    <string name="action_close">關閉</string>
+    <string name="validation_required">請填寫完整名稱、銀行與有效金額期數</string>
+
+    <string name="bank_modal_title">銀行結帳與扣款日設定</string>
+    <string name="bank_field_closing">結帳日 (1–31)</string>
+    <string name="bank_field_due">扣款日 (1–31)</string>
+    <string name="bank_add_button">儲存銀行設定</string>
+    <string name="bank_empty_hint">尚未設定任何銀行結帳日，設定後可自動扣期與精準提醒。</string>
+
+    <!-- Celebration Modal -->
+    <string name="celebrate_new_title">新分期已入帳！</string>
+    <string name="celebrate_new_sub">已開始追蹤 %1$s（%2$s）</string>
+    <string name="celebrate_single_title">又完成一期啦！</string>
+    <string name="celebrate_single_sub">%1$s 已推進至第 %2$d / %3$d 期</string>
+    <string name="celebrate_paidoff_title">恭喜全數繳清！</string>
+    <string name="celebrate_paidoff_sub">%1$s 總計 NT$%2$s 已徹底自由！</string>
+    <string name="celebrate_btn">太棒了！</string>
+
+    <!-- Share Card Dialog -->
+    <string name="share_card_title">分期進度卡片（無個資）</string>
+    <string name="share_card_subtitle">依今日狀態即時繪製，可直接分享至 Notion、LINE 或相簿</string>
+    <string name="share_card_light">淺色卡片</string>
+    <string name="share_card_dark">深色卡片</string>
+    <string name="share_card_action">分享卡片圖片 (PNG)</string>
+
+    <!-- AI Analyzer -->
+    <string name="ai_title">AI 帳單解析</string>
+    <string name="ai_subtitle">上傳信用卡帳單 PDF、Office 檔或截圖，自動擷取分期並支援多輪問答</string>
+    <string name="ai_pick_document">選取文件 (PDF / Office)</string>
+    <string name="ai_pick_photo">選取帳單照片／截圖</string>
+    <string name="ai_analyzing">Gemini 正在解析文件並擷取分期明細…</string>
+    <string name="ai_summary_title">文件摘要</string>
+    <string name="ai_highlights_title">關鍵重點</string>
+    <string name="ai_extracted_title">擷取到的分期清單（%1$d 筆）</string>
+    <string name="ai_no_installments">此文件中未偵測到分期付款項目，您仍可在下方針對帳單細節提問。</string>
+    <string name="ai_import_selected">匯入已勾選（%1$d 筆）</string>
+    <string name="ai_imported_toast">已批次匯入 %1$d 筆分期至帳本！</string>
+    <string name="ai_chat_title">文件多輪問答</string>
+    <string name="ai_chat_hint">針對這份帳單提問（例如：最低應繳金額是多少？）</string>
+    <string name="ai_send">送出</string>
+    <string name="ai_file_too_large">檔案超過 20 MB 上限，請壓縮後重試。</string>
+    <string name="ai_retry">重新嘗試</string>
+    <string name="ai_clear_doc">更換文件</string>
+
+    <!-- Tools, Export & Settings -->
+    <string name="tools_title">匯出、提醒與設定</string>
+    <string name="section_appearance">外觀與雙語介面</string>
+    <string name="theme_system">跟隨系統</string>
+    <string name="theme_light">淺色</string>
+    <string name="theme_dark">深色</string>
+    <string name="language_label">介面語言</string>
+    <string name="lang_zh_tw">繁體中文</string>
+    <string name="lang_en">English</string>
+
+    <string name="section_reminders">繳款提醒與行事曆</string>
+    <string name="reminder_global_switch">啟用每日 09:00 繳款提醒</string>
+    <string name="reminder_global_desc">於各銀行扣款日前一天與當天早上 09:00 發送本機通知</string>
+    <string name="reminder_permission_grant">授權通知權限</string>
+    <string name="reminder_permission_granted">通知權限已啟用</string>
+    <string name="reminder_test_btn">發送測試通知</string>
+    <string name="reminder_test_sent">已發送測試通知，請查看狀態列！</string>
+    <string name="reminder_export_ics">匯出全部至行事曆 (.ics)</string>
+    <string name="notification_channel_name">分期繳款提醒</string>
+    <string name="notification_channel_desc">信用卡分期扣款日前一天與當天 09:00 通知</string>
+    <string name="test_notif_title">分期帳本測試通知</string>
+    <string name="test_notif_body">您的每日 09:00 繳款提醒已正常運作！</string>
+    <string name="reminder_due_today_title">今日扣款提醒：%1$s</string>
+    <string name="reminder_due_tomorrow_title">明日扣款提醒：%1$s</string>
+    <string name="reminder_due_body">%1$s 本期應繳 NT$%2$s（剩餘 %3$d 期）</string>
+
+    <string name="section_export">Google Sheets 整合與備份</string>
+    <string name="export_formula_toggle">含 Google Sheets 動態公式</string>
+    <string name="export_copy_tsv">複製 TSV（貼上試算表）</string>
+    <string name="export_tsv_copied">已複製 TSV 到剪貼簿！</string>
+    <string name="export_csv">分享 UTF-8 CSV</string>
+    <string name="export_json">匯出 JSON 備份</string>
+    <string name="import_json">從 JSON 檔案還原</string>
+    <string name="import_paste_title">多列貼上批次匯入（TSV / CSV）</string>
+    <string name="import_paste_hint">每列格式：項目名稱, 銀行, 總金額, 總期數, 剩餘期數, 帳單日</string>
+    <string name="import_paste_btn">解析並匯入</string>
+    <string name="import_success_msg">成功匯入 %1$d 筆資料！</string>
+    <string name="import_empty_error">未偵測到有效分期列，請確認欄位格式。</string>
+    <string name="app_version_footer">分期帳本 v%1$s · Room SQLite + Firebase Sync</string>
+</resources>

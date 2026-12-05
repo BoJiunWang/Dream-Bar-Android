@@ -1,0 +1,6 @@
+{
+  "name": "分期帳本",
+  "description": "個人信用卡分期付款管理、財務視覺化儀表板、AI 帳單解析與繳款提醒的原生 Android 應用。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

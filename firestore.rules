@@ -1,0 +1,253 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCategory(category) {
+      return category in [
+        'ELECTRONICS',
+        'APPLIANCES',
+        'TRAVEL',
+        'INSURANCE_MEDICAL',
+        'EDUCATION',
+        'SHOPPING',
+        'OTHER'
+      ];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             (!('globalReminderEnabled' in data) || data.globalReminderEnabled is bool) &&
+             (!('themeMode' in data) || (data.themeMode is string && data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'])) &&
+             (!('languageTag' in data) || (data.languageTag is string && data.languageTag in ['zh-TW', 'en', 'system'])) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidInstallment(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.itemName is string &&
+             data.itemName.size() >= 1 &&
+             data.itemName.size() <= 120 &&
+             data.bankName is string &&
+             data.bankName.size() >= 1 &&
+             data.bankName.size() <= 60 &&
+             data.totalAmount is int &&
+             data.totalAmount > 0 &&
+             data.totalAmount <= 100000000 &&
+             data.totalPeriods is int &&
+             data.totalPeriods >= 1 &&
+             data.totalPeriods <= 360 &&
+             data.remainingPeriods is int &&
+             data.remainingPeriods >= 0 &&
+             data.remainingPeriods <= data.totalPeriods &&
+             data.amountPerPeriod is int &&
+             data.amountPerPeriod >= 0 &&
+             data.amountPerPeriod <= 100000000 &&
+             data.billingDay is int &&
+             data.billingDay >= 1 &&
+             data.billingDay <= 31 &&
+             data.purchaseDate is string &&
+             data.purchaseDate.size() >= 1 &&
+             data.purchaseDate.size() <= 20 &&
+             data.category is string &&
+             isValidCategory(data.category) &&
+             data.notes is string &&
+             data.notes.size() <= 500 &&
+             data.reminderEnabled is bool &&
+             (!('lastAutoSettledCycle' in data) || (data.lastAutoSettledCycle is string && data.lastAutoSettledCycle.size() <= 20)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidBankSetting(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.bankName is string &&
+             data.bankName.size() >= 1 &&
+             data.bankName.size() <= 60 &&
+             data.statementClosingDay is int &&
+             data.statementClosingDay >= 1 &&
+             data.statementClosingDay <= 31 &&
+             data.paymentDueDay is int &&
+             data.paymentDueDay >= 1 &&
+             data.paymentDueDay <= 31 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId',
+                         'globalReminderEnabled',
+                         'themeMode',
+                         'languageTag',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'globalReminderEnabled',
+                         'themeMode',
+                         'languageTag',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /installments/{installmentId} {
+        allow get: if isOwner(userId) && isValidId(installmentId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(installmentId) &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'itemName',
+                           'bankName',
+                           'totalAmount',
+                           'totalPeriods',
+                           'remainingPeriods',
+                           'amountPerPeriod',
+                           'billingDay',
+                           'purchaseDate',
+                           'category',
+                           'notes',
+                           'reminderEnabled',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'itemName',
+                           'bankName',
+                           'totalAmount',
+                           'totalPeriods',
+                           'remainingPeriods',
+                           'amountPerPeriod',
+                           'billingDay',
+                           'purchaseDate',
+                           'category',
+                           'notes',
+                           'reminderEnabled',
+                           'lastAutoSettledCycle',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidInstallment(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(installmentId) &&
+                         isValidInstallment(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'itemName',
+                           'bankName',
+                           'totalAmount',
+                           'totalPeriods',
+                           'remainingPeriods',
+                           'amountPerPeriod',
+                           'billingDay',
+                           'purchaseDate',
+                           'category',
+                           'notes',
+                           'reminderEnabled',
+                           'lastAutoSettledCycle',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(installmentId);
+      }
+
+      match /bankSettings/{bankSettingId} {
+        allow get: if isOwner(userId) && isValidId(bankSettingId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(bankSettingId) &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'bankName',
+                           'statementClosingDay',
+                           'paymentDueDay',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'bankName',
+                           'statementClosingDay',
+                           'paymentDueDay',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidBankSetting(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(bankSettingId) &&
+                         isValidBankSetting(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'bankName',
+                           'statementClosingDay',
+                           'paymentDueDay',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(bankSettingId);
+      }
+    }
+  }
+}
