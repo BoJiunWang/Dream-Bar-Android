@@ -72,7 +72,7 @@
     <string name="sort_billing_day">帳單日先後</string>
     <string name="sort_purchase_desc">購買日期最新</string>
     <string name="ledger_empty_title">尚未建立分期項目</string>
-    <string name="ledger_empty_desc">點擊右下角按鈕手動新增，或前往「AI 解析」直接匯入信用卡帳單。</string>
+    <string name="ledger_empty_desc">點擊右下角「+」按鈕新增第一筆分期，或前往「工具設定」批次匯入。</string>
     <string name="ledger_period_ratio">剩餘 %1$d / %2$d 期</string>
     <string name="ledger_per_month">NT$%1$s / 期</string>
     <string name="ledger_remaining_amount">餘額 NT$%1$s</string>
@@ -127,8 +127,9 @@
     <string name="celebrate_single_sub">%1$s 已推進至第 %2$d / %3$d 期</string>
     <string name="celebrate_paidoff_title">恭喜全數繳清！</string>
     <string name="celebrate_paidoff_sub">%1$s 總計 NT$%2$s 已徹底自由！</string>
+    <string name="celebrate_btn_new">加油！</string>
     <string name="celebrate_btn">太棒了！</string>
-    <string name="section_animations_preview">慶祝動效預覽</string>
+    <string name="section_animations_preview">動畫預覽</string>
     <string name="anim_preview_new">新增分期</string>
     <string name="anim_preview_single">單期完成</string>
     <string name="anim_preview_paidoff">全數繳清煙火</string>
@@ -166,14 +167,20 @@
     <string name="reminder_due_tomorrow_title">明日扣款提醒：%1$s</string>
     <string name="reminder_due_body">%1$s 本期應繳 NT$%2$s（剩餘 %3$d 期）</string>
 
-    <string name="section_export">Google Sheets 整合與備份</string>
+    <string name="section_export">試算表匯出與資料備份</string>
+    <string name="export_sheets_title">匯出至 Google Sheets / Excel</string>
+    <string name="export_sheets_desc">用於電腦端試算表統計、年度財務分析或列印；可選擇是否自動帶入每期金額與餘額公式。</string>
     <string name="export_formula_toggle">含 Google Sheets 動態公式</string>
-    <string name="export_copy_tsv">複製 TSV（貼上試算表）</string>
-    <string name="export_tsv_copied">已複製 TSV 到剪貼簿！</string>
-    <string name="export_csv">分享 UTF-8 CSV</string>
-    <string name="export_json">匯出 JSON 備份</string>
-    <string name="import_json">從 JSON 檔案還原</string>
-    <string name="import_paste_title">多列貼上批次匯入（TSV / CSV）</string>
+    <string name="export_copy_tsv">複製 TSV</string>
+    <string name="export_tsv_copied">已複製 TSV，可直接貼至 Google Sheets！</string>
+    <string name="export_csv">分享 CSV</string>
+    <string name="export_backup_title">完整備份與還原（JSON）</string>
+    <string name="export_backup_desc">將所有分期明細與銀行結帳日打包成單一備份檔，供換機、離線封存或跨帳號移轉還原。</string>
+    <string name="export_json">匯出備份</string>
+    <string name="import_json">還原備份</string>
+    <string name="import_paste_title">從試算表批次貼上匯入</string>
+    <string name="import_paste_desc">直接複製 Excel 或 Google Sheets 的多列資料貼上，一次建立多筆分期免逐筆手打。</string>
+    <string name="import_paste_sample_btn">帶入範例</string>
     <string name="import_paste_hint">每列格式：項目名稱, 銀行, 總金額, 總期數, 剩餘期數, 帳單日</string>
     <string name="import_paste_btn">解析並匯入</string>
     <string name="import_success_msg">成功匯入 %1$d 筆資料！</string>
