@@ -18,6 +18,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.R
+import com.example.core.LocaleHelper
 import com.example.data.local.LedgerDatabase
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.toDomain
@@ -86,7 +87,8 @@ object NotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_ledger)
+            .setColor(0xFF0F5B61.toInt())
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -197,6 +199,7 @@ class PaymentReminderWorker(
             todayDay
         )
 
+        val localizedContext = LocaleHelper.wrapContext(applicationContext, prefs.language)
         val fmt = NumberFormat.getNumberInstance(Locale.US)
         items.forEachIndexed { idx, item ->
             val configuredDue = bankMap[item.bankName.trim()]?.paymentDueDay ?: item.billingDay
@@ -215,18 +218,18 @@ class PaymentReminderWorker(
             }
 
             val title = if (dispatchTag == "due_today") {
-                applicationContext.getString(R.string.reminder_due_today_title, item.bankName)
+                localizedContext.getString(R.string.reminder_due_today_title, item.bankName)
             } else {
-                applicationContext.getString(R.string.reminder_due_tomorrow_title, item.bankName)
+                localizedContext.getString(R.string.reminder_due_tomorrow_title, item.bankName)
             }
-            val body = applicationContext.getString(
+            val body = localizedContext.getString(
                 R.string.reminder_due_body,
                 item.itemName,
                 fmt.format(item.amountPerPeriod),
                 item.remainingPeriods
             )
 
-            if (NotificationHelper.sendNotification(applicationContext, 3000 + idx, title, body)) {
+            if (NotificationHelper.sendNotification(localizedContext, 3000 + idx, title, body)) {
                 NotificationHelper.markDispatched(applicationContext, dedupKey)
             }
         }

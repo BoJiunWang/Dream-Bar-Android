@@ -317,13 +317,21 @@ fun ToolsSettingsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = preferences.language == AppLanguage.ZH_TW,
-                                onClick = { onLanguageChange(AppLanguage.ZH_TW) },
+                                onClick = {
+                                    if (preferences.language != AppLanguage.ZH_TW) {
+                                        onLanguageChange(AppLanguage.ZH_TW)
+                                    }
+                                },
                                 label = { Text(stringResource(R.string.lang_zh_tw)) },
                                 modifier = Modifier.testTag("lang_zh_tw_chip")
                             )
                             FilterChip(
                                 selected = preferences.language == AppLanguage.EN,
-                                onClick = { onLanguageChange(AppLanguage.EN) },
+                                onClick = {
+                                    if (preferences.language != AppLanguage.EN) {
+                                        onLanguageChange(AppLanguage.EN)
+                                    }
+                                },
                                 label = { Text(stringResource(R.string.lang_en)) },
                                 modifier = Modifier.testTag("lang_en_chip")
                             )
@@ -387,7 +395,9 @@ fun ToolsSettingsScreen(
                             if (!hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 Button(
                                     onClick = {
-                                        notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        runCatching {
+                                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -552,7 +562,9 @@ fun ToolsSettingsScreen(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    jsonImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                                    runCatching {
+                                        jsonImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                                    }
                                 },
                                 modifier = Modifier.weight(1f)
                             ) {
