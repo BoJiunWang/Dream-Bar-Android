@@ -23,11 +23,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -377,36 +377,32 @@ fun RemainingBalanceAreaChartCard(
                 modifier = Modifier.padding(vertical = 24.dp)
             )
         } else {
-            // 選中點位詳細資訊卡（Expressive Tonal Container）
+            // 選中點位詳細資訊卡（共用 ExpressiveSurfacePanel + ExpressiveBadge）
             if (activePoint != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth()
+                ExpressiveSurfacePanel(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primaryContainer
-                            ) {
-                                Text(
-                                    text = activePoint.monthLabel,
-                                    style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                )
-                            }
-                            Text(
-                                text = "NT$${numFmt.format(activePoint.remainingBalance)}",
-                                style = monoNumericStyle(fontSizeSp = 17f, fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressiveBadge(
+                            text = activePoint.monthLabel,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            textStyle = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
+                            horizontalPadding = 10.dp,
+                            verticalPadding = 3.dp
+                        )
+                        Text(
+                            text = "NT$${numFmt.format(activePoint.remainingBalance)}",
+                            style = monoNumericStyle(fontSizeSp = 17f, fontWeight = FontWeight.ExtraBold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = stringResource(
@@ -428,7 +424,6 @@ fun RemainingBalanceAreaChartCard(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
                     }
                 }
             }

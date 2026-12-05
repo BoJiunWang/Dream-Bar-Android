@@ -8,14 +8,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -23,7 +20,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Dashboard
@@ -32,8 +28,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -82,6 +76,7 @@ import com.example.domain.model.AppLanguage
 import com.example.domain.model.InstallmentItem
 import com.example.system.ReminderScheduler
 import com.example.ui.components.BankSettingsDialog
+import com.example.ui.components.ExpressiveFab
 import com.example.ui.components.InstallmentFormDialog
 import com.example.ui.components.PayoffCelebrationModal
 import com.example.ui.components.ShareCardDialog
@@ -354,43 +349,15 @@ private fun MainAppScaffold(
             },
             floatingActionButton = {
                 if (currentDestination == AppDestination.LEDGER || currentDestination == AppDestination.DASHBOARD) {
-                    val fabInteraction = remember { MutableInteractionSource() }
-                    val fabPressed by fabInteraction.collectIsPressedAsState()
-                    val fabRadius by animateDpAsState(
-                        targetValue = if (fabPressed) 28.dp else 20.dp,
-                        animationSpec = motion.fastSpatialSpec(),
-                        label = "fab_morph_radius"
-                    )
-                    val fabScale by animateFloatAsState(
-                        targetValue = if (fabPressed) 0.94f else 1f,
-                        animationSpec = motion.fastSpatialSpec(),
-                        label = "fab_morph_scale"
-                    )
-                    FloatingActionButton(
+                    ExpressiveFab(
                         onClick = {
                             editingInstallment = null
                             showInstallmentForm = true
                         },
-                        shape = RoundedCornerShape(fabRadius),
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        elevation = FloatingActionButtonDefaults.elevation(
-                            defaultElevation = 4.dp,
-                            pressedElevation = 2.dp
-                        ),
-                        interactionSource = fabInteraction,
-                        modifier = Modifier
-                            .graphicsLayer {
-                                scaleX = fabScale
-                                scaleY = fabScale
-                            }
-                            .testTag("fab_add_installment")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = stringResource(R.string.ledger_add)
-                        )
-                    }
+                        icon = Icons.Default.Add,
+                        contentDescription = stringResource(R.string.ledger_add),
+                        modifier = Modifier.testTag("fab_add_installment")
+                    )
                 }
             }
         ) { innerPadding ->
@@ -463,6 +430,7 @@ private fun MainAppScaffold(
 
                             AppDestination.LEDGER -> LedgerScreen(
                                 uiState = uiState,
+                                isEnglish = isEnglish,
                                 onSearchChange = ledgerViewModel::updateSearchQuery,
                                 onBankFilterChange = ledgerViewModel::updateSelectedBank,
                                 onStatusFilterChange = ledgerViewModel::updateStatusFilter,
@@ -515,6 +483,22 @@ private fun MainAppScaffold(
                                 onGlobalReminderToggle = ledgerViewModel::setGlobalReminderEnabled,
                                 onManageBanksClick = { showBankSettings = true },
                                 onDeleteBank = handleDeleteBank,
+                                onAddCustomCategory = { catName ->
+                                    ledgerViewModel.addCustomCategory(catName)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.custom_category_added_toast, catName)
+                                        )
+                                    }
+                                },
+                                onDeleteCustomCategory = { catName ->
+                                    ledgerViewModel.removeCustomCategory(catName)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.custom_category_deleted_toast, catName)
+                                        )
+                                    }
+                                },
                                 onPreviewCelebration = ledgerViewModel::previewCelebration,
                                 onImportInstallments = { items ->
                                     ledgerViewModel.importInstallments(items) {}
@@ -538,6 +522,8 @@ private fun MainAppScaffold(
             initialItem = editingInstallment,
             existingBanks = uiState.availableBanks,
             bankSettings = uiState.bankSettings,
+            customCategories = uiState.customCategories,
+            isEnglish = isEnglish,
             onDismiss = { showInstallmentForm = false },
             onSave = { item, isNew ->
                 ledgerViewModel.saveInstallment(item, isNew) {

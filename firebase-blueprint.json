@@ -79,16 +79,7 @@
         },
         "category": {
           "type": "string",
-          "enum": [
-            "ELECTRONICS",
-            "APPLIANCES",
-            "TRAVEL",
-            "INSURANCE_MEDICAL",
-            "EDUCATION",
-            "SHOPPING",
-            "OTHER"
-          ],
-          "description": "Installment spending category."
+          "description": "Installment spending category key (built-in preset or user-defined custom label, 1-40 chars)."
         },
         "notes": {
           "type": "string",

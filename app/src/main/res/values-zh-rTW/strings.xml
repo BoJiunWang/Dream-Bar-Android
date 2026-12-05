@@ -97,6 +97,7 @@
     <string name="field_billing_day">每月帳單日 (1–31)</string>
     <string name="field_purchase_date">消費日期 (YYYY-MM-DD)</string>
     <string name="field_category">消費分類</string>
+    <string name="field_category_hint">點選下方分類，或直接輸入自訂名稱</string>
     <string name="field_notes">備註（選填）</string>
     <string name="field_reminder_enabled">啟用此筆 09:00 繳款提醒</string>
     <string name="action_save">儲存</string>
@@ -119,6 +120,17 @@
     <string name="section_bank_settings">銀行資訊設定</string>
     <string name="section_bank_settings_desc">設定各發卡銀行的每月結帳日與自動扣款日，支援到期自動扣期與 09:00 繳款提醒。</string>
     <string name="bank_manage_action">新增／管理銀行資訊</string>
+
+    <!-- Custom Categories -->
+    <string name="section_custom_categories">自訂消費分類</string>
+    <string name="section_custom_categories_desc">除了 7 種內建分類外，可自由新增專屬分類，建立分期與負債圓餅圖皆會同步套用。</string>
+    <string name="custom_category_input_label">輸入新分類名稱（最多 40 字）</string>
+    <string name="custom_category_add_btn">新增</string>
+    <string name="custom_category_empty_hint">尚未建立自訂分類，可於此處新增，或在「新增分期」表單中直接輸入。</string>
+    <string name="custom_category_added_toast">已新增自訂分類「%1$s」</string>
+    <string name="custom_category_deleted_toast">已移除自訂分類「%1$s」</string>
+    <string name="custom_category_exists_hint">此分類已存在於內建或自訂清單中</string>
+    <string name="custom_category_builtin_label">內建分類</string>
 
     <!-- Celebration Modal & Building Upgrade Overlay -->
     <string name="celebrate_new_title">新分期已建立！</string>
@@ -143,7 +155,7 @@
 
     <!-- Tools, Export & Settings -->
     <string name="tools_title">匯出、提醒與設定</string>
-    <string name="section_appearance">外觀與雙語介面</string>
+    <string name="section_appearance">外觀與語言</string>
     <string name="theme_system">跟隨系統</string>
     <string name="theme_light">淺色</string>
     <string name="theme_dark">深色</string>

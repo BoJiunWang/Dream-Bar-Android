@@ -9,9 +9,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.AppPreferences
+import com.example.domain.model.InstallmentCategory
 import com.example.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 
 /**
  * 檔案層級：Data / Jetpack DataStore 偏好設定儲存層
@@ -20,7 +22,7 @@ import kotlinx.coroutines.flow.map
  *
  * 為什麼這樣設計（Why）：
  * 以非同步型別安全的 DataStore 取代傳統 SharedPreferences，
- * 儲存主題模式（淺色／深色／跟隨系統）、介面語言（繁中／英文）與全域提醒開關。
+ * 儲存主題模式（淺色／深色／跟隨系統）、介面語言（繁中／英文）、全域提醒開關與使用者自訂消費分類清單。
  */
 private val Context.appPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "installment_ledger_prefs"
@@ -32,6 +34,7 @@ class PreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LANGUAGE_TAG = stringPreferencesKey("language_tag")
         val GLOBAL_REMINDER = booleanPreferencesKey("global_reminder_enabled")
+        val CUSTOM_CATEGORIES_JSON = stringPreferencesKey("custom_categories_json")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -40,10 +43,12 @@ class PreferencesRepository(private val context: Context) {
         val language = prefs[Keys.LANGUAGE_TAG]?.let { AppLanguage.fromTag(it) }
             ?: com.example.core.LocaleHelper.getSavedLanguage(context)
         val reminder = prefs[Keys.GLOBAL_REMINDER] ?: true
+        val customCategories = decodeCategories(prefs[Keys.CUSTOM_CATEGORIES_JSON])
         AppPreferences(
             themeMode = theme,
             language = language,
-            globalReminderEnabled = reminder
+            globalReminderEnabled = reminder,
+            customCategories = customCategories
         )
     }
 
@@ -58,4 +63,46 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setGlobalReminderEnabled(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[Keys.GLOBAL_REMINDER] = enabled }
     }
+
+    suspend fun addCustomCategory(rawName: String) {
+        val cleaned = rawName.trim().take(40)
+        if (cleaned.isEmpty() || !InstallmentCategory.isCustom(cleaned)) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val current = decodeCategories(prefs[Keys.CUSTOM_CATEGORIES_JSON]).toMutableList()
+            if (current.none { it.equals(cleaned, ignoreCase = true) }) {
+                current.add(cleaned)
+                prefs[Keys.CUSTOM_CATEGORIES_JSON] = encodeCategories(current)
+            }
+        }
+    }
+
+    suspend fun removeCustomCategory(name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val updated = decodeCategories(prefs[Keys.CUSTOM_CATEGORIES_JSON])
+                .filterNot { it.equals(cleaned, ignoreCase = true) }
+            prefs[Keys.CUSTOM_CATEGORIES_JSON] = encodeCategories(updated)
+        }
+    }
+
+    private fun decodeCategories(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val value = arr.optString(i, "").trim().take(40)
+                    if (value.isNotEmpty() && InstallmentCategory.isCustom(value)) {
+                        add(value)
+                    }
+                }
+            }.distinctBy { it.lowercase() }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeCategories(categories: List<String>): String =
+        JSONArray().apply {
+            categories.forEach { put(it) }
+        }.toString()
 }

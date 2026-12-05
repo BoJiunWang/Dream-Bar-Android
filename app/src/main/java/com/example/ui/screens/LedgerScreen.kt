@@ -1,10 +1,13 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,29 +23,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,7 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -61,9 +60,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.model.InstallmentCategory
 import com.example.domain.model.InstallmentItem
 import com.example.domain.model.LedgerSortOption
 import com.example.domain.model.LedgerStatusFilter
+import com.example.ui.components.ExpressiveBadge
 import com.example.ui.components.ExpressiveButton
 import com.example.ui.components.ExpressiveButtonSize
 import com.example.ui.components.ExpressiveButtonVariant
@@ -71,11 +72,13 @@ import com.example.ui.components.ExpressiveCard
 import com.example.ui.components.ExpressiveConnectedButtonGroup
 import com.example.ui.components.ExpressiveIconButton
 import com.example.ui.components.ExpressiveIconButtonStyle
+import com.example.ui.components.ExpressiveInlineDeleteAction
 import com.example.ui.components.ExpressiveLinearProgressBar
-import com.example.ui.components.ExpressiveSplitButton
+import com.example.ui.components.ExpressiveSearchBar
 import com.example.ui.theme.StatusAlmostDoneLight
 import com.example.ui.theme.StatusPaidOffLight
 import com.example.ui.theme.monoNumericStyle
+import com.example.ui.theme.motionScheme
 import com.example.ui.viewmodel.LedgerUiState
 import java.text.NumberFormat
 import java.util.Locale
@@ -93,6 +96,7 @@ import java.util.Locale
 @Composable
 fun LedgerScreen(
     uiState: LedgerUiState,
+    isEnglish: Boolean,
     onSearchChange: (String) -> Unit,
     onBankFilterChange: (String?) -> Unit,
     onStatusFilterChange: (LedgerStatusFilter) -> Unit,
@@ -124,50 +128,116 @@ fun LedgerScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 標題 + M3 Expressive SplitButton（全部 -1 期 + 排序選單）+ 銀行設定按鈕
+            // 獨立頁面標題 + 寬敞單行 M3 Expressive 操作列（全部 -1 期、銀行設定、排序）
             item(key = "ledger_header") {
+                val sortArrowRotation by animateFloatAsState(
+                    targetValue = if (sortMenuExpanded) 180f else 0f,
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    label = "ledger_sort_arrow"
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = stringResource(R.string.ledger_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = stringResource(R.string.ledger_title),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        // 僅在仍有「分期中」項目時顯示「全部 -1 期」，無資料或全數繳清時自動隱藏
+                        AnimatedVisibility(
+                            visible = uiState.summary.activeCount > 0,
+                            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                                expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                                shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec())
                         ) {
                             ExpressiveButton(
-                                onClick = onManageBanksClick,
-                                variant = ExpressiveButtonVariant.OUTLINED,
+                                onClick = onAdvanceAllClick,
+                                variant = ExpressiveButtonVariant.TONAL,
                                 size = ExpressiveButtonSize.SMALL,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                modifier = Modifier.testTag("ledger_banks_button")
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("advance_all_button")
                             ) {
                                 Icon(
-                                    Icons.Default.AccountBalance,
+                                    imageVector = Icons.Default.FastForward,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.bank_settings_short))
+                                Text(
+                                    text = stringResource(R.string.ledger_advance_all),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
+                        }
 
-                            ExpressiveSplitButton(
-                                primaryLabel = stringResource(R.string.ledger_advance_all),
-                                primaryIcon = Icons.Default.FastForward,
-                                onPrimaryClick = onAdvanceAllClick,
-                                primaryEnabled = uiState.summary.activeCount > 0,
-                                expanded = sortMenuExpanded,
-                                onToggleMenu = { sortMenuExpanded = !sortMenuExpanded },
-                                menuContentDescription = stringResource(R.string.ledger_sort_label),
-                                primaryTag = "advance_all_button",
-                                trailingTag = "ledger_sort_button"
-                            ) {
+                        ExpressiveButton(
+                            onClick = onManageBanksClick,
+                            variant = ExpressiveButtonVariant.OUTLINED,
+                            size = ExpressiveButtonSize.SMALL,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier.testTag("ledger_banks_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccountBalance,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.bank_settings_short),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = uiState.installments.isNotEmpty(),
+                            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                                expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                                shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec())
+                        ) {
+                            Box {
+                                ExpressiveButton(
+                                    onClick = { sortMenuExpanded = !sortMenuExpanded },
+                                    variant = if (sortMenuExpanded) {
+                                        ExpressiveButtonVariant.FILLED
+                                    } else {
+                                        ExpressiveButtonVariant.OUTLINED
+                                    },
+                                    size = ExpressiveButtonSize.SMALL,
+                                    contentPadding = PaddingValues(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                                    modifier = Modifier.testTag("ledger_sort_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.ledger_sort_label),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .graphicsLayer { rotationZ = sortArrowRotation }
+                                    )
+                                }
+
                                 DropdownMenu(
                                     expanded = sortMenuExpanded,
                                     onDismissRequest = { sortMenuExpanded = false },
@@ -222,36 +292,13 @@ fun LedgerScreen(
                         }
                     }
 
-                    // M3 Expressive 膠囊搜尋列（Tonal 實心填色，無硬邊框）
-                    OutlinedTextField(
-                        value = uiState.filters.searchQuery,
-                        onValueChange = onSearchChange,
-                        placeholder = { Text(stringResource(R.string.ledger_search_hint)) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        trailingIcon = {
-                            if (uiState.filters.searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { onSearchChange("") }) {
-                                    Icon(Icons.Default.Close, contentDescription = null)
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(28.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = Color.Transparent
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("ledger_search_input")
+                    // M3 Expressive 共用膠囊搜尋列
+                    ExpressiveSearchBar(
+                        query = uiState.filters.searchQuery,
+                        onQueryChange = onSearchChange,
+                        placeholder = stringResource(R.string.ledger_search_hint),
+                        clearContentDescription = stringResource(R.string.action_close),
+                        modifier = Modifier.testTag("ledger_search_input")
                     )
 
                     // M3 Expressive Connected Button Group：4 段狀態篩選
@@ -337,6 +384,7 @@ fun LedgerScreen(
                 ) { item ->
                     InstallmentItemCard(
                         item = item,
+                        isEnglish = isEnglish,
                         isConfirmingDelete = pendingDeleteId == item.id,
                         onAdjustPeriod = { delta -> onAdjustPeriod(item, delta) },
                         onEdit = { onEditItem(item) },
@@ -360,6 +408,7 @@ fun LedgerScreen(
 @Composable
 private fun InstallmentItemCard(
     item: InstallmentItem,
+    isEnglish: Boolean,
     isConfirmingDelete: Boolean,
     onAdjustPeriod: (Int) -> Unit,
     onEdit: () -> Unit,
@@ -414,28 +463,20 @@ private fun InstallmentItemCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            text = item.bankName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            text = stringResource(item.category.labelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
-                    }
+                    ExpressiveBadge(
+                        text = item.bankName,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        horizontalPadding = 9.dp,
+                        verticalPadding = 3.dp
+                    )
+                    ExpressiveBadge(
+                        text = InstallmentCategory.displayLabel(item.category, isEnglish),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        horizontalPadding = 9.dp,
+                        verticalPadding = 3.dp
+                    )
                     Text(
                         text = stringResource(R.string.ledger_billing_day_badge, item.billingDay),
                         style = MaterialTheme.typography.labelSmall,
@@ -475,17 +516,14 @@ private fun InstallmentItemCard(
                 height = 10.dp,
                 modifier = Modifier.weight(1f)
             )
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = accentColor.copy(alpha = 0.14f)
-            ) {
-                Text(
-                    text = stringResource(R.string.ledger_period_ratio, item.remainingPeriods, item.totalPeriods),
-                    style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
-                    color = accentColor,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                )
-            }
+            ExpressiveBadge(
+                text = stringResource(R.string.ledger_period_ratio, item.remainingPeriods, item.totalPeriods),
+                containerColor = accentColor.copy(alpha = 0.14f),
+                contentColor = accentColor,
+                textStyle = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
+                horizontalPadding = 9.dp,
+                verticalPadding = 3.dp
+            )
         }
 
         if (item.notes.isNotBlank()) {
@@ -508,22 +546,32 @@ private fun InstallmentItemCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ExpressiveIconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onAdjustPeriod(-1)
-                    },
-                    icon = Icons.Default.Remove,
-                    contentDescription = stringResource(R.string.ledger_minus_one),
-                    style = ExpressiveIconButtonStyle.TONAL,
-                    enabled = item.remainingPeriods > 0,
-                    visualSize = 40.dp,
-                    iconSize = 18.dp,
-                    modifier = Modifier.testTag("minus_period_${item.id}")
-                )
+                if (item.isPaidOff) {
+                    ExpressiveBadge(
+                        text = stringResource(R.string.ledger_filter_paid),
+                        containerColor = StatusPaidOffLight.copy(alpha = 0.16f),
+                        contentColor = StatusPaidOffLight,
+                        leadingIcon = Icons.Default.Check,
+                        horizontalPadding = 10.dp,
+                        verticalPadding = 6.dp
+                    )
+                } else {
+                    ExpressiveIconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onAdjustPeriod(-1)
+                        },
+                        icon = Icons.Default.Remove,
+                        contentDescription = stringResource(R.string.ledger_minus_one),
+                        style = ExpressiveIconButtonStyle.TONAL,
+                        visualSize = 40.dp,
+                        iconSize = 18.dp,
+                        modifier = Modifier.testTag("minus_period_${item.id}")
+                    )
+                }
                 ExpressiveIconButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -539,74 +587,39 @@ private fun InstallmentItemCard(
                 )
             }
 
-            // 固定寬度操作欄（184.dp），原地滑順切換刪除確認絕不抖動
+            // 固定寬度操作欄（184.dp），共用 M3 Expressive 原地刪除確認元件
             Box(
                 modifier = Modifier.width(184.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                AnimatedContent(
-                    targetState = isConfirmingDelete,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "ledger_delete_swap_${item.id}"
-                ) { confirming ->
-                    if (confirming) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ExpressiveButton(
-                                onClick = onCancelDelete,
-                                variant = ExpressiveButtonVariant.TEXT,
-                                size = ExpressiveButtonSize.SMALL,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(stringResource(R.string.ledger_cancel))
-                            }
-                            ExpressiveButton(
-                                onClick = onConfirmDelete,
-                                variant = ExpressiveButtonVariant.DANGER,
-                                size = ExpressiveButtonSize.SMALL,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.testTag("confirm_delete_${item.id}")
-                            ) {
-                                Text(stringResource(R.string.ledger_delete_confirm))
-                            }
-                        }
-                    } else {
-                        Row(
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ExpressiveIconButton(
-                                onClick = onShareCard,
-                                icon = Icons.Default.Share,
-                                contentDescription = stringResource(R.string.ledger_share_card),
-                                style = ExpressiveIconButtonStyle.STANDARD,
-                                visualSize = 38.dp,
-                                iconSize = 19.dp,
-                                modifier = Modifier.testTag("share_card_${item.id}")
-                            )
-                            ExpressiveIconButton(
-                                onClick = onEdit,
-                                icon = Icons.Default.Edit,
-                                contentDescription = stringResource(R.string.ledger_edit),
-                                style = ExpressiveIconButtonStyle.STANDARD,
-                                visualSize = 38.dp,
-                                iconSize = 19.dp,
-                                modifier = Modifier.testTag("edit_item_${item.id}")
-                            )
-                            ExpressiveIconButton(
-                                onClick = onRequestDelete,
-                                icon = Icons.Default.Delete,
-                                contentDescription = stringResource(R.string.ledger_delete),
-                                style = ExpressiveIconButtonStyle.DANGER_TONAL,
-                                visualSize = 38.dp,
-                                iconSize = 19.dp,
-                                modifier = Modifier.testTag("delete_item_${item.id}")
-                            )
-                        }
+                ExpressiveInlineDeleteAction(
+                    isConfirming = isConfirmingDelete,
+                    onRequestDelete = onRequestDelete,
+                    onCancelDelete = onCancelDelete,
+                    onConfirmDelete = onConfirmDelete,
+                    deleteButtonTag = "delete_item_${item.id}",
+                    confirmButtonTag = "confirm_delete_${item.id}",
+                    leadingActions = {
+                        ExpressiveIconButton(
+                            onClick = onShareCard,
+                            icon = Icons.Default.Share,
+                            contentDescription = stringResource(R.string.ledger_share_card),
+                            style = ExpressiveIconButtonStyle.STANDARD,
+                            visualSize = 38.dp,
+                            iconSize = 19.dp,
+                            modifier = Modifier.testTag("share_card_${item.id}")
+                        )
+                        ExpressiveIconButton(
+                            onClick = onEdit,
+                            icon = Icons.Default.Edit,
+                            contentDescription = stringResource(R.string.ledger_edit),
+                            style = ExpressiveIconButtonStyle.STANDARD,
+                            visualSize = 38.dp,
+                            iconSize = 19.dp,
+                            modifier = Modifier.testTag("edit_item_${item.id}")
+                        )
                     }
-                }
+                )
             }
         }
     }

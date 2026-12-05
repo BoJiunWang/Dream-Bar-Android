@@ -28,25 +28,53 @@ enum class InstallmentCategory(
 
     companion object {
         /**
-         * 安全解析分類名稱（支援英文 Enum 名稱或繁中標籤），避免資料庫演進造成崩潰。
+         * 嘗試精確比對內建分類（Enum 代碼、繁中標籤或英文標籤）；未命中代表為使用者自訂分類。
          */
-        fun fromRaw(raw: String?): InstallmentCategory {
-            if (raw.isNullOrBlank()) return OTHER
+        fun findPresetOrNull(raw: String?): InstallmentCategory? {
+            if (raw.isNullOrBlank()) return null
             val trimmed = raw.trim()
             return entries.firstOrNull {
                 it.name.equals(trimmed, ignoreCase = true) ||
-                    it.zhLabel == trimmed ||
+                    it.zhLabel.equals(trimmed, ignoreCase = true) ||
                     it.enLabel.equals(trimmed, ignoreCase = true)
-            } ?: when {
-                trimmed.contains("3C") || trimmed.contains("電子") || trimmed.contains("科技") -> ELECTRONICS
-                trimmed.contains("家電") || trimmed.contains("家具") -> APPLIANCES
-                trimmed.contains("交通") || trimmed.contains("旅遊") || trimmed.contains("機票") -> TRAVEL
-                trimmed.contains("保險") || trimmed.contains("醫療") -> INSURANCE_MEDICAL
-                trimmed.contains("教育") || trimmed.contains("進修") || trimmed.contains("課程") -> EDUCATION
-                trimmed.contains("購物") || trimmed.contains("消費") || trimmed.contains("百貨") -> SHOPPING
-                else -> OTHER
             }
         }
+
+        /**
+         * 正規化寫入資料庫之分類鍵值：內建分類轉成標準 Enum 名稱（確保中英文切換自動翻譯），
+         * 自訂分類則原樣保留並截斷至 40 字元（對齊 firestore.rules）。
+         */
+        fun normalizeForStorage(raw: String?): String {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) return OTHER.name
+            return findPresetOrNull(trimmed)?.name ?: trimmed.take(40)
+        }
+
+        /**
+         * 取得顯示給使用者的分類名稱：內建分類隨語系顯示，自訂分類原樣呈現。
+         */
+        fun displayLabel(raw: String?, isEnglish: Boolean): String {
+            val preset = findPresetOrNull(raw)
+            if (preset != null) {
+                return if (isEnglish) preset.enLabel else preset.zhLabel
+            }
+            val trimmed = raw?.trim().orEmpty()
+            return trimmed.ifEmpty { if (isEnglish) OTHER.enLabel else OTHER.zhLabel }
+        }
+
+        /**
+         * 判斷是否為使用者自訂分類（非內建 7 種預設值）。
+         */
+        fun isCustom(raw: String?): Boolean {
+            val trimmed = raw?.trim().orEmpty()
+            return trimmed.isNotEmpty() && findPresetOrNull(trimmed) == null
+        }
+
+        /**
+         * 判斷兩筆分類字串是否指向相同分類（例如 "ELECTRONICS" 與 "3C電子" 視為同一分類）。
+         */
+        fun isSameCategory(a: String?, b: String?): Boolean =
+            normalizeForStorage(a).equals(normalizeForStorage(b), ignoreCase = true)
     }
 }
 
@@ -61,7 +89,7 @@ data class InstallmentItem(
     val amountPerPeriod: Long,
     val billingDay: Int,
     val purchaseDate: String,
-    val category: InstallmentCategory,
+    val category: String,
     val notes: String = "",
     val reminderEnabled: Boolean = true,
     val lastAutoSettledCycle: String? = null,
@@ -103,7 +131,8 @@ enum class AppLanguage(val tag: String) {
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val language: AppLanguage = AppLanguage.ZH_TW,
-    val globalReminderEnabled: Boolean = true
+    val globalReminderEnabled: Boolean = true,
+    val customCategories: List<String> = emptyList()
 )
 
 enum class LedgerStatusFilter { ALL, ACTIVE, ALMOST_DONE, PAID_OFF }
