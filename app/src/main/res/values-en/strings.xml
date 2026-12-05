@@ -95,11 +95,12 @@
     <string name="field_remaining_periods">Remaining Periods</string>
     <string name="field_amount_per_period">Amount Per Period (NT$)</string>
     <string name="field_billing_day">Billing Day (1–31)</string>
-    <string name="field_purchase_date">Purchase Date (YYYY-MM-DD)</string>
+    <string name="field_purchase_date">Purchase Date</string>
     <string name="field_category">Category</string>
     <string name="field_category_hint">Pick below or type a custom category</string>
     <string name="field_notes">Notes (Optional)</string>
-    <string name="field_reminder_enabled">Enable 09:00 due-date reminder</string>
+    <string name="field_reminder_enabled">Enable payment notifications</string>
+    <string name="action_confirm">Confirm</string>
     <string name="action_save">Save</string>
     <string name="action_close">Close</string>
     <string name="validation_required">Please enter valid item, bank, amount, and periods</string>
@@ -173,7 +174,7 @@
     <string name="reminder_export_ics">Export All to Calendar (.ics)</string>
     <string name="notification_channel_name">Installment Due Reminders</string>
     <string name="notification_channel_desc">09:00 notifications on the day before and day of due dates</string>
-    <string name="test_notif_title">Installment Ledger Test</string>
+    <string name="test_notif_title">Dream Progress Test Notification</string>
     <string name="test_notif_body">Your daily 09:00 payment reminder is working properly!</string>
     <string name="reminder_due_today_title">Due Today: %1$s</string>
     <string name="reminder_due_tomorrow_title">Due Tomorrow: %1$s</string>
@@ -218,6 +219,4 @@
     <string name="update_error_not_found">Repository or published release not found (make sure repo is public)</string>
     <string name="update_error_rate_limit">GitHub API rate limit reached. Try again later</string>
     <string name="update_error_network">Update check failed. Check your network connection</string>
-
-    <string name="app_version_footer">Installment Ledger v%1$s · Room SQLite + Firebase Sync</string>
 </resources>

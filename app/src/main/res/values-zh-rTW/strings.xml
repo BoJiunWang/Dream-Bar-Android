@@ -29,7 +29,7 @@
 
     <!-- Dashboard -->
     <string name="dashboard_title">財務總覽</string>
-    <string name="dashboard_subtitle">信用卡分期現金流與清償進度</string>
+    <string name="dashboard_subtitle">分期現金流與清償進度</string>
     <string name="kpi_monthly_due">本月應繳總額</string>
     <string name="kpi_remaining_debt">剩餘分期總額</string>
     <string name="kpi_payoff_progress">整體清償進度</string>
@@ -95,11 +95,12 @@
     <string name="field_remaining_periods">剩餘期數</string>
     <string name="field_amount_per_period">每期金額 (NT$)</string>
     <string name="field_billing_day">每月帳單日 (1–31)</string>
-    <string name="field_purchase_date">消費日期 (YYYY-MM-DD)</string>
+    <string name="field_purchase_date">消費日期</string>
     <string name="field_category">消費分類</string>
     <string name="field_category_hint">點選下方分類，或直接輸入自訂名稱</string>
     <string name="field_notes">備註（選填）</string>
-    <string name="field_reminder_enabled">啟用此筆 09:00 繳款提醒</string>
+    <string name="field_reminder_enabled">啟用此筆繳款通知</string>
+    <string name="action_confirm">確認</string>
     <string name="action_save">儲存</string>
     <string name="action_close">關閉</string>
     <string name="validation_required">請填寫完整名稱、銀行與有效金額期數</string>
@@ -173,7 +174,7 @@
     <string name="reminder_export_ics">匯出全部至行事曆 (.ics)</string>
     <string name="notification_channel_name">分期繳款提醒</string>
     <string name="notification_channel_desc">信用卡分期扣款日前一天與當天 09:00 通知</string>
-    <string name="test_notif_title">分期帳本測試通知</string>
+    <string name="test_notif_title">心願進度條測試通知</string>
     <string name="test_notif_body">您的每日 09:00 繳款提醒已正常運作！</string>
     <string name="reminder_due_today_title">今日扣款提醒：%1$s</string>
     <string name="reminder_due_tomorrow_title">明日扣款提醒：%1$s</string>
@@ -218,6 +219,4 @@
     <string name="update_error_not_found">找不到該 Repository 或尚未建立任何正式 Release（請確認 Repo 為公開）</string>
     <string name="update_error_rate_limit">GitHub API 查詢次數已達上限，請稍後再試</string>
     <string name="update_error_network">檢查失敗，請確認網路連線後再試</string>
-
-    <string name="app_version_footer">分期帳本 v%1$s · Room SQLite + Firebase Sync</string>
 </resources>
