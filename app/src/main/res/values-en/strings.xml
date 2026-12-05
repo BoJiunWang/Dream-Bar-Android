@@ -4,7 +4,6 @@
     <!-- Navigation -->
     <string name="nav_dashboard">Overview</string>
     <string name="nav_ledger">Ledger</string>
-    <string name="nav_ai">AI Scan</string>
     <string name="nav_tools">Tools</string>
 
     <!-- Categories -->
@@ -104,13 +103,24 @@
     <string name="action_close">Close</string>
     <string name="validation_required">Please enter valid item, bank, amount, and periods</string>
 
-    <string name="bank_modal_title">Bank Statement &amp; Due Dates</string>
+    <string name="bank_modal_title">Bank Info &amp; Billing Dates</string>
     <string name="bank_field_closing">Closing Day (1–31)</string>
     <string name="bank_field_due">Due Day (1–31)</string>
-    <string name="bank_add_button">Save Bank Schedule</string>
-    <string name="bank_empty_hint">Configure bank closing and due days for auto-settlement and accurate reminders.</string>
+    <string name="bank_add_button">Add Bank Schedule</string>
+    <string name="bank_update_button">Update Bank Schedule</string>
+    <string name="bank_cancel_edit">Cancel Edit</string>
+    <string name="bank_quick_pick">Quick Select Bank</string>
+    <string name="bank_unconfigured_hint">Ledger banks without a schedule yet</string>
+    <string name="bank_empty_hint">No banks configured yet. Add closing and due days for auto-settlement and accurate 09:00 reminders.</string>
+    <string name="bank_validation_error">Please enter a bank name and valid days (1–31)</string>
+    <string name="bank_saved_toast">Saved schedule for %1$s</string>
+    <string name="bank_deleted_toast">Deleted bank schedule for %1$s</string>
+    <string name="bank_settings_short">Banks</string>
+    <string name="section_bank_settings">Bank Info &amp; Billing Schedules</string>
+    <string name="section_bank_settings_desc">Configure each bank\'s monthly statement closing day and payment due day for auto-settlement and reminders.</string>
+    <string name="bank_manage_action">Add / Manage Banks</string>
 
-    <!-- Celebration Modal -->
+    <!-- Celebration Modal & Building Upgrade Overlay -->
     <string name="celebrate_new_title">Installment Added!</string>
     <string name="celebrate_new_sub">Now tracking %1$s (%2$s)</string>
     <string name="celebrate_single_title">Period Complete!</string>
@@ -118,6 +128,10 @@
     <string name="celebrate_paidoff_title">Completely Paid Off!</string>
     <string name="celebrate_paidoff_sub">%1$s (NT$%2$s) is now debt-free!</string>
     <string name="celebrate_btn">Awesome!</string>
+    <string name="section_animations_preview">Celebration Animations</string>
+    <string name="anim_preview_new">New Plan</string>
+    <string name="anim_preview_single">Period Paid</string>
+    <string name="anim_preview_paidoff">Paid-Off Fireworks</string>
 
     <!-- Share Card Dialog -->
     <string name="share_card_title">Progress Card (Zero-PII)</string>
@@ -125,26 +139,6 @@
     <string name="share_card_light">Light Card</string>
     <string name="share_card_dark">Dark Card</string>
     <string name="share_card_action">Share Card Image (PNG)</string>
-
-    <!-- AI Analyzer -->
-    <string name="ai_title">AI Bill Analyzer</string>
-    <string name="ai_subtitle">Upload PDF, Office docs, or bill screenshots to extract installments and ask questions</string>
-    <string name="ai_pick_document">Pick Document (PDF / Office)</string>
-    <string name="ai_pick_photo">Pick Bill Photo / Screenshot</string>
-    <string name="ai_analyzing">Gemini is analyzing your statement and extracting installments…</string>
-    <string name="ai_summary_title">Document Summary</string>
-    <string name="ai_highlights_title">Key Highlights</string>
-    <string name="ai_extracted_title">Extracted Installments (%1$d)</string>
-    <string name="ai_no_installments">No installment plans detected in this file. You can still ask questions below.</string>
-    <string name="ai_import_selected">Import Selected (%1$d)</string>
-    <string name="ai_imported_toast">Imported %1$d installments into ledger!</string>
-    <string name="ai_chat_title">Document Q&amp;A</string>
-    <string name="ai_chat_hint">Ask anything about this statement…</string>
-    <string name="ai_send">Send</string>
-    <string name="ai_file_too_large">File exceeds the 20 MB limit. Please try a smaller file.</string>
-    <string name="ai_retry">Retry</string>
-    <string name="ai_clear_doc">Change File</string>
-    <string name="ai_draft_meta">%1$s · NT$%2$s/mo · Total NT$%3$s</string>
 
     <!-- Tools, Export & Settings -->
     <string name="tools_title">Tools, Reminders &amp; Settings</string>

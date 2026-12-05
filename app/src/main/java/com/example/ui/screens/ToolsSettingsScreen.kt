@@ -7,6 +7,11 @@ import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,30 +26,34 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +64,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -65,24 +75,31 @@ import com.example.domain.engine.ExportImportCodec
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.AppPreferences
 import com.example.domain.model.BankSetting
+import com.example.domain.model.CelebrationMode
 import com.example.domain.model.InstallmentItem
 import com.example.domain.model.ThemeMode
 import com.example.system.NotificationHelper
 import com.example.system.ShareCardRenderer
+import com.example.ui.components.ExpressiveButton
+import com.example.ui.components.ExpressiveButtonSize
+import com.example.ui.components.ExpressiveButtonVariant
+import com.example.ui.components.ExpressiveCard
+import com.example.ui.components.ExpressiveConnectedButtonGroup
+import com.example.ui.components.ExpressiveIconButton
+import com.example.ui.components.ExpressiveIconButtonStyle
+import com.example.ui.components.ExpressiveSectionHeader
 import com.example.ui.viewmodel.LedgerUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 檔案層級：UI / 匯出、繳款提醒、Google 帳號同步與外觀雙語設定畫面（ToolsSettingsScreen）
+ * 檔案層級：UI / 匯出、繳款提醒、Google 帳號同步與外觀雙語設定畫面（ToolsSettingsScreen - M3 Expressive 版本）
  * 套用模式：Stateless Settings & Tools Screen
- * 原生 API：ActivityResultContracts.RequestPermission (POST_NOTIFICATIONS)、
- *          ClipboardManager、WorkManager 排程觸發、SAF JSON 還原、FileProvider ShareSheet
  *
  * 為什麼這樣設計（Why）：
- * 將帳號雲端同步、淺/深/系統三段主題、繁中/英文即時雙語切換、每日 09:00 本機通知排程、
- * .ics 行事曆匯出，以及 Google Sheets TSV（含公式切換）/ CSV / JSON 備份還原與多列貼上整合於清晰卡片中。
+ * 全頁面套用 M3 Expressive 五階 Tonal 卡片、Connected Button Groups（主題三段切換、雙語切換）、
+ * Shape-Morphing 按鈕群組與高對比區段徽章，打造一致且活潑的原生 Android 操作手感。
  */
 @Composable
 fun ToolsSettingsScreen(
@@ -98,6 +115,8 @@ fun ToolsSettingsScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onGlobalReminderToggle: (Boolean) -> Unit,
     onManageBanksClick: () -> Unit,
+    onDeleteBank: (String, String) -> Unit,
+    onPreviewCelebration: (CelebrationMode) -> Unit,
     onImportInstallments: (List<InstallmentItem>) -> Unit,
     onImportBanks: (List<BankSetting>) -> Unit,
     onShowMessage: (String) -> Unit,
@@ -108,6 +127,7 @@ fun ToolsSettingsScreen(
 
     var includeSheetsFormulas by remember { mutableStateOf(true) }
     var pasteInput by remember { mutableStateOf("") }
+    var pendingDeleteBankId by remember { mutableStateOf<String?>(null) }
     var hasNotifPerm by remember { mutableStateOf(NotificationHelper.hasNotificationPermission(context)) }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
@@ -161,7 +181,7 @@ fun ToolsSettingsScreen(
                 .fillMaxSize()
                 .widthIn(max = 840.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item(key = "tools_header") {
                 Text(
@@ -173,207 +193,357 @@ fun ToolsSettingsScreen(
 
             // 1. 帳號與 Firebase 雲端同步
             item(key = "account_card") {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.AccountCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.auth_section_title),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
+                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    ExpressiveSectionHeader(
+                        icon = Icons.Default.AccountCircle,
+                        title = stringResource(R.string.auth_section_title),
+                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                        if (userEmail != null) {
+                    if (userEmail != null) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Text(
                                 text = "${userName ?: "Google User"} ($userEmail)",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                             )
-                            if (uiState.guestPendingMigrationCount > 0) {
-                                Button(
-                                    onClick = onMigrateGuestClick,
-                                    enabled = !uiState.isMigrating,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Default.CloudUpload, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        stringResource(
-                                            R.string.auth_migrate_banner_title,
-                                            uiState.guestPendingMigrationCount
-                                        )
-                                    )
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = onSignOutClick,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("sign_out_button")
+                        }
+                        if (uiState.guestPendingMigrationCount > 0) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ExpressiveButton(
+                                onClick = onMigrateGuestClick,
+                                enabled = !uiState.isMigrating,
+                                variant = ExpressiveButtonVariant.FILLED,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
+                                Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.auth_sign_out))
-                            }
-                        } else {
-                            Text(
-                                text = stringResource(R.string.auth_guest_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Button(
-                                onClick = onGoogleSignInClick,
-                                enabled = !isSigningIn,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("google_sign_in_button")
-                            ) {
-                                if (isSigningIn) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        strokeWidth = 2.dp
+                                Text(
+                                    stringResource(
+                                        R.string.auth_migrate_banner_title,
+                                        uiState.guestPendingMigrationCount
                                     )
-                                } else {
-                                    Text(stringResource(R.string.auth_sign_in_google))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 2. 外觀主題與繁英雙語切換
-            item(key = "appearance_card") {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.Palette,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.section_appearance),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ThemeMode.entries.forEach { mode ->
-                                val labelRes = when (mode) {
-                                    ThemeMode.SYSTEM -> R.string.theme_system
-                                    ThemeMode.LIGHT -> R.string.theme_light
-                                    ThemeMode.DARK -> R.string.theme_dark
-                                }
-                                FilterChip(
-                                    selected = preferences.themeMode == mode,
-                                    onClick = { onThemeChange(mode) },
-                                    label = { Text(stringResource(labelRes)) },
-                                    modifier = Modifier.testTag("theme_${mode.name.lowercase()}")
                                 )
                             }
                         }
-
-                        HorizontalDivider()
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.Language,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ExpressiveButton(
+                            onClick = onSignOutClick,
+                            variant = ExpressiveButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sign_out_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.language_label),
-                                style = MaterialTheme.typography.titleSmall
-                            )
+                            Text(stringResource(R.string.auth_sign_out))
                         }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = preferences.language == AppLanguage.ZH_TW,
-                                onClick = {
-                                    if (preferences.language != AppLanguage.ZH_TW) {
-                                        onLanguageChange(AppLanguage.ZH_TW)
-                                    }
-                                },
-                                label = { Text(stringResource(R.string.lang_zh_tw)) },
-                                modifier = Modifier.testTag("lang_zh_tw_chip")
-                            )
-                            FilterChip(
-                                selected = preferences.language == AppLanguage.EN,
-                                onClick = {
-                                    if (preferences.language != AppLanguage.EN) {
-                                        onLanguageChange(AppLanguage.EN)
-                                    }
-                                },
-                                label = { Text(stringResource(R.string.lang_en)) },
-                                modifier = Modifier.testTag("lang_en_chip")
-                            )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.auth_guest_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ExpressiveButton(
+                            onClick = onGoogleSignInClick,
+                            enabled = !isSigningIn,
+                            variant = ExpressiveButtonVariant.FILLED,
+                            size = ExpressiveButtonSize.MEDIUM,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("google_sign_in_button")
+                        ) {
+                            if (isSigningIn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text(stringResource(R.string.auth_sign_in_google))
+                            }
                         }
                     }
                 }
             }
 
-            // 3. 繳款提醒（WorkManager 09:00）與 .ics 行事曆匯出
-            item(key = "reminders_card") {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.Notifications,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.section_reminders),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
+            // 2. 銀行資訊與結帳／扣款日專屬設定卡片
+            item(key = "bank_settings_card") {
+                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    ExpressiveSectionHeader(
+                        icon = Icons.Default.AccountBalance,
+                        title = stringResource(R.string.section_bank_settings),
+                        subtitle = stringResource(R.string.section_bank_settings_desc),
+                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
 
+                    if (uiState.bankSettings.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.bank_empty_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            uiState.bankSettings.forEach { bank ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    shape = RoundedCornerShape(18.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = bank.bankName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.bank_col_closing_due,
+                                                    bank.statementClosingDay.toString(),
+                                                    bank.paymentDueDay.toString()
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        AnimatedContent(
+                                            targetState = pendingDeleteBankId == bank.id,
+                                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                            label = "tools_bank_del_${bank.id}"
+                                        ) { confirming ->
+                                            if (confirming) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    ExpressiveButton(
+                                                        onClick = { pendingDeleteBankId = null },
+                                                        variant = ExpressiveButtonVariant.TEXT,
+                                                        size = ExpressiveButtonSize.SMALL,
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                                    ) {
+                                                        Text(stringResource(R.string.ledger_cancel))
+                                                    }
+                                                    ExpressiveButton(
+                                                        onClick = {
+                                                            pendingDeleteBankId = null
+                                                            onDeleteBank(bank.id, bank.bankName)
+                                                        },
+                                                        variant = ExpressiveButtonVariant.DANGER,
+                                                        size = ExpressiveButtonSize.SMALL,
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                        modifier = Modifier.testTag("tools_confirm_delete_bank_${bank.id}")
+                                                    ) {
+                                                        Text(stringResource(R.string.ledger_delete_confirm))
+                                                    }
+                                                }
+                                            } else {
+                                                ExpressiveIconButton(
+                                                    onClick = { pendingDeleteBankId = bank.id },
+                                                    icon = Icons.Default.Delete,
+                                                    contentDescription = stringResource(R.string.ledger_delete),
+                                                    style = ExpressiveIconButtonStyle.DANGER_TONAL,
+                                                    visualSize = 38.dp,
+                                                    iconSize = 18.dp,
+                                                    modifier = Modifier.testTag("tools_delete_bank_${bank.id}")
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    ExpressiveButton(
+                        onClick = onManageBanksClick,
+                        variant = ExpressiveButtonVariant.TONAL,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tools_manage_banks_btn")
+                    ) {
+                        Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.bank_manage_action))
+                    }
+                }
+            }
+
+            // 3. 外觀主題、繁英雙語切換（M3 Expressive Connected Button Group）與動效預覽
+            item(key = "appearance_card") {
+                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    ExpressiveSectionHeader(
+                        icon = Icons.Default.Palette,
+                        title = stringResource(R.string.section_appearance),
+                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // M3 Expressive Connected Button Group：主題三段切換
+                    ExpressiveConnectedButtonGroup(
+                        items = ThemeMode.entries,
+                        selectedItem = preferences.themeMode,
+                        onItemSelected = onThemeChange,
+                        labelProvider = { mode ->
+                            val labelRes = when (mode) {
+                                ThemeMode.SYSTEM -> R.string.theme_system
+                                ThemeMode.LIGHT -> R.string.theme_light
+                                ThemeMode.DARK -> R.string.theme_dark
+                            }
+                            stringResource(labelRes)
+                        },
+                        iconProvider = { mode ->
+                            when (mode) {
+                                ThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
+                                ThemeMode.LIGHT -> Icons.Default.LightMode
+                                ThemeMode.DARK -> Icons.Default.DarkMode
+                            }
+                        },
+                        tagProvider = { mode -> "theme_${mode.name.lowercase()}" },
+                        equalWeights = true
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Language,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.language_label),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // M3 Expressive Connected Button Group：繁體中文 / English
+                    ExpressiveConnectedButtonGroup(
+                        items = listOf(AppLanguage.ZH_TW, AppLanguage.EN),
+                        selectedItem = preferences.language,
+                        onItemSelected = { lang ->
+                            if (preferences.language != lang) {
+                                onLanguageChange(lang)
+                            }
+                        },
+                        labelProvider = { lang ->
+                            stringResource(
+                                if (lang == AppLanguage.ZH_TW) R.string.lang_zh_tw else R.string.lang_en
+                            )
+                        },
+                        tagProvider = { lang ->
+                            if (lang == AppLanguage.ZH_TW) "lang_zh_tw_chip" else "lang_en_chip"
+                        },
+                        equalWeights = true,
+                        showCheckmarkWhenSelected = true
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.section_animations_preview),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ExpressiveButton(
+                            onClick = { onPreviewCelebration(CelebrationMode.NEW_INSTALLMENT) },
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL,
+                            modifier = Modifier.testTag("preview_anim_new")
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(stringResource(R.string.anim_preview_new))
+                        }
+                        ExpressiveButton(
+                            onClick = { onPreviewCelebration(CelebrationMode.SINGLE_PERIOD) },
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL,
+                            modifier = Modifier.testTag("preview_anim_single")
+                        ) {
+                            Text(stringResource(R.string.anim_preview_single))
+                        }
+                        ExpressiveButton(
+                            onClick = { onPreviewCelebration(CelebrationMode.PAID_OFF) },
+                            variant = ExpressiveButtonVariant.FILLED,
+                            size = ExpressiveButtonSize.SMALL,
+                            modifier = Modifier.testTag("preview_anim_paidoff")
+                        ) {
+                            Icon(Icons.Default.Celebration, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(stringResource(R.string.anim_preview_paidoff))
+                        }
+                    }
+                }
+            }
+
+            // 4. 繳款提醒（WorkManager 09:00）與 .ics 行事曆匯出
+            item(key = "reminders_card") {
+                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    ExpressiveSectionHeader(
+                        icon = Icons.Default.Notifications,
+                        title = stringResource(R.string.section_reminders),
+                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(R.string.reminder_global_switch),
-                                    style = MaterialTheme.typography.bodyLarge
+                                    style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
                                     text = stringResource(R.string.reminder_global_desc),
@@ -381,238 +551,261 @@ fun ToolsSettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Switch(
                                 checked = preferences.globalReminderEnabled,
                                 onCheckedChange = onGlobalReminderToggle,
                                 modifier = Modifier.testTag("global_reminder_switch")
                             )
                         }
+                    }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (!hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                Button(
-                                    onClick = {
-                                        runCatching {
-                                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(stringResource(R.string.reminder_permission_grant))
-                                }
-                            } else {
-                                FilledTonalButton(
-                                    onClick = {
-                                        val sent = NotificationHelper.sendTestNotification(context)
-                                        if (sent) {
-                                            onShowMessage(context.getString(R.string.reminder_test_sent))
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("send_test_notif_btn")
-                                ) {
-                                    Text(stringResource(R.string.reminder_test_btn))
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = onManageBanksClick,
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            ExpressiveButton(
+                                onClick = {
+                                    runCatching {
+                                        notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                },
+                                variant = ExpressiveButtonVariant.FILLED,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.bank_summary_manage))
+                                Text(stringResource(R.string.reminder_permission_grant))
+                            }
+                        } else {
+                            ExpressiveButton(
+                                onClick = {
+                                    val sent = NotificationHelper.sendTestNotification(context)
+                                    if (sent) {
+                                        onShowMessage(context.getString(R.string.reminder_test_sent))
+                                    }
+                                },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("send_test_notif_btn")
+                            ) {
+                                Text(stringResource(R.string.reminder_test_btn))
                             }
                         }
-
-                        OutlinedButton(
-                            onClick = {
-                                val ics = ExportImportCodec.toIcsCalendar(
-                                    uiState.installments,
-                                    uiState.bankSettings
-                                )
-                                ShareCardRenderer.shareTextFile(
-                                    context = context,
-                                    fileName = "installment_reminders.ics",
-                                    mimeType = "text/calendar",
-                                    content = ics
-                                )
-                            },
-                            enabled = uiState.summary.activeCount > 0,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("export_ics_btn")
+                        ExpressiveButton(
+                            onClick = onManageBanksClick,
+                            variant = ExpressiveButtonVariant.OUTLINED,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Default.CalendarMonth, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.reminder_export_ics))
+                            Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.bank_summary_manage))
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    ExpressiveButton(
+                        onClick = {
+                            val ics = ExportImportCodec.toIcsCalendar(
+                                uiState.installments,
+                                uiState.bankSettings
+                            )
+                            ShareCardRenderer.shareTextFile(
+                                context = context,
+                                fileName = "installment_reminders.ics",
+                                mimeType = "text/calendar",
+                                content = ics
+                            )
+                        },
+                        enabled = uiState.summary.activeCount > 0,
+                        variant = ExpressiveButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("export_ics_btn")
+                    ) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.reminder_export_ics))
                     }
                 }
             }
 
-            // 4. Google Sheets TSV/公式、CSV、JSON 備份還原與多列貼上批次匯入
+            // 5. Google Sheets TSV/公式、CSV、JSON 備份還原與多列貼上批次匯入
             item(key = "export_card") {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.TableChart,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.section_export),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
+                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    ExpressiveSectionHeader(
+                        icon = Icons.Default.TableChart,
+                        title = stringResource(R.string.section_export),
+                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
 
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = stringResource(R.string.export_formula_toggle),
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
                             )
                             Switch(
                                 checked = includeSheetsFormulas,
                                 onCheckedChange = { includeSheetsFormulas = it }
                             )
                         }
+                    }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            FilledTonalButton(
-                                onClick = {
-                                    val tsv = ExportImportCodec.toTsv(
-                                        uiState.installments,
-                                        includeFormulas = includeSheetsFormulas
-                                    )
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cm.setPrimaryClip(ClipData.newPlainText("Installments TSV", tsv))
-                                    onShowMessage(context.getString(R.string.export_tsv_copied))
-                                },
-                                enabled = uiState.installments.isNotEmpty(),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("copy_tsv_btn")
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.export_copy_tsv))
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val csv = ExportImportCodec.toCsvUtf8(uiState.installments)
-                                    ShareCardRenderer.shareTextFile(
-                                        context = context,
-                                        fileName = "installment_ledger.csv",
-                                        mimeType = "text/csv",
-                                        content = csv
-                                    )
-                                },
-                                enabled = uiState.installments.isNotEmpty(),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("export_csv_btn")
-                            ) {
-                                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.export_csv))
-                            }
-                        }
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    val json = ExportImportCodec.toJsonBackup(
-                                        uiState.installments,
-                                        uiState.bankSettings
-                                    )
-                                    ShareCardRenderer.shareTextFile(
-                                        context = context,
-                                        fileName = "installment_ledger_backup.json",
-                                        mimeType = "application/json",
-                                        content = json
-                                    )
-                                },
-                                enabled = uiState.installments.isNotEmpty() || uiState.bankSettings.isNotEmpty(),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(stringResource(R.string.export_json))
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    runCatching {
-                                        jsonImportLauncher.launch(arrayOf("application/json", "text/plain"))
-                                    }
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.import_json))
-                            }
-                        }
-
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                        Text(
-                            text = stringResource(R.string.import_paste_title),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        OutlinedTextField(
-                            value = pasteInput,
-                            onValueChange = { pasteInput = it },
-                            placeholder = { Text(stringResource(R.string.import_paste_hint)) },
-                            minLines = 3,
-                            maxLines = 5,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("batch_paste_input")
-                        )
-                        Button(
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ExpressiveButton(
                             onClick = {
-                                val parsed = ExportImportCodec.parseBatchPaste(pasteInput)
-                                if (parsed.isEmpty()) {
-                                    onShowMessage(context.getString(R.string.import_empty_error))
-                                } else {
-                                    onImportInstallments(parsed)
-                                    pasteInput = ""
-                                    onShowMessage(context.getString(R.string.import_success_msg, parsed.size))
+                                val tsv = ExportImportCodec.toTsv(
+                                    uiState.installments,
+                                    includeFormulas = includeSheetsFormulas
+                                )
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("Installments TSV", tsv))
+                                onShowMessage(context.getString(R.string.export_tsv_copied))
+                            },
+                            enabled = uiState.installments.isNotEmpty(),
+                            variant = ExpressiveButtonVariant.TONAL,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("copy_tsv_btn")
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.export_copy_tsv))
+                        }
+                        ExpressiveButton(
+                            onClick = {
+                                val csv = ExportImportCodec.toCsvUtf8(uiState.installments)
+                                ShareCardRenderer.shareTextFile(
+                                    context = context,
+                                    fileName = "installment_ledger.csv",
+                                    mimeType = "text/csv",
+                                    content = csv
+                                )
+                            },
+                            enabled = uiState.installments.isNotEmpty(),
+                            variant = ExpressiveButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("export_csv_btn")
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.export_csv))
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ExpressiveButton(
+                            onClick = {
+                                val json = ExportImportCodec.toJsonBackup(
+                                    uiState.installments,
+                                    uiState.bankSettings
+                                )
+                                ShareCardRenderer.shareTextFile(
+                                    context = context,
+                                    fileName = "installment_ledger_backup.json",
+                                    mimeType = "application/json",
+                                    content = json
+                                )
+                            },
+                            enabled = uiState.installments.isNotEmpty() || uiState.bankSettings.isNotEmpty(),
+                            variant = ExpressiveButtonVariant.OUTLINED,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.export_json))
+                        }
+                        ExpressiveButton(
+                            onClick = {
+                                runCatching {
+                                    jsonImportLauncher.launch(arrayOf("application/json", "text/plain"))
                                 }
                             },
-                            enabled = pasteInput.isNotBlank(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("batch_paste_import_btn")
+                            variant = ExpressiveButtonVariant.OUTLINED,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Text(stringResource(R.string.import_paste_btn))
+                            Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.import_json))
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = stringResource(R.string.import_paste_title),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = pasteInput,
+                        onValueChange = { pasteInput = it },
+                        placeholder = { Text(stringResource(R.string.import_paste_hint)) },
+                        minLines = 3,
+                        maxLines = 5,
+                        shape = RoundedCornerShape(20.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = Color.Transparent
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("batch_paste_input")
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ExpressiveButton(
+                        onClick = {
+                            val parsed = ExportImportCodec.parseBatchPaste(pasteInput)
+                            if (parsed.isEmpty()) {
+                                onShowMessage(context.getString(R.string.import_empty_error))
+                            } else {
+                                onImportInstallments(parsed)
+                                pasteInput = ""
+                                onShowMessage(context.getString(R.string.import_success_msg, parsed.size))
+                            }
+                        },
+                        enabled = pasteInput.isNotBlank(),
+                        variant = ExpressiveButtonVariant.FILLED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("batch_paste_import_btn")
+                    ) {
+                        Text(stringResource(R.string.import_paste_btn))
                     }
                 }
             }
 
-            // 5. 版本號頁尾
+            // 6. 版本號頁尾
             item(key = "version_footer") {
                 Text(
                     text = stringResource(R.string.app_version_footer, BuildConfig.VERSION_NAME),

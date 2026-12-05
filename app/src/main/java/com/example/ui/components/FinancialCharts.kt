@@ -2,6 +2,10 @@ package com.example.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -19,9 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DonutLarge
+import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,7 +48,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,20 +62,18 @@ import com.example.ui.theme.StatusAlmostDoneLight
 import com.example.ui.theme.monoNumericStyle
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * 檔案層級：UI / 財務視覺化互動圖表元件
+ * 檔案層級：UI / 財務視覺化互動圖表元件（M3 Expressive 版本）
  * 套用模式：Composite Pattern + State Hoisting
  * 原生 API：Jetpack Compose Canvas、pointerInput (detectTapGestures)
  *
  * 為什麼這樣設計（Why）：
- * 以原生 Compose Canvas 實作甜甜圈分佈圖與剩餘餘額面積折線圖，
- * 全面依據 DrawScope.size 動態計算比例（絕不寫死像素寬高），支援旋轉螢幕與平板大螢幕，
- * 並提供點擊區塊高亮、繳清里程碑節點提示與等寬數字對齊。
+ * 採用 M3 Expressive 的 ExpressiveCard（Tonal Surface Container）與 Connected Button Group
+ * 切換圖表維度與期程，配合圓潤端點、脈衝里程碑與等寬數字強調，讓財務趨勢清晰易讀。
  */
 @Composable
 fun InteractiveDonutChartCard(
@@ -93,204 +94,208 @@ fun InteractiveDonutChartCard(
     val totalAmount = remember(slices) { slices.sumOf { it.amount } }
     val highlighted = slices.getOrNull(selectedIndex)
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ExpressiveCard(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.chart_donut_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+        ExpressiveSectionHeader(
+            icon = Icons.Default.DonutLarge,
+            title = stringResource(R.string.chart_donut_title),
+            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+        )
 
-            Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-            // 維度切換（銀行 / 分類 / 項目）
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                DonutDimension.entries.forEach { dim ->
-                    val labelRes = when (dim) {
-                        DonutDimension.BANK -> R.string.chart_dim_bank
-                        DonutDimension.CATEGORY -> R.string.chart_dim_category
-                        DonutDimension.ITEM -> R.string.chart_dim_item
-                    }
-                    FilterChip(
-                        selected = selectedDimension == dim,
-                        onClick = { onDimensionChange(dim) },
-                        label = { Text(stringResource(labelRes)) },
-                        modifier = Modifier.testTag("donut_dim_${dim.name.lowercase()}")
-                    )
+        // M3 Expressive Connected Button Group：銀行 / 分類 / 項目
+        ExpressiveConnectedButtonGroup(
+            items = DonutDimension.entries,
+            selectedItem = selectedDimension,
+            onItemSelected = onDimensionChange,
+            labelProvider = { dim ->
+                val labelRes = when (dim) {
+                    DonutDimension.BANK -> R.string.chart_dim_bank
+                    DonutDimension.CATEGORY -> R.string.chart_dim_category
+                    DonutDimension.ITEM -> R.string.chart_dim_item
                 }
-            }
+                stringResource(labelRes)
+            },
+            tagProvider = { dim -> "donut_dim_${dim.name.lowercase()}" },
+            equalWeights = true
+        )
 
-            Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-            if (slices.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.bank_summary_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 24.dp)
-                )
-            } else {
-                Box(
+        if (slices.isEmpty()) {
+            Text(
+                text = stringResource(R.string.bank_summary_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 24.dp)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(216.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                Canvas(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(210.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    Canvas(
-                        modifier = Modifier
-                            .size(196.dp)
-                            .pointerInput(slices) {
-                                detectTapGestures { offset ->
-                                    val cx = size.width / 2f
-                                    val cy = size.height / 2f
-                                    val dist = hypot(offset.x - cx, offset.y - cy)
-                                    val outerR = minOf(size.width, size.height) / 2f
-                                    val innerR = outerR * 0.52f
-                                    if (dist in innerR..outerR) {
-                                        var deg = Math.toDegrees(atan2((offset.y - cy).toDouble(), (offset.x - cx).toDouble())).toFloat()
-                                        deg = (deg + 90f + 360f) % 360f
-                                        var acc = 0f
-                                        val hit = slices.indexOfFirst { slice ->
-                                            val sweep = slice.percentage * 360f
-                                            val inside = deg >= acc && deg <= acc + sweep
-                                            acc += sweep
-                                            inside
-                                        }
-                                        selectedIndex = if (hit == selectedIndex) -1 else hit
-                                    } else {
-                                        selectedIndex = -1
+                        .size(204.dp)
+                        .pointerInput(slices) {
+                            detectTapGestures { offset ->
+                                val cx = size.width / 2f
+                                val cy = size.height / 2f
+                                val dist = hypot(offset.x - cx, offset.y - cy)
+                                val outerR = minOf(size.width, size.height) / 2f
+                                val innerR = outerR * 0.52f
+                                if (dist in innerR..outerR) {
+                                    var deg = Math.toDegrees(
+                                        atan2((offset.y - cy).toDouble(), (offset.x - cx).toDouble())
+                                    ).toFloat()
+                                    deg = (deg + 90f + 360f) % 360f
+                                    var acc = 0f
+                                    val hit = slices.indexOfFirst { slice ->
+                                        val sweep = slice.percentage * 360f
+                                        val inside = deg >= acc && deg <= acc + sweep
+                                        acc += sweep
+                                        inside
                                     }
+                                    selectedIndex = if (hit == selectedIndex) -1 else hit
+                                } else {
+                                    selectedIndex = -1
                                 }
                             }
-                    ) {
-                        val diameter = minOf(size.width, size.height)
-                        val strokeWidth = diameter * 0.17f
-                        val activeStroke = diameter * 0.21f
-                        val inset = activeStroke / 2f + 4f
-                        val arcSize = Size(diameter - inset * 2, diameter - inset * 2)
-                        val topLeft = Offset((size.width - arcSize.width) / 2f, (size.height - arcSize.height) / 2f)
+                        }
+                ) {
+                    val diameter = minOf(size.width, size.height)
+                    val strokeWidth = diameter * 0.175f
+                    val activeStroke = diameter * 0.22f
+                    val inset = activeStroke / 2f + 4f
+                    val arcSize = Size(diameter - inset * 2, diameter - inset * 2)
+                    val topLeft = Offset((size.width - arcSize.width) / 2f, (size.height - arcSize.height) / 2f)
 
+                    drawArc(
+                        color = trackColor,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidth)
+                    )
+
+                    var startAngle = -90f
+                    slices.forEachIndexed { index, slice ->
+                        val rawSweep = slice.percentage * 360f * sweepAnim.value
+                        val gap = if (slices.size > 1) 3.2f else 0f
+                        val sweep = (rawSweep - gap).coerceAtLeast(0.6f)
+                        val isSelected = index == selectedIndex
+                        val color = ChartPalette[slice.colorIndex % ChartPalette.size]
                         drawArc(
-                            color = trackColor,
-                            startAngle = 0f,
-                            sweepAngle = 360f,
+                            color = color,
+                            startAngle = startAngle,
+                            sweepAngle = sweep,
                             useCenter = false,
                             topLeft = topLeft,
                             size = arcSize,
-                            style = Stroke(width = strokeWidth)
-                        )
-
-                        var startAngle = -90f
-                        slices.forEachIndexed { index, slice ->
-                            val rawSweep = slice.percentage * 360f * sweepAnim.value
-                            val gap = if (slices.size > 1) 2.5f else 0f
-                            val sweep = (rawSweep - gap).coerceAtLeast(0.5f)
-                            val isSelected = index == selectedIndex
-                            val color = ChartPalette[slice.colorIndex % ChartPalette.size]
-                            drawArc(
-                                color = color,
-                                startAngle = startAngle,
-                                sweepAngle = sweep,
-                                useCenter = false,
-                                topLeft = topLeft,
-                                size = arcSize,
-                                style = Stroke(
-                                    width = if (isSelected) activeStroke else strokeWidth,
-                                    cap = StrokeCap.Butt
-                                )
+                            style = Stroke(
+                                width = if (isSelected) activeStroke else strokeWidth,
+                                cap = StrokeCap.Butt
                             )
-                            startAngle += rawSweep
-                        }
-                    }
-
-                    // 中心數據顯示
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = highlighted?.label ?: stringResource(R.string.kpi_remaining_debt),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 44.dp)
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "NT$${numFmt.format(highlighted?.amount ?: totalAmount)}",
-                            style = monoNumericStyle(fontSizeSp = 15f, fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (highlighted != null) {
-                            Text(
-                                text = "${(highlighted.percentage * 100f).roundToInt()}%",
-                                style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                        startAngle += rawSweep
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                // 中心強調數據顯示
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = highlighted?.label ?: stringResource(R.string.kpi_remaining_debt),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 44.dp)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "NT$${numFmt.format(highlighted?.amount ?: totalAmount)}",
+                        style = monoNumericStyle(fontSizeSp = 16f, fontWeight = FontWeight.ExtraBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (highlighted != null) {
+                        Text(
+                            text = "${(highlighted.percentage * 100f).roundToInt()}%",
+                            style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
 
-                // 可點擊圖例明細
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    slices.forEachIndexed { idx, slice ->
-                        val color = ChartPalette[slice.colorIndex % ChartPalette.size]
-                        val isSelected = idx == selectedIndex
-                        Row(
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 可點擊圖例明細（Tonal 高亮膠囊）
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                slices.forEachIndexed { idx, slice ->
+                    val color = ChartPalette[slice.colorIndex % ChartPalette.size]
+                    val isSelected = idx == selectedIndex
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainer
+                            )
+                            .clickable { selectedIndex = if (isSelected) -1 else idx }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                    else Color.Transparent
-                                )
-                                .clickable { selectedIndex = if (isSelected) -1 else idx }
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = slice.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "NT$${numFmt.format(slice.amount)}",
-                                style = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "${(slice.percentage * 100f).roundToInt()}%",
-                                style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.width(36.dp)
-                            )
-                        }
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = slice.label,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "NT$${numFmt.format(slice.amount)}",
+                            style = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.Bold),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "${(slice.percentage * 100f).roundToInt()}%",
+                            style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.SemiBold),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.width(36.dp)
+                        )
                     }
                 }
             }
@@ -310,246 +315,262 @@ fun RemainingBalanceAreaChartCard(
     val safeSelectedIdx = selectedIdx.coerceIn(0, (points.size - 1).coerceAtLeast(0))
     val activePoint = points.getOrNull(safeSelectedIdx)
 
+    val revealAnim = remember(points, range) { Animatable(0f) }
+    LaunchedEffect(points, range) {
+        revealAnim.snapTo(0f)
+        revealAnim.animateTo(1f, tween(680, easing = FastOutSlowInEasing))
+    }
+
+    val pulseTransition = rememberInfiniteTransition(label = "milestone_pulse")
+    val milestonePulse by pulseTransition.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1.28f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse_scale"
+    )
+
     val lineColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val milestoneColor = StatusAlmostDoneLight
-    val surfaceColor = MaterialTheme.colorScheme.surface
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = surfaceColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ExpressiveCard(
+        modifier = modifier,
+        containerColor = surfaceColor
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.chart_timeline_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+        ExpressiveSectionHeader(
+            icon = Icons.Default.ShowChart,
+            title = stringResource(R.string.chart_timeline_title),
+            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            iconTint = MaterialTheme.colorScheme.onSecondaryContainer
+        )
 
-            Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = range == TimelineRange.TWELVE_MONTHS,
-                    onClick = { onRangeChange(TimelineRange.TWELVE_MONTHS) },
-                    label = { Text(stringResource(R.string.chart_range_12m)) },
-                    modifier = Modifier.testTag("timeline_12m_chip")
+        // M3 Expressive Connected Button Group：12 個月 / 完整期程
+        ExpressiveConnectedButtonGroup(
+            items = TimelineRange.entries,
+            selectedItem = range,
+            onItemSelected = onRangeChange,
+            labelProvider = { item ->
+                stringResource(
+                    if (item == TimelineRange.TWELVE_MONTHS) R.string.chart_range_12m
+                    else R.string.chart_range_full
                 )
-                FilterChip(
-                    selected = range == TimelineRange.FULL_HORIZON,
-                    onClick = { onRangeChange(TimelineRange.FULL_HORIZON) },
-                    label = { Text(stringResource(R.string.chart_range_full)) },
-                    modifier = Modifier.testTag("timeline_full_chip")
-                )
-            }
+            },
+            tagProvider = { item ->
+                if (item == TimelineRange.TWELVE_MONTHS) "timeline_12m_chip" else "timeline_full_chip"
+            },
+            equalWeights = true
+        )
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-            if (points.size < 2) {
-                Text(
-                    text = stringResource(R.string.bank_summary_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 24.dp)
-                )
-            } else {
-                // 選中點位詳細資訊卡
-                if (activePoint != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+        if (points.size < 2) {
+            Text(
+                text = stringResource(R.string.bank_summary_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 24.dp)
+            )
+        } else {
+            // 選中點位詳細資訊卡（Expressive Tonal Container）
+            if (activePoint != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
                                     text = activePoint.monthLabel,
-                                    style = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "NT$${numFmt.format(activePoint.remainingBalance)}",
-                                    style = monoNumericStyle(fontSizeSp = 15f, fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = stringResource(
-                                    R.string.chart_monthly_payment,
-                                    "NT$${numFmt.format(activePoint.monthlyPayment)}"
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (activePoint.milestoneItems.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = stringResource(
-                                        R.string.chart_milestone_label,
-                                        activePoint.milestoneItems.joinToString("、")
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = milestoneColor,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(176.dp)
-                        .pointerInput(points) {
-                            detectTapGestures { offset ->
-                                val padH = 18.dp.toPx()
-                                val usableW = (size.width - padH * 2).coerceAtLeast(1f)
-                                val ratio = ((offset.x - padH) / usableW).coerceIn(0f, 1f)
-                                val nearest = (ratio * (points.size - 1)).roundToInt()
-                                    .coerceIn(0, points.size - 1)
-                                selectedIdx = nearest
-                            }
-                        }
-                ) {
-                    val padH = 18.dp.toPx()
-                    val padTop = 14.dp.toPx()
-                    val padBottom = 18.dp.toPx()
-                    val chartW = (size.width - padH * 2).coerceAtLeast(1f)
-                    val chartH = (size.height - padTop - padBottom).coerceAtLeast(1f)
-                    val maxVal = points.maxOf { it.remainingBalance }.coerceAtLeast(1L).toFloat()
-
-                    // 繪製 3 條水平虛線格線
-                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
-                    for (g in 0..2) {
-                        val y = padTop + chartH * (g / 2f)
-                        drawLine(
-                            color = gridColor.copy(alpha = 0.6f),
-                            start = Offset(padH, y),
-                            end = Offset(size.width - padH, y),
-                            strokeWidth = 1.dp.toPx(),
-                            pathEffect = dashEffect
-                        )
-                    }
-
-                    val coords = points.mapIndexed { idx, pt ->
-                        val x = padH + chartW * (idx.toFloat() / (points.size - 1).toFloat())
-                        val y = padTop + chartH * (1f - (pt.remainingBalance.toFloat() / maxVal))
-                        Offset(x, y)
-                    }
-
-                    // 面積填充 Path
-                    val areaPath = Path().apply {
-                        moveTo(coords.first().x, padTop + chartH)
-                        coords.forEach { lineTo(it.x, it.y) }
-                        lineTo(coords.last().x, padTop + chartH)
-                        close()
-                    }
-                    drawPath(
-                        path = areaPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                lineColor.copy(alpha = 0.28f),
-                                lineColor.copy(alpha = 0.02f)
-                            ),
-                            startY = padTop,
-                            endY = padTop + chartH
-                        )
-                    )
-
-                    // 主曲線 Path
-                    val linePath = Path().apply {
-                        moveTo(coords.first().x, coords.first().y)
-                        coords.drop(1).forEach { lineTo(it.x, it.y) }
-                    }
-                    drawPath(
-                        path = linePath,
-                        color = lineColor,
-                        style = Stroke(
-                            width = 2.8.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
-                    )
-
-                    // 選中垂直輔助線
-                    val selPt = coords[safeSelectedIdx]
-                    drawLine(
-                        color = lineColor.copy(alpha = 0.45f),
-                        start = Offset(selPt.x, padTop),
-                        end = Offset(selPt.x, padTop + chartH),
-                        strokeWidth = 1.5.dp.toPx()
-                    )
-
-                    // 繪製繳清里程碑節點與選中節點
-                    points.forEachIndexed { idx, pt ->
-                        val c = coords[idx]
-                        if (pt.milestoneItems.isNotEmpty()) {
-                            drawCircle(
-                                color = milestoneColor.copy(alpha = 0.25f),
-                                radius = 9.dp.toPx(),
-                                center = c
-                            )
-                            drawCircle(
-                                color = milestoneColor,
-                                radius = 4.5.dp.toPx(),
-                                center = c
+                                text = "NT$${numFmt.format(activePoint.remainingBalance)}",
+                                style = monoNumericStyle(fontSizeSp = 17f, fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        if (idx == safeSelectedIdx) {
-                            drawCircle(
-                                color = surfaceColor,
-                                radius = 7.dp.toPx(),
-                                center = c
-                            )
-                            drawCircle(
-                                color = lineColor,
-                                radius = 5.dp.toPx(),
-                                center = c
-                            )
-                        }
-                    }
-                }
-
-                // 橫軸起訖月份標籤
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = points.first().monthLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (points.size > 2) {
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = points[points.size / 2].monthLabel,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = stringResource(
+                                R.string.chart_monthly_payment,
+                                "NT$${numFmt.format(activePoint.monthlyPayment)}"
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (activePoint.milestoneItems.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.chart_milestone_label,
+                                    activePoint.milestoneItems.joinToString("、")
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = milestoneColor,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .pointerInput(points) {
+                        detectTapGestures { offset ->
+                            val padH = 18.dp.toPx()
+                            val usableW = (size.width - padH * 2).coerceAtLeast(1f)
+                            val ratio = ((offset.x - padH) / usableW).coerceIn(0f, 1f)
+                            val nearest = (ratio * (points.size - 1)).roundToInt()
+                                .coerceIn(0, points.size - 1)
+                            selectedIdx = nearest
+                        }
+                    }
+            ) {
+                val padH = 18.dp.toPx()
+                val padTop = 14.dp.toPx()
+                val padBottom = 18.dp.toPx()
+                val chartW = (size.width - padH * 2).coerceAtLeast(1f)
+                val chartH = (size.height - padTop - padBottom).coerceAtLeast(1f)
+                val maxVal = points.maxOf { it.remainingBalance }.coerceAtLeast(1L).toFloat()
+
+                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                for (g in 0..2) {
+                    val y = padTop + chartH * (g / 2f)
+                    drawLine(
+                        color = gridColor.copy(alpha = 0.6f),
+                        start = Offset(padH, y),
+                        end = Offset(size.width - padH, y),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = dashEffect
+                    )
+                }
+
+                val coords = points.mapIndexed { idx, pt ->
+                    val x = padH + chartW * (idx.toFloat() / (points.size - 1).toFloat())
+                    val y = padTop + chartH * (1f - (pt.remainingBalance.toFloat() / maxVal))
+                    Offset(x, y)
+                }
+
+                val revealCount = (coords.size * revealAnim.value).toInt().coerceIn(2, coords.size)
+                val visibleCoords = coords.take(revealCount)
+
+                val areaPath = Path().apply {
+                    moveTo(visibleCoords.first().x, padTop + chartH)
+                    visibleCoords.forEach { lineTo(it.x, it.y) }
+                    lineTo(visibleCoords.last().x, padTop + chartH)
+                    close()
+                }
+                drawPath(
+                    path = areaPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            lineColor.copy(alpha = 0.30f * revealAnim.value),
+                            lineColor.copy(alpha = 0.02f)
+                        ),
+                        startY = padTop,
+                        endY = padTop + chartH
+                    )
+                )
+
+                val linePath = Path().apply {
+                    moveTo(visibleCoords.first().x, visibleCoords.first().y)
+                    visibleCoords.drop(1).forEach { lineTo(it.x, it.y) }
+                }
+                drawPath(
+                    path = linePath,
+                    color = lineColor,
+                    style = Stroke(
+                        width = 3.2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+
+                val selPt = coords[safeSelectedIdx]
+                drawLine(
+                    color = lineColor.copy(alpha = 0.45f * revealAnim.value),
+                    start = Offset(selPt.x, padTop),
+                    end = Offset(selPt.x, padTop + chartH),
+                    strokeWidth = 1.5.dp.toPx()
+                )
+
+                points.forEachIndexed { idx, pt ->
+                    if (idx >= revealCount) return@forEachIndexed
+                    val c = coords[idx]
+                    if (pt.milestoneItems.isNotEmpty()) {
+                        drawCircle(
+                            color = milestoneColor.copy(alpha = 0.28f),
+                            radius = (9.5f * milestonePulse).dp.toPx(),
+                            center = c
+                        )
+                        drawCircle(
+                            color = milestoneColor,
+                            radius = 5.dp.toPx(),
+                            center = c
+                        )
+                    }
+                    if (idx == safeSelectedIdx) {
+                        drawCircle(
+                            color = surfaceColor,
+                            radius = 7.5.dp.toPx(),
+                            center = c
+                        )
+                        drawCircle(
+                            color = lineColor,
+                            radius = 5.2.dp.toPx(),
+                            center = c
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = points.first().monthLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (points.size > 2) {
                     Text(
-                        text = points.last().monthLabel,
+                        text = points[points.size / 2].monthLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Text(
+                    text = points.last().monthLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

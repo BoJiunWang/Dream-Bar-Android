@@ -259,6 +259,33 @@ class LedgerViewModel(
         _celebrationQueue.update { it + events }
     }
 
+    fun previewCelebration(mode: CelebrationMode) {
+        val sample = uiState.value.installments.firstOrNull()
+        val itemName = sample?.itemName ?: "MacBook Pro 14\""
+        val bankName = sample?.bankName ?: "玉山銀行"
+        val totalPeriods = sample?.totalPeriods ?: 12
+        val totalAmount = sample?.totalAmount ?: 54000L
+        val amountPerPeriod = sample?.amountPerPeriod ?: 4500L
+        val paidPeriods = when (mode) {
+            CelebrationMode.NEW_INSTALLMENT -> 0
+            CelebrationMode.SINGLE_PERIOD -> (totalPeriods / 2).coerceIn(1, totalPeriods)
+            CelebrationMode.PAID_OFF -> totalPeriods
+        }
+        enqueueCelebrations(
+            listOf(
+                CelebrationEvent(
+                    mode = mode,
+                    itemName = itemName,
+                    bankName = bankName,
+                    totalPeriods = totalPeriods,
+                    paidPeriods = paidPeriods,
+                    amountPerPeriod = amountPerPeriod,
+                    totalAmount = totalAmount
+                )
+            )
+        )
+    }
+
     fun saveInstallment(item: InstallmentItem, isNew: Boolean, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()

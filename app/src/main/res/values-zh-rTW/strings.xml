@@ -4,7 +4,6 @@
     <!-- Navigation -->
     <string name="nav_dashboard">總覽</string>
     <string name="nav_ledger">帳本</string>
-    <string name="nav_ai">AI 解析</string>
     <string name="nav_tools">工具設定</string>
 
     <!-- Categories -->
@@ -104,20 +103,35 @@
     <string name="action_close">關閉</string>
     <string name="validation_required">請填寫完整名稱、銀行與有效金額期數</string>
 
-    <string name="bank_modal_title">銀行結帳與扣款日設定</string>
+    <string name="bank_modal_title">銀行資訊與結帳日設定</string>
     <string name="bank_field_closing">結帳日 (1–31)</string>
     <string name="bank_field_due">扣款日 (1–31)</string>
-    <string name="bank_add_button">儲存銀行設定</string>
-    <string name="bank_empty_hint">尚未設定任何銀行結帳日，設定後可自動扣期與精準提醒。</string>
+    <string name="bank_add_button">新增銀行設定</string>
+    <string name="bank_update_button">更新銀行設定</string>
+    <string name="bank_cancel_edit">取消編輯</string>
+    <string name="bank_quick_pick">快速選擇銀行</string>
+    <string name="bank_unconfigured_hint">尚待設定結帳日的帳本銀行</string>
+    <string name="bank_empty_hint">尚未設定任何銀行資訊，新增後可自動套用帳單日、每月自動扣期與精準提醒。</string>
+    <string name="bank_validation_error">請輸入銀行名稱與有效日期（1–31）</string>
+    <string name="bank_saved_toast">已儲存「%1$s」結帳／扣款日設定</string>
+    <string name="bank_deleted_toast">已刪除「%1$s」銀行設定</string>
+    <string name="bank_settings_short">銀行設定</string>
+    <string name="section_bank_settings">銀行資訊設定</string>
+    <string name="section_bank_settings_desc">設定各發卡銀行的每月結帳日與自動扣款日，支援到期自動扣期與 09:00 繳款提醒。</string>
+    <string name="bank_manage_action">新增／管理銀行資訊</string>
 
-    <!-- Celebration Modal -->
-    <string name="celebrate_new_title">新分期已入帳！</string>
+    <!-- Celebration Modal & Building Upgrade Overlay -->
+    <string name="celebrate_new_title">新分期已建立！</string>
     <string name="celebrate_new_sub">已開始追蹤 %1$s（%2$s）</string>
     <string name="celebrate_single_title">又完成一期啦！</string>
     <string name="celebrate_single_sub">%1$s 已推進至第 %2$d / %3$d 期</string>
     <string name="celebrate_paidoff_title">恭喜全數繳清！</string>
     <string name="celebrate_paidoff_sub">%1$s 總計 NT$%2$s 已徹底自由！</string>
     <string name="celebrate_btn">太棒了！</string>
+    <string name="section_animations_preview">慶祝動效預覽</string>
+    <string name="anim_preview_new">新增分期</string>
+    <string name="anim_preview_single">單期完成</string>
+    <string name="anim_preview_paidoff">全數繳清煙火</string>
 
     <!-- Share Card Dialog -->
     <string name="share_card_title">分期進度卡片（無個資）</string>
@@ -125,26 +139,6 @@
     <string name="share_card_light">淺色卡片</string>
     <string name="share_card_dark">深色卡片</string>
     <string name="share_card_action">分享卡片圖片 (PNG)</string>
-
-    <!-- AI Analyzer -->
-    <string name="ai_title">AI 帳單解析</string>
-    <string name="ai_subtitle">上傳信用卡帳單 PDF、Office 檔或截圖，自動擷取分期並支援多輪問答</string>
-    <string name="ai_pick_document">選取文件 (PDF / Office)</string>
-    <string name="ai_pick_photo">選取帳單照片／截圖</string>
-    <string name="ai_analyzing">Gemini 正在解析文件並擷取分期明細…</string>
-    <string name="ai_summary_title">文件摘要</string>
-    <string name="ai_highlights_title">關鍵重點</string>
-    <string name="ai_extracted_title">擷取到的分期清單（%1$d 筆）</string>
-    <string name="ai_no_installments">此文件中未偵測到分期付款項目，您仍可在下方針對帳單細節提問。</string>
-    <string name="ai_import_selected">匯入已勾選（%1$d 筆）</string>
-    <string name="ai_imported_toast">已批次匯入 %1$d 筆分期至帳本！</string>
-    <string name="ai_chat_title">文件多輪問答</string>
-    <string name="ai_chat_hint">針對這份帳單提問（例如：最低應繳金額是多少？）</string>
-    <string name="ai_send">送出</string>
-    <string name="ai_file_too_large">檔案超過 20 MB 上限，請壓縮後重試。</string>
-    <string name="ai_retry">重新嘗試</string>
-    <string name="ai_clear_doc">更換文件</string>
-    <string name="ai_draft_meta">%1$s · NT$%2$s/期 · 總額 NT$%3$s</string>
 
     <!-- Tools, Export & Settings -->
     <string name="tools_title">匯出、提醒與設定</string>
