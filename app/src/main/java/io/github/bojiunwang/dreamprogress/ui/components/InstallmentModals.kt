@@ -1,5 +1,10 @@
 package io.github.bojiunwang.dreamprogress.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,19 +45,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.bojiunwang.dreamprogress.R
+import io.github.bojiunwang.dreamprogress.domain.engine.InstallmentCalculator
 import io.github.bojiunwang.dreamprogress.domain.model.BankSetting
 import io.github.bojiunwang.dreamprogress.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreamprogress.domain.model.InstallmentItem
 import io.github.bojiunwang.dreamprogress.ui.theme.monoNumericStyle
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.TimeZone
 
 /**
  * 檔案層級：UI / 新增編輯分期與銀行設定表單彈窗（完全共用 M3 Expressive 元件庫）
@@ -80,7 +90,8 @@ fun InstallmentFormDialog(
     onSave: (InstallmentItem, Boolean) -> Unit
 ) {
     val isNew = initialItem == null
-    val todayStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    val todayStr = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
+    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
 
     var itemName by remember(initialItem) { mutableStateOf(initialItem?.itemName ?: "") }
     var bankName by remember(initialItem) { mutableStateOf(initialItem?.bankName ?: "") }
@@ -93,8 +104,14 @@ fun InstallmentFormDialog(
     var remainingPeriodsText by remember(initialItem) {
         mutableStateOf(initialItem?.remainingPeriods?.toString() ?: "12")
     }
-    var perPeriodText by remember(initialItem) {
-        mutableStateOf(initialItem?.amountPerPeriod?.toString() ?: "")
+    var hasInterest by remember(initialItem) {
+        mutableStateOf((initialItem?.interestRate ?: 0.0) > 0.0)
+    }
+    var interestRateText by remember(initialItem) {
+        val initialRate = initialItem?.interestRate ?: 0.0
+        mutableStateOf(
+            if (initialRate > 0.0) formatInterestRate(initialRate) else ""
+        )
     }
     var billingDayText by remember(initialItem) {
         mutableStateOf(initialItem?.billingDay?.toString() ?: "15")
@@ -116,6 +133,25 @@ fun InstallmentFormDialog(
     }
     var validationError by remember { mutableStateOf(false) }
     var showPurchaseDatePicker by remember { mutableStateOf(false) }
+
+    val parsedTotalAmount = totalAmountText.toLongOrNull() ?: 0L
+    val parsedTotalPeriods = totalPeriodsText.toIntOrNull() ?: 0
+    val effectiveInterestRate = if (hasInterest) {
+        (interestRateText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)
+    } else {
+        0.0
+    }
+    val calculatedSchedule = remember(parsedTotalAmount, parsedTotalPeriods, effectiveInterestRate) {
+        if (parsedTotalAmount > 0L && parsedTotalPeriods in 1..360) {
+            InstallmentCalculator.calculate(
+                totalAmount = parsedTotalAmount,
+                totalPeriods = parsedTotalPeriods,
+                annualInterestRatePercent = effectiveInterestRate
+            )
+        } else {
+            null
+        }
+    }
 
     val quickBanks = remember(existingBanks) {
         (existingBanks + DEFAULT_TW_BANKS).distinct().take(8)
@@ -204,35 +240,19 @@ fun InstallmentFormDialog(
                     }
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ExpressiveTextField(
-                        value = totalAmountText,
-                        onValueChange = { raw ->
-                            val clean = raw.filter { it.isDigit() }
-                            totalAmountText = clean
-                            validationError = false
-                            val amt = clean.toLongOrNull()
-                            val tp = totalPeriodsText.toIntOrNull()
-                            if (amt != null && tp != null && tp > 0) {
-                                perPeriodText = ((amt + tp / 2) / tp).toString()
-                            }
-                        },
-                        label = stringResource(R.string.field_total_amount),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = monoNumericStyle(15f),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("input_total_amount")
-                    )
-                    ExpressiveTextField(
-                        value = perPeriodText,
-                        onValueChange = { perPeriodText = it.filter { c -> c.isDigit() } },
-                        label = stringResource(R.string.field_amount_per_period),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = monoNumericStyle(15f),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                ExpressiveTextField(
+                    value = totalAmountText,
+                    onValueChange = { raw ->
+                        totalAmountText = raw.filter { it.isDigit() }
+                        validationError = false
+                    },
+                    label = stringResource(R.string.field_total_amount),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    textStyle = monoNumericStyle(15f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_total_amount")
+                )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ExpressiveTextField(
@@ -241,11 +261,7 @@ fun InstallmentFormDialog(
                             val clean = raw.filter { it.isDigit() }
                             totalPeriodsText = clean
                             if (isNew) remainingPeriodsText = clean
-                            val amt = totalAmountText.toLongOrNull()
-                            val tp = clean.toIntOrNull()
-                            if (amt != null && tp != null && tp > 0) {
-                                perPeriodText = ((amt + tp / 2) / tp).toString()
-                            }
+                            validationError = false
                         },
                         label = stringResource(R.string.field_total_periods),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -262,6 +278,164 @@ fun InstallmentFormDialog(
                         textStyle = monoNumericStyle(15f),
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                // 勾選式分期利率開關（預設 0%，打勾才展開年利率設定欄）
+                ExpressiveSurfacePanel(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(role = Role.Checkbox) {
+                                    hasInterest = !hasInterest
+                                    if (!hasInterest) interestRateText = ""
+                                }
+                                .padding(vertical = 4.dp)
+                                .testTag("checkbox_has_interest"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = hasInterest,
+                                onCheckedChange = { checked ->
+                                    hasInterest = checked
+                                    if (!checked) interestRateText = ""
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.field_has_interest_checkbox),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = hasInterest,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            ExpressiveTextField(
+                                value = interestRateText,
+                                onValueChange = { raw ->
+                                    interestRateText = sanitizeDecimalRateInput(raw)
+                                },
+                                label = stringResource(R.string.field_interest_rate_label),
+                                placeholder = stringResource(R.string.field_interest_rate_hint),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                textStyle = monoNumericStyle(15f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                                    .testTag("input_interest_rate")
+                            )
+                        }
+                    }
+                }
+
+                // 自動試算分期明細摘要卡片（清楚顯示首期餘數與其餘各期金額、總利息）
+                ExpressiveSurfacePanel(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.calc_schedule_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (calculatedSchedule == null) {
+                            Text(
+                                text = stringResource(R.string.calc_schedule_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else if (calculatedSchedule.hasDistinctFirstPeriod) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.calc_first_period_label),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "NT$${numFmt.format(calculatedSchedule.firstPeriodAmount)}",
+                                        style = monoNumericStyle(17f, FontWeight.ExtraBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.testTag("preview_first_period_amount")
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.calc_regular_period_label,
+                                            calculatedSchedule.totalPeriods
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "NT$${numFmt.format(calculatedSchedule.regularPeriodAmount)}",
+                                        style = monoNumericStyle(17f, FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.testTag("preview_regular_period_amount")
+                                    )
+                                }
+                            }
+                            Text(
+                                text = stringResource(
+                                    R.string.calc_remainder_note,
+                                    numFmt.format(calculatedSchedule.firstPeriodRemainder)
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.calc_even_period_label,
+                                        calculatedSchedule.totalPeriods
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "NT$${numFmt.format(calculatedSchedule.regularPeriodAmount)}",
+                                    style = monoNumericStyle(18f, FontWeight.ExtraBold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.testTag("preview_regular_period_amount")
+                                )
+                            }
+                        }
+
+                        if (calculatedSchedule != null && calculatedSchedule.totalInterest > 0L) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.calc_interest_summary,
+                                    numFmt.format(calculatedSchedule.totalInterest),
+                                    numFmt.format(calculatedSchedule.totalPayable)
+                                ),
+                                style = monoNumericStyle(12f, FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -366,13 +540,16 @@ fun InstallmentFormDialog(
                         val totalP = totalPeriodsText.toIntOrNull() ?: 0
                         val remP = (remainingPeriodsText.toIntOrNull() ?: totalP).coerceIn(0, totalP.coerceAtLeast(1))
                         val billingD = (billingDayText.toIntOrNull() ?: 15).coerceIn(1, 31)
-                        val perP = perPeriodText.toLongOrNull()
-                            ?: if (totalP > 0) ((totalAmt + totalP / 2) / totalP) else 0L
 
                         if (itemName.isBlank() || bankName.isBlank() || totalAmt <= 0L || totalP !in 1..360) {
                             validationError = true
                             return@ExpressiveButton
                         }
+                        val schedule = InstallmentCalculator.calculate(
+                            totalAmount = totalAmt,
+                            totalPeriods = totalP,
+                            annualInterestRatePercent = effectiveInterestRate
+                        )
                         val result = InstallmentItem(
                             id = initialItem?.id ?: "",
                             itemName = itemName.trim(),
@@ -380,7 +557,9 @@ fun InstallmentFormDialog(
                             totalAmount = totalAmt,
                             totalPeriods = totalP,
                             remainingPeriods = remP,
-                            amountPerPeriod = perP.coerceAtLeast(0L),
+                            amountPerPeriod = schedule.regularPeriodAmount,
+                            firstPeriodAmount = schedule.firstPeriodAmount,
+                            interestRate = schedule.annualInterestRatePercent,
                             billingDay = billingD,
                             purchaseDate = purchaseDate.ifBlank { todayStr },
                             category = InstallmentCategory.normalizeForStorage(categoryText),
@@ -441,19 +620,46 @@ fun InstallmentFormDialog(
 }
 
 /**
- * 將 yyyy-MM-dd 字串以 UTC 午夜解析為毫秒，避免 Material 3 DatePicker 在跨時區下出現日期偏移一天。
+ * 使用不可變 java.time API 將 yyyy-MM-dd 字串以 UTC 午夜解析為毫秒，避免 DatePicker 跨時區偏移一天。
  */
 private fun parseUtcDateMillis(dateStr: String): Long? = runCatching {
-    SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-        isLenient = false
-    }.parse(dateStr.trim())?.time
+    LocalDate.parse(dateStr.trim(), DateTimeFormatter.ISO_LOCAL_DATE)
+        .atStartOfDay(ZoneOffset.UTC)
+        .toInstant()
+        .toEpochMilli()
 }.getOrNull()
 
 private fun formatUtcDateMillis(millis: Long): String =
-    SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }.format(Date(millis))
+    Instant.ofEpochMilli(millis)
+        .atZone(ZoneOffset.UTC)
+        .toLocalDate()
+        .format(DateTimeFormatter.ISO_LOCAL_DATE)
+
+private fun sanitizeDecimalRateInput(raw: String): String {
+    var dotSeen = false
+    val sb = StringBuilder()
+    for (ch in raw) {
+        when {
+            ch.isDigit() -> sb.append(ch)
+            ch == '.' && !dotSeen -> {
+                dotSeen = true
+                if (sb.isEmpty()) sb.append('0')
+                sb.append('.')
+            }
+        }
+    }
+    val cleaned = sb.toString().take(6)
+    val parsed = cleaned.toDoubleOrNull()
+    return if (parsed != null && parsed > 100.0) "100" else cleaned
+}
+
+private fun formatInterestRate(rate: Double): String {
+    return if (rate % 1.0 == 0.0) {
+        rate.toInt().toString()
+    } else {
+        String.format(Locale.US, "%.2f", rate).trimEnd('0').trimEnd('.')
+    }
+}
 
 @Composable
 fun BankSettingsDialog(

@@ -1,15 +1,22 @@
 package io.github.bojiunwang.dreamprogress.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.FirebaseFirestoreException
 import io.github.bojiunwang.dreamprogress.BuildConfig
+import io.github.bojiunwang.dreamprogress.core.CrashReporter
 import io.github.bojiunwang.dreamprogress.data.local.PreferencesRepository
 import io.github.bojiunwang.dreamprogress.data.remote.AppUpdateState
+import io.github.bojiunwang.dreamprogress.data.remote.GitHubReleaseInfo
 import io.github.bojiunwang.dreamprogress.data.remote.GitHubReleaseUpdateChecker
 import io.github.bojiunwang.dreamprogress.data.repository.LedgerRepository
 import io.github.bojiunwang.dreamprogress.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreamprogress.domain.engine.FinancialSummaryCalculator
+import io.github.bojiunwang.dreamprogress.system.ApkInstallLaunchResult
+import io.github.bojiunwang.dreamprogress.system.InAppUpdateDownloadState
+import io.github.bojiunwang.dreamprogress.system.InAppUpdateManager
+import java.io.File
 import io.github.bojiunwang.dreamprogress.domain.model.AppLanguage
 import io.github.bojiunwang.dreamprogress.domain.model.AppPreferences
 import io.github.bojiunwang.dreamprogress.domain.model.BankSetting
@@ -90,7 +97,12 @@ class LedgerViewModel(
     private val _showUpdateDialog = MutableStateFlow(false)
     val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
+    private val _inAppUpdateState =
+        MutableStateFlow<InAppUpdateDownloadState>(InAppUpdateDownloadState.Idle)
+    val inAppUpdateState: StateFlow<InAppUpdateDownloadState> = _inAppUpdateState.asStateFlow()
+
     private var remoteSyncJob: Job? = null
+    private var updateDownloadJob: Job? = null
 
     val preferences: StateFlow<AppPreferences> = preferencesRepository.preferencesFlow
         .stateIn(
@@ -182,6 +194,7 @@ class LedgerViewModel(
                             .firstOrNull()
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
+                        CrashReporter.recordNonFatal("FirestoreInstallmentsSync", root)
                         _syncError.value = root.localizedMessage ?: "Cloud sync error"
                     }
                     .collect {
@@ -196,6 +209,7 @@ class LedgerViewModel(
                             .firstOrNull()
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
+                        CrashReporter.recordNonFatal("FirestoreBankSettingsSync", root)
                         _syncError.value = root.localizedMessage ?: "Cloud sync error"
                     }
                     .collect { /* synced into Room cache */ }
@@ -241,6 +255,7 @@ class LedgerViewModel(
                 _syncError.value = null
                 onComplete(count)
             }.onFailure { err ->
+                CrashReporter.recordNonFatal("GuestDataMigration", err)
                 _syncError.value = err.localizedMessage ?: "Migration failed"
             }
         }
@@ -314,10 +329,16 @@ class LedgerViewModel(
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val normalizedCategory = InstallmentCategory.normalizeForStorage(item.category)
+            val safeTotalPeriods = item.totalPeriods.coerceIn(1, 360)
+            val safePerPeriod = item.amountPerPeriod.coerceAtLeast(0L)
+            val safeFirstPeriod = if (item.firstPeriodAmount > 0L) item.firstPeriodAmount else safePerPeriod
             val normalized = item.copy(
                 id = item.id.ifBlank { "inst_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
-                totalPeriods = item.totalPeriods.coerceIn(1, 360),
-                remainingPeriods = item.remainingPeriods.coerceIn(0, item.totalPeriods.coerceIn(1, 360)),
+                totalPeriods = safeTotalPeriods,
+                remainingPeriods = item.remainingPeriods.coerceIn(0, safeTotalPeriods),
+                amountPerPeriod = safePerPeriod,
+                firstPeriodAmount = safeFirstPeriod,
+                interestRate = item.interestRate.coerceIn(0.0, 100.0),
                 billingDay = item.billingDay.coerceIn(1, 31),
                 category = normalizedCategory,
                 updatedAt = now,
@@ -327,7 +348,10 @@ class LedgerViewModel(
                 preferencesRepository.addCustomCategory(normalizedCategory)
             }
             val result = repository.upsertInstallment(currentUid, normalized, isNew = isNew)
-            result.onFailure { _syncError.value = it.localizedMessage }
+            result.onFailure {
+                CrashReporter.recordNonFatal("SaveInstallment", it)
+                _syncError.value = it.localizedMessage
+            }
             if (isNew) {
                 enqueueCelebrations(
                     listOf(
@@ -337,8 +361,8 @@ class LedgerViewModel(
                             bankName = normalized.bankName,
                             totalPeriods = normalized.totalPeriods,
                             paidPeriods = normalized.paidPeriods,
-                            amountPerPeriod = normalized.amountPerPeriod,
-                            totalAmount = normalized.totalAmount
+                            amountPerPeriod = normalized.currentPeriodAmount,
+                            totalAmount = normalized.totalPayableAmount
                         )
                     )
                 )
@@ -387,8 +411,8 @@ class LedgerViewModel(
                             bankName = updated.bankName,
                             totalPeriods = updated.totalPeriods,
                             paidPeriods = updated.paidPeriods,
-                            amountPerPeriod = updated.amountPerPeriod,
-                            totalAmount = updated.totalAmount
+                            amountPerPeriod = updated.currentPeriodAmount,
+                            totalAmount = updated.totalPayableAmount
                         )
                     )
                 )
@@ -426,8 +450,8 @@ class LedgerViewModel(
                             bankName = paidOffCelebration.bankName,
                             totalPeriods = paidOffCelebration.totalPeriods,
                             paidPeriods = paidOffCelebration.paidPeriods,
-                            amountPerPeriod = paidOffCelebration.amountPerPeriod,
-                            totalAmount = paidOffCelebration.totalAmount
+                            amountPerPeriod = paidOffCelebration.currentPeriodAmount,
+                            totalAmount = paidOffCelebration.totalPayableAmount
                         )
                     )
                 )
@@ -532,6 +556,57 @@ class LedgerViewModel(
         _showUpdateDialog.value = false
     }
 
+    fun startInAppUpdateDownload(context: Context, release: GitHubReleaseInfo) {
+        val appContext = context.applicationContext
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            val downloadedFile = InAppUpdateManager.downloadApk(
+                appContext = appContext,
+                release = release,
+                onStateChange = { state -> _inAppUpdateState.value = state }
+            )
+            if (downloadedFile != null) {
+                triggerApkInstall(appContext, downloadedFile)
+            }
+        }
+    }
+
+    fun cancelInAppUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _inAppUpdateState.value = InAppUpdateDownloadState.Idle
+    }
+
+    fun triggerReadyApkInstall(context: Context) {
+        val appContext = context.applicationContext
+        val path = when (val current = _inAppUpdateState.value) {
+            is InAppUpdateDownloadState.ReadyToInstall -> current.apkFilePath
+            is InAppUpdateDownloadState.PermissionRequired -> current.apkFilePath
+            else -> return
+        }
+        triggerApkInstall(appContext, File(path))
+    }
+
+    private fun triggerApkInstall(appContext: Context, apkFile: File) {
+        when (InAppUpdateManager.launchApkInstaller(appContext, apkFile)) {
+            ApkInstallLaunchResult.LAUNCHED -> {
+                _inAppUpdateState.value = InAppUpdateDownloadState.ReadyToInstall(
+                    apkFilePath = apkFile.absolutePath,
+                    fileName = apkFile.name
+                )
+            }
+            ApkInstallLaunchResult.PERMISSION_REQUIRED -> {
+                _inAppUpdateState.value = InAppUpdateDownloadState.PermissionRequired(
+                    apkFilePath = apkFile.absolutePath,
+                    fileName = apkFile.name
+                )
+            }
+            ApkInstallLaunchResult.FAILED -> {
+                _inAppUpdateState.value = InAppUpdateDownloadState.Error("Unable to launch installer")
+            }
+        }
+    }
+
     private fun applyFiltersAndSort(
         items: List<InstallmentItem>,
         filters: LedgerFilterState
@@ -561,7 +636,7 @@ class LedgerViewModel(
             LedgerSortOption.REMAINING_DESC -> filtered.sortedWith(
                 compareBy<InstallmentItem> { it.isPaidOff }.thenByDescending { it.remainingPeriods }
             )
-            LedgerSortOption.MONTHLY_DESC -> filtered.sortedByDescending { it.amountPerPeriod }
+            LedgerSortOption.MONTHLY_DESC -> filtered.sortedByDescending { it.currentPeriodAmount }
             LedgerSortOption.BILLING_DAY_ASC -> filtered.sortedBy { it.billingDay }
             LedgerSortOption.PURCHASE_DATE_DESC -> filtered.sortedByDescending { it.purchaseDate }
         }

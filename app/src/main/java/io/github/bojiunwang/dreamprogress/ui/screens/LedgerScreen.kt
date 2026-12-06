@@ -483,13 +483,49 @@ private fun InstallmentItemCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                if (item.hasDistinctFirstPeriod || item.hasInterest) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (item.hasDistinctFirstPeriod) {
+                            ExpressiveBadge(
+                                text = stringResource(
+                                    R.string.ledger_first_period_badge,
+                                    numFmt.format(item.effectiveFirstPeriodAmount)
+                                ),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                horizontalPadding = 8.dp,
+                                verticalPadding = 2.dp
+                            )
+                        }
+                        if (item.hasInterest) {
+                            val rateLabel = if (item.interestRate % 1.0 == 0.0) {
+                                item.interestRate.toInt().toString()
+                            } else {
+                                String.format(Locale.US, "%.2f", item.interestRate)
+                                    .trimEnd('0')
+                                    .trimEnd('.')
+                            }
+                            ExpressiveBadge(
+                                text = stringResource(R.string.ledger_interest_badge, rateLabel),
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                horizontalPadding = 8.dp,
+                                verticalPadding = 2.dp
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = stringResource(R.string.ledger_per_month, numFmt.format(item.amountPerPeriod)),
+                    text = stringResource(R.string.ledger_per_month, numFmt.format(item.currentPeriodAmount)),
                     style = monoNumericStyle(fontSizeSp = 16f, fontWeight = FontWeight.ExtraBold),
                     color = accentColor
                 )

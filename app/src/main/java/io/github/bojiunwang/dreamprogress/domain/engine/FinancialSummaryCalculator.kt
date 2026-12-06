@@ -8,18 +8,22 @@ import io.github.bojiunwang.dreamprogress.domain.model.DonutSlice
 import io.github.bojiunwang.dreamprogress.domain.model.FinancialSummary
 import io.github.bojiunwang.dreamprogress.domain.model.InstallmentItem
 import io.github.bojiunwang.dreamprogress.domain.model.TimelineRange
-import java.util.Calendar
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * 檔案層級：Domain / 財務試算引擎層
+ * 檔案層級：Domain / 財務試算引擎層（java.time 現代化版本）
  * 套用模式：Strategy Pattern（依 DonutDimension 與 TimelineRange 切換分析維度）
  *
  * 為什麼這樣設計（Why）：
- * 將所有財務總覽 KPI、甜甜圈佔比、未來分期金額面積折線圖與銀行彙整邏輯收斂為純 Kotlin 函式，
- * 完全不依賴 Android Framework，確保計算結果可預期、效能高且方便單元測試。
+ * 1. 全面改用 `java.time.YearMonth` 與 `DateTimeFormatter` 取代舊式 `Calendar`。
+ * 2. 完整支援首期不同金額與含利率總還款額，精確計算本月應繳、剩餘分期總額與未來曲線。
  */
 object FinancialSummaryCalculator {
+
+    private val PAYOFF_MONTH_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM", Locale.US)
+    private val AXIS_MONTH_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yy/MM", Locale.US)
 
     /**
      * 計算總覽頁 4 張 KPI 卡片與銀行彙整表資料。
@@ -27,14 +31,14 @@ object FinancialSummaryCalculator {
     fun calculateSummary(
         items: List<InstallmentItem>,
         bankSettings: List<BankSetting>,
-        referenceCalendar: Calendar = Calendar.getInstance()
+        referenceMonth: YearMonth = YearMonth.now()
     ): FinancialSummary {
         val activeItems = items.filter { !it.isPaidOff }
         val paidOffCount = items.count { it.isPaidOff }
 
-        val monthlyDueTotal = activeItems.sumOf { it.amountPerPeriod }
+        val monthlyDueTotal = activeItems.sumOf { it.currentPeriodAmount }
         val remainingDebtTotal = activeItems.sumOf { it.remainingAmount }
-        val totalOriginalAmount = items.sumOf { it.totalAmount }
+        val totalOriginalAmount = items.sumOf { it.totalPayableAmount }
         val totalPaidAmount = items.sumOf { it.paidAmount }
         val overallProgress = if (totalOriginalAmount > 0L) {
             (totalPaidAmount.toFloat() / totalOriginalAmount.toFloat()).coerceIn(0f, 1f)
@@ -45,16 +49,7 @@ object FinancialSummaryCalculator {
         // 計算預估全數繳清月份（取所有分期中最大剩餘期數）
         val maxRemaining = activeItems.maxOfOrNull { it.remainingPeriods } ?: 0
         val estimatedPayoffMonth = if (maxRemaining > 0) {
-            val cal = (referenceCalendar.clone() as Calendar).apply {
-                set(Calendar.DAY_OF_MONTH, 1)
-                add(Calendar.MONTH, maxRemaining - 1)
-            }
-            String.format(
-                Locale.US,
-                "%04d-%02d",
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH) + 1
-            )
+            referenceMonth.plusMonths((maxRemaining - 1).toLong()).format(PAYOFF_MONTH_FMT)
         } else {
             null
         }
@@ -62,7 +57,7 @@ object FinancialSummaryCalculator {
         // 下月釋放金額：目前僅剩最後 1 期（remainingPeriods == 1）的分期月繳總和
         val nextMonthFreedAmount = activeItems
             .filter { it.remainingPeriods == 1 }
-            .sumOf { it.amountPerPeriod }
+            .sumOf { it.currentPeriodAmount }
 
         // 銀行帳單彙整表
         val bankSettingMap = bankSettings.associateBy { it.bankName.trim() }
@@ -76,7 +71,7 @@ object FinancialSummaryCalculator {
             BankSummaryRow(
                 bankName = bank,
                 activeCount = bankActive.size,
-                monthlyDue = bankActive.sumOf { it.amountPerPeriod },
+                monthlyDue = bankActive.sumOf { it.currentPeriodAmount },
                 remainingTotal = bankActive.sumOf { it.remainingAmount },
                 statementClosingDay = setting?.statementClosingDay,
                 paymentDueDay = setting?.paymentDueDay
@@ -151,7 +146,7 @@ object FinancialSummaryCalculator {
     fun calculateBalanceTimeline(
         items: List<InstallmentItem>,
         range: TimelineRange,
-        referenceCalendar: Calendar = Calendar.getInstance()
+        referenceMonth: YearMonth = YearMonth.now()
     ): List<BalancePoint> {
         val activeItems = items.filter { !it.isPaidOff && it.remainingPeriods > 0 }
         if (activeItems.isEmpty()) return emptyList()
@@ -162,30 +157,20 @@ object FinancialSummaryCalculator {
             TimelineRange.FULL_HORIZON -> (maxPeriods + 1).coerceAtMost(60)
         }
 
-        val baseCal = (referenceCalendar.clone() as Calendar).apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-        }
-
         return (0 until horizon).map { offset ->
-            val cal = (baseCal.clone() as Calendar).apply {
-                add(Calendar.MONTH, offset)
-            }
-            val label = String.format(
-                Locale.US,
-                "%02d/%02d",
-                cal.get(Calendar.YEAR) % 100,
-                cal.get(Calendar.MONTH) + 1
-            )
+            val targetMonth = referenceMonth.plusMonths(offset.toLong())
+            val label = targetMonth.format(AXIS_MONTH_FMT)
 
-            // 第 offset 個月尚未繳清前之剩餘總額
+            // 第 offset 個月尚未繳清前之剩餘總額（精確反映首期不同金額）
             val remainingAtOffset = activeItems.sumOf { item ->
                 val rem = (item.remainingPeriods - offset).coerceAtLeast(0)
-                rem * item.amountPerPeriod
+                item.remainingAmountAt(rem)
             }
 
             // 該月份應繳金額
             val paymentAtOffset = activeItems.sumOf { item ->
-                if (offset < item.remainingPeriods) item.amountPerPeriod else 0L
+                val rem = (item.remainingPeriods - offset).coerceAtLeast(0)
+                item.paymentAmountAtRemaining(rem)
             }
 
             // 於此月剛好完成最後一期繳清之里程碑項目
