@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AccountBalance
@@ -318,7 +317,7 @@ fun LedgerScreen(
                             Box(
                                 modifier = Modifier
                                     .size(64.dp)
-                                    .clip(RoundedCornerShape(22.dp))
+                                    .clip(MaterialTheme.shapes.large)
                                     .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -393,6 +392,16 @@ private fun InstallmentItemCard(
         item.isPaidOff -> semanticColors.paidOff
         item.isAlmostDone -> semanticColors.almostDone
         else -> MaterialTheme.colorScheme.primary
+    }
+    val badgeContainerColor = when {
+        item.isPaidOff -> semanticColors.paidOffContainer
+        item.isAlmostDone -> semanticColors.almostDoneContainer
+        else -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val badgeContentColor = when {
+        item.isPaidOff -> semanticColors.onPaidOffContainer
+        item.isAlmostDone -> semanticColors.onAlmostDoneContainer
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
 
     ExpressiveCard(
@@ -522,8 +531,8 @@ private fun InstallmentItemCard(
             )
             ExpressiveBadge(
                 text = stringResource(R.string.ledger_period_ratio, item.remainingPeriods, item.totalPeriods),
-                containerColor = accentColor.copy(alpha = 0.14f),
-                contentColor = accentColor,
+                containerColor = badgeContainerColor,
+                contentColor = badgeContentColor,
                 textStyle = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
                 horizontalPadding = 9.dp,
                 verticalPadding = 3.dp
@@ -556,8 +565,8 @@ private fun InstallmentItemCard(
                 if (item.isPaidOff) {
                     ExpressiveBadge(
                         text = stringResource(R.string.ledger_filter_paid),
-                        containerColor = semanticColors.paidOff.copy(alpha = 0.16f),
-                        contentColor = semanticColors.paidOff,
+                        containerColor = semanticColors.paidOffContainer,
+                        contentColor = semanticColors.onPaidOffContainer,
                         leadingIcon = Icons.Default.Check,
                         horizontalPadding = 10.dp,
                         verticalPadding = 6.dp

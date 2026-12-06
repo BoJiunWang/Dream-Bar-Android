@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -283,15 +282,15 @@ fun InstallmentFormDialog(
 
                 // 勾選式分期利率開關（預設 0%，打勾才展開年利率設定欄）
                 ExpressiveSurfacePanel(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    cornerRadius = 18.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.large,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .clickable(role = Role.Checkbox) {
                                     hasInterest = !hasInterest
                                     if (!hasInterest) interestRateText = ""
@@ -341,23 +340,26 @@ fun InstallmentFormDialog(
                     }
                 }
 
-                // 自動試算分期明細摘要卡片（清楚顯示首期餘數與其餘各期金額、總利息）
+                // 自動試算分期明細摘要卡片（遵循 M3 primaryContainer / onPrimaryContainer 嚴格配對）
+                val previewOnContainer = MaterialTheme.colorScheme.onPrimaryContainer
+                val previewOnContainerMuted = previewOnContainer.copy(alpha = 0.78f)
                 ExpressiveSurfacePanel(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
-                    cornerRadius = 18.dp,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = previewOnContainer,
+                    shape = MaterialTheme.shapes.large,
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = stringResource(R.string.calc_schedule_title),
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
+                            color = previewOnContainer
                         )
                         if (calculatedSchedule == null) {
                             Text(
                                 text = stringResource(R.string.calc_schedule_hint),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = previewOnContainerMuted
                             )
                         } else if (calculatedSchedule.hasDistinctFirstPeriod) {
                             Row(
@@ -368,12 +370,12 @@ fun InstallmentFormDialog(
                                     Text(
                                         text = stringResource(R.string.calc_first_period_label),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = previewOnContainerMuted
                                     )
                                     Text(
                                         text = "NT$${numFmt.format(calculatedSchedule.firstPeriodAmount)}",
                                         style = monoNumericStyle(17f, FontWeight.ExtraBold),
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = previewOnContainer,
                                         modifier = Modifier.testTag("preview_first_period_amount")
                                     )
                                 }
@@ -384,12 +386,12 @@ fun InstallmentFormDialog(
                                             calculatedSchedule.totalPeriods
                                         ),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = previewOnContainerMuted
                                     )
                                     Text(
                                         text = "NT$${numFmt.format(calculatedSchedule.regularPeriodAmount)}",
                                         style = monoNumericStyle(17f, FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = previewOnContainer,
                                         modifier = Modifier.testTag("preview_regular_period_amount")
                                     )
                                 }
@@ -400,7 +402,7 @@ fun InstallmentFormDialog(
                                     numFmt.format(calculatedSchedule.firstPeriodRemainder)
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
+                                color = previewOnContainerMuted
                             )
                         } else {
                             Row(
@@ -414,12 +416,12 @@ fun InstallmentFormDialog(
                                         calculatedSchedule.totalPeriods
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = previewOnContainerMuted
                                 )
                                 Text(
                                     text = "NT$${numFmt.format(calculatedSchedule.regularPeriodAmount)}",
                                     style = monoNumericStyle(18f, FontWeight.ExtraBold),
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = previewOnContainer,
                                     modifier = Modifier.testTag("preview_regular_period_amount")
                                 )
                             }
@@ -427,7 +429,7 @@ fun InstallmentFormDialog(
 
                         if (calculatedSchedule != null && calculatedSchedule.totalInterest > 0L) {
                             HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                color = previewOnContainer.copy(alpha = 0.22f)
                             )
                             Text(
                                 text = stringResource(
@@ -436,7 +438,7 @@ fun InstallmentFormDialog(
                                     numFmt.format(calculatedSchedule.totalPayable)
                                 ),
                                 style = monoNumericStyle(12f, FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = previewOnContainerMuted
                             )
                         }
                     }
@@ -512,7 +514,7 @@ fun InstallmentFormDialog(
                     title = stringResource(R.string.field_reminder_enabled),
                     checked = reminderEnabled,
                     onCheckedChange = { reminderEnabled = it },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
 
                 if (validationError) {
@@ -881,13 +883,25 @@ fun BankSettingsDialog(
                     )
                 } else {
                     bankSettings.forEach { bank ->
+                        val isEditing = editingId == bank.id
+                        val bankContentColor = if (isEditing) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                        val bankSubtitleColor = if (isEditing) {
+                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                         ExpressiveSurfacePanel(
-                            containerColor = if (editingId == bank.id) {
+                            containerColor = if (isEditing) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerLowest
+                                MaterialTheme.colorScheme.surfaceContainerLow
                             },
-                            cornerRadius = 18.dp,
+                            contentColor = bankContentColor,
+                            shape = MaterialTheme.shapes.large,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             Row(
@@ -898,7 +912,7 @@ fun BankSettingsDialog(
                                     Text(
                                         text = bank.bankName,
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = bankContentColor
                                     )
                                     Text(
                                         text = stringResource(
@@ -907,7 +921,7 @@ fun BankSettingsDialog(
                                             bank.paymentDueDay.toString()
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = bankSubtitleColor
                                     )
                                 }
 

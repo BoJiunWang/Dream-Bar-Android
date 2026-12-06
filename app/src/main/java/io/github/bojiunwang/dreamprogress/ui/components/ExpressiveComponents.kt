@@ -274,6 +274,20 @@ fun ExpressiveSelectChip(
                 )
             }
         } else null,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+        ),
         modifier = modifier
     )
 }
@@ -375,10 +389,20 @@ fun <T> ExpressiveConnectedButtonGroup(
                 )
             }
 
+            val buttonColors = if (onElevatedSurface) {
+                ToggleButtonDefaults.toggleButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                ToggleButtonDefaults.toggleButtonColors()
+            }
+
             if (items.size == 1) {
                 ToggleButton(
                     checked = isSelected,
                     onCheckedChange = { onItemSelected(item) },
+                    colors = buttonColors,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = baseModifier,
                     content = buttonContent
@@ -393,6 +417,7 @@ fun <T> ExpressiveConnectedButtonGroup(
                     checked = isSelected,
                     onCheckedChange = { onItemSelected(item) },
                     shapes = buttonShapes,
+                    colors = buttonColors,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = baseModifier,
                     content = buttonContent

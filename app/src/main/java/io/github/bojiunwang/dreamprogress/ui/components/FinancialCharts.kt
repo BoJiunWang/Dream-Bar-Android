@@ -70,7 +70,7 @@ import io.github.bojiunwang.dreamprogress.domain.model.BalancePoint
 import io.github.bojiunwang.dreamprogress.domain.model.DonutDimension
 import io.github.bojiunwang.dreamprogress.domain.model.DonutSlice
 import io.github.bojiunwang.dreamprogress.domain.model.TimelineRange
-import io.github.bojiunwang.dreamprogress.ui.theme.ChartPalette
+import io.github.bojiunwang.dreamprogress.ui.theme.expressiveChartPalette
 import io.github.bojiunwang.dreamprogress.ui.theme.monoNumericStyle
 import io.github.bojiunwang.dreamprogress.ui.theme.semanticColors
 import java.text.NumberFormat
@@ -98,6 +98,7 @@ fun InteractiveDonutChartCard(
     modifier: Modifier = Modifier
 ) {
     val motion = MaterialTheme.motionScheme
+    val chartPalette = expressiveChartPalette()
     val haptics = LocalHapticFeedback.current
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     var selectedIndex by remember(slices, selectedDimension) { mutableIntStateOf(-1) }
@@ -224,7 +225,7 @@ fun InteractiveDonutChartCard(
                         val sweep = (rawSweep - gap).coerceAtLeast(0.6f)
                         val focus = sliceFocusProgress.getOrElse(index) { 0f }.coerceAtLeast(0f)
                         val animatedStroke = baseStroke + (activeStroke - baseStroke) * focus
-                        val color = ChartPalette[slice.colorIndex % ChartPalette.size]
+                        val color = chartPalette[slice.colorIndex % chartPalette.size]
                         drawArc(
                             color = color,
                             startAngle = startAngle,
@@ -286,7 +287,7 @@ fun InteractiveDonutChartCard(
             // 可點擊圖例明細（M3 Expressive Shape-Morphing 與 Tonal 色彩過渡）
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 slices.forEachIndexed { idx, slice ->
-                    val color = ChartPalette[slice.colorIndex % ChartPalette.size]
+                    val color = chartPalette[slice.colorIndex % chartPalette.size]
                     val isSelected = idx == selectedIndex
                     val rowCorner by animateDpAsState(
                         targetValue = if (isSelected) 22.dp else 14.dp,
@@ -351,7 +352,7 @@ fun InteractiveDonutChartCard(
                             text = "${(slice.percentage * 100f).roundToInt()}%",
                             style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.SemiBold),
                             color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
@@ -459,7 +460,7 @@ fun RemainingBalanceAreaChartCard(
             if (activePoint != null) {
                 ExpressiveSurfacePanel(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    cornerRadius = 18.dp,
+                    shape = MaterialTheme.shapes.large,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     AnimatedContent(

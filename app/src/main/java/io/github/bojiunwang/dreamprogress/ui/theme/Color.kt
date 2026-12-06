@@ -21,7 +21,7 @@ val LightOnPrimaryContainer = Color(0xFF161E00)
 
 val LightSecondary = Color(0xFF5E604A)
 val LightOnSecondary = Color(0xFFFFFFFF)
-val LightSecondaryContainer = Color(0xFFE3E4C9)
+val LightSecondaryContainer = Color(0xFFD8DBC0)
 val LightOnSecondaryContainer = Color(0xFF1B1D0C)
 
 val LightTertiary = Color(0xFF8E4A2A)
@@ -58,7 +58,7 @@ val PrimaryFixedDim = Color(0xFFBACC85)
 val OnPrimaryFixed = Color(0xFF161E00)
 val OnPrimaryFixedVariant = Color(0xFF3B4812)
 
-val SecondaryFixed = Color(0xFFE3E4C9)
+val SecondaryFixed = Color(0xFFD8DBC0)
 val SecondaryFixedDim = Color(0xFFC7C8AE)
 val OnSecondaryFixed = Color(0xFF1B1D0C)
 val OnSecondaryFixedVariant = Color(0xFF464834)
@@ -107,11 +107,22 @@ val DarkInverseOnSurface = Color(0xFF30312B)
 val DarkInversePrimary = Color(0xFF525E28)
 val DarkScrim = Color(0xFF000000)
 
-// ==================== Semantic Financial Status Colors ====================
+// ==================== Semantic Financial Status Colors (M3 Full Container Pairs) ====================
 val StatusPaidOffLight = Color(0xFF1F7A4D)
+val StatusPaidOffContainerLight = Color(0xFFC8F0DA)
+val StatusOnPaidOffContainerLight = Color(0xFF002112)
+
 val StatusPaidOffDark = Color(0xFF66D99F)
+val StatusPaidOffContainerDark = Color(0xFF0F5132)
+val StatusOnPaidOffContainerDark = Color(0xFFC8F0DA)
+
 val StatusAlmostDoneLight = Color(0xFFB86B14)
+val StatusAlmostDoneContainerLight = Color(0xFFFFE0B8)
+val StatusOnAlmostDoneContainerLight = Color(0xFF331900)
+
 val StatusAlmostDoneDark = Color(0xFFF6B75D)
+val StatusAlmostDoneContainerDark = Color(0xFF633B00)
+val StatusOnAlmostDoneContainerDark = Color(0xFFFFE0B8)
 
 val StatusDangerLight = Color(0xFFBA1A1A)
 val StatusOnDangerLight = Color(0xFFFFFFFF)
@@ -123,10 +134,11 @@ val StatusOnDangerDark = Color(0xFF690005)
 val StatusDangerContainerDark = Color(0xFF93000A)
 val StatusOnDangerContainerDark = Color(0xFFFFDAD6)
 
-// ==================== Harmonious Interactive Chart Palette ====================
-val ChartPalette = listOf(
-    Color(0xFF525E28), // Expressive Olive Moss
-    Color(0xFF8E4A2A), // Warm Terracotta
+val FireworkGold = Color(0xFFFFD54F)
+
+// ==================== Harmonious Interactive Chart Palettes (Light & Dark Tuned) ====================
+// 前兩色由 Theme.expressiveChartPalette() 動態注入 primary / tertiary，此處提供後續 6 色高對比補充色票
+val ChartSupplementalLight = listOf(
     Color(0xFF3B7A72), // Sage Teal
     Color(0xFFC4842D), // Warm Ochre
     Color(0xFF2E7D5B), // Forest Emerald
@@ -134,3 +146,17 @@ val ChartPalette = listOf(
     Color(0xFF4E7496), // Coastal Steel
     Color(0xFFA45B77)  // Dusty Berry
 )
+
+val ChartSupplementalDark = listOf(
+    Color(0xFF7FD1C6), // Luminous Sage Teal
+    Color(0xFFF0BC6D), // Luminous Warm Ochre
+    Color(0xFF75D6A8), // Luminous Forest Emerald
+    Color(0xFFB6B1E8), // Luminous Slate Violet
+    Color(0xFF95BCE0), // Luminous Coastal Steel
+    Color(0xFFE59BB7)  // Luminous Dusty Berry
+)
+
+val ChartPalette = listOf(
+    LightPrimary,
+    LightTertiary
+) + ChartSupplementalLight

@@ -17,11 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.EventAvailable
@@ -89,7 +87,6 @@ fun DashboardScreen(
     uiState: LedgerUiState,
     isSignedIn: Boolean,
     isEnglish: Boolean,
-    onAddClick: () -> Unit,
     onManageBanksClick: () -> Unit,
     onDeleteBankSetting: (String, String) -> Unit,
     onSignInClick: () -> Unit,
@@ -208,9 +205,7 @@ fun DashboardScreen(
                                     text = stringResource(
                                         if (isSignedIn) R.string.auth_cloud_synced else R.string.auth_guest_badge
                                     ),
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(
-                                        alpha = if (isSignedIn) 0.94f else 0.88f
-                                    ),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                     leadingIcon = if (isSignedIn) Icons.Default.CloudDone else Icons.Default.Smartphone,
                                     leadingIconTint = if (isSignedIn) paidOffColor else primaryColor,
@@ -221,36 +216,20 @@ fun DashboardScreen(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(14.dp))
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ExpressiveBadge(
-                                    text = stringResource(
-                                        R.string.kpi_active_count,
-                                        summary.activeCount,
-                                        summary.paidOffCount
-                                    ),
-                                    containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.08f),
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    textStyle = MaterialTheme.typography.labelLarge,
-                                    horizontalPadding = 12.dp,
-                                    verticalPadding = 7.dp
-                                )
-                                ExpressiveButton(
-                                    onClick = onAddClick,
-                                    variant = ExpressiveButtonVariant.FILLED,
-                                    size = ExpressiveButtonSize.SMALL,
-                                    modifier = Modifier.testTag("dashboard_add_button")
-                                ) {
-                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.ledger_add))
-                                }
-                            }
+                            ExpressiveBadge(
+                                text = stringResource(
+                                    R.string.kpi_active_count,
+                                    summary.activeCount,
+                                    summary.paidOffCount
+                                ),
+                                containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.08f),
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                textStyle = MaterialTheme.typography.labelLarge,
+                                horizontalPadding = 12.dp,
+                                verticalPadding = 7.dp
+                            )
                         }
                     }
                 }
@@ -267,14 +246,14 @@ fun DashboardScreen(
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)),
+                                    .clip(MaterialTheme.shapes.large)
+                                    .background(MaterialTheme.colorScheme.tertiary),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.CloudUpload,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    tint = MaterialTheme.colorScheme.onTertiary,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
@@ -354,14 +333,14 @@ fun DashboardScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(32.dp)
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(paidOffColor.copy(alpha = 0.16f)),
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .background(MaterialTheme.semanticColors.paidOffContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Savings,
                                         contentDescription = null,
-                                        tint = paidOffColor,
+                                        tint = MaterialTheme.semanticColors.onPaidOffContainer,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -398,7 +377,7 @@ fun DashboardScreen(
                                 "NT$${numFmt.format(summary.nextMonthFreedAmount)}"
                             ),
                             icon = Icons.Default.EventAvailable,
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             iconBgColor = MaterialTheme.colorScheme.tertiary,
                             iconTint = MaterialTheme.colorScheme.onTertiary,
@@ -461,7 +440,7 @@ fun DashboardScreen(
                                 }
                                 ExpressiveSurfacePanel(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    cornerRadius = 20.dp,
+                                    shape = MaterialTheme.shapes.large,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                                 ) {
                                     Row(
@@ -471,7 +450,7 @@ fun DashboardScreen(
                                         Box(
                                             modifier = Modifier
                                                 .size(42.dp)
-                                                .clip(RoundedCornerShape(14.dp))
+                                                .clip(MaterialTheme.shapes.medium)
                                                 .background(MaterialTheme.colorScheme.primaryContainer),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -492,8 +471,8 @@ fun DashboardScreen(
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 ExpressiveBadge(
                                                     text = stringResource(R.string.bank_col_count, row.activeCount),
-                                                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                                    contentColor = MaterialTheme.colorScheme.primary,
+                                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                                     textStyle = MaterialTheme.typography.labelSmall,
                                                     horizontalPadding = 7.dp,
                                                     verticalPadding = 2.dp
@@ -574,7 +553,7 @@ private fun ExpressiveKpiCard(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(iconBgColor),
                 contentAlignment = Alignment.Center
             ) {

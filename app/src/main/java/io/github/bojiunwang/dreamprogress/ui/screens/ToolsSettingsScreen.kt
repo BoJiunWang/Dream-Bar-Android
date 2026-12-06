@@ -222,7 +222,7 @@ fun ToolsSettingsScreen(
 
                     if (userEmail != null) {
                         ExpressiveSurfacePanel(
-                            cornerRadius = 16.dp,
+                            shape = MaterialTheme.shapes.large,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             Text(
@@ -312,7 +312,7 @@ fun ToolsSettingsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             uiState.bankSettings.forEach { bank ->
                                 ExpressiveSurfacePanel(
-                                    cornerRadius = 18.dp,
+                                    shape = MaterialTheme.shapes.large,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
                                     Row(
@@ -448,7 +448,7 @@ fun ToolsSettingsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             preferences.customCategories.forEach { catName ->
                                 ExpressiveSurfacePanel(
-                                    cornerRadius = 18.dp,
+                                    shape = MaterialTheme.shapes.large,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                                 ) {
                                     Row(
@@ -623,7 +623,7 @@ fun ToolsSettingsScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
                     ExpressiveSurfacePanel(
-                        cornerRadius = 16.dp,
+                        shape = MaterialTheme.shapes.large,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Text(
@@ -1115,15 +1115,16 @@ fun ToolsSettingsScreen(
                         is AppUpdateState.UpToDate -> {
                             Spacer(modifier = Modifier.height(12.dp))
                             ExpressiveSurfacePanel(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                                cornerRadius = 16.dp,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                shape = MaterialTheme.shapes.large,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         imageVector = Icons.Default.CheckCircle,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -1140,7 +1141,8 @@ fun ToolsSettingsScreen(
                             Spacer(modifier = Modifier.height(12.dp))
                             ExpressiveSurfacePanel(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                cornerRadius = 18.dp,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                shape = MaterialTheme.shapes.large,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                             ) {
                                 Row(
@@ -1182,15 +1184,16 @@ fun ToolsSettingsScreen(
                                 UpdateErrorType.NETWORK_ERROR -> R.string.update_error_network
                             }
                             ExpressiveSurfacePanel(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-                                cornerRadius = 16.dp,
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                shape = MaterialTheme.shapes.large,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         imageVector = Icons.Default.ErrorOutline,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
+                                        tint = MaterialTheme.colorScheme.onErrorContainer,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
