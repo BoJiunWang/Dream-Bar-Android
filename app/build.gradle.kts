@@ -9,14 +9,20 @@ plugins {
   alias(libs.plugins.firebase.crashlytics)
 }
 
+val useSdk37 = providers.gradleProperty("useSdk37").orNull?.toBoolean() == true
+
 android {
   namespace = "io.github.bojiunwang.dreamprogress"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  if (useSdk37) {
+    compileSdk = 37
+  } else {
+    compileSdk { version = release(36) { minorApiLevel = 1 } }
+  }
 
   defaultConfig {
     applicationId = "io.github.bojiunwang.dreamprogress"
-    minSdk = 36
-    targetSdk = 36
+    minSdk = if (useSdk37) 36 else 35
+    targetSdk = if (useSdk37) 37 else 36
     versionCode = 4
     versionName = "1.0.2.2"
 
@@ -99,7 +105,9 @@ dependencies {
   // implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
-  implementation(libs.androidx.compose.material3)
+  implementation(
+    if (useSdk37) libs.androidx.compose.material3.sdk37 else libs.androidx.compose.material3
+  )
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)

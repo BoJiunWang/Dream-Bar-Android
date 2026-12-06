@@ -27,8 +27,9 @@ import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +62,7 @@ import java.util.Locale
  * 2. 若系統尚未授與「安裝未知應用程式」權限，清楚引導一鍵前往授權並於返回後直接安裝；
  *    同時保留「開啟 GitHub Release 頁面」作為備援。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppUpdateDialog(
     currentVersion: String,
@@ -217,11 +219,8 @@ fun AppUpdateDialog(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             } else {
-                                LinearProgressIndicator(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(RoundedCornerShape(4.dp))
+                                LinearWavyProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                             val downloadedStr = formatApkSize(downloadState.downloadedBytes).ifEmpty { "0.0 MB" }

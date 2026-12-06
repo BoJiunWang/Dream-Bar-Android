@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -28,15 +27,14 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -53,12 +51,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,7 +87,6 @@ import io.github.bojiunwang.dreamprogress.ui.screens.DashboardScreen
 import io.github.bojiunwang.dreamprogress.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreamprogress.ui.screens.ToolsSettingsScreen
 import io.github.bojiunwang.dreamprogress.ui.theme.InstallmentLedgerTheme
-import io.github.bojiunwang.dreamprogress.ui.theme.motionScheme
 import io.github.bojiunwang.dreamprogress.ui.viewmodel.LedgerViewModel
 import kotlinx.coroutines.launch
 
@@ -262,6 +257,7 @@ private fun InstallmentLedgerRoot() {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MainAppScaffold(
     ledgerViewModel: LedgerViewModel,
@@ -321,60 +317,28 @@ private fun MainAppScaffold(
         }
     }
 
-    val navBarItemColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        selectedTextColor = MaterialTheme.colorScheme.primary,
-        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    val navRailItemColors = NavigationRailItemDefaults.colors(
-        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        selectedTextColor = MaterialTheme.colorScheme.primary,
-        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
 
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.surface,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (!useNavRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 0.dp
-                    ) {
+                    ShortNavigationBar {
                         AppDestination.entries.forEach { dest ->
                             val selected = currentDestination == dest
-                            val iconScale by animateFloatAsState(
-                                targetValue = if (selected) 1.08f else 1f,
-                                animationSpec = motion.fastSpatialSpec(),
-                                label = "nav_scale_${dest.name}"
-                            )
-                            NavigationBarItem(
+                            ShortNavigationBarItem(
                                 selected = selected,
                                 onClick = { currentDestination = dest },
-                                colors = navBarItemColors,
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes),
-                                        modifier = Modifier.graphicsLayer {
-                                            scaleX = iconScale
-                                            scaleY = iconScale
-                                        }
+                                        contentDescription = stringResource(dest.labelRes)
                                     )
                                 },
                                 label = {
-                                    Text(
-                                        text = stringResource(dest.labelRes),
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
+                                    Text(text = stringResource(dest.labelRes))
                                 },
                                 modifier = Modifier.testTag(dest.tag)
                             )
@@ -402,15 +366,12 @@ private fun MainAppScaffold(
                     .padding(innerPadding)
             ) {
                 if (useNavRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ) {
+                    NavigationRail {
                         AppDestination.entries.forEach { dest ->
                             val selected = currentDestination == dest
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { currentDestination = dest },
-                                colors = navRailItemColors,
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
@@ -418,10 +379,7 @@ private fun MainAppScaffold(
                                     )
                                 },
                                 label = {
-                                    Text(
-                                        text = stringResource(dest.labelRes),
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
+                                    Text(text = stringResource(dest.labelRes))
                                 },
                                 modifier = Modifier.testTag(dest.tag)
                             )
