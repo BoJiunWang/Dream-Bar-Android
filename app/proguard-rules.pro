@@ -1,21 +1,29 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ==============================================================================
+# Dream Progress — R8 / ProGuard 規則（minSdk 36 / Firebase / Room / WorkManager）
+# ==============================================================================
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# 保留行號與原始檔名，供 Firebase Crashlytics 上傳 mapping 後完整還原堆疊追蹤
+-keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# 保留所有標註 @Keep 的類別與成員（含 Firestore DTO）
+-keep @androidx.annotation.Keep class * { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# 明確保留 Cloud Firestore 反序列化 DTO（toObject / toObjects 需無參建構子與原屬性名）
+-keep class io.github.bojiunwang.dreamprogress.data.remote.FirestoreInstallment { *; }
+-keep class io.github.bojiunwang.dreamprogress.data.remote.FirestoreBankSetting { *; }
+
+# 保留 Room Database 實作與 Entity 結構
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class * { *; }
+
+# 保留 WorkManager 背景提醒 Worker（反射建構）
+-keep class io.github.bojiunwang.dreamprogress.system.PaymentReminderWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
+# 保留 Firestore 模型欄位序列化與反序列化所需之 Getter/Setter
+-keepclassmembers class io.github.bojiunwang.dreamprogress.data.remote.Firestore* {
+    <fields>;
+    <methods>;
+}
