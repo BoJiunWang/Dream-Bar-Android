@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -78,7 +79,6 @@ import io.github.bojiunwang.dreamprogress.ui.components.ExpressiveSearchBar
 import io.github.bojiunwang.dreamprogress.ui.theme.StatusAlmostDoneLight
 import io.github.bojiunwang.dreamprogress.ui.theme.StatusPaidOffLight
 import io.github.bojiunwang.dreamprogress.ui.theme.monoNumericStyle
-import io.github.bojiunwang.dreamprogress.ui.theme.motionScheme
 import io.github.bojiunwang.dreamprogress.ui.viewmodel.LedgerUiState
 import java.text.NumberFormat
 import java.util.Locale
@@ -93,6 +93,7 @@ import java.util.Locale
  * - 狀態篩選與銀行篩選升級為 Connected Button Group（選中時以彈簧 morph 為完整膠囊）。
  * - 每筆分期卡片採 Tonal Surface 分層、端點停駐進度條、圓形形變微調按鈕與固定寬度原地確認刪除。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LedgerScreen(
     uiState: LedgerUiState,
@@ -240,8 +241,7 @@ fun LedgerScreen(
 
                                 DropdownMenu(
                                     expanded = sortMenuExpanded,
-                                    onDismissRequest = { sortMenuExpanded = false },
-                                    shape = RoundedCornerShape(20.dp)
+                                    onDismissRequest = { sortMenuExpanded = false }
                                 ) {
                                     Text(
                                         text = stringResource(R.string.ledger_sort_label),

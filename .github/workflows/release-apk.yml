@@ -71,6 +71,20 @@ jobs:
           java-version: "21"
           cache: "gradle"
 
+      - name: Install Android SDK 37
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER=$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found under $SDK_ROOT"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-37.0" || "$SDKMANAGER" --install "platforms;android-37"
+          if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
+          fi
+
       - name: Restore google-services.json from GitHub Secrets (if provided)
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -133,7 +147,7 @@ jobs:
             echo "Using Release Upload Keystore from GitHub Secrets..."
             decode_b64_env RELEASE_KEYSTORE_BASE64 my-upload-key.jks
             export KEYSTORE_PATH="${GITHUB_WORKSPACE}/my-upload-key.jks"
-            ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleRelease -PuseSdk37=true --no-daemon
             APK_SRC="app/build/outputs/apk/release/app-release.apk"
           else
             if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
@@ -154,7 +168,7 @@ jobs:
                 -validity 10000 \
                 -dname "CN=Android Debug,O=Android,C=US"
             fi
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug -PuseSdk37=true --no-daemon
             APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
           fi
 

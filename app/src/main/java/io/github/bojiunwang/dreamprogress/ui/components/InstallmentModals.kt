@@ -468,7 +468,7 @@ fun InstallmentFormDialog(
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(androidx.compose.material3.OutlinedTextFieldDefaults.shape)
                                 .clickable(
                                     role = Role.Button,
                                     onClick = { showPurchaseDatePicker = true }

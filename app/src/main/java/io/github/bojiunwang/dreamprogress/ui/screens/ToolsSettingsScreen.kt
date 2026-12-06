@@ -45,9 +45,10 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,6 +103,7 @@ import kotlinx.coroutines.withContext
  * 全頁面套用 M3 Expressive 五階 Tonal 卡片、Connected Button Groups（主題三段切換、雙語切換）、
  * Shape-Morphing 按鈕群組與高對比區段徽章，打造一致且活潑的原生 Android 操作手感。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ToolsSettingsScreen(
     uiState: LedgerUiState,
@@ -270,10 +272,9 @@ fun ToolsSettingsScreen(
                                 .testTag("google_sign_in_button")
                         ) {
                             if (isSigningIn) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    strokeWidth = 2.dp
+                                LoadingIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary
                                 )
                             } else {
                                 Text(stringResource(R.string.auth_sign_in_google))
@@ -1002,10 +1003,9 @@ fun ToolsSettingsScreen(
                             .testTag("check_update_btn")
                     ) {
                         if (isChecking) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
+                            LoadingIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = MaterialTheme.colorScheme.onPrimary
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(stringResource(R.string.update_checking))

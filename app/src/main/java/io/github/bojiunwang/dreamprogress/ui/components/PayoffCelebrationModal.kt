@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditScore
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,7 +58,6 @@ import io.github.bojiunwang.dreamprogress.ui.theme.SeedMistCyan
 import io.github.bojiunwang.dreamprogress.ui.theme.StatusAlmostDoneLight
 import io.github.bojiunwang.dreamprogress.ui.theme.StatusPaidOffLight
 import io.github.bojiunwang.dreamprogress.ui.theme.monoNumericStyle
-import io.github.bojiunwang.dreamprogress.ui.theme.motionScheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -81,6 +81,7 @@ import kotlin.math.sin
  *      （Primary）與彈簧高度形變完全一致；唯有在 PAID_OFF 最後一格點亮瞬間，所有進度格同步
  *      轉為翡翠綠慶祝色並引爆 5 群彩色煙火。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PayoffCelebrationModal(
     event: CelebrationEvent,

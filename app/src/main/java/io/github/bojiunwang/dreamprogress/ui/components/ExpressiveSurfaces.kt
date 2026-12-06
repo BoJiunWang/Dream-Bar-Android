@@ -2,7 +2,6 @@ package io.github.bojiunwang.dreamprogress.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,72 +9,70 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.github.bojiunwang.dreamprogress.ui.theme.motionScheme
 
 /**
- * 檔案層級：UI / Material Design 3 Expressive 容器、表單與展示元件庫（ExpressiveSurfaces）
- * 套用模式：Composite Pattern + Shared Design System Kit
- *
- * 為什麼這樣設計（Why）：
- * 將卡片、次級色階面板、彈窗外框、膠囊徽章、統一表單輸入框、搜尋列、Expressive 帶勾選圖示開關
- * 與端點停駐進度條拆分為獨立檔案，維持單檔精簡（< 450 行）並確保全 App 容器層次與輸入元件完全共用。
+ * 檔案層級：UI / 官方 Material Design 3 Expressive 容器、輸入框、開關與波浪進度條封裝層
+ * 套用模式：Facade Pattern（官方 Card / Surface / AlertDialogDefaults / OutlinedTextField /
+ *           Switch / LinearWavyProgressIndicator）
  */
 
 /**
- * M3 Expressive 高對比層級卡片：
- * 採用 surfaceContainerLow 色階與 26.dp 圓潤大圓角呈現乾淨層次。
+ * 官方 Material 3 Card（繼承 MaterialExpressiveTheme 預設圓角與色階）。
  */
 @Composable
 fun ExpressiveCard(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    shape: RoundedCornerShape = RoundedCornerShape(26.dp),
+    shape: Shape? = null,
     border: BorderStroke? = null,
-    contentPadding: PaddingValues = PaddingValues(18.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
+    Card(
         modifier = modifier.fillMaxWidth(),
-        shape = shape,
-        color = containerColor,
-        contentColor = contentColor,
+        shape = shape ?: CardDefaults.shape,
+        colors = CardDefaults.cardColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
         border = border
     ) {
         Column(
@@ -86,24 +83,25 @@ fun ExpressiveCard(
 }
 
 /**
- * M3 Expressive 巢狀次級色階面板（Surface Panel）：
- * 用於 ExpressiveCard 或彈窗內的子區塊、清單項目列與分區容器，統一圓角（20.dp）與 Tonal 層級。
+ * 官方 Material 3 次級色階卡片面板（使用 MaterialExpressiveTheme 的 MaterialTheme.shapes.medium）。
  */
 @Composable
 fun ExpressiveSurfacePanel(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 12.dp,
     border: BorderStroke? = null,
     contentPadding: PaddingValues = PaddingValues(14.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
+    Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(cornerRadius),
-        color = containerColor,
-        contentColor = contentColor,
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
         border = border
     ) {
         Column(
@@ -114,23 +112,21 @@ fun ExpressiveSurfacePanel(
 }
 
 /**
- * M3 Expressive 統一彈窗外框容器：
- * 集中管理全 App 彈窗的 32.dp 大圓角、surfaceContainerHigh 高層級底色與柔和輪廓邊框。
+ * 官方 Material 3 Dialog 容器（採用 AlertDialogDefaults.shape、containerColor 與 TonalElevation）。
  */
 @Composable
 fun ExpressiveDialogSurface(
     modifier: Modifier = Modifier,
     shadowElevation: Dp = 6.dp,
-    contentPadding: PaddingValues = PaddingValues(22.dp),
+    contentPadding: PaddingValues = PaddingValues(24.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = AlertDialogDefaults.shape,
+        color = AlertDialogDefaults.containerColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 6.dp,
+        tonalElevation = AlertDialogDefaults.TonalElevation,
         shadowElevation = shadowElevation,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -141,7 +137,7 @@ fun ExpressiveDialogSurface(
 }
 
 /**
- * M3 Expressive 區段標題列：左側搭配圓潤方角高彩度圖示徽章（Squircle Icon Container），右側可放動作按鈕。
+ * 區段標題列：官方圖示容器與 Material 3 Expressive Typography 層級。
  */
 @Composable
 fun ExpressiveSectionHeader(
@@ -165,7 +161,7 @@ fun ExpressiveSectionHeader(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(iconContainerColor),
                 contentAlignment = Alignment.Center
             ) {
@@ -204,8 +200,7 @@ fun ExpressiveSectionHeader(
 }
 
 /**
- * M3 Expressive 膠囊徽章（Pill Badge）：
- * 統一總覽、帳本卡片、圖表與慶祝彈窗的狀態標籤與膠囊數值外觀。
+ * 狀態標籤徽章（使用官方 MaterialTheme.shapes.small）。
  */
 @Composable
 fun ExpressiveBadge(
@@ -247,7 +242,7 @@ fun ExpressiveBadge(
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            shape = RoundedCornerShape(50),
+            shape = MaterialTheme.shapes.small,
             color = containerColor,
             contentColor = contentColor,
             modifier = modifier
@@ -256,7 +251,7 @@ fun ExpressiveBadge(
         }
     } else {
         Surface(
-            shape = RoundedCornerShape(50),
+            shape = MaterialTheme.shapes.small,
             color = containerColor,
             contentColor = contentColor,
             modifier = modifier
@@ -267,9 +262,7 @@ fun ExpressiveBadge(
 }
 
 /**
- * M3 Expressive 統一表單輸入框：
- * 採用高辨識度 `surfaceContainerLowest` 填色搭配 `18.dp` 圓角與柔和 `outlineVariant` 未聚焦外框，
- * 確保在明亮模式與深色模式下的表單欄位與背景拉開清晰對比。
+ * 官方標準 Material 3 OutlinedTextField（保持官方透明底色與邊框，不產生標題背景色塊）。
  */
 @Composable
 fun ExpressiveTextField(
@@ -300,21 +293,14 @@ fun ExpressiveTextField(
         keyboardOptions = keyboardOptions,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
-        shape = RoundedCornerShape(18.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-        ),
         modifier = modifier
     )
 }
 
 /**
- * M3 Expressive 膠囊搜尋列：
- * 統一 50% 膠囊圓角、清晰表面對比與 `ExpressiveIconButton` 清除動作。
+ * 官方 Material 3 搜尋輸入框（膠囊 OutlinedTextField + 官方 Expressive 形變清除按鈕）。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveSearchBar(
     query: String,
@@ -330,37 +316,30 @@ fun ExpressiveSearchBar(
         leadingIcon = {
             Icon(
                 imageVector = Icons.Default.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                contentDescription = null
             )
         },
         trailingIcon = {
             if (query.isNotEmpty()) {
-                ExpressiveIconButton(
+                IconButton(
                     onClick = { onQueryChange("") },
-                    icon = Icons.Default.Close,
-                    contentDescription = clearContentDescription,
-                    style = ExpressiveIconButtonStyle.STANDARD,
-                    visualSize = 36.dp,
-                    iconSize = 18.dp
-                )
+                    shapes = IconButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = clearContentDescription
+                    )
+                }
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(50),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-        ),
+        shape = RoundedCornerShape(28.dp),
         modifier = modifier.fillMaxWidth()
     )
 }
 
 /**
- * M3 Expressive 開關元件：
- * 依照官方 Material Design 3 規範於開啟狀態的滑塊內嵌勾選圖示，提升狀態掃描辨識度。
+ * 官方標準 Material 3 Switch。
  */
 @Composable
 fun ExpressiveSwitch(
@@ -371,22 +350,12 @@ fun ExpressiveSwitch(
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        thumbContent = if (checked) {
-            {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                )
-            }
-        } else null,
         modifier = modifier
     )
 }
 
 /**
- * M3 Expressive 面板開關列：
- * 將標題、選填副標與 `ExpressiveSwitch` 包裝於統一的 `ExpressiveSurfacePanel` 中。
+ * 面板開關列：使用官方 Card 與官方 Switch。
  */
 @Composable
 fun ExpressiveSwitchRow(
@@ -401,7 +370,6 @@ fun ExpressiveSwitchRow(
     ExpressiveSurfacePanel(
         modifier = modifier,
         containerColor = containerColor,
-        cornerRadius = 18.dp,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
@@ -434,9 +402,9 @@ fun ExpressiveSwitchRow(
 }
 
 /**
- * M3 Expressive 線性進度條（含分段間隙與末端停駐點 Stop Indicator）：
- * 粗圓角軌道搭配物理彈簧推進動畫，還原官方 Material Design 3 Expressive 進度指示器細節。
+ * 官方 Material 3 Expressive LinearWavyProgressIndicator（內建動態波浪進度、末端停駐點與自動平滑過渡）。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveLinearProgressBar(
     progress: Float,
@@ -445,86 +413,16 @@ fun ExpressiveLinearProgressBar(
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     height: Dp = 10.dp
 ) {
-    val motion = MaterialTheme.motionScheme
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = motion.defaultSpatialSpec(),
-        label = "expressive_linear_progress"
+        animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
+        label = "linear_wavy_progress"
     )
 
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-    ) {
-        val h = size.height
-        val radius = h / 2f
-        val gap = 4.dp.toPx()
-        val activeW = (size.width * animatedProgress).coerceIn(0f, size.width)
-
-        val trackStart = if (activeW > 0f) (activeW + gap).coerceAtMost(size.width) else 0f
-        val trackW = (size.width - trackStart).coerceAtLeast(0f)
-        if (trackW > 0f) {
-            drawRoundRect(
-                color = trackColor,
-                topLeft = Offset(trackStart, 0f),
-                size = Size(trackW, h),
-                cornerRadius = CornerRadius(radius, radius)
-            )
-            if (animatedProgress < 0.98f) {
-                drawCircle(
-                    color = activeColor,
-                    radius = (h * 0.24f).coerceAtLeast(2.dp.toPx()),
-                    center = Offset(size.width - radius, radius)
-                )
-            }
-        }
-
-        if (activeW > 0f) {
-            drawRoundRect(
-                color = activeColor,
-                topLeft = Offset.Zero,
-                size = Size(activeW.coerceAtLeast(h), h),
-                cornerRadius = CornerRadius(radius, radius)
-            )
-        }
-    }
-}
-
-/**
- * M3 Expressive 浮動工具列（Floating Toolbar）：
- * 膠囊造型高對比工具列，搭配主畫面捲動或底部快捷操作呈現輕盈懸浮層次。
- */
-@Composable
-fun ExpressiveFloatingToolbar(
-    modifier: Modifier = Modifier,
-    vibrant: Boolean = true,
-    content: @Composable RowScope.() -> Unit
-) {
-    val container = if (vibrant) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
-    }
-    val contentColor = if (vibrant) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(32.dp),
-        color = container,
-        contentColor = contentColor,
-        shadowElevation = 6.dp,
-        tonalElevation = 4.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = content
-        )
-    }
+    LinearWavyProgressIndicator(
+        progress = { animatedProgress },
+        modifier = modifier.fillMaxWidth(),
+        color = activeColor,
+        trackColor = trackColor
+    )
 }
