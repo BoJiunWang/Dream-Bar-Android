@@ -17,10 +17,14 @@ android {
     applicationId = "io.github.bojiunwang.dreamprogress"
     minSdk = 36
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.0.2.1"
+    versionCode = 4
+    versionName = "1.0.2.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  androidResources {
+    localeFilters += listOf("en", "zh-rTW")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -44,7 +48,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
