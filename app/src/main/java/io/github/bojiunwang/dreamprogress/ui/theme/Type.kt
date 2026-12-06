@@ -37,6 +37,33 @@ import java.util.concurrent.ConcurrentHashMap
 private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
     private val baseCache = ConcurrentHashMap<Pair<Int, Int>, Typeface>()
 
+    private fun buildFontFamily(
+        res: android.content.res.Resources,
+        resId: Int,
+        isVariableWeight: Boolean
+    ): android.graphics.fonts.FontFamily {
+        if (!isVariableWeight) {
+            val font = android.graphics.fonts.Font.Builder(res, resId).build()
+            return android.graphics.fonts.FontFamily.Builder(font).build()
+        }
+        val weights = intArrayOf(400, 500, 600, 700, 800)
+        val first = android.graphics.fonts.Font.Builder(res, resId)
+            .setWeight(weights[0])
+            .setFontVariationSettings("'wght' ${weights[0]}")
+            .build()
+        val builder = android.graphics.fonts.FontFamily.Builder(first)
+        for (i in 1 until weights.size) {
+            val w = weights[i]
+            builder.addFont(
+                android.graphics.fonts.Font.Builder(res, resId)
+                    .setWeight(w)
+                    .setFontVariationSettings("'wght' $w")
+                    .build()
+            )
+        }
+        return builder.build()
+    }
+
     private fun getOrCreateBaseTypeface(
         context: Context,
         latinResId: Int,
@@ -48,11 +75,16 @@ private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
             baseCache[key]?.let { return it }
             runCatching {
                 val res = context.resources
-                val latinFont = android.graphics.fonts.Font.Builder(res, latinResId).build()
-                val latinFamily = android.graphics.fonts.FontFamily.Builder(latinFont).build()
-
-                val cjkFont = android.graphics.fonts.Font.Builder(res, cjkResId).build()
-                val cjkFamily = android.graphics.fonts.FontFamily.Builder(cjkFont).build()
+                val latinFamily = buildFontFamily(
+                    res = res,
+                    resId = latinResId,
+                    isVariableWeight = false
+                )
+                val cjkFamily = buildFontFamily(
+                    res = res,
+                    resId = cjkResId,
+                    isVariableWeight = (cjkResId == R.font.noto_sans_tc)
+                )
 
                 val builder = Typeface.CustomFallbackBuilder(latinFamily)
                     .addCustomFallback(cjkFamily)

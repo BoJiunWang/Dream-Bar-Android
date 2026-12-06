@@ -173,8 +173,8 @@
     <string name="theme_light">淺色</string>
     <string name="theme_dark">深色</string>
     <string name="dynamic_color_switch">系統動態配色（Dynamic Color）</string>
-    <string name="dynamic_color_desc">跟隨 Android 桌布自動產生配色；關閉則使用 #F3F2EC M3 Expressive 主題色</string>
-    <string name="font_section_label">介面字體（本地內嵌）</string>
+    <string name="dynamic_color_desc">跟隨 Android 桌布自動產生配色</string>
+    <string name="font_section_label">介面字體</string>
     <string name="font_latin_label">英數與金額字體</string>
     <string name="font_latin_inter">Inter</string>
     <string name="font_latin_varela_round">Varela Round</string>
@@ -182,7 +182,6 @@
     <string name="font_cjk_noto_sans_tc">Noto Sans TC</string>
     <string name="font_cjk_huninn">粉圓體 Huninn</string>
     <string name="font_preview_sample">心願進度條 Dream Progress NT$12,800 ✨🎉💳</string>
-    <string name="font_emoji_fallback_hint">表情符號預設回退本地 Noto Color Emoji，全機型一致顯示</string>
     <string name="language_label">介面語言</string>
     <string name="lang_zh_tw">繁體中文</string>
     <string name="lang_en">English</string>
