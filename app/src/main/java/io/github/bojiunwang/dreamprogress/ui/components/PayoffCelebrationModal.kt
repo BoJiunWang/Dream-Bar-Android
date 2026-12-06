@@ -54,10 +54,10 @@ import io.github.bojiunwang.dreamprogress.R
 import io.github.bojiunwang.dreamprogress.domain.model.CelebrationEvent
 import io.github.bojiunwang.dreamprogress.domain.model.CelebrationMode
 import io.github.bojiunwang.dreamprogress.ui.theme.ChartPalette
-import io.github.bojiunwang.dreamprogress.ui.theme.SeedMistCyan
 import io.github.bojiunwang.dreamprogress.ui.theme.StatusAlmostDoneLight
 import io.github.bojiunwang.dreamprogress.ui.theme.StatusPaidOffLight
 import io.github.bojiunwang.dreamprogress.ui.theme.monoNumericStyle
+import io.github.bojiunwang.dreamprogress.ui.theme.semanticColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -88,6 +88,7 @@ fun PayoffCelebrationModal(
     onDismiss: () -> Unit
 ) {
     val motion = MaterialTheme.motionScheme
+    val paidOffColor = MaterialTheme.semanticColors.paidOff
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val displayBlocks = event.totalPeriods.coerceIn(1, 16)
     val targetLit = when (event.mode) {
@@ -116,22 +117,26 @@ fun PayoffCelebrationModal(
         paidOffFinaleActive = false
         fireworkProgress.snapTo(0f)
 
-        // M3 Expressive 彈窗彈簧進場 + 圖示徽章物理回彈
+        // M3 Expressive 彈窗彈簧進場 + 圖示徽章物理回彈（先等視窗完整跳出就位）
+        val alphaJob = launch {
+            modalAlpha.snapTo(0f)
+            modalAlpha.animateTo(1f, animationSpec = motion.fastEffectsSpec())
+        }
         launch {
             modalScale.snapTo(0.84f)
             modalScale.animateTo(1f, animationSpec = motion.defaultSpatialSpec())
-        }
-        launch {
-            modalAlpha.snapTo(0f)
-            modalAlpha.animateTo(1f, animationSpec = motion.fastEffectsSpec())
         }
         launch {
             iconRotation.snapTo(-14f)
             iconRotation.animateTo(0f, animationSpec = motion.fastSpatialSpec())
         }
 
-        // 階段一：中性進度格由左至右輕快彈入（讓新增分期 0/N 也有 M3 Expressive 節奏感，但保持無色）
-        val trackRevealDelay = (220L / displayBlocks.coerceAtLeast(1)).coerceIn(16L, 32L)
+        // 等視窗淡入並彈跳穩定後，再開始分期格數動畫
+        alphaJob.join()
+        delay(320L)
+
+        // 階段一：中性進度格由左至右依序彈入（讓新增分期 0/N 也有 M3 Expressive 節奏感，但保持無色）
+        val trackRevealDelay = (320L / displayBlocks.coerceAtLeast(1)).coerceIn(28L, 55L)
         for (i in 1..displayBlocks) {
             revealedTrackCount = i
             delay(trackRevealDelay)
@@ -139,8 +144,8 @@ fun PayoffCelebrationModal(
 
         // 階段二：SINGLE_PERIOD 與 PAID_OFF（及已有已繳期數之項目）執行「完全相同」的逐格上色跑進度動畫
         if (targetLit > 0) {
-            delay(80L)
-            val fillStepDelay = (560L / displayBlocks.coerceAtLeast(1)).coerceIn(42L, 84L)
+            delay(180L)
+            val fillStepDelay = (760L / displayBlocks.coerceAtLeast(1)).coerceIn(60L, 120L)
             for (i in 1..targetLit) {
                 currentLit = i
                 delay(fillStepDelay)
@@ -149,7 +154,7 @@ fun PayoffCelebrationModal(
 
         // 階段三：僅在 PAID_OFF 最後一格跑完後，觸發翡翠綠轉色與 5 群彩色煙火大慶祝
         if (event.mode == CelebrationMode.PAID_OFF) {
-            delay(70L)
+            delay(140L)
             paidOffFinaleActive = true
             fireworkProgress.animateTo(1f, tween(2100, easing = LinearEasing))
         }
@@ -168,7 +173,7 @@ fun PayoffCelebrationModal(
 
     val badgeContainerColor by animateColorAsState(
         targetValue = when {
-            paidOffFinaleActive -> StatusPaidOffLight.copy(alpha = 0.22f)
+            paidOffFinaleActive -> paidOffColor.copy(alpha = 0.22f)
             event.mode == CelebrationMode.NEW_INSTALLMENT -> MaterialTheme.colorScheme.secondaryContainer
             else -> MaterialTheme.colorScheme.primaryContainer
         },
@@ -177,7 +182,7 @@ fun PayoffCelebrationModal(
     )
     val badgeIconTint by animateColorAsState(
         targetValue = when {
-            paidOffFinaleActive -> StatusPaidOffLight
+            paidOffFinaleActive -> paidOffColor
             event.mode == CelebrationMode.NEW_INSTALLMENT -> MaterialTheme.colorScheme.onSecondaryContainer
             else -> MaterialTheme.colorScheme.primary
         },
@@ -321,7 +326,7 @@ fun PayoffCelebrationModal(
                             )
                             val blockColor by animateColorAsState(
                                 targetValue = when {
-                                    paidOffFinaleActive -> StatusPaidOffLight
+                                    paidOffFinaleActive -> paidOffColor
                                     isLit -> MaterialTheme.colorScheme.primary
                                     else -> MaterialTheme.colorScheme.surfaceContainerHighest
                                 },
@@ -350,7 +355,7 @@ fun PayoffCelebrationModal(
                     ExpressiveBadge(
                         text = "${event.paidPeriods} / ${event.totalPeriods}  •  NT$${numFmt.format(event.amountPerPeriod)}",
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        contentColor = if (paidOffFinaleActive) StatusPaidOffLight else MaterialTheme.colorScheme.onSurfaceVariant,
+                        contentColor = if (paidOffFinaleActive) paidOffColor else MaterialTheme.colorScheme.onSurfaceVariant,
                         textStyle = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.Bold),
                         horizontalPadding = 14.dp,
                         verticalPadding = 6.dp
@@ -401,7 +406,7 @@ private fun FiveBurstFireworksCanvas(
     val bursts = remember {
         listOf(
             BurstSpec(0.18f, 0.20f, 0.00f, ChartPalette[1], StatusAlmostDoneLight),
-            BurstSpec(0.82f, 0.18f, 0.11f, ChartPalette[3], SeedMistCyan),
+            BurstSpec(0.82f, 0.18f, 0.11f, ChartPalette[3], ChartPalette[0]),
             BurstSpec(0.50f, 0.12f, 0.20f, StatusPaidOffLight, Color(0xFFFFD54F)),
             BurstSpec(0.20f, 0.80f, 0.28f, ChartPalette[2], ChartPalette[4]),
             BurstSpec(0.80f, 0.78f, 0.36f, ChartPalette[5], ChartPalette[6])

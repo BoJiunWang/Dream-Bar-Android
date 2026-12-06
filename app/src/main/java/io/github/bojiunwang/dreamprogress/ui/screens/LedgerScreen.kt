@@ -76,9 +76,8 @@ import io.github.bojiunwang.dreamprogress.ui.components.ExpressiveIconButtonStyl
 import io.github.bojiunwang.dreamprogress.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreamprogress.ui.components.ExpressiveLinearProgressBar
 import io.github.bojiunwang.dreamprogress.ui.components.ExpressiveSearchBar
-import io.github.bojiunwang.dreamprogress.ui.theme.StatusAlmostDoneLight
-import io.github.bojiunwang.dreamprogress.ui.theme.StatusPaidOffLight
 import io.github.bojiunwang.dreamprogress.ui.theme.monoNumericStyle
+import io.github.bojiunwang.dreamprogress.ui.theme.semanticColors
 import io.github.bojiunwang.dreamprogress.ui.viewmodel.LedgerUiState
 import java.text.NumberFormat
 import java.util.Locale
@@ -421,9 +420,10 @@ private fun InstallmentItemCard(
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val haptic = LocalHapticFeedback.current
 
+    val semanticColors = MaterialTheme.semanticColors
     val accentColor = when {
-        item.isPaidOff -> StatusPaidOffLight
-        item.isAlmostDone -> StatusAlmostDoneLight
+        item.isPaidOff -> semanticColors.paidOff
+        item.isAlmostDone -> semanticColors.almostDone
         else -> MaterialTheme.colorScheme.primary
     }
 
@@ -588,8 +588,8 @@ private fun InstallmentItemCard(
                 if (item.isPaidOff) {
                     ExpressiveBadge(
                         text = stringResource(R.string.ledger_filter_paid),
-                        containerColor = StatusPaidOffLight.copy(alpha = 0.16f),
-                        contentColor = StatusPaidOffLight,
+                        containerColor = semanticColors.paidOff.copy(alpha = 0.16f),
+                        contentColor = semanticColors.paidOff,
                         leadingIcon = Icons.Default.Check,
                         horizontalPadding = 10.dp,
                         verticalPadding = 6.dp

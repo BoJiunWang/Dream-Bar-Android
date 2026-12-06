@@ -3,105 +3,134 @@ package io.github.bojiunwang.dreamprogress.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * 檔案層級：UI / Material Design 3 Expressive 色彩系統（Seed: #85CED1 柔和青藍）
- * 套用模式：Design Token System（5 階 Tonal Surface Container 系統）
+ * 檔案層級：UI / 完整 Material Design 3 Expressive 色彩系統（Seed: #F3F2EC 暖亞麻白）
+ * 套用模式：Design Token System（完整角色色、5 階 Tonal Surface Container、Inverse 與 Fixed Accent）
  *
  * 為什麼這樣設計（Why）：
- * Google 官方 Material Design 3 Expressive 摒棄厚重陰影，改採高辨識度色彩對比與
- * 五階表面容器色階（surfaceContainerLowest → surfaceContainerHighest）營造立體層級。
- * 本檔以規格指定的 #85CED1（Mist Cyan 柔和青藍）為種子色，搭配活潑溫暖的珊瑚橘第三色
- * （Tertiary）與語意狀態色，讓淺色與深色模式皆具備鮮明而和諧的 Expressive 視覺表現。
+ * 以 #F3F2EC 暖亞麻白為淺色畫布與色相基準，依 Material Design 3 Expressive HCT 色調系統
+ * 完整建構淺／深色角色色（橄欖苔主色、暖石輔助色、赤陶點綴色、5 階表面容器與 Fixed Accent），
+ * 確保所有 M3 Expressive 元件具備高對比與一致溫潤質感，同時於設定頁提供選用之系統動態配色開關。
  */
-val SeedMistCyan = Color(0xFF85CED1)
+val SeedWarmLinen = Color(0xFFF3F2EC)
 
-// ==================== Light Theme Tokens (M3 Expressive) ====================
-val LightPrimary = Color(0xFF00696F)
+// ==================== Light Theme Tokens (M3 Expressive #F3F2EC Complete) ====================
+val LightPrimary = Color(0xFF525E28)
 val LightOnPrimary = Color(0xFFFFFFFF)
-val LightPrimaryContainer = Color(0xFF9DF0F4)
-val LightOnPrimaryContainer = Color(0xFF002022)
+val LightPrimaryContainer = Color(0xFFD6E79E)
+val LightOnPrimaryContainer = Color(0xFF161E00)
 
-val LightSecondary = Color(0xFF396568)
+val LightSecondary = Color(0xFF5E604A)
 val LightOnSecondary = Color(0xFFFFFFFF)
-val LightSecondaryContainer = Color(0xFFB8E4E7)
-val LightOnSecondaryContainer = Color(0xFF042022)
+val LightSecondaryContainer = Color(0xFFE3E4C9)
+val LightOnSecondaryContainer = Color(0xFF1B1D0C)
 
-val LightTertiary = Color(0xFF98472D)
+val LightTertiary = Color(0xFF8E4A2A)
 val LightOnTertiary = Color(0xFFFFFFFF)
-val LightTertiaryContainer = Color(0xFFFFDBD0)
-val LightOnTertiaryContainer = Color(0xFF3A0B00)
+val LightTertiaryContainer = Color(0xFFFFDBCC)
+val LightOnTertiaryContainer = Color(0xFF351000)
 
-val LightBackground = Color(0xFFF4FAFA)
-val LightOnBackground = Color(0xFF0E1F20)
-val LightSurface = Color(0xFFF4FAFA)
-val LightOnSurface = Color(0xFF0E1F20)
-val LightSurfaceVariant = Color(0xFFDCE8E9)
-val LightOnSurfaceVariant = Color(0xFF3D5254)
+val LightBackground = Color(0xFFF3F2EC)
+val LightOnBackground = Color(0xFF1B1C17)
+val LightSurface = Color(0xFFF3F2EC)
+val LightOnSurface = Color(0xFF1B1C17)
+val LightSurfaceVariant = Color(0xFFE4E3D7)
+val LightOnSurfaceVariant = Color(0xFF47483E)
 
-// M3 Expressive 5-Tier Surface Container Ladder (Light)
-val LightSurfaceDim = Color(0xFFD3E0E1)
-val LightSurfaceBright = Color(0xFFF8FCFC)
+// M3 Expressive 5-Tier Surface Container Ladder (Light, anchored on #F3F2EC)
+val LightSurfaceDim = Color(0xFFD8D6CC)
+val LightSurfaceBright = Color(0xFFFAF9F4)
 val LightSurfaceContainerLowest = Color(0xFFFFFFFF)
-val LightSurfaceContainerLow = Color(0xFFEEF7F7)
-val LightSurfaceContainer = Color(0xFFE5F1F2)
-val LightSurfaceContainerHigh = Color(0xFFDBE9EA)
-val LightSurfaceContainerHighest = Color(0xFFCFE0E2)
+val LightSurfaceContainerLow = Color(0xFFF6F5F0)
+val LightSurfaceContainer = Color(0xFFECEBE3)
+val LightSurfaceContainerHigh = Color(0xFFE5E4DB)
+val LightSurfaceContainerHighest = Color(0xFFDFDDD3)
 
-val LightOutline = Color(0xFF6A8082)
-val LightOutlineVariant = Color(0xFFBBD0D2)
+val LightOutline = Color(0xFF77786D)
+val LightOutlineVariant = Color(0xFFC8C7BA)
+val LightInverseSurface = Color(0xFF30312B)
+val LightInverseOnSurface = Color(0xFFF3F2EC)
+val LightInversePrimary = Color(0xFFBACC85)
+val LightScrim = Color(0xFF000000)
 
-// ==================== Dark Theme Tokens (M3 Expressive) ====================
-val DarkPrimary = Color(0xFF85CED1)
-val DarkOnPrimary = Color(0xFF00373A)
-val DarkPrimaryContainer = Color(0xFF004F54)
-val DarkOnPrimaryContainer = Color(0xFFA8F2F6)
+// M3 Expressive Fixed Accent Roles (Light & Dark Shared Semantic Tone)
+val PrimaryFixed = Color(0xFFD6E79E)
+val PrimaryFixedDim = Color(0xFFBACC85)
+val OnPrimaryFixed = Color(0xFF161E00)
+val OnPrimaryFixedVariant = Color(0xFF3B4812)
 
-val DarkSecondary = Color(0xFFB0CCCE)
-val DarkOnSecondary = Color(0xFF1A3537)
-val DarkSecondaryContainer = Color(0xFF28494C)
-val DarkOnSecondaryContainer = Color(0xFFCCE8EA)
+val SecondaryFixed = Color(0xFFE3E4C9)
+val SecondaryFixedDim = Color(0xFFC7C8AE)
+val OnSecondaryFixed = Color(0xFF1B1D0C)
+val OnSecondaryFixedVariant = Color(0xFF464834)
 
-val DarkTertiary = Color(0xFFFFB59D)
-val DarkOnTertiary = Color(0xFF5A1C07)
-val DarkTertiaryContainer = Color(0xFF79311A)
-val DarkOnTertiaryContainer = Color(0xFFFFDBD0)
+val TertiaryFixed = Color(0xFFFFDBCC)
+val TertiaryFixedDim = Color(0xFFFFB595)
+val OnTertiaryFixed = Color(0xFF351000)
+val OnTertiaryFixedVariant = Color(0xFF72361A)
 
-val DarkBackground = Color(0xFF0A1415)
-val DarkOnBackground = Color(0xFFE0EFEF)
-val DarkSurface = Color(0xFF0A1415)
-val DarkOnSurface = Color(0xFFE0EFEF)
-val DarkSurfaceVariant = Color(0xFF213335)
-val DarkOnSurfaceVariant = Color(0xFF9FB6B8)
+// ==================== Dark Theme Tokens (M3 Expressive #F3F2EC Complete) ====================
+val DarkPrimary = Color(0xFFBACC85)
+val DarkOnPrimary = Color(0xFF263100)
+val DarkPrimaryContainer = Color(0xFF3B4812)
+val DarkOnPrimaryContainer = Color(0xFFD6E79E)
 
-// M3 Expressive 5-Tier Surface Container Ladder (Dark)
-val DarkSurfaceDim = Color(0xFF081011)
-val DarkSurfaceBright = Color(0xFF27393C)
-val DarkSurfaceContainerLowest = Color(0xFF050C0D)
-val DarkSurfaceContainerLow = Color(0xFF101C1E)
-val DarkSurfaceContainer = Color(0xFF152427)
-val DarkSurfaceContainerHigh = Color(0xFF1E2F32)
-val DarkSurfaceContainerHighest = Color(0xFF283B3F)
+val DarkSecondary = Color(0xFFC7C8AE)
+val DarkOnSecondary = Color(0xFF30321F)
+val DarkSecondaryContainer = Color(0xFF464834)
+val DarkOnSecondaryContainer = Color(0xFFE3E4C9)
 
-val DarkOutline = Color(0xFF6C8588)
-val DarkOutlineVariant = Color(0xFF2E4346)
+val DarkTertiary = Color(0xFFFFB595)
+val DarkOnTertiary = Color(0xFF542108)
+val DarkTertiaryContainer = Color(0xFF72361A)
+val DarkOnTertiaryContainer = Color(0xFFFFDBCC)
+
+val DarkBackground = Color(0xFF131410)
+val DarkOnBackground = Color(0xFFE5E3DA)
+val DarkSurface = Color(0xFF131410)
+val DarkOnSurface = Color(0xFFE5E3DA)
+val DarkSurfaceVariant = Color(0xFF47483E)
+val DarkOnSurfaceVariant = Color(0xFFC8C7BA)
+
+// M3 Expressive 5-Tier Surface Container Ladder (Dark, Warm Charcoal-Olive)
+val DarkSurfaceDim = Color(0xFF131410)
+val DarkSurfaceBright = Color(0xFF393A33)
+val DarkSurfaceContainerLowest = Color(0xFF0E0F0B)
+val DarkSurfaceContainerLow = Color(0xFF1B1C17)
+val DarkSurfaceContainer = Color(0xFF1F201B)
+val DarkSurfaceContainerHigh = Color(0xFF2A2B25)
+val DarkSurfaceContainerHighest = Color(0xFF35362F)
+
+val DarkOutline = Color(0xFF919186)
+val DarkOutlineVariant = Color(0xFF47483E)
+val DarkInverseSurface = Color(0xFFF3F2EC)
+val DarkInverseOnSurface = Color(0xFF30312B)
+val DarkInversePrimary = Color(0xFF525E28)
+val DarkScrim = Color(0xFF000000)
 
 // ==================== Semantic Financial Status Colors ====================
-val StatusPaidOffLight = Color(0xFF138655)
-val StatusPaidOffDark = Color(0xFF57DA9E)
-val StatusAlmostDoneLight = Color(0xFFC4730E)
+val StatusPaidOffLight = Color(0xFF1F7A4D)
+val StatusPaidOffDark = Color(0xFF66D99F)
+val StatusAlmostDoneLight = Color(0xFFB86B14)
 val StatusAlmostDoneDark = Color(0xFFF6B75D)
+
 val StatusDangerLight = Color(0xFFBA1A1A)
-val StatusDangerDark = Color(0xFFFFB4AB)
+val StatusOnDangerLight = Color(0xFFFFFFFF)
 val StatusDangerContainerLight = Color(0xFFFFDAD6)
+val StatusOnDangerContainerLight = Color(0xFF410002)
+
+val StatusDangerDark = Color(0xFFFFB4AB)
+val StatusOnDangerDark = Color(0xFF690005)
 val StatusDangerContainerDark = Color(0xFF93000A)
+val StatusOnDangerContainerDark = Color(0xFFFFDAD6)
 
 // ==================== Harmonious Interactive Chart Palette ====================
 val ChartPalette = listOf(
-    Color(0xFF00696F), // Expressive Deep Teal
-    Color(0xFF52B8BC), // Mist Cyan Vivid
-    Color(0xFFE07A5F), // Warm Terracotta
-    Color(0xFFE09F3E), // Golden Amber
-    Color(0xFF2D9C6C), // Emerald Mint
-    Color(0xFF6B73B8), // Soft Indigo
-    Color(0xFF3A82A8), // Coastal Blue
-    Color(0xFF8C6BB1)  // Muted Plum
+    Color(0xFF525E28), // Expressive Olive Moss
+    Color(0xFF8E4A2A), // Warm Terracotta
+    Color(0xFF3B7A72), // Sage Teal
+    Color(0xFFC4842D), // Warm Ochre
+    Color(0xFF2E7D5B), // Forest Emerald
+    Color(0xFF6C679E), // Muted Slate Violet
+    Color(0xFF4E7496), // Coastal Steel
+    Color(0xFFA45B77)  // Dusty Berry
 )

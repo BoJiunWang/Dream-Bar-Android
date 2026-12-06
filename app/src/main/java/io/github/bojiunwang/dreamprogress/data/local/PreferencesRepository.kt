@@ -10,7 +10,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.github.bojiunwang.dreamprogress.core.LocaleHelper
 import io.github.bojiunwang.dreamprogress.domain.model.AppLanguage
 import io.github.bojiunwang.dreamprogress.domain.model.AppPreferences
+import io.github.bojiunwang.dreamprogress.domain.model.CjkFontOption
 import io.github.bojiunwang.dreamprogress.domain.model.InstallmentCategory
+import io.github.bojiunwang.dreamprogress.domain.model.LatinFontOption
 import io.github.bojiunwang.dreamprogress.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -33,6 +35,9 @@ class PreferencesRepository(private val context: Context) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color_enabled")
+        val LATIN_FONT = stringPreferencesKey("latin_font_option")
+        val CJK_FONT = stringPreferencesKey("cjk_font_option")
         val LANGUAGE_TAG = stringPreferencesKey("language_tag")
         val GLOBAL_REMINDER = booleanPreferencesKey("global_reminder_enabled")
         val CUSTOM_CATEGORIES_JSON = stringPreferencesKey("custom_categories_json")
@@ -42,6 +47,11 @@ class PreferencesRepository(private val context: Context) {
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
         val theme = ThemeMode.entries.firstOrNull { it.name == prefs[Keys.THEME_MODE] }
             ?: ThemeMode.SYSTEM
+        val dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false
+        val latinFont = LatinFontOption.entries.firstOrNull { it.name == prefs[Keys.LATIN_FONT] }
+            ?: LatinFontOption.INTER
+        val cjkFont = CjkFontOption.entries.firstOrNull { it.name == prefs[Keys.CJK_FONT] }
+            ?: CjkFontOption.NOTO_SANS_TC
         val language = prefs[Keys.LANGUAGE_TAG]?.let { AppLanguage.fromTag(it) }
             ?: LocaleHelper.getSavedLanguage(context)
         val reminder = prefs[Keys.GLOBAL_REMINDER] ?: true
@@ -49,6 +59,9 @@ class PreferencesRepository(private val context: Context) {
         val autoCheck = prefs[Keys.AUTO_CHECK_UPDATES] ?: true
         AppPreferences(
             themeMode = theme,
+            dynamicColorEnabled = dynamicColor,
+            latinFont = latinFont,
+            cjkFont = cjkFont,
             language = language,
             globalReminderEnabled = reminder,
             customCategories = customCategories,
@@ -58,6 +71,18 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.appPreferencesDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setDynamicColorEnabled(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
+
+    suspend fun setLatinFont(font: LatinFontOption) {
+        context.appPreferencesDataStore.edit { it[Keys.LATIN_FONT] = font.name }
+    }
+
+    suspend fun setCjkFont(font: CjkFontOption) {
+        context.appPreferencesDataStore.edit { it[Keys.CJK_FONT] = font.name }
     }
 
     suspend fun setLanguage(language: AppLanguage) {

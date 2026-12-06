@@ -195,7 +195,12 @@ private fun InstallmentLedgerRoot() {
         )
     }
 
-    InstallmentLedgerTheme(themeMode = preferences.themeMode) {
+    InstallmentLedgerTheme(
+        themeMode = preferences.themeMode,
+        dynamicColor = preferences.dynamicColorEnabled,
+        latinFont = preferences.latinFont,
+        cjkFont = preferences.cjkFont
+    ) {
         val uid = currentUser?.uid
         key(uid ?: "guest") {
             val ledgerViewModel: LedgerViewModel = viewModel(
@@ -472,6 +477,9 @@ private fun MainAppScaffold(
                                     }
                                 },
                                 onThemeChange = ledgerViewModel::setThemeMode,
+                                onDynamicColorToggle = ledgerViewModel::setDynamicColorEnabled,
+                                onLatinFontChange = ledgerViewModel::setLatinFont,
+                                onCjkFontChange = ledgerViewModel::setCjkFont,
                                 onLanguageChange = onLanguageApplied,
                                 onGlobalReminderToggle = ledgerViewModel::setGlobalReminderEnabled,
                                 onManageBanksClick = { showBankSettings = true },
