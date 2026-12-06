@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -97,7 +96,7 @@ fun AppUpdateDialog(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(MaterialTheme.shapes.large)
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
@@ -132,8 +131,8 @@ fun AppUpdateDialog(
             if (hasDirectApk && release.apkFileName != null) {
                 val sizeLabel = formatApkSize(release.apkSizeBytes)
                 ExpressiveSurfacePanel(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    cornerRadius = 16.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.large,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
@@ -153,8 +152,8 @@ fun AppUpdateDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                cornerRadius = 18.dp,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = MaterialTheme.shapes.large,
                 contentPadding = PaddingValues(14.dp)
             ) {
                 Column(
@@ -183,9 +182,11 @@ fun AppUpdateDialog(
             when (downloadState) {
                 is InAppUpdateDownloadState.Downloading -> {
                     Spacer(modifier = Modifier.height(12.dp))
+                    val dlOnContainer = MaterialTheme.colorScheme.onPrimaryContainer
                     ExpressiveSurfacePanel(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        cornerRadius = 18.dp,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = dlOnContainer,
+                        shape = MaterialTheme.shapes.large,
                         contentPadding = PaddingValues(14.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -197,7 +198,7 @@ fun AppUpdateDialog(
                                 Text(
                                     text = stringResource(R.string.update_downloading_title),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = dlOnContainer
                                 )
                                 if (downloadState.progress >= 0f) {
                                     Text(
@@ -206,20 +207,22 @@ fun AppUpdateDialog(
                                             (downloadState.progress * 100f).toInt().coerceIn(0, 100)
                                         ),
                                         style = monoNumericStyle(13f, FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = dlOnContainer
                                     )
                                 }
                             }
                             if (downloadState.progress >= 0f) {
                                 ExpressiveLinearProgressBar(
                                     progress = downloadState.progress,
-                                    activeColor = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    activeColor = dlOnContainer,
+                                    trackColor = dlOnContainer.copy(alpha = 0.22f),
                                     height = 10.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             } else {
                                 LinearWavyProgressIndicator(
+                                    color = dlOnContainer,
+                                    trackColor = dlOnContainer.copy(alpha = 0.22f),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -228,7 +231,7 @@ fun AppUpdateDialog(
                             Text(
                                 text = if (totalStr.isNotEmpty()) "$downloadedStr / $totalStr" else downloadedStr,
                                 style = monoNumericStyle(11f, FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = dlOnContainer.copy(alpha = 0.78f)
                             )
                         }
                     }
@@ -237,8 +240,9 @@ fun AppUpdateDialog(
                 is InAppUpdateDownloadState.PermissionRequired -> {
                     Spacer(modifier = Modifier.height(12.dp))
                     ExpressiveSurfacePanel(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                        cornerRadius = 18.dp,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = MaterialTheme.shapes.large,
                         contentPadding = PaddingValues(14.dp)
                     ) {
                         Row(
@@ -264,7 +268,8 @@ fun AppUpdateDialog(
                     Spacer(modifier = Modifier.height(12.dp))
                     ExpressiveSurfacePanel(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
-                        cornerRadius = 18.dp,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = MaterialTheme.shapes.large,
                         contentPadding = PaddingValues(12.dp)
                     ) {
                         Row(

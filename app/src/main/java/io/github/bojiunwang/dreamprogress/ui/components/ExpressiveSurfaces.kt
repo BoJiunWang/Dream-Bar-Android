@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -83,21 +82,21 @@ fun ExpressiveCard(
 }
 
 /**
- * 官方 Material 3 次級色階卡片面板（使用 MaterialExpressiveTheme 的 MaterialTheme.shapes.medium）。
+ * 官方 Material 3 次級色階卡片面板（預設採用 MaterialTheme.shapes.medium，可依層級傳入 shapes.large 等形狀權杖）。
  */
 @Composable
 fun ExpressiveSurfacePanel(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    cornerRadius: Dp = 12.dp,
+    shape: Shape = MaterialTheme.shapes.medium,
     border: BorderStroke? = null,
     contentPadding: PaddingValues = PaddingValues(14.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = containerColor,
             contentColor = contentColor
@@ -333,7 +332,7 @@ fun ExpressiveSearchBar(
             }
         },
         singleLine = true,
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         modifier = modifier.fillMaxWidth()
     )
 }

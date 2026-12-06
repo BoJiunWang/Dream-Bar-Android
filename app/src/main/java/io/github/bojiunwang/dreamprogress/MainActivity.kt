@@ -491,10 +491,6 @@ private fun MainAppScaffold(
                                 uiState = uiState,
                                 isSignedIn = isSignedIn,
                                 isEnglish = isEnglish,
-                                onAddClick = {
-                                    editingInstallment = null
-                                    showInstallmentForm = true
-                                },
                                 onManageBanksClick = { showBankSettings = true },
                                 onDeleteBankSetting = handleDeleteBank,
                                 onSignInClick = onGoogleSignInClick,

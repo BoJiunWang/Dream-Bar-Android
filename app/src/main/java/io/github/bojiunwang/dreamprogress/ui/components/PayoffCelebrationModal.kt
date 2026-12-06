@@ -53,9 +53,8 @@ import androidx.compose.ui.window.DialogProperties
 import io.github.bojiunwang.dreamprogress.R
 import io.github.bojiunwang.dreamprogress.domain.model.CelebrationEvent
 import io.github.bojiunwang.dreamprogress.domain.model.CelebrationMode
-import io.github.bojiunwang.dreamprogress.ui.theme.ChartPalette
-import io.github.bojiunwang.dreamprogress.ui.theme.StatusAlmostDoneLight
-import io.github.bojiunwang.dreamprogress.ui.theme.StatusPaidOffLight
+import io.github.bojiunwang.dreamprogress.ui.theme.FireworkGold
+import io.github.bojiunwang.dreamprogress.ui.theme.expressiveChartPalette
 import io.github.bojiunwang.dreamprogress.ui.theme.monoNumericStyle
 import io.github.bojiunwang.dreamprogress.ui.theme.semanticColors
 import kotlinx.coroutines.delay
@@ -173,7 +172,7 @@ fun PayoffCelebrationModal(
 
     val badgeContainerColor by animateColorAsState(
         targetValue = when {
-            paidOffFinaleActive -> paidOffColor.copy(alpha = 0.22f)
+            paidOffFinaleActive -> MaterialTheme.semanticColors.paidOffContainer
             event.mode == CelebrationMode.NEW_INSTALLMENT -> MaterialTheme.colorScheme.secondaryContainer
             else -> MaterialTheme.colorScheme.primaryContainer
         },
@@ -182,9 +181,9 @@ fun PayoffCelebrationModal(
     )
     val badgeIconTint by animateColorAsState(
         targetValue = when {
-            paidOffFinaleActive -> paidOffColor
+            paidOffFinaleActive -> MaterialTheme.semanticColors.onPaidOffContainer
             event.mode == CelebrationMode.NEW_INSTALLMENT -> MaterialTheme.colorScheme.onSecondaryContainer
-            else -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onPrimaryContainer
         },
         animationSpec = motion.defaultEffectsSpec(),
         label = "celebration_badge_tint"
@@ -324,11 +323,12 @@ fun PayoffCelebrationModal(
                                 animationSpec = motion.fastSpatialSpec(),
                                 label = "block_r_$index"
                             )
+                            val unlitBlockColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f)
                             val blockColor by animateColorAsState(
                                 targetValue = when {
                                     paidOffFinaleActive -> paidOffColor
                                     isLit -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    else -> unlitBlockColor
                                 },
                                 animationSpec = motion.defaultEffectsSpec(),
                                 label = "block_c_$index"
@@ -354,7 +354,7 @@ fun PayoffCelebrationModal(
 
                     ExpressiveBadge(
                         text = "${event.paidPeriods} / ${event.totalPeriods}  •  NT$${numFmt.format(event.amountPerPeriod)}",
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         contentColor = if (paidOffFinaleActive) paidOffColor else MaterialTheme.colorScheme.onSurfaceVariant,
                         textStyle = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.Bold),
                         horizontalPadding = 14.dp,
@@ -403,13 +403,15 @@ private fun FiveBurstFireworksCanvas(
         val secondaryColor: Color
     )
 
-    val bursts = remember {
+    val palette = expressiveChartPalette()
+    val semantic = MaterialTheme.semanticColors
+    val bursts = remember(palette, semantic) {
         listOf(
-            BurstSpec(0.18f, 0.20f, 0.00f, ChartPalette[1], StatusAlmostDoneLight),
-            BurstSpec(0.82f, 0.18f, 0.11f, ChartPalette[3], ChartPalette[0]),
-            BurstSpec(0.50f, 0.12f, 0.20f, StatusPaidOffLight, Color(0xFFFFD54F)),
-            BurstSpec(0.20f, 0.80f, 0.28f, ChartPalette[2], ChartPalette[4]),
-            BurstSpec(0.80f, 0.78f, 0.36f, ChartPalette[5], ChartPalette[6])
+            BurstSpec(0.18f, 0.20f, 0.00f, palette[1], semantic.almostDone),
+            BurstSpec(0.82f, 0.18f, 0.11f, palette[3], palette[0]),
+            BurstSpec(0.50f, 0.12f, 0.20f, semantic.paidOff, FireworkGold),
+            BurstSpec(0.20f, 0.80f, 0.28f, palette[2], palette[4]),
+            BurstSpec(0.80f, 0.78f, 0.36f, palette[5], palette[6])
         )
     }
 

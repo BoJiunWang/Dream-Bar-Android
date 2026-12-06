@@ -29,25 +29,53 @@ import io.github.bojiunwang.dreamprogress.domain.model.ThemeMode
 @Immutable
 data class SemanticStatusColors(
     val paidOff: Color,
-    val almostDone: Color
+    val paidOffContainer: Color,
+    val onPaidOffContainer: Color,
+    val almostDone: Color,
+    val almostDoneContainer: Color,
+    val onAlmostDoneContainer: Color
 )
 
 private val LightSemanticStatusColors = SemanticStatusColors(
     paidOff = StatusPaidOffLight,
-    almostDone = StatusAlmostDoneLight
+    paidOffContainer = StatusPaidOffContainerLight,
+    onPaidOffContainer = StatusOnPaidOffContainerLight,
+    almostDone = StatusAlmostDoneLight,
+    almostDoneContainer = StatusAlmostDoneContainerLight,
+    onAlmostDoneContainer = StatusOnAlmostDoneContainerLight
 )
 
 private val DarkSemanticStatusColors = SemanticStatusColors(
     paidOff = StatusPaidOffDark,
-    almostDone = StatusAlmostDoneDark
+    paidOffContainer = StatusPaidOffContainerDark,
+    onPaidOffContainer = StatusOnPaidOffContainerDark,
+    almostDone = StatusAlmostDoneDark,
+    almostDoneContainer = StatusAlmostDoneContainerDark,
+    onAlmostDoneContainer = StatusOnAlmostDoneContainerDark
 )
 
 val LocalSemanticStatusColors = staticCompositionLocalOf { LightSemanticStatusColors }
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
 val MaterialTheme.semanticColors: SemanticStatusColors
     @Composable
     @ReadOnlyComposable
     get() = LocalSemanticStatusColors.current
+
+/**
+ * 動態與深淺色自適應之圖表色票：
+ * 前兩色取用目前主題（含系統動態配色）的 primary 與 tertiary，確保深色模式高對比與動態配色和諧連動，
+ * 其餘 6 色依深淺色模式自動切換高辨識度補充色票。
+ */
+@Composable
+@ReadOnlyComposable
+fun expressiveChartPalette(): List<Color> {
+    val supplemental = if (LocalIsDarkTheme.current) ChartSupplementalDark else ChartSupplementalLight
+    return listOf(
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.tertiary
+    ) + supplemental
+}
 
 private val LightColors = lightColorScheme(
     primary = LightPrimary,
@@ -180,6 +208,7 @@ fun InstallmentLedgerTheme(
 
     CompositionLocalProvider(
         LocalSemanticStatusColors provides semanticColors,
+        LocalIsDarkTheme provides isDark,
         LocalAppFontFamily provides activeFontFamily
     ) {
         MaterialExpressiveTheme(
