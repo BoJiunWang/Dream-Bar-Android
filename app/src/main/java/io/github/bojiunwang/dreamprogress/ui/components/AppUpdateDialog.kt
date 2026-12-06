@@ -131,7 +131,7 @@ fun AppUpdateDialog(
             if (hasDirectApk && release.apkFileName != null) {
                 val sizeLabel = formatApkSize(release.apkSizeBytes)
                 ExpressiveSurfacePanel(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     shape = MaterialTheme.shapes.large,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
@@ -152,7 +152,7 @@ fun AppUpdateDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 shape = MaterialTheme.shapes.large,
                 contentPadding = PaddingValues(14.dp)
             ) {
