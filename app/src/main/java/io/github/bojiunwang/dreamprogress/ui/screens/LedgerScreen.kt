@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Remove
@@ -84,11 +83,10 @@ import java.util.Locale
 
 /**
  * 檔案層級：UI / 分期帳本清單畫面（LedgerScreen - M3 Expressive 版本）
- * 套用模式：Stateless List Screen + M3 Expressive Split Button & Connected Button Group
+ * 套用模式：Stateless List Screen + M3 Expressive Action Row & Connected Button Group
  *
  * 為什麼這樣設計（Why）：
- * - 頂部操作列導入官方 M3 Expressive SplitButton（主動作「全部 -1 期」+ 旋轉箭頭展開排序選單）
- *   與獨立形變「銀行設定」按鈕，兼顧高頻推進、排序與銀行管理。
+ * - 頂部操作列提供「銀行設定」與附帶旋轉箭頭的「排序」選單，兼顧帳單日管理與清單檢視。
  * - 狀態篩選與銀行篩選升級為 Connected Button Group（選中時以彈簧 morph 為完整膠囊）。
  * - 每筆分期卡片採 Tonal Surface 分層、端點停駐進度條、圓形形變微調按鈕與固定寬度原地確認刪除。
  */
@@ -101,7 +99,6 @@ fun LedgerScreen(
     onBankFilterChange: (String?) -> Unit,
     onStatusFilterChange: (LedgerStatusFilter) -> Unit,
     onSortChange: (LedgerSortOption) -> Unit,
-    onAdvanceAllClick: () -> Unit,
     onManageBanksClick: () -> Unit,
     onAdjustPeriod: (InstallmentItem, Int) -> Unit,
     onEditItem: (InstallmentItem) -> Unit,
@@ -128,7 +125,7 @@ fun LedgerScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 獨立頁面標題 + 寬敞單行 M3 Expressive 操作列（全部 -1 期、銀行設定、排序）
+            // 獨立頁面標題 + 寬敞單行 M3 Expressive 操作列（銀行設定、排序）
             item(key = "ledger_header") {
                 val sortArrowRotation by animateFloatAsState(
                     targetValue = if (sortMenuExpanded) 180f else 0f,
@@ -149,35 +146,6 @@ fun LedgerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 僅在仍有「分期中」項目時顯示「全部 -1 期」，無資料或全數繳清時自動隱藏
-                        AnimatedVisibility(
-                            visible = uiState.summary.activeCount > 0,
-                            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                                expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
-                            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                                shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec())
-                        ) {
-                            ExpressiveButton(
-                                onClick = onAdvanceAllClick,
-                                variant = ExpressiveButtonVariant.TONAL,
-                                size = ExpressiveButtonSize.SMALL,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                modifier = Modifier.testTag("advance_all_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FastForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.ledger_advance_all),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-
                         ExpressiveButton(
                             onClick = onManageBanksClick,
                             variant = ExpressiveButtonVariant.OUTLINED,

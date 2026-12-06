@@ -29,6 +29,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -78,7 +79,7 @@ private val DEFAULT_TW_BANKS = listOf(
     "台北富邦", "永豐銀行", "聯邦銀行", "星展銀行"
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun InstallmentFormDialog(
     initialItem: InstallmentItem?,
@@ -314,10 +315,13 @@ fun InstallmentFormDialog(
                             )
                         }
 
+                        val motion = MaterialTheme.motionScheme
                         AnimatedVisibility(
                             visible = hasInterest,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
+                            enter = fadeIn(motion.fastEffectsSpec()) +
+                                expandVertically(motion.defaultSpatialSpec()),
+                            exit = fadeOut(motion.fastEffectsSpec()) +
+                                shrinkVertically(motion.defaultSpatialSpec())
                         ) {
                             ExpressiveTextField(
                                 value = interestRateText,

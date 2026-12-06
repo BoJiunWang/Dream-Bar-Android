@@ -141,42 +141,73 @@ object FinancialSummaryCalculator {
     }
 
     /**
-     * 計算未來分期金額曲線與各月繳清里程碑節點。
+     * 計算分期每月應繳金額曲線與各月繳清里程碑節點：
+     * - TWELVE_MONTHS：自本月（offset = 0）起算未來 12 個月。
+     * - FULL_HORIZON（完整期程）：自動回推至最早一筆分期之起始月份（含已繳期數與歷史已繳清項目），
+     *   完整呈現從最一開始到全部繳清為止的每月應繳變化。
      */
     fun calculateBalanceTimeline(
         items: List<InstallmentItem>,
         range: TimelineRange,
         referenceMonth: YearMonth = YearMonth.now()
     ): List<BalancePoint> {
-        val activeItems = items.filter { !it.isPaidOff && it.remainingPeriods > 0 }
-        if (activeItems.isEmpty()) return emptyList()
+        val validItems = items.filter { it.totalPeriods > 0 }
+        val activeItems = validItems.filter { !it.isPaidOff && it.remainingPeriods > 0 }
 
-        val maxPeriods = activeItems.maxOf { it.remainingPeriods }
-        val horizon = when (range) {
-            TimelineRange.TWELVE_MONTHS -> minOf(12, maxPeriods + 1).coerceAtLeast(2)
-            TimelineRange.FULL_HORIZON -> (maxPeriods + 1).coerceAtMost(60)
+        if (range == TimelineRange.TWELVE_MONTHS && activeItems.isEmpty()) return emptyList()
+        if (validItems.isEmpty()) return emptyList()
+
+        data class TimelineItemSpan(
+            val item: InstallmentItem,
+            val startOffset: Int
+        )
+
+        val spans: List<TimelineItemSpan> = when (range) {
+            TimelineRange.TWELVE_MONTHS -> activeItems.map { item ->
+                TimelineItemSpan(item = item, startOffset = -item.paidPeriods)
+            }
+            TimelineRange.FULL_HORIZON -> validItems.mapNotNull { item ->
+                if (!item.isPaidOff && item.remainingPeriods > 0) {
+                    TimelineItemSpan(item = item, startOffset = -item.paidPeriods)
+                } else {
+                    val purchaseYm = parsePurchaseYearMonth(item.purchaseDate) ?: return@mapNotNull null
+                    val diff = java.time.temporal.ChronoUnit.MONTHS.between(referenceMonth, purchaseYm).toInt()
+                    val clampedStart = diff.coerceAtMost(-item.totalPeriods)
+                    TimelineItemSpan(item = item, startOffset = clampedStart)
+                }
+            }
         }
+        if (spans.isEmpty()) return emptyList()
 
-        return (0 until horizon).map { offset ->
+        val minOffset = when (range) {
+            TimelineRange.TWELVE_MONTHS -> 0
+            TimelineRange.FULL_HORIZON -> spans.minOf { it.startOffset }.coerceIn(-36, 0)
+        }
+        val maxEndOffset = spans.maxOf { it.startOffset + it.item.totalPeriods }
+        val maxOffset = when (range) {
+            TimelineRange.TWELVE_MONTHS -> minOf(11, maxEndOffset).coerceAtLeast(1)
+            TimelineRange.FULL_HORIZON -> maxEndOffset.coerceIn(1, 60)
+        }
+        val safeMaxOffset = maxOf(maxOffset, minOffset + 1)
+
+        return (minOffset..safeMaxOffset).map { offset ->
             val targetMonth = referenceMonth.plusMonths(offset.toLong())
             val label = targetMonth.format(AXIS_MONTH_FMT)
 
-            // 第 offset 個月尚未繳清前之剩餘總額（精確反映首期不同金額）
-            val remainingAtOffset = activeItems.sumOf { item ->
-                val rem = (item.remainingPeriods - offset).coerceAtLeast(0)
-                item.remainingAmountAt(rem)
-            }
+            var remainingAtOffset = 0L
+            var paymentAtOffset = 0L
+            val milestones = mutableListOf<String>()
 
-            // 該月份應繳金額
-            val paymentAtOffset = activeItems.sumOf { item ->
-                val rem = (item.remainingPeriods - offset).coerceAtLeast(0)
-                item.paymentAmountAtRemaining(rem)
+            spans.forEach { (item, startOffset) ->
+                val periodIdx = offset - startOffset
+                if (periodIdx in 0 until item.totalPeriods) {
+                    val rem = item.totalPeriods - periodIdx
+                    remainingAtOffset += item.remainingAmountAt(rem)
+                    paymentAtOffset += item.paymentAmountAtRemaining(rem)
+                } else if (periodIdx == item.totalPeriods) {
+                    milestones += item.itemName
+                }
             }
-
-            // 於此月剛好完成最後一期繳清之里程碑項目
-            val milestones = activeItems
-                .filter { it.remainingPeriods == offset }
-                .map { it.itemName }
 
             BalancePoint(
                 monthIndex = offset,
@@ -186,5 +217,13 @@ object FinancialSummaryCalculator {
                 milestoneItems = milestones
             )
         }
+    }
+
+    private fun parsePurchaseYearMonth(rawDate: String): YearMonth? {
+        val trimmed = rawDate.trim()
+        if (trimmed.length < 7) return null
+        return runCatching {
+            YearMonth.parse(trimmed.take(7), PAYOFF_MONTH_FMT)
+        }.getOrNull()
     }
 }

@@ -1,8 +1,6 @@
 package io.github.bojiunwang.dreamprogress.ui.screens
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +28,7 @@ import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -84,6 +83,7 @@ import kotlin.math.roundToLong
  * - 有機幾何裝飾的主視覺卡片（32.dp 圓角 + 柔和放射光暈）與強調字體階級（Emphasized Typography）。
  * - 五階 Surface Container 色階拉開 KPI 卡片與圖表層次，搭配 Shape-Morphing 按鈕與端點進度條。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DashboardScreen(
     uiState: LedgerUiState,
@@ -118,19 +118,20 @@ fun DashboardScreen(
         )
     }
 
+    val motion = MaterialTheme.motionScheme
     val animatedMonthlyDue by animateFloatAsState(
         targetValue = summary.monthlyDueTotal.toFloat(),
-        animationSpec = tween(520, easing = FastOutSlowInEasing),
+        animationSpec = motion.slowEffectsSpec(),
         label = "kpi_monthly_due"
     )
     val animatedRemainingDebt by animateFloatAsState(
         targetValue = summary.remainingDebtTotal.toFloat(),
-        animationSpec = tween(580, easing = FastOutSlowInEasing),
+        animationSpec = motion.slowEffectsSpec(),
         label = "kpi_remaining_debt"
     )
     val animatedProgress by animateFloatAsState(
         targetValue = summary.overallProgress,
-        animationSpec = tween(600, easing = FastOutSlowInEasing),
+        animationSpec = motion.defaultSpatialSpec(),
         label = "overall_progress"
     )
 

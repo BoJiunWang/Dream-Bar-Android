@@ -52,7 +52,7 @@ import java.util.UUID
  * 為什麼這樣設計（Why）：
  * 1. ViewModel 嚴禁持有 Activity/Context，透過 Constructor Injection 注入純介面 Repository。
  * 2. 結合本地 Room Flow 與受登入狀態嚴格閘控的 Firestore 即時監聽（未登入絕不呼叫 Firestore）。
- * 3. 統一處理篩選排序、自動到期扣期演算、全部 -1 期與 Undo 快照、慶祝彈窗佇列與訪客一鍵遷移。
+ * 3. 統一處理篩選排序、自動到期扣期演算、慶祝彈窗佇列與訪客一鍵遷移。
  */
 data class LedgerFilterState(
     val searchQuery: String = "",
@@ -74,8 +74,7 @@ data class LedgerUiState(
     val guestPendingMigrationCount: Int = 0,
     val isMigrating: Boolean = false,
     val syncError: String? = null,
-    val activeCelebration: CelebrationEvent? = null,
-    val canUndoAdvanceAll: Boolean = false
+    val activeCelebration: CelebrationEvent? = null
 )
 
 class LedgerViewModel(
@@ -89,8 +88,6 @@ class LedgerViewModel(
     private val _isMigrating = MutableStateFlow(false)
     private val _syncError = MutableStateFlow<String?>(null)
     private val _celebrationQueue = MutableStateFlow<List<CelebrationEvent>>(emptyList())
-    private var previousAdvanceAllSnapshot: List<InstallmentItem>? = null
-    private val _canUndoAdvanceAll = MutableStateFlow(false)
     private var autoSettlementChecked = false
 
     private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
@@ -121,9 +118,9 @@ class LedgerViewModel(
         localBankSettingsFlow,
         _filters,
         preferencesRepository.preferencesFlow,
-        combine(_guestPendingCount, _isMigrating, _syncError, _celebrationQueue, _canUndoAdvanceAll) {
-                guestCount, migrating, syncErr, queue, canUndo ->
-            AuxState(guestCount, migrating, syncErr, queue.firstOrNull(), canUndo)
+        combine(_guestPendingCount, _isMigrating, _syncError, _celebrationQueue) {
+                guestCount, migrating, syncErr, queue ->
+            AuxState(guestCount, migrating, syncErr, queue.firstOrNull())
         }
     ) { items, banks, filters, prefs, aux ->
         val summary = FinancialSummaryCalculator.calculateSummary(items, banks)
@@ -156,8 +153,7 @@ class LedgerViewModel(
             guestPendingMigrationCount = aux.guestCount,
             isMigrating = aux.migrating,
             syncError = aux.syncError,
-            activeCelebration = aux.activeCelebration,
-            canUndoAdvanceAll = aux.canUndo
+            activeCelebration = aux.activeCelebration
         )
     }.stateIn(
         scope = viewModelScope,
@@ -169,8 +165,7 @@ class LedgerViewModel(
         val guestCount: Int,
         val migrating: Boolean,
         val syncError: String?,
-        val activeCelebration: CelebrationEvent?,
-        val canUndo: Boolean
+        val activeCelebration: CelebrationEvent?
     )
 
     init {
@@ -419,56 +414,6 @@ class LedgerViewModel(
                     )
                 )
             }
-        }
-    }
-
-    fun advanceAllActiveByOnePeriod(onResult: (Int) -> Unit) {
-        val active = uiState.value.installments.filter { !it.isPaidOff }
-        if (active.isEmpty()) {
-            onResult(0)
-            return
-        }
-        previousAdvanceAllSnapshot = active
-        _canUndoAdvanceAll.value = true
-
-        viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val updated = active.map { item ->
-                item.copy(
-                    remainingPeriods = (item.remainingPeriods - 1).coerceAtLeast(0),
-                    updatedAt = now
-                )
-            }
-            val res = repository.upsertInstallments(currentUid, updated)
-            res.onFailure { _syncError.value = it.localizedMessage }
-
-            val paidOffCelebration = updated.firstOrNull { it.isPaidOff }
-            if (paidOffCelebration != null) {
-                enqueueCelebrations(
-                    listOf(
-                        CelebrationEvent(
-                            mode = CelebrationMode.PAID_OFF,
-                            itemName = paidOffCelebration.itemName,
-                            bankName = paidOffCelebration.bankName,
-                            totalPeriods = paidOffCelebration.totalPeriods,
-                            paidPeriods = paidOffCelebration.paidPeriods,
-                            amountPerPeriod = paidOffCelebration.currentPeriodAmount,
-                            totalAmount = paidOffCelebration.totalPayableAmount
-                        )
-                    )
-                )
-            }
-            onResult(updated.size)
-        }
-    }
-
-    fun undoAdvanceAll() {
-        val snapshot = previousAdvanceAllSnapshot ?: return
-        previousAdvanceAllSnapshot = null
-        _canUndoAdvanceAll.value = false
-        viewModelScope.launch {
-            val res = repository.upsertInstallments(currentUid, snapshot)
-            res.onFailure { _syncError.value = it.localizedMessage }
         }
     }
 

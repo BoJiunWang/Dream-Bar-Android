@@ -1,12 +1,20 @@
 package io.github.bojiunwang.dreamprogress.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,16 +30,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.DonutLarge
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,15 +52,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreamprogress.R
@@ -58,8 +71,8 @@ import io.github.bojiunwang.dreamprogress.domain.model.DonutDimension
 import io.github.bojiunwang.dreamprogress.domain.model.DonutSlice
 import io.github.bojiunwang.dreamprogress.domain.model.TimelineRange
 import io.github.bojiunwang.dreamprogress.ui.theme.ChartPalette
-import io.github.bojiunwang.dreamprogress.ui.theme.semanticColors
 import io.github.bojiunwang.dreamprogress.ui.theme.monoNumericStyle
+import io.github.bojiunwang.dreamprogress.ui.theme.semanticColors
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.atan2
@@ -67,14 +80,16 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * 檔案層級：UI / 財務視覺化互動圖表元件（M3 Expressive 版本）
- * 套用模式：Composite Pattern + State Hoisting
- * 原生 API：Jetpack Compose Canvas、pointerInput (detectTapGestures)
+ * 檔案層級：UI / 財務視覺化互動圖表元件（完整 Material Design 3 Expressive 版本）
+ * 套用模式：Composite Pattern + State Hoisting + M3 Expressive Physics Springs
+ * 原生 API：Jetpack Compose Canvas、MaterialTheme.motionScheme、AnimatedContent、pointerInput
  *
  * 為什麼這樣設計（Why）：
- * 採用 M3 Expressive 的 ExpressiveCard（Tonal Surface Container）與 Connected Button Group
- * 切換圖表維度與期程，配合圓潤端點、脈衝里程碑與等寬數字強調，讓財務趨勢清晰易讀。
+ * 全圖表遵循 Material Design 3 Expressive 物理彈簧動效（slowSpatialSpec / defaultSpatialSpec /
+ * fastSpatialSpec / fastEffectsSpec）：甜甜圈展開、分區選中弧線膨脹、圖例形變膠囊、曲線進場與
+ * 月份選擇指示器皆採用真實彈簧物理過渡與觸覺回饋，提供流暢自然的財務視覺化體驗。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun InteractiveDonutChartCard(
     slices: List<DonutSlice>,
@@ -82,13 +97,25 @@ fun InteractiveDonutChartCard(
     onDimensionChange: (DonutDimension) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val motion = MaterialTheme.motionScheme
+    val haptics = LocalHapticFeedback.current
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     var selectedIndex by remember(slices, selectedDimension) { mutableIntStateOf(-1) }
     val sweepAnim = remember(slices, selectedDimension) { Animatable(0f) }
 
     LaunchedEffect(slices, selectedDimension) {
         sweepAnim.snapTo(0f)
-        sweepAnim.animateTo(1f, animationSpec = tween(550, easing = FastOutSlowInEasing))
+        sweepAnim.animateTo(1f, animationSpec = motion.slowSpatialSpec())
+    }
+
+    val sliceFocusProgress = slices.mapIndexed { idx, slice ->
+        key(slice.label, idx) {
+            animateFloatAsState(
+                targetValue = if (idx == selectedIndex) 1f else 0f,
+                animationSpec = motion.fastSpatialSpec(),
+                label = "donut_slice_focus_$idx"
+            ).value
+        }
     }
 
     val totalAmount = remember(slices) { slices.sumOf { it.amount } }
@@ -164,16 +191,18 @@ fun InteractiveDonutChartCard(
                                         inside
                                     }
                                     selectedIndex = if (hit == selectedIndex) -1 else hit
-                                } else {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                } else if (selectedIndex != -1) {
                                     selectedIndex = -1
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             }
                         }
                 ) {
                     val diameter = minOf(size.width, size.height)
-                    val strokeWidth = diameter * 0.175f
-                    val activeStroke = diameter * 0.22f
-                    val inset = activeStroke / 2f + 4f
+                    val baseStroke = diameter * 0.172f
+                    val activeStroke = diameter * 0.224f
+                    val inset = activeStroke / 2f + 5f
                     val arcSize = Size(diameter - inset * 2, diameter - inset * 2)
                     val topLeft = Offset((size.width - arcSize.width) / 2f, (size.height - arcSize.height) / 2f)
 
@@ -184,15 +213,17 @@ fun InteractiveDonutChartCard(
                         useCenter = false,
                         topLeft = topLeft,
                         size = arcSize,
-                        style = Stroke(width = strokeWidth)
+                        style = Stroke(width = baseStroke)
                     )
 
+                    val sweepProgress = sweepAnim.value.coerceIn(0f, 1f)
                     var startAngle = -90f
                     slices.forEachIndexed { index, slice ->
-                        val rawSweep = slice.percentage * 360f * sweepAnim.value
+                        val rawSweep = slice.percentage * 360f * sweepProgress
                         val gap = if (slices.size > 1) 3.2f else 0f
                         val sweep = (rawSweep - gap).coerceAtLeast(0.6f)
-                        val isSelected = index == selectedIndex
+                        val focus = sliceFocusProgress.getOrElse(index) { 0f }.coerceAtLeast(0f)
+                        val animatedStroke = baseStroke + (activeStroke - baseStroke) * focus
                         val color = ChartPalette[slice.colorIndex % ChartPalette.size]
                         drawArc(
                             color = color,
@@ -202,7 +233,7 @@ fun InteractiveDonutChartCard(
                             topLeft = topLeft,
                             size = arcSize,
                             style = Stroke(
-                                width = if (isSelected) activeStroke else strokeWidth,
+                                width = animatedStroke,
                                 cap = StrokeCap.Butt
                             )
                         )
@@ -210,54 +241,82 @@ fun InteractiveDonutChartCard(
                     }
                 }
 
-                // 中心強調數據顯示
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = highlighted?.label ?: stringResource(R.string.kpi_remaining_debt),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 44.dp)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "NT$${numFmt.format(highlighted?.amount ?: totalAmount)}",
-                        style = monoNumericStyle(fontSizeSp = 16f, fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (highlighted != null) {
+                // 中心強調數據顯示（M3 Expressive AnimatedContent 物理縮放過場）
+                AnimatedContent(
+                    targetState = highlighted,
+                    transitionSpec = {
+                        (fadeIn(motion.fastEffectsSpec()) +
+                            scaleIn(motion.fastSpatialSpec(), initialScale = 0.92f)) togetherWith
+                            fadeOut(motion.fastEffectsSpec())
+                    },
+                    label = "donut_center_readout"
+                ) { current ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "${(highlighted.percentage * 100f).roundToInt()}%",
-                            style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary
+                            text = current?.label ?: stringResource(R.string.kpi_remaining_debt),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 44.dp)
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "NT$${numFmt.format(current?.amount ?: totalAmount)}",
+                            style = monoNumericStyle(fontSizeSp = 16f, fontWeight = FontWeight.ExtraBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        if (current != null) {
+                            Text(
+                                text = "${(current.percentage * 100f).roundToInt()}%",
+                                style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 可點擊圖例明細（Tonal 高亮膠囊）
+            // 可點擊圖例明細（M3 Expressive Shape-Morphing 與 Tonal 色彩過渡）
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 slices.forEachIndexed { idx, slice ->
                     val color = ChartPalette[slice.colorIndex % ChartPalette.size]
                     val isSelected = idx == selectedIndex
+                    val rowCorner by animateDpAsState(
+                        targetValue = if (isSelected) 22.dp else 14.dp,
+                        animationSpec = motion.fastSpatialSpec(),
+                        label = "donut_legend_corner_$idx"
+                    )
+                    val rowContainer by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
+                        },
+                        animationSpec = motion.fastEffectsSpec(),
+                        label = "donut_legend_bg_$idx"
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainer
-                            )
-                            .clickable { selectedIndex = if (isSelected) -1 else idx }
+                            .clip(RoundedCornerShape(rowCorner))
+                            .background(rowContainer)
+                            .clickable {
+                                selectedIndex = if (isSelected) -1 else idx
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(11.dp)
+                                .size(if (isSelected) 12.dp else 10.dp)
                                 .clip(CircleShape)
                                 .background(color)
                         )
@@ -283,7 +342,9 @@ fun InteractiveDonutChartCard(
                                 MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
                                 MaterialTheme.colorScheme.onSurface
-                            }
+                            },
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -294,7 +355,10 @@ fun InteractiveDonutChartCard(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.width(36.dp)
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.widthIn(min = 46.dp)
                         )
                     }
                 }
@@ -303,6 +367,7 @@ fun InteractiveDonutChartCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RemainingBalanceAreaChartCard(
     points: List<BalancePoint>,
@@ -310,16 +375,28 @@ fun RemainingBalanceAreaChartCard(
     onRangeChange: (TimelineRange) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val motion = MaterialTheme.motionScheme
+    val haptics = LocalHapticFeedback.current
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
-    var selectedIdx by remember(points, range) { mutableIntStateOf(0) }
+    val defaultIdx = remember(points) {
+        points.indexOfFirst { it.monthIndex == 0 }.takeIf { it >= 0 } ?: 0
+    }
+    var selectedIdx by remember(points, range) { mutableIntStateOf(defaultIdx) }
     val safeSelectedIdx = selectedIdx.coerceIn(0, (points.size - 1).coerceAtLeast(0))
     val activePoint = points.getOrNull(safeSelectedIdx)
 
+    // M3 Expressive 物理彈簧：曲線進場與指示點平滑滑動跟隨
     val revealAnim = remember(points, range) { Animatable(0f) }
     LaunchedEffect(points, range) {
         revealAnim.snapTo(0f)
-        revealAnim.animateTo(1f, tween(680, easing = FastOutSlowInEasing))
+        revealAnim.animateTo(1f, animationSpec = motion.slowSpatialSpec())
     }
+
+    val animatedSelectedPos by animateFloatAsState(
+        targetValue = safeSelectedIdx.toFloat(),
+        animationSpec = motion.defaultSpatialSpec(),
+        label = "timeline_selected_pos"
+    )
 
     val pulseTransition = rememberInfiniteTransition(label = "milestone_pulse")
     val milestonePulse by pulseTransition.animateFloat(
@@ -344,6 +421,7 @@ fun RemainingBalanceAreaChartCard(
         ExpressiveSectionHeader(
             icon = Icons.AutoMirrored.Filled.ShowChart,
             title = stringResource(R.string.chart_timeline_title),
+            subtitle = stringResource(R.string.chart_timeline_subtitle),
             iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
             iconTint = MaterialTheme.colorScheme.onSecondaryContainer
         )
@@ -377,53 +455,79 @@ fun RemainingBalanceAreaChartCard(
                 modifier = Modifier.padding(vertical = 24.dp)
             )
         } else {
-            // 選中點位詳細資訊卡（共用 ExpressiveSurfacePanel + ExpressiveBadge）
+            // 選中點位詳細資訊卡（M3 Expressive AnimatedContent 平滑切換數值）
             if (activePoint != null) {
                 ExpressiveSurfacePanel(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     cornerRadius = 18.dp,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ExpressiveBadge(
-                            text = activePoint.monthLabel,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            textStyle = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
-                            horizontalPadding = 10.dp,
-                            verticalPadding = 3.dp
-                        )
-                        Text(
-                            text = "NT$${numFmt.format(activePoint.remainingBalance)}",
-                            style = monoNumericStyle(fontSizeSp = 17f, fontWeight = FontWeight.ExtraBold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(
-                            R.string.chart_monthly_payment,
-                            "NT$${numFmt.format(activePoint.monthlyPayment)}"
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (activePoint.milestoneItems.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.chart_milestone_label,
-                                activePoint.milestoneItems.joinToString("、")
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = milestoneColor,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    AnimatedContent(
+                        targetState = activePoint,
+                        transitionSpec = {
+                            (fadeIn(motion.fastEffectsSpec()) +
+                                scaleIn(motion.fastSpatialSpec(), initialScale = 0.96f)) togetherWith
+                                fadeOut(motion.fastEffectsSpec())
+                        },
+                        label = "timeline_detail_panel"
+                    ) { point ->
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ExpressiveBadge(
+                                        text = point.monthLabel,
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        textStyle = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
+                                        horizontalPadding = 10.dp,
+                                        verticalPadding = 3.dp
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.chart_monthly_due_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                Text(
+                                    text = "NT$${numFmt.format(point.monthlyPayment)}",
+                                    style = monoNumericStyle(fontSizeSp = 17f, fontWeight = FontWeight.ExtraBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.chart_remaining_balance,
+                                    "NT$${numFmt.format(point.remainingBalance)}"
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (point.milestoneItems.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(
+                                        R.string.chart_milestone_label,
+                                        point.milestoneItems.joinToString("、")
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = milestoneColor,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -441,7 +545,10 @@ fun RemainingBalanceAreaChartCard(
                             val ratio = ((offset.x - padH) / usableW).coerceIn(0f, 1f)
                             val nearest = (ratio * (points.size - 1)).roundToInt()
                                 .coerceIn(0, points.size - 1)
-                            selectedIdx = nearest
+                            if (nearest != selectedIdx) {
+                                selectedIdx = nearest
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                         }
                     }
             ) {
@@ -450,7 +557,8 @@ fun RemainingBalanceAreaChartCard(
                 val padBottom = 18.dp.toPx()
                 val chartW = (size.width - padH * 2).coerceAtLeast(1f)
                 val chartH = (size.height - padTop - padBottom).coerceAtLeast(1f)
-                val maxVal = points.maxOf { it.remainingBalance }.coerceAtLeast(1L).toFloat()
+                val maxVal = (points.maxOf { it.monthlyPayment }.coerceAtLeast(1L).toFloat() * 1.12f)
+                val revealProgress = revealAnim.value.coerceIn(0f, 1f)
 
                 val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
                 for (g in 0..2) {
@@ -466,11 +574,11 @@ fun RemainingBalanceAreaChartCard(
 
                 val coords = points.mapIndexed { idx, pt ->
                     val x = padH + chartW * (idx.toFloat() / (points.size - 1).toFloat())
-                    val y = padTop + chartH * (1f - (pt.remainingBalance.toFloat() / maxVal))
+                    val y = padTop + chartH * (1f - (pt.monthlyPayment.toFloat() / maxVal))
                     Offset(x, y)
                 }
 
-                val revealCount = (coords.size * revealAnim.value).toInt().coerceIn(2, coords.size)
+                val revealCount = (coords.size * revealProgress).toInt().coerceIn(2, coords.size)
                 val visibleCoords = coords.take(revealCount)
 
                 val areaPath = Path().apply {
@@ -483,7 +591,7 @@ fun RemainingBalanceAreaChartCard(
                     path = areaPath,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            lineColor.copy(alpha = 0.30f * revealAnim.value),
+                            lineColor.copy(alpha = 0.30f * revealProgress),
                             lineColor.copy(alpha = 0.02f)
                         ),
                         startY = padTop,
@@ -505,9 +613,30 @@ fun RemainingBalanceAreaChartCard(
                     )
                 )
 
-                val selPt = coords[safeSelectedIdx]
+                val todayIdx = points.indexOfFirst { it.monthIndex == 0 }
+                if (todayIdx > 0 && todayIdx < coords.size) {
+                    val todayX = coords[todayIdx].x
+                    drawLine(
+                        color = gridColor.copy(alpha = 0.85f),
+                        start = Offset(todayX, padTop),
+                        end = Offset(todayX, padTop + chartH),
+                        strokeWidth = 1.2.dp.toPx(),
+                        pathEffect = dashEffect
+                    )
+                }
+
+                // 彈簧平滑插值之選中點座標（跨月份切換時自然滑動跟隨）
+                val clampedPos = animatedSelectedPos.coerceIn(0f, coords.lastIndex.toFloat())
+                val lowIdx = clampedPos.toInt().coerceIn(0, coords.lastIndex)
+                val highIdx = (lowIdx + 1).coerceAtMost(coords.lastIndex)
+                val frac = clampedPos - lowIdx
+                val selPt = Offset(
+                    x = coords[lowIdx].x + (coords[highIdx].x - coords[lowIdx].x) * frac,
+                    y = coords[lowIdx].y + (coords[highIdx].y - coords[lowIdx].y) * frac
+                )
+
                 drawLine(
-                    color = lineColor.copy(alpha = 0.45f * revealAnim.value),
+                    color = lineColor.copy(alpha = 0.45f * revealProgress),
                     start = Offset(selPt.x, padTop),
                     end = Offset(selPt.x, padTop + chartH),
                     strokeWidth = 1.5.dp.toPx()
@@ -516,6 +645,13 @@ fun RemainingBalanceAreaChartCard(
                 points.forEachIndexed { idx, pt ->
                     if (idx >= revealCount) return@forEachIndexed
                     val c = coords[idx]
+                    if (points.size <= 15 && idx != safeSelectedIdx && pt.milestoneItems.isEmpty()) {
+                        drawCircle(
+                            color = lineColor.copy(alpha = 0.55f),
+                            radius = 2.8.dp.toPx(),
+                            center = c
+                        )
+                    }
                     if (pt.milestoneItems.isNotEmpty()) {
                         drawCircle(
                             color = milestoneColor.copy(alpha = 0.28f),
@@ -528,19 +664,19 @@ fun RemainingBalanceAreaChartCard(
                             center = c
                         )
                     }
-                    if (idx == safeSelectedIdx) {
-                        drawCircle(
-                            color = surfaceColor,
-                            radius = 7.5.dp.toPx(),
-                            center = c
-                        )
-                        drawCircle(
-                            color = lineColor,
-                            radius = 5.2.dp.toPx(),
-                            center = c
-                        )
-                    }
                 }
+
+                // 繪製彈簧跟隨中的選中指示圓點
+                drawCircle(
+                    color = surfaceColor,
+                    radius = 7.8.dp.toPx(),
+                    center = selPt
+                )
+                drawCircle(
+                    color = lineColor,
+                    radius = 5.2.dp.toPx(),
+                    center = selPt
+                )
             }
 
             Row(

@@ -41,11 +41,14 @@
     <string name="chart_dim_bank">Bank</string>
     <string name="chart_dim_category">Category</string>
     <string name="chart_dim_item">Item</string>
-    <string name="chart_timeline_title">Projected Installment Balance</string>
+    <string name="chart_timeline_title">Future Monthly Payments</string>
+    <string name="chart_timeline_subtitle">Projected amount due each month</string>
     <string name="chart_range_12m">12 Months</string>
     <string name="chart_range_full">Full Term</string>
     <string name="chart_milestone_label">Paid off this month: %1$s</string>
+    <string name="chart_monthly_due_label">Due this month</string>
     <string name="chart_monthly_payment">Monthly payment: %1$s</string>
+    <string name="chart_remaining_balance">Remaining balance: %1$s</string>
     <string name="bank_summary_title">Bank Statement Summary</string>
     <string name="bank_summary_manage">Billing Dates</string>
     <string name="bank_summary_empty">No active installments yet. Tap Add to start tracking.</string>
@@ -62,9 +65,6 @@
     <string name="ledger_filter_almost">Almost Done</string>
     <string name="ledger_filter_paid">Paid Off</string>
     <string name="ledger_all_banks">All Banks</string>
-    <string name="ledger_advance_all">Advance All -1</string>
-    <string name="ledger_undo">Undo</string>
-    <string name="ledger_advanced_msg">Advanced %1$d active plans by 1 period</string>
     <string name="ledger_sort_label">Sort</string>
     <string name="sort_remaining_asc">Remaining: Low to High</string>
     <string name="sort_remaining_desc">Remaining: High to Low</string>
