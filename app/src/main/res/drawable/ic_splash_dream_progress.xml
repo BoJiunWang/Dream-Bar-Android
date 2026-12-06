@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+
+    <group
+        android:name="card_group"
+        android:pivotX="144"
+        android:pivotY="144"
+        android:scaleX="0.88"
+        android:scaleY="0.88">
+
+        <!-- 圓角卡片外框（安全置於 160dp 圓形遮罩中央區域內） -->
+        <path
+            android:fillColor="@color/splash_icon_primary"
+            android:pathData="M104,112 L184,112 C191.73,112 198,118.27 198,126 L198,166 C198,173.73 191.73,180 184,180 L104,180 C96.27,180 90,173.73 90,166 L90,126 C90,118.27 96.27,112 104,112 Z" />
+
+        <!-- 卡片上方簡潔橫條（象徵信用卡磁條與分期帳單） -->
+        <path
+            android:fillColor="@color/splash_icon_on_primary"
+            android:pathData="M102,126 L186,126 C188.21,126 190,127.79 190,130 C190,132.21 188.21,134 186,134 L102,134 C99.79,134 98,132.21 98,130 C98,127.79 99.79,126 102,126 Z" />
+
+        <!-- 進度條底軌（3 格分期槽位） -->
+        <path
+            android:fillColor="@color/splash_icon_track"
+            android:pathData="M106,152 L126,152 C128.21,152 130,153.79 130,156 L130,162 C130,164.21 128.21,166 126,166 L106,166 C103.79,166 102,164.21 102,162 L102,156 C102,153.79 103.79,152 106,152 Z" />
+        <path
+            android:fillColor="@color/splash_icon_track"
+            android:pathData="M136,152 L156,152 C158.21,152 160,153.79 160,156 L160,162 C160,164.21 158.21,166 156,166 L136,166 C133.79,166 132,164.21 132,162 L132,156 C132,153.79 133.79,152 136,152 Z" />
+        <path
+            android:fillColor="@color/splash_icon_track"
+            android:pathData="M166,152 L182,152 C184.21,152 186,153.79 186,156 L186,162 C186,164.21 184.21,166 182,166 L166,166 C163.79,166 162,164.21 162,162 L162,156 C162,153.79 163.79,152 166,152 Z" />
+
+        <!-- 第 1 格分期進度方塊 -->
+        <group
+            android:name="bar_block_1"
+            android:pivotX="102"
+            android:pivotY="159"
+            android:scaleX="0">
+            <path
+                android:fillColor="@color/splash_icon_on_primary"
+                android:pathData="M106,152 L126,152 C128.21,152 130,153.79 130,156 L130,162 C130,164.21 128.21,166 126,166 L106,166 C103.79,166 102,164.21 102,162 L102,156 C102,153.79 103.79,152 106,152 Z" />
+        </group>
+
+        <!-- 第 2 格分期進度方塊 -->
+        <group
+            android:name="bar_block_2"
+            android:pivotX="132"
+            android:pivotY="159"
+            android:scaleX="0">
+            <path
+                android:fillColor="@color/splash_icon_on_primary"
+                android:pathData="M136,152 L156,152 C158.21,152 160,153.79 160,156 L160,162 C160,164.21 158.21,166 156,166 L136,166 C133.79,166 132,164.21 132,162 L132,156 C132,153.79 133.79,152 136,152 Z" />
+        </group>
+
+        <!-- 第 3 格分期點綴方塊（赤陶強調色） -->
+        <group
+            android:name="bar_block_3"
+            android:pivotX="162"
+            android:pivotY="159"
+            android:scaleX="0">
+            <path
+                android:fillColor="@color/splash_icon_accent"
+                android:pathData="M166,152 L182,152 C184.21,152 186,153.79 186,156 L186,162 C186,164.21 184.21,166 182,166 L166,166 C163.79,166 162,164.21 162,162 L162,156 C162,153.79 163.79,152 166,152 Z" />
+        </group>
+    </group>
+
+    <!-- 右上角心願達成四角星芒 -->
+    <group
+        android:name="sparkle_group"
+        android:pivotX="198"
+        android:pivotY="102"
+        android:rotation="-30"
+        android:scaleX="0"
+        android:scaleY="0">
+        <path
+            android:fillColor="@color/splash_icon_accent"
+            android:pathData="M198,88 C199.4,96.4 203.6,100.6 212,102 C203.6,103.4 199.4,107.6 198,116 C196.6,107.6 192.4,103.4 184,102 C192.4,100.6 196.6,96.4 198,88 Z" />
+    </group>
+</vector>
