@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_background">#131410</color>
+    <color name="splash_icon_background">#3B4812</color>
+    <color name="splash_icon_primary">#D6E79E</color>
+    <color name="splash_icon_on_primary">#1F201B</color>
+    <color name="splash_icon_accent">#FFB595</color>
+    <color name="splash_icon_track">#556620</color>
+</resources>

@@ -1,8 +1,16 @@
 package io.github.bojiunwang.dreamprogress
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
 import android.app.Activity
 import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
+import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -88,6 +96,7 @@ import io.github.bojiunwang.dreamprogress.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreamprogress.ui.screens.ToolsSettingsScreen
 import io.github.bojiunwang.dreamprogress.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreamprogress.ui.viewmodel.LedgerViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -119,6 +128,9 @@ private enum class AppDestination(
 
 class MainActivity : ComponentActivity() {
 
+    @Volatile
+    private var isInitialPreferencesReady = false
+
     override fun attachBaseContext(newBase: Context) {
         val savedLanguage = LocaleHelper.getSavedLanguage(newBase)
         super.attachBaseContext(LocaleHelper.wrapContext(newBase, savedLanguage))
@@ -127,18 +139,88 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        configureMaterialYouSplashScreen()
         CrashReporter.initialize()
         configureAppCheck(this, intent)
         enableEdgeToEdge()
 
         setContent {
-            InstallmentLedgerRoot()
+            InstallmentLedgerRoot(
+                onInitialPreferencesReady = { isInitialPreferencesReady = true }
+            )
+        }
+    }
+
+    /**
+     * Material You 原生 SplashScreen 進場就緒閘門與 M3 Emphasized 離場動畫：
+     * 等待 DataStore 首筆偏好設定（深淺色、動態色、字體）載入完成後再淡出啟動畫面（最長 500ms 保護），
+     * 避免冷啟動閃爍，並以 Material 3 Emphasized 曲線平滑放大淡出進入主畫面。
+     */
+    private fun configureMaterialYouSplashScreen() {
+        val splashStartMs = SystemClock.elapsedRealtime()
+        val contentView = findViewById<View>(android.R.id.content)
+        contentView?.viewTreeObserver?.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    val timedOut = SystemClock.elapsedRealtime() - splashStartMs >= 500L
+                    return if (isInitialPreferencesReady || timedOut) {
+                        contentView.viewTreeObserver.removeOnPreDrawListener(this)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+        )
+
+        runCatching {
+            splashScreen.setOnExitAnimationListener { splashView ->
+                val emphasizedInterpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+                val animators = mutableListOf<Animator>()
+
+                splashView.iconView?.let { iconView ->
+                    animators += ObjectAnimator.ofFloat(iconView, View.SCALE_X, 1f, 1.14f).apply {
+                        duration = 260L
+                        interpolator = emphasizedInterpolator
+                    }
+                    animators += ObjectAnimator.ofFloat(iconView, View.SCALE_Y, 1f, 1.14f).apply {
+                        duration = 260L
+                        interpolator = emphasizedInterpolator
+                    }
+                    animators += ObjectAnimator.ofFloat(iconView, View.ALPHA, 1f, 0f).apply {
+                        duration = 220L
+                        interpolator = emphasizedInterpolator
+                    }
+                }
+
+                animators += ObjectAnimator.ofFloat(splashView, View.ALPHA, 1f, 0f).apply {
+                    startDelay = 60L
+                    duration = 260L
+                    interpolator = emphasizedInterpolator
+                }
+
+                AnimatorSet().apply {
+                    playTogether(animators)
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            splashView.remove()
+                        }
+
+                        override fun onAnimationCancel(animation: Animator) {
+                            splashView.remove()
+                        }
+                    })
+                    start()
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun InstallmentLedgerRoot() {
+private fun InstallmentLedgerRoot(
+    onInitialPreferencesReady: () -> Unit = {}
+) {
     val baseContext = LocalContext.current
     val appContext = remember(baseContext) { baseContext.applicationContext }
     val scope = rememberCoroutineScope()
@@ -155,6 +237,11 @@ private fun InstallmentLedgerRoot() {
     val preferences by preferencesRepository.preferencesFlow.collectAsStateWithLifecycle(
         initialValue = AppPreferences(language = initialLanguage)
     )
+
+    LaunchedEffect(preferencesRepository) {
+        runCatching { preferencesRepository.preferencesFlow.first() }
+        onInitialPreferencesReady()
+    }
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var isSigningIn by remember { mutableStateOf(false) }
