@@ -172,6 +172,17 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="dynamic_color_switch">Dynamic Color</string>
+    <string name="dynamic_color_desc">Match your Android wallpaper colors; turn off for the #F3F2EC M3 Expressive theme</string>
+    <string name="font_section_label">Typography (Bundled)</string>
+    <string name="font_latin_label">Latin &amp; Numbers</string>
+    <string name="font_latin_inter">Inter</string>
+    <string name="font_latin_varela_round">Varela Round</string>
+    <string name="font_cjk_label">Traditional Chinese (CJK)</string>
+    <string name="font_cjk_noto_sans_tc">Noto Sans TC</string>
+    <string name="font_cjk_huninn">Huninn</string>
+    <string name="font_preview_sample">心願進度條 Dream Progress NT$12,800 ✨🎉💳</string>
+    <string name="font_emoji_fallback_hint">Emojis default to bundled Noto Color Emoji fallback</string>
     <string name="language_label">Display Language</string>
     <string name="lang_zh_tw">繁體中文</string>
     <string name="lang_en">English</string>

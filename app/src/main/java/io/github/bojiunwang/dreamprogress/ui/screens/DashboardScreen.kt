@@ -67,9 +67,8 @@ import io.github.bojiunwang.dreamprogress.ui.components.ExpressiveSectionHeader
 import io.github.bojiunwang.dreamprogress.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreamprogress.ui.components.InteractiveDonutChartCard
 import io.github.bojiunwang.dreamprogress.ui.components.RemainingBalanceAreaChartCard
-import io.github.bojiunwang.dreamprogress.ui.theme.SeedMistCyan
-import io.github.bojiunwang.dreamprogress.ui.theme.StatusPaidOffLight
 import io.github.bojiunwang.dreamprogress.ui.theme.monoNumericStyle
+import io.github.bojiunwang.dreamprogress.ui.theme.semanticColors
 import io.github.bojiunwang.dreamprogress.ui.viewmodel.LedgerUiState
 import java.text.NumberFormat
 import java.util.Locale
@@ -101,6 +100,7 @@ fun DashboardScreen(
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val summary = uiState.summary
+    val paidOffColor = MaterialTheme.semanticColors.paidOff
     var pendingDeleteBankId by remember { mutableStateOf<String?>(null) }
 
     val donutSlices = remember(uiState.installments, uiState.filters.donutDimension, isEnglish) {
@@ -160,7 +160,7 @@ fun DashboardScreen(
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        SeedMistCyan.copy(alpha = 0.45f),
+                                        primaryColor.copy(alpha = 0.24f),
                                         Color.Transparent
                                     ),
                                     center = Offset(size.width * 0.88f, size.height * 0.15f),
@@ -212,7 +212,7 @@ fun DashboardScreen(
                                     ),
                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                     leadingIcon = if (isSignedIn) Icons.Default.CloudDone else Icons.Default.Smartphone,
-                                    leadingIconTint = if (isSignedIn) StatusPaidOffLight else primaryColor,
+                                    leadingIconTint = if (isSignedIn) paidOffColor else primaryColor,
                                     horizontalPadding = 12.dp,
                                     verticalPadding = 8.dp,
                                     onClick = if (!isSignedIn) onSignInClick else null,
@@ -354,13 +354,13 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .size(32.dp)
                                         .clip(RoundedCornerShape(11.dp))
-                                        .background(StatusPaidOffLight.copy(alpha = 0.16f)),
+                                        .background(paidOffColor.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Savings,
                                         contentDescription = null,
-                                        tint = StatusPaidOffLight,
+                                        tint = paidOffColor,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -377,12 +377,12 @@ fun DashboardScreen(
                             Text(
                                 text = "${(animatedProgress * 100f).roundToInt()}%",
                                 style = monoNumericStyle(fontSizeSp = 24f, fontWeight = FontWeight.ExtraBold),
-                                color = StatusPaidOffLight
+                                color = paidOffColor
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             ExpressiveLinearProgressBar(
                                 progress = animatedProgress,
-                                activeColor = StatusPaidOffLight,
+                                activeColor = paidOffColor,
                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 height = 10.dp
                             )

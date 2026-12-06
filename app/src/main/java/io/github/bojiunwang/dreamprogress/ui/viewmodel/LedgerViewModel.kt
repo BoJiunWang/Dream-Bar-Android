@@ -22,10 +22,12 @@ import io.github.bojiunwang.dreamprogress.domain.model.AppPreferences
 import io.github.bojiunwang.dreamprogress.domain.model.BankSetting
 import io.github.bojiunwang.dreamprogress.domain.model.CelebrationEvent
 import io.github.bojiunwang.dreamprogress.domain.model.CelebrationMode
+import io.github.bojiunwang.dreamprogress.domain.model.CjkFontOption
 import io.github.bojiunwang.dreamprogress.domain.model.DonutDimension
 import io.github.bojiunwang.dreamprogress.domain.model.FinancialSummary
 import io.github.bojiunwang.dreamprogress.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreamprogress.domain.model.InstallmentItem
+import io.github.bojiunwang.dreamprogress.domain.model.LatinFontOption
 import io.github.bojiunwang.dreamprogress.domain.model.LedgerSortOption
 import io.github.bojiunwang.dreamprogress.domain.model.LedgerStatusFilter
 import io.github.bojiunwang.dreamprogress.domain.model.ThemeMode
@@ -505,6 +507,18 @@ class LedgerViewModel(
 
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch { preferencesRepository.setLanguage(language) }
+    }
+
+    fun setDynamicColorEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setDynamicColorEnabled(enabled) }
+    }
+
+    fun setLatinFont(font: LatinFontOption) {
+        viewModelScope.launch { preferencesRepository.setLatinFont(font) }
+    }
+
+    fun setCjkFont(font: CjkFontOption) {
+        viewModelScope.launch { preferencesRepository.setCjkFont(font) }
     }
 
     fun setGlobalReminderEnabled(enabled: Boolean) {

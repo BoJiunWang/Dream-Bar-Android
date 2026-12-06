@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -73,8 +74,10 @@ import io.github.bojiunwang.dreamprogress.domain.model.AppLanguage
 import io.github.bojiunwang.dreamprogress.domain.model.AppPreferences
 import io.github.bojiunwang.dreamprogress.domain.model.BankSetting
 import io.github.bojiunwang.dreamprogress.domain.model.CelebrationMode
+import io.github.bojiunwang.dreamprogress.domain.model.CjkFontOption
 import io.github.bojiunwang.dreamprogress.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreamprogress.domain.model.InstallmentItem
+import io.github.bojiunwang.dreamprogress.domain.model.LatinFontOption
 import io.github.bojiunwang.dreamprogress.domain.model.ThemeMode
 import io.github.bojiunwang.dreamprogress.system.NotificationHelper
 import io.github.bojiunwang.dreamprogress.system.ShareCardRenderer
@@ -115,6 +118,9 @@ fun ToolsSettingsScreen(
     onSignOutClick: () -> Unit,
     onMigrateGuestClick: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
+    onDynamicColorToggle: (Boolean) -> Unit,
+    onLatinFontChange: (LatinFontOption) -> Unit,
+    onCjkFontChange: (CjkFontOption) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onGlobalReminderToggle: (Boolean) -> Unit,
     onManageBanksClick: () -> Unit,
@@ -537,6 +543,102 @@ fun ToolsSettingsScreen(
                         tagProvider = { mode -> "theme_${mode.name.lowercase()}" },
                         equalWeights = true
                     )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    ExpressiveSwitchRow(
+                        title = stringResource(R.string.dynamic_color_switch),
+                        subtitle = stringResource(R.string.dynamic_color_desc),
+                        checked = preferences.dynamicColorEnabled,
+                        onCheckedChange = onDynamicColorToggle,
+                        switchModifier = Modifier.testTag("dynamic_color_switch")
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 自訂字體（本地 Bundle：Inter / Varela Round + Noto Sans TC / Huninn + Noto 3D Emoji 回退）
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.TextFields,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.font_section_label),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = stringResource(R.string.font_latin_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ExpressiveConnectedButtonGroup(
+                        items = LatinFontOption.entries,
+                        selectedItem = preferences.latinFont,
+                        onItemSelected = onLatinFontChange,
+                        labelProvider = { option ->
+                            stringResource(
+                                when (option) {
+                                    LatinFontOption.INTER -> R.string.font_latin_inter
+                                    LatinFontOption.VARELA_ROUND -> R.string.font_latin_varela_round
+                                }
+                            )
+                        },
+                        tagProvider = { option -> "font_latin_${option.name.lowercase()}" },
+                        equalWeights = true,
+                        showCheckmarkWhenSelected = true
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.font_cjk_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ExpressiveConnectedButtonGroup(
+                        items = CjkFontOption.entries,
+                        selectedItem = preferences.cjkFont,
+                        onItemSelected = onCjkFontChange,
+                        labelProvider = { option ->
+                            stringResource(
+                                when (option) {
+                                    CjkFontOption.NOTO_SANS_TC -> R.string.font_cjk_noto_sans_tc
+                                    CjkFontOption.HUNINN -> R.string.font_cjk_huninn
+                                }
+                            )
+                        },
+                        tagProvider = { option -> "font_cjk_${option.name.lowercase()}" },
+                        equalWeights = true,
+                        showCheckmarkWhenSelected = true
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ExpressiveSurfacePanel(
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.font_preview_sample),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = stringResource(R.string.font_emoji_fallback_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(16.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))

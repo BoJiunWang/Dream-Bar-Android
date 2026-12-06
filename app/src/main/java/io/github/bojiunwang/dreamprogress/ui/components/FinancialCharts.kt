@@ -58,7 +58,7 @@ import io.github.bojiunwang.dreamprogress.domain.model.DonutDimension
 import io.github.bojiunwang.dreamprogress.domain.model.DonutSlice
 import io.github.bojiunwang.dreamprogress.domain.model.TimelineRange
 import io.github.bojiunwang.dreamprogress.ui.theme.ChartPalette
-import io.github.bojiunwang.dreamprogress.ui.theme.StatusAlmostDoneLight
+import io.github.bojiunwang.dreamprogress.ui.theme.semanticColors
 import io.github.bojiunwang.dreamprogress.ui.theme.monoNumericStyle
 import java.text.NumberFormat
 import java.util.Locale
@@ -334,7 +334,7 @@ fun RemainingBalanceAreaChartCard(
 
     val lineColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
-    val milestoneColor = StatusAlmostDoneLight
+    val milestoneColor = MaterialTheme.semanticColors.almostDone
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
 
     ExpressiveCard(

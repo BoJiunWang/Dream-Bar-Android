@@ -170,6 +170,10 @@ data class BankSetting(
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class LatinFontOption { INTER, VARELA_ROUND }
+
+enum class CjkFontOption { NOTO_SANS_TC, HUNINN }
+
 enum class AppLanguage(val tag: String) {
     ZH_TW("zh-TW"),
     EN("en");
@@ -183,6 +187,9 @@ enum class AppLanguage(val tag: String) {
 @Immutable
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColorEnabled: Boolean = false,
+    val latinFont: LatinFontOption = LatinFontOption.INTER,
+    val cjkFont: CjkFontOption = CjkFontOption.NOTO_SANS_TC,
     val language: AppLanguage = AppLanguage.ZH_TW,
     val globalReminderEnabled: Boolean = true,
     val customCategories: List<String> = emptyList(),

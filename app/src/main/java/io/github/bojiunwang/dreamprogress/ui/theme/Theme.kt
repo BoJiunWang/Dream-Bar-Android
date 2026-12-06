@@ -3,22 +3,58 @@ package io.github.bojiunwang.dreamprogress.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import io.github.bojiunwang.dreamprogress.domain.model.CjkFontOption
+import io.github.bojiunwang.dreamprogress.domain.model.LatinFontOption
 import io.github.bojiunwang.dreamprogress.domain.model.ThemeMode
 
 /**
- * 檔案層級：UI / 官方 Material Design 3 Expressive 主題與彈簧動態系統（Theme.kt）
- * 套用模式：Theme Provider Pattern（官方 MaterialExpressiveTheme + MotionScheme.expressive()）
- * 原生 API：androidx.compose.material3.MaterialExpressiveTheme、MotionScheme.expressive()
+ * 檔案層級：UI / 官方 Material Design 3 Expressive 主題、動態配色與語意狀態色系統（Theme.kt）
+ * 套用模式：Theme Provider Pattern + CompositionLocal Semantic Tokens
+ * 原生 API：MaterialExpressiveTheme、MotionScheme.expressive()、
+ *           dynamicLightColorScheme()、dynamicDarkColorScheme()
  */
+@Immutable
+data class SemanticStatusColors(
+    val paidOff: Color,
+    val almostDone: Color
+)
+
+private val LightSemanticStatusColors = SemanticStatusColors(
+    paidOff = StatusPaidOffLight,
+    almostDone = StatusAlmostDoneLight
+)
+
+private val DarkSemanticStatusColors = SemanticStatusColors(
+    paidOff = StatusPaidOffDark,
+    almostDone = StatusAlmostDoneDark
+)
+
+val LocalSemanticStatusColors = staticCompositionLocalOf { LightSemanticStatusColors }
+
+val MaterialTheme.semanticColors: SemanticStatusColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalSemanticStatusColors.current
+
 private val LightColors = lightColorScheme(
     primary = LightPrimary,
     onPrimary = LightOnPrimary,
     primaryContainer = LightPrimaryContainer,
     onPrimaryContainer = LightOnPrimaryContainer,
+    inversePrimary = LightInversePrimary,
     secondary = LightSecondary,
     onSecondary = LightOnSecondary,
     secondaryContainer = LightSecondaryContainer,
@@ -33,17 +69,35 @@ private val LightColors = lightColorScheme(
     onSurface = LightOnSurface,
     surfaceVariant = LightSurfaceVariant,
     onSurfaceVariant = LightOnSurfaceVariant,
-    surfaceDim = LightSurfaceDim,
+    surfaceTint = LightPrimary,
+    inverseSurface = LightInverseSurface,
+    inverseOnSurface = LightInverseOnSurface,
+    error = StatusDangerLight,
+    onError = StatusOnDangerLight,
+    errorContainer = StatusDangerContainerLight,
+    onErrorContainer = StatusOnDangerContainerLight,
+    outline = LightOutline,
+    outlineVariant = LightOutlineVariant,
+    scrim = LightScrim,
     surfaceBright = LightSurfaceBright,
-    surfaceContainerLowest = LightSurfaceContainerLowest,
-    surfaceContainerLow = LightSurfaceContainerLow,
     surfaceContainer = LightSurfaceContainer,
     surfaceContainerHigh = LightSurfaceContainerHigh,
     surfaceContainerHighest = LightSurfaceContainerHighest,
-    outline = LightOutline,
-    outlineVariant = LightOutlineVariant,
-    error = StatusDangerLight,
-    errorContainer = StatusDangerContainerLight
+    surfaceContainerLow = LightSurfaceContainerLow,
+    surfaceContainerLowest = LightSurfaceContainerLowest,
+    surfaceDim = LightSurfaceDim,
+    primaryFixed = PrimaryFixed,
+    primaryFixedDim = PrimaryFixedDim,
+    onPrimaryFixed = OnPrimaryFixed,
+    onPrimaryFixedVariant = OnPrimaryFixedVariant,
+    secondaryFixed = SecondaryFixed,
+    secondaryFixedDim = SecondaryFixedDim,
+    onSecondaryFixed = OnSecondaryFixed,
+    onSecondaryFixedVariant = OnSecondaryFixedVariant,
+    tertiaryFixed = TertiaryFixed,
+    tertiaryFixedDim = TertiaryFixedDim,
+    onTertiaryFixed = OnTertiaryFixed,
+    onTertiaryFixedVariant = OnTertiaryFixedVariant
 )
 
 private val DarkColors = darkColorScheme(
@@ -51,6 +105,7 @@ private val DarkColors = darkColorScheme(
     onPrimary = DarkOnPrimary,
     primaryContainer = DarkPrimaryContainer,
     onPrimaryContainer = DarkOnPrimaryContainer,
+    inversePrimary = DarkInversePrimary,
     secondary = DarkSecondary,
     onSecondary = DarkOnSecondary,
     secondaryContainer = DarkSecondaryContainer,
@@ -65,23 +120,44 @@ private val DarkColors = darkColorScheme(
     onSurface = DarkOnSurface,
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = DarkOnSurfaceVariant,
-    surfaceDim = DarkSurfaceDim,
+    surfaceTint = DarkPrimary,
+    inverseSurface = DarkInverseSurface,
+    inverseOnSurface = DarkInverseOnSurface,
+    error = StatusDangerDark,
+    onError = StatusOnDangerDark,
+    errorContainer = StatusDangerContainerDark,
+    onErrorContainer = StatusOnDangerContainerDark,
+    outline = DarkOutline,
+    outlineVariant = DarkOutlineVariant,
+    scrim = DarkScrim,
     surfaceBright = DarkSurfaceBright,
-    surfaceContainerLowest = DarkSurfaceContainerLowest,
-    surfaceContainerLow = DarkSurfaceContainerLow,
     surfaceContainer = DarkSurfaceContainer,
     surfaceContainerHigh = DarkSurfaceContainerHigh,
     surfaceContainerHighest = DarkSurfaceContainerHighest,
-    outline = DarkOutline,
-    outlineVariant = DarkOutlineVariant,
-    error = StatusDangerDark,
-    errorContainer = StatusDangerContainerDark
+    surfaceContainerLow = DarkSurfaceContainerLow,
+    surfaceContainerLowest = DarkSurfaceContainerLowest,
+    surfaceDim = DarkSurfaceDim,
+    primaryFixed = PrimaryFixed,
+    primaryFixedDim = PrimaryFixedDim,
+    onPrimaryFixed = OnPrimaryFixed,
+    onPrimaryFixedVariant = OnPrimaryFixedVariant,
+    secondaryFixed = SecondaryFixed,
+    secondaryFixedDim = SecondaryFixedDim,
+    onSecondaryFixed = OnSecondaryFixed,
+    onSecondaryFixedVariant = OnSecondaryFixedVariant,
+    tertiaryFixed = TertiaryFixed,
+    tertiaryFixedDim = TertiaryFixedDim,
+    onTertiaryFixed = OnTertiaryFixed,
+    onTertiaryFixedVariant = OnTertiaryFixedVariant
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun InstallmentLedgerTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    dynamicColor: Boolean = false,
+    latinFont: LatinFontOption = LatinFontOption.INTER,
+    cjkFont: CjkFontOption = CjkFontOption.NOTO_SANS_TC,
     content: @Composable () -> Unit
 ) {
     val isDark = when (themeMode) {
@@ -90,10 +166,27 @@ fun InstallmentLedgerTheme(
         ThemeMode.DARK -> true
     }
 
-    MaterialExpressiveTheme(
-        colorScheme = if (isDark) DarkColors else LightColors,
-        motionScheme = MotionScheme.expressive(),
-        typography = Typography,
-        content = content
-    )
+    val context = LocalContext.current
+    val colorScheme = when {
+        dynamicColor && isDark -> dynamicDarkColorScheme(context)
+        dynamicColor -> dynamicLightColorScheme(context)
+        isDark -> DarkColors
+        else -> LightColors
+    }
+
+    val semanticColors = if (isDark) DarkSemanticStatusColors else LightSemanticStatusColors
+    val activeFontFamily = resolveCompositeFontFamily(latinFont = latinFont, cjkFont = cjkFont)
+    val activeTypography = resolveExpressiveTypography(latinFont = latinFont, cjkFont = cjkFont)
+
+    CompositionLocalProvider(
+        LocalSemanticStatusColors provides semanticColors,
+        LocalAppFontFamily provides activeFontFamily
+    ) {
+        MaterialExpressiveTheme(
+            colorScheme = colorScheme,
+            motionScheme = MotionScheme.expressive(),
+            typography = activeTypography,
+            content = content
+        )
+    }
 }

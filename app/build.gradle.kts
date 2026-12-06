@@ -23,8 +23,8 @@ android {
     applicationId = "io.github.bojiunwang.dreamprogress"
     minSdk = if (useSdk37) 36 else 35
     targetSdk = if (useSdk37) 37 else 36
-    versionCode = 4
-    versionName = "1.0.2.2"
+    versionCode = 5
+    versionName = "1.0.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
