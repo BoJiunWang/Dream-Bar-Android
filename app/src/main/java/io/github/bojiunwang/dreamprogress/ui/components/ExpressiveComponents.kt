@@ -37,6 +37,7 @@ import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonColors
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -389,14 +390,20 @@ fun <T> ExpressiveConnectedButtonGroup(
                 )
             }
 
-            val buttonColors = if (onElevatedSurface) {
-                ToggleButtonDefaults.toggleButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                ToggleButtonDefaults.toggleButtonColors()
-            }
+            // 直接建構 ToggleButtonColors 以同時相容 Material3 1.5.0-alpha17 (toggleButtonColors) 與 1.5.0 正式版 (colors)
+            val colorScheme = MaterialTheme.colorScheme
+            val buttonColors = ToggleButtonColors(
+                containerColor = if (onElevatedSurface) {
+                    colorScheme.surfaceContainerHighest
+                } else {
+                    colorScheme.surfaceContainer
+                },
+                contentColor = colorScheme.onSurfaceVariant,
+                disabledContainerColor = colorScheme.onSurface.copy(alpha = 0.12f),
+                disabledContentColor = colorScheme.onSurface.copy(alpha = 0.38f),
+                checkedContainerColor = colorScheme.primary,
+                checkedContentColor = colorScheme.onPrimary
+            )
 
             if (items.size == 1) {
                 ToggleButton(
