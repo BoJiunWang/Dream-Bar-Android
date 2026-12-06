@@ -69,6 +69,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import io.github.bojiunwang.dreamprogress.core.AuthManager
+import io.github.bojiunwang.dreamprogress.core.CrashReporter
 import io.github.bojiunwang.dreamprogress.core.LocaleHelper
 import io.github.bojiunwang.dreamprogress.core.configureAppCheck
 import io.github.bojiunwang.dreamprogress.data.local.LedgerDatabase
@@ -131,6 +132,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        CrashReporter.initialize()
         configureAppCheck(this, intent)
         enableEdgeToEdge()
 
@@ -182,6 +184,20 @@ private fun InstallmentLedgerRoot() {
 
     LaunchedEffect(preferences.globalReminderEnabled) {
         ReminderScheduler.syncSchedule(appContext, preferences.globalReminderEnabled)
+    }
+
+    LaunchedEffect(currentUser?.uid) {
+        CrashReporter.setUserContext(
+            uid = currentUser?.uid,
+            isSignedIn = currentUser != null
+        )
+    }
+
+    LaunchedEffect(preferences.themeMode, preferences.language) {
+        CrashReporter.setUiContext(
+            themeMode = preferences.themeMode.name,
+            languageTag = preferences.language.tag
+        )
     }
 
     InstallmentLedgerTheme(themeMode = preferences.themeMode) {
@@ -266,6 +282,7 @@ private fun MainAppScaffold(
     val preferences by ledgerViewModel.preferences.collectAsStateWithLifecycle()
     val updateState by ledgerViewModel.updateState.collectAsStateWithLifecycle()
     val showUpdateDialog by ledgerViewModel.showUpdateDialog.collectAsStateWithLifecycle()
+    val inAppUpdateState by ledgerViewModel.inAppUpdateState.collectAsStateWithLifecycle()
 
     val isEnglish = preferences.language == AppLanguage.EN
 
@@ -607,6 +624,14 @@ private fun MainAppScaffold(
         AppUpdateDialog(
             currentVersion = availableUpdate.currentVersion,
             release = availableUpdate.release,
+            downloadState = inAppUpdateState,
+            onStartInAppDownload = {
+                ledgerViewModel.startInAppUpdateDownload(context, availableUpdate.release)
+            },
+            onCancelDownload = ledgerViewModel::cancelInAppUpdateDownload,
+            onInstallReadyApk = {
+                ledgerViewModel.triggerReadyApkInstall(context)
+            },
             onDismiss = ledgerViewModel::dismissUpdateDialog
         )
     }

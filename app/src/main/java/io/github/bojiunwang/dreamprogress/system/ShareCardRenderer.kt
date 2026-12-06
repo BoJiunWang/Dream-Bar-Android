@@ -18,8 +18,8 @@ import io.github.bojiunwang.dreamprogress.domain.model.InstallmentItem
 import java.io.File
 import java.io.FileOutputStream
 import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -152,8 +152,8 @@ object ShareCardRenderer {
         val labelY = 268f
         val valueY = 324f
 
-        canvas.drawText(if (isEnglish) "Monthly" else "每期應繳", col1X, labelY, labelPaint)
-        canvas.drawText("NT$${numFmt.format(item.amountPerPeriod)}", col1X, valueY, accentMonoPaint)
+        canvas.drawText(if (isEnglish) "Current Due" else "本期應繳", col1X, labelY, labelPaint)
+        canvas.drawText("NT$${numFmt.format(item.currentPeriodAmount)}", col1X, valueY, accentMonoPaint)
 
         canvas.drawText(if (isEnglish) "Remaining" else "剩餘總額", col2X, labelY, labelPaint)
         canvas.drawText("NT$${numFmt.format(item.remainingAmount)}", col2X, valueY, monoPaint)
@@ -202,7 +202,7 @@ object ShareCardRenderer {
         }
         canvas.drawText(scheduleInfo, 64f, 494f, footerPaint)
 
-        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val todayStr = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
         val brandFooter = if (isEnglish) {
             "Dream Progress  •  Snapshot $todayStr"
         } else {

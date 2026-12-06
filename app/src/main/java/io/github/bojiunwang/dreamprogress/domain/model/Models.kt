@@ -87,6 +87,8 @@ data class InstallmentItem(
     val totalPeriods: Int,
     val remainingPeriods: Int,
     val amountPerPeriod: Long,
+    val firstPeriodAmount: Long = amountPerPeriod,
+    val interestRate: Double = 0.0,
     val billingDay: Int,
     val purchaseDate: String,
     val category: String,
@@ -96,13 +98,64 @@ data class InstallmentItem(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {
-    val paidPeriods: Int get() = (totalPeriods - remainingPeriods).coerceAtLeast(0)
-    val remainingAmount: Long get() = if (remainingPeriods <= 0) 0L else amountPerPeriod * remainingPeriods
-    val paidAmount: Long get() = (totalAmount - remainingAmount).coerceAtLeast(0L)
+    val effectiveFirstPeriodAmount: Long
+        get() = if (firstPeriodAmount > 0L) firstPeriodAmount else amountPerPeriod
+
+    val hasDistinctFirstPeriod: Boolean
+        get() = totalPeriods > 1 && effectiveFirstPeriodAmount != amountPerPeriod
+
+    val hasInterest: Boolean
+        get() = interestRate > 0.0001
+
+    val paidPeriods: Int
+        get() = (totalPeriods - remainingPeriods).coerceAtLeast(0)
+
+    /** 本期（下一次扣款）實際應繳金額：若首期尚未繳納則為首期金額，否則為其餘各期金額。 */
+    val currentPeriodAmount: Long
+        get() = paymentAmountAtRemaining(remainingPeriods)
+
+    /** 含利息在內之總應付金額（首期 + 其餘期數總和）。 */
+    val totalPayableAmount: Long
+        get() = when {
+            totalPeriods <= 0 -> totalAmount
+            totalPeriods == 1 -> effectiveFirstPeriodAmount
+            else -> effectiveFirstPeriodAmount + amountPerPeriod * (totalPeriods - 1).toLong()
+        }
+
+    val totalInterestAmount: Long
+        get() = (totalPayableAmount - totalAmount).coerceAtLeast(0L)
+
+    val remainingAmount: Long
+        get() = remainingAmountAt(remainingPeriods)
+
+    val paidAmount: Long
+        get() = (totalPayableAmount - remainingAmount).coerceAtLeast(0L)
+
     val progressRatio: Float
         get() = if (totalPeriods <= 0) 1f else (paidPeriods.toFloat() / totalPeriods.toFloat()).coerceIn(0f, 1f)
+
     val isPaidOff: Boolean get() = remainingPeriods <= 0
     val isAlmostDone: Boolean get() = remainingPeriods in 1..2
+
+    /** 依剩餘期數精確計算該時間點剩餘應付餘額（若含首期則計入首期金額）。 */
+    fun remainingAmountAt(periodsLeft: Int): Long {
+        if (periodsLeft <= 0) return 0L
+        return if (periodsLeft >= totalPeriods && totalPeriods > 0) {
+            effectiveFirstPeriodAmount + amountPerPeriod * (periodsLeft - 1).toLong()
+        } else {
+            amountPerPeriod * periodsLeft.toLong()
+        }
+    }
+
+    /** 依該時間點剩餘期數回傳當月應繳金額。 */
+    fun paymentAmountAtRemaining(periodsLeft: Int): Long {
+        if (periodsLeft <= 0) return 0L
+        return if (periodsLeft >= totalPeriods && totalPeriods > 0) {
+            effectiveFirstPeriodAmount
+        } else {
+            amountPerPeriod
+        }
+    }
 }
 
 @Immutable

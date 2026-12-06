@@ -5,19 +5,22 @@ import io.github.bojiunwang.dreamprogress.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreamprogress.domain.model.InstallmentItem
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
 /**
- * 檔案層級：Domain / 資料匯出與批次匯入轉換引擎
+ * 檔案層級：Domain / 資料匯出與批次匯入轉換引擎（java.time 現代化版本）
  * 套用模式：Adapter / Codec Pattern
  *
  * 為什麼這樣設計（Why）：
- * 支援 Google Sheets TSV（純數值或含動態公式）、UTF-8 CSV（含 BOM 防止 Excel 亂碼）、
- * JSON 完整備份還原、多列貼上批次匯入與標準 RFC 5545 `.ics` 行事曆匯出，全部收斂為無狀態純函式。
+ * 1. 全面改用 `java.time`（`LocalDate`、`LocalDateTime`、`Instant`、`DateTimeFormatter`）。
+ * 2. 完整匯出／還原首期金額（`firstPeriodAmount`）與年利率（`interestRate`），並於批次貼上時
+ *    使用 `InstallmentCalculator` 自動精確拆分首期餘數。
  */
 data class LedgerBackupPayload(
     val installments: List<InstallmentItem>,
@@ -26,21 +29,32 @@ data class LedgerBackupPayload(
 
 object ExportImportCodec {
 
+    private val ISO_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
+    private val ISO_DATETIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+    private val ICS_STAMP_FMT: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'", Locale.US).withZone(ZoneOffset.UTC)
+    private val ICS_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.US)
+
     /**
      * 產生可一鍵貼入 Google Sheets 的 TSV 文字（支援純數值或動態公式模式）。
      */
     fun toTsv(items: List<InstallmentItem>, includeFormulas: Boolean): String {
         val sb = StringBuilder()
-        sb.appendLine("項目名稱\t銀行\t分類\t總金額\t總期數\t剩餘期數\t每期金額\t剩餘餘額\t帳單日\t購買日期\t備註")
+        sb.appendLine("項目名稱\t銀行\t分類\t總金額\t總期數\t剩餘期數\t首期金額\t每期金額\t年利率(%)\t剩餘餘額\t帳單日\t購買日期\t備註")
         items.forEachIndexed { idx, item ->
             val rowNum = idx + 2
-            val amountPerPeriodCell = if (includeFormulas) {
-                "=IF(E$rowNum>0,ROUND(D$rowNum/E$rowNum,0),0)"
+            val amountPerPeriodCell = if (includeFormulas && !item.hasInterest) {
+                "=IF(E$rowNum>0,INT(D$rowNum/E$rowNum),0)"
             } else {
                 item.amountPerPeriod.toString()
             }
-            val remainingAmountCell = if (includeFormulas) {
-                "=F$rowNum*G$rowNum"
+            val firstPeriodCell = if (includeFormulas && !item.hasInterest) {
+                "=IF(E$rowNum>0,INT(D$rowNum/E$rowNum)+MOD(D$rowNum,E$rowNum),0)"
+            } else {
+                item.effectiveFirstPeriodAmount.toString()
+            }
+            val remainingAmountCell = if (includeFormulas && !item.hasInterest) {
+                "=IF(F$rowNum=E$rowNum,G$rowNum+H$rowNum*(F$rowNum-1),F$rowNum*H$rowNum)"
             } else {
                 item.remainingAmount.toString()
             }
@@ -52,7 +66,9 @@ object ExportImportCodec {
                     item.totalAmount.toString(),
                     item.totalPeriods.toString(),
                     item.remainingPeriods.toString(),
+                    firstPeriodCell,
                     amountPerPeriodCell,
+                    formatRate(item.interestRate),
                     remainingAmountCell,
                     item.billingDay.toString(),
                     item.purchaseDate,
@@ -68,7 +84,7 @@ object ExportImportCodec {
      */
     fun toCsvUtf8(items: List<InstallmentItem>): String {
         val sb = StringBuilder("\uFEFF")
-        sb.appendLine("項目名稱,銀行,分類,總金額,總期數,剩餘期數,每期金額,剩餘餘額,帳單日,購買日期,備註")
+        sb.appendLine("項目名稱,銀行,分類,總金額,總期數,剩餘期數,首期金額,每期金額,年利率(%),剩餘餘額,帳單日,購買日期,備註")
         for (item in items) {
             val cols = listOf(
                 escapeCsv(item.itemName),
@@ -77,7 +93,9 @@ object ExportImportCodec {
                 item.totalAmount.toString(),
                 item.totalPeriods.toString(),
                 item.remainingPeriods.toString(),
+                item.effectiveFirstPeriodAmount.toString(),
                 item.amountPerPeriod.toString(),
+                formatRate(item.interestRate),
                 item.remainingAmount.toString(),
                 item.billingDay.toString(),
                 escapeCsv(item.purchaseDate),
@@ -89,15 +107,12 @@ object ExportImportCodec {
     }
 
     /**
-     * 匯出完整 JSON 備份（含分期紀錄與銀行設定）。
+     * 匯出完整 JSON 備份（含分期紀錄、首期金額、利率與銀行設定）。
      */
     fun toJsonBackup(items: List<InstallmentItem>, bankSettings: List<BankSetting>): String {
         val root = JSONObject()
-        root.put("version", 1)
-        root.put(
-            "exportedAt",
-            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())
-        )
+        root.put("version", 2)
+        root.put("exportedAt", LocalDateTime.now().format(ISO_DATETIME_FMT))
 
         val instArray = JSONArray()
         items.forEach { item ->
@@ -110,6 +125,8 @@ object ExportImportCodec {
                     put("totalPeriods", item.totalPeriods)
                     put("remainingPeriods", item.remainingPeriods)
                     put("amountPerPeriod", item.amountPerPeriod)
+                    put("firstPeriodAmount", item.effectiveFirstPeriodAmount)
+                    put("interestRate", item.interestRate)
                     put("billingDay", item.billingDay)
                     put("purchaseDate", item.purchaseDate)
                     put("category", InstallmentCategory.normalizeForStorage(item.category))
@@ -140,12 +157,12 @@ object ExportImportCodec {
     }
 
     /**
-     * 還原 JSON 備份（相容結構化物件與純陣列格式）。
+     * 還原 JSON 備份（向下相容 v1 無 firstPeriodAmount/interestRate 備份與純陣列格式）。
      */
     fun parseJsonBackup(rawJson: String): Result<LedgerBackupPayload> = runCatching {
         val trimmed = rawJson.trim()
         val now = System.currentTimeMillis()
-        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val todayStr = LocalDate.now().format(ISO_DATE_FMT)
 
         val installments = mutableListOf<InstallmentItem>()
         val bankSettings = mutableListOf<BankSetting>()
@@ -159,8 +176,23 @@ object ExportImportCodec {
                 val totalAmount = obj.optLong("totalAmount", 0L).coerceAtLeast(1L)
                 val totalPeriods = obj.optInt("totalPeriods", 1).coerceIn(1, 360)
                 val remaining = obj.optInt("remainingPeriods", totalPeriods).coerceIn(0, totalPeriods)
-                val perPeriod = obj.optLong("amountPerPeriod", totalAmount / totalPeriods)
-                    .coerceAtLeast(0L)
+                val interestRate = obj.optDouble("interestRate", 0.0)
+                    .let { if (it.isNaN() || it.isInfinite()) 0.0 else it.coerceIn(0.0, 100.0) }
+                val fallbackSchedule = InstallmentCalculator.calculate(totalAmount, totalPeriods, interestRate)
+                val perPeriod = if (obj.has("amountPerPeriod")) {
+                    obj.optLong("amountPerPeriod", fallbackSchedule.regularPeriodAmount).coerceAtLeast(0L)
+                } else {
+                    fallbackSchedule.regularPeriodAmount
+                }
+                val firstPeriod = if (obj.has("firstPeriodAmount")) {
+                    obj.optLong("firstPeriodAmount", perPeriod).coerceAtLeast(0L)
+                } else {
+                    if (perPeriod == fallbackSchedule.regularPeriodAmount) {
+                        fallbackSchedule.firstPeriodAmount
+                    } else {
+                        perPeriod
+                    }
+                }
                 val billingDay = obj.optInt("billingDay", 15).coerceIn(1, 31)
                 val id = obj.optString("id", "").takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) }
                     ?: "inst_${UUID.randomUUID().toString().replace("-", "").take(12)}"
@@ -173,6 +205,8 @@ object ExportImportCodec {
                         totalPeriods = totalPeriods,
                         remainingPeriods = remaining,
                         amountPerPeriod = perPeriod,
+                        firstPeriodAmount = firstPeriod,
+                        interestRate = interestRate,
                         billingDay = billingDay,
                         purchaseDate = obj.optString("purchaseDate", todayStr).ifBlank { todayStr }.take(20),
                         category = InstallmentCategory.normalizeForStorage(obj.optString("category", "OTHER")),
@@ -216,50 +250,50 @@ object ExportImportCodec {
     }
 
     /**
-     * 解析使用者從試算表多列貼上之 TSV 或 CSV 批次匯入資料。
-     * 欄位順序：項目名稱, 銀行, 總金額, 總期數, 剩餘期數(選填), 帳單日(選填), 分類(選填), 備註(選填)
+     * 解析使用者從試算表多列貼上之 TSV 或 CSV 批次匯入資料，並自動計算首期與其餘各期金額。
      */
     fun parseBatchPaste(rawText: String): List<InstallmentItem> {
         val lines = rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.isEmpty()) return emptyList()
         val now = System.currentTimeMillis()
-        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val todayStr = LocalDate.now().format(ISO_DATE_FMT)
 
         val results = mutableListOf<InstallmentItem>()
         for (line in lines) {
             val cols = if (line.contains("\t")) line.split("\t") else line.split(",")
             if (cols.size < 4) continue
             val first = cols[0].trim().removeSurrounding("\"")
-            // 自動略過表頭列
             if (first.equals("項目名稱", true) || first.equals("itemName", true) || first.equals("項目", true)) {
                 continue
             }
             val bank = cols[1].trim().removeSurrounding("\"")
             if (first.isBlank() || bank.isBlank()) continue
 
-            // 支援含分類在第三欄（與匯出格式一致）或總金額在第三欄的精簡格式
             val col2Num = cols[2].replace(Regex("[^0-9]"), "").toLongOrNull()
-            val (category, totalAmount, totalPeriods, remainingPeriods, billingDay, notes) =
-                if (col2Num == null && cols.size >= 6) {
-                    val cat = InstallmentCategory.normalizeForStorage(cols[2].removeSurrounding("\""))
-                    val amt = cols[3].replace(Regex("[^0-9]"), "").toLongOrNull() ?: continue
-                    val totP = cols[4].replace(Regex("[^0-9]"), "").toIntOrNull()?.coerceIn(1, 360) ?: 1
-                    val remP = cols[5].replace(Regex("[^0-9]"), "").toIntOrNull()?.coerceIn(0, totP) ?: totP
-                    val bDay = cols.getOrNull(8)?.replace(Regex("[^0-9]"), "")?.toIntOrNull()?.coerceIn(1, 31) ?: 15
-                    val noteStr = cols.getOrNull(10)?.trim()?.removeSurrounding("\"") ?: ""
-                    ParsedBatchRow(cat, amt, totP, remP, bDay, noteStr)
-                } else {
-                    val amt = col2Num ?: continue
-                    val totP = cols[3].replace(Regex("[^0-9]"), "").toIntOrNull()?.coerceIn(1, 360) ?: 1
-                    val remP = cols.getOrNull(4)?.replace(Regex("[^0-9]"), "")?.toIntOrNull()?.coerceIn(0, totP) ?: totP
-                    val bDay = cols.getOrNull(5)?.replace(Regex("[^0-9]"), "")?.toIntOrNull()?.coerceIn(1, 31) ?: 15
-                    val cat = InstallmentCategory.normalizeForStorage(cols.getOrNull(6)?.removeSurrounding("\""))
-                    val noteStr = cols.getOrNull(7)?.trim()?.removeSurrounding("\"") ?: ""
-                    ParsedBatchRow(cat, amt, totP, remP, bDay, noteStr)
-                }
+            val parsedRow = if (col2Num == null && cols.size >= 6) {
+                val cat = InstallmentCategory.normalizeForStorage(cols[2].removeSurrounding("\""))
+                val amt = cols[3].replace(Regex("[^0-9]"), "").toLongOrNull() ?: continue
+                val totP = cols[4].replace(Regex("[^0-9]"), "").toIntOrNull()?.coerceIn(1, 360) ?: 1
+                val remP = cols[5].replace(Regex("[^0-9]"), "").toIntOrNull()?.coerceIn(0, totP) ?: totP
+                val bDay = cols.getOrNull(10)?.replace(Regex("[^0-9]"), "")?.toIntOrNull()?.coerceIn(1, 31)
+                    ?: cols.getOrNull(8)?.replace(Regex("[^0-9]"), "")?.toIntOrNull()?.coerceIn(1, 31)
+                    ?: 15
+                val noteStr = cols.getOrNull(12)?.trim()?.removeSurrounding("\"")
+                    ?: cols.getOrNull(10)?.trim()?.removeSurrounding("\"")
+                    ?: ""
+                ParsedBatchRow(cat, amt, totP, remP, bDay, noteStr)
+            } else {
+                val amt = col2Num ?: continue
+                val totP = cols[3].replace(Regex("[^0-9]"), "").toIntOrNull()?.coerceIn(1, 360) ?: 1
+                val remP = cols.getOrNull(4)?.replace(Regex("[^0-9]"), "")?.toIntOrNull()?.coerceIn(0, totP) ?: totP
+                val bDay = cols.getOrNull(5)?.replace(Regex("[^0-9]"), "")?.toIntOrNull()?.coerceIn(1, 31) ?: 15
+                val cat = InstallmentCategory.normalizeForStorage(cols.getOrNull(6)?.removeSurrounding("\""))
+                val noteStr = cols.getOrNull(7)?.trim()?.removeSurrounding("\"") ?: ""
+                ParsedBatchRow(cat, amt, totP, remP, bDay, noteStr)
+            }
 
-            val safeAmount = totalAmount.coerceAtLeast(1L)
-            val perPeriod = ((safeAmount + totalPeriods / 2) / totalPeriods).coerceAtLeast(1L)
+            val safeAmount = parsedRow.totalAmount.coerceAtLeast(1L)
+            val schedule = InstallmentCalculator.calculate(safeAmount, parsedRow.totalPeriods, 0.0)
 
             results.add(
                 InstallmentItem(
@@ -267,13 +301,15 @@ object ExportImportCodec {
                     itemName = first.take(120),
                     bankName = bank.take(60),
                     totalAmount = safeAmount,
-                    totalPeriods = totalPeriods,
-                    remainingPeriods = remainingPeriods,
-                    amountPerPeriod = perPeriod,
-                    billingDay = billingDay,
+                    totalPeriods = parsedRow.totalPeriods,
+                    remainingPeriods = parsedRow.remainingPeriods,
+                    amountPerPeriod = schedule.regularPeriodAmount,
+                    firstPeriodAmount = schedule.firstPeriodAmount,
+                    interestRate = 0.0,
+                    billingDay = parsedRow.billingDay,
                     purchaseDate = todayStr,
-                    category = category,
-                    notes = notes.take(500),
+                    category = parsedRow.category,
+                    notes = parsedRow.notes.take(500),
                     reminderEnabled = true,
                     createdAt = now,
                     updatedAt = now
@@ -289,10 +325,10 @@ object ExportImportCodec {
     fun toIcsCalendar(
         items: List<InstallmentItem>,
         bankSettings: List<BankSetting>,
-        today: Calendar = Calendar.getInstance()
+        today: LocalDate = LocalDate.now()
     ): String {
         val bankMap = bankSettings.associateBy { it.bankName.trim() }
-        val dtStamp = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US).format(Date())
+        val dtStamp = ICS_STAMP_FMT.format(Instant.now())
         val sb = StringBuilder()
         sb.appendLine("BEGIN:VCALENDAR")
         sb.appendLine("VERSION:2.0")
@@ -301,30 +337,20 @@ object ExportImportCodec {
 
         items.filter { !it.isPaidOff }.forEach { item ->
             val dueDay = bankMap[item.bankName.trim()]?.paymentDueDay ?: item.billingDay
-            val startCal = (today.clone() as Calendar).apply {
-                val maxDay = getActualMaximum(Calendar.DAY_OF_MONTH)
-                set(Calendar.DAY_OF_MONTH, dueDay.coerceAtMost(maxDay))
-                if (before(today)) {
-                    add(Calendar.MONTH, 1)
-                    val nextMax = getActualMaximum(Calendar.DAY_OF_MONTH)
-                    set(Calendar.DAY_OF_MONTH, dueDay.coerceAtMost(nextMax))
-                }
+            var startDate = today.withDayOfMonth(dueDay.coerceAtMost(today.lengthOfMonth()))
+            if (startDate.isBefore(today)) {
+                val nextMonth = today.plusMonths(1)
+                startDate = nextMonth.withDayOfMonth(dueDay.coerceAtMost(nextMonth.lengthOfMonth()))
             }
-            val dateStr = String.format(
-                Locale.US,
-                "%04d%02d%02d",
-                startCal.get(Calendar.YEAR),
-                startCal.get(Calendar.MONTH) + 1,
-                startCal.get(Calendar.DAY_OF_MONTH)
-            )
+            val dateStr = startDate.format(ICS_DATE_FMT)
             sb.appendLine("BEGIN:VEVENT")
             sb.appendLine("UID:${item.id}@dream-progress.app")
             sb.appendLine("DTSTAMP:$dtStamp")
             sb.appendLine("DTSTART:${dateStr}T090000")
             sb.appendLine("DTEND:${dateStr}T093000")
             sb.appendLine("RRULE:FREQ=MONTHLY;COUNT=${item.remainingPeriods.coerceAtLeast(1)}")
-            sb.appendLine("SUMMARY:[分期繳款] ${item.bankName} - ${item.itemName} (NT$${item.amountPerPeriod})")
-            sb.appendLine("DESCRIPTION:銀行：${item.bankName}\\n項目：${item.itemName}\\n每期金額：NT$${item.amountPerPeriod}\\n剩餘期數：${item.remainingPeriods}/${item.totalPeriods}")
+            sb.appendLine("SUMMARY:[分期繳款] ${item.bankName} - ${item.itemName} (NT$${item.currentPeriodAmount})")
+            sb.appendLine("DESCRIPTION:銀行：${item.bankName}\\n項目：${item.itemName}\\n本期金額：NT$${item.currentPeriodAmount}\\n剩餘期數：${item.remainingPeriods}/${item.totalPeriods}")
             sb.appendLine("BEGIN:VALARM")
             sb.appendLine("TRIGGER:-P1D")
             sb.appendLine("ACTION:DISPLAY")
@@ -336,6 +362,9 @@ object ExportImportCodec {
         sb.appendLine("END:VCALENDAR")
         return sb.toString()
     }
+
+    private fun formatRate(rate: Double): String =
+        if (rate <= 0.0001) "0" else String.format(Locale.US, "%.2f", rate).trimEnd('0').trimEnd('.')
 
     private data class ParsedBatchRow(
         val category: String,

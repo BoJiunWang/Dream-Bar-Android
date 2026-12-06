@@ -4,16 +4,19 @@ import io.github.bojiunwang.dreamprogress.domain.model.BankSetting
 import io.github.bojiunwang.dreamprogress.domain.model.CelebrationEvent
 import io.github.bojiunwang.dreamprogress.domain.model.CelebrationMode
 import io.github.bojiunwang.dreamprogress.domain.model.InstallmentItem
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
- * 檔案層級：Domain / 自動到期扣期演算引擎
+ * 檔案層級：Domain / 自動到期扣期演算引擎（java.time 現代化版本）
  * 套用模式：Domain Service Pattern
  *
  * 為什麼這樣設計（Why）：
- * 當使用者隔月開啟 App 且已越過銀行結帳日（或分期帳單日）時，自動計算應推進之期數，
- * 透過 lastAutoSettledCycle (YYYY-MM) 確保同一帳期絕不重複扣期，並產出對應的慶祝事件。
+ * 採用 `java.time.LocalDate`、`YearMonth` 與 `ChronoUnit.MONTHS` 取代舊式 `Calendar` 與字串切分，
+ * 透過 `lastAutoSettledCycle (YYYY-MM)` 確保同一帳期絕不重複扣期，並產出對應的慶祝事件。
  */
 data class AutoSettlementResult(
     val updatedItems: List<InstallmentItem>,
@@ -22,18 +25,19 @@ data class AutoSettlementResult(
 
 object AutoSettlementEngine {
 
+    private val CYCLE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM", Locale.US)
+
     /**
      * 掃描所有未繳清分期，判斷是否已越過當月結帳日／帳單日並計算新剩餘期數。
      */
     fun evaluate(
         items: List<InstallmentItem>,
         bankSettings: List<BankSetting>,
-        today: Calendar = Calendar.getInstance()
+        today: LocalDate = LocalDate.now()
     ): AutoSettlementResult {
-        val currentYear = today.get(Calendar.YEAR)
-        val currentMonth = today.get(Calendar.MONTH) + 1
-        val currentDay = today.get(Calendar.DAY_OF_MONTH)
-        val currentCycle = String.format(Locale.US, "%04d-%02d", currentYear, currentMonth)
+        val currentYm = YearMonth.from(today)
+        val currentCycle = currentYm.format(CYCLE_FMT)
+        val currentDay = today.dayOfMonth
 
         val bankMap = bankSettings.associateBy { it.bankName.trim() }
         val updated = mutableListOf<InstallmentItem>()
@@ -53,10 +57,10 @@ object AutoSettlementEngine {
                 continue
             }
 
-            // 若無歷史自動扣期紀錄，且建立或購買日期即為本月，避免當月剛新增就立刻自動扣一期
-            val purchaseCycle = item.purchaseDate.take(7)
-            val baselineCycle = item.lastAutoSettledCycle ?: purchaseCycle
-            val monthsDiff = computeMonthDiff(baselineCycle, currentCycle)
+            // 若無歷史自動扣期紀錄，且購買日期即為本月，避免當月剛新增就立刻自動扣一期
+            val baselineCycle = item.lastAutoSettledCycle ?: item.purchaseDate.take(7)
+            val baselineYm = runCatching { YearMonth.parse(baselineCycle, CYCLE_FMT) }.getOrNull() ?: continue
+            val monthsDiff = ChronoUnit.MONTHS.between(baselineYm, currentYm).toInt()
             if (monthsDiff <= 0) {
                 continue
             }
@@ -83,7 +87,7 @@ object AutoSettlementEngine {
                     totalPeriods = updatedItem.totalPeriods,
                     paidPeriods = updatedItem.paidPeriods,
                     amountPerPeriod = updatedItem.amountPerPeriod,
-                    totalAmount = updatedItem.totalAmount
+                    totalAmount = updatedItem.totalPayableAmount
                 )
             )
         }
@@ -92,16 +96,5 @@ object AutoSettlementEngine {
             updatedItems = updated,
             celebrationEvents = celebrations
         )
-    }
-
-    private fun computeMonthDiff(fromCycle: String, toCycle: String): Int {
-        val fromParts = fromCycle.split("-")
-        val toParts = toCycle.split("-")
-        if (fromParts.size < 2 || toParts.size < 2) return 0
-        val fy = fromParts[0].toIntOrNull() ?: return 0
-        val fm = fromParts[1].toIntOrNull() ?: return 0
-        val ty = toParts[0].toIntOrNull() ?: return 0
-        val tm = toParts[1].toIntOrNull() ?: return 0
-        return (ty - fy) * 12 + (tm - fm)
     }
 }

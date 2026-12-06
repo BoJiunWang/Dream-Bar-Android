@@ -68,6 +68,8 @@ service cloud.firestore {
              data.amountPerPeriod is int &&
              data.amountPerPeriod >= 0 &&
              data.amountPerPeriod <= 100000000 &&
+             (!('firstPeriodAmount' in data) || (data.firstPeriodAmount is int && data.firstPeriodAmount >= 0 && data.firstPeriodAmount <= 100000000)) &&
+             (!('interestRate' in data) || (data.interestRate is number && data.interestRate >= 0 && data.interestRate <= 100)) &&
              data.billingDay is int &&
              data.billingDay >= 1 &&
              data.billingDay <= 31 &&
@@ -167,6 +169,8 @@ service cloud.firestore {
                            'totalPeriods',
                            'remainingPeriods',
                            'amountPerPeriod',
+                           'firstPeriodAmount',
+                           'interestRate',
                            'billingDay',
                            'purchaseDate',
                            'category',
@@ -190,6 +194,8 @@ service cloud.firestore {
                            'totalPeriods',
                            'remainingPeriods',
                            'amountPerPeriod',
+                           'firstPeriodAmount',
+                           'interestRate',
                            'billingDay',
                            'purchaseDate',
                            'category',

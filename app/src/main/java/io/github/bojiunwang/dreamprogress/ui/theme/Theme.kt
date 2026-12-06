@@ -22,10 +22,9 @@ import io.github.bojiunwang.dreamprogress.domain.model.ThemeMode
  *
  * 為什麼這樣設計（Why）：
  * 1. 完整接入 M3 Expressive 五階 Surface Container 色階（surfaceContainerLowest ~ Highest），
- *    讓每一層卡片、工具列、彈窗與背景自然拉出 tonal 深度而不必依賴老舊陰影。
- * 2. 內建官方 M3 Expressive 物理彈簧動態方案（ExpressiveMotionScheme：區分 Spatial 空間彈簧
- *    與 Effects 無過衝視覺彈簧），讓所有按鈕變形、切換群組、卡片進場與圖表呈現流暢彈性手感。
- * 3. 提供更高張力的圓角形狀規範（ExpressiveShapes）與三段式淺色／深色／跟隨系統切換。
+ *    讓每一層卡片、工具列、彈窗與背景自然拉出 tonal 深度。
+ * 2. 提供符合 M3 Expressive 規範的物理彈簧動態方案（ExpressiveMotionScheme：區分 Spatial 空間彈簧
+ *    與 Effects 無過衝視覺彈簧），在穩定版 Compose BOM 下穩定提供 `MaterialTheme.motionScheme`。
  */
 @Immutable
 data class ExpressiveMotionScheme(
@@ -39,33 +38,24 @@ data class ExpressiveMotionScheme(
     val defaultEffectsStiffness: Float = 1600f,
     val slowEffectsStiffness: Float = 800f
 ) {
-    /** 快速空間彈簧：用於按鈕按壓圓角變形（Shape Morphing）、切換群組與圖示微彈。 */
     fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
         spring(dampingRatio = fastSpatialDamping, stiffness = fastSpatialStiffness)
 
-    /** 標準空間彈簧：用於卡片展開、選單切換、箭頭旋轉與進度條推進。 */
     fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
         spring(dampingRatio = defaultSpatialDamping, stiffness = defaultSpatialStiffness)
 
-    /** 慢速空間彈簧：用於大面積主視覺過場與頁籤切換。 */
     fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
         spring(dampingRatio = slowSpatialDamping, stiffness = slowSpatialStiffness)
 
-    /** 快速視覺效果彈簧（無過衝）：用於色彩與透明度瞬間過渡。 */
     fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
         spring(dampingRatio = 1.0f, stiffness = fastEffectsStiffness)
 
-    /** 標準視覺效果彈簧（無過衝）：用於背景色塊與文字淡入淡出。 */
     fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
         spring(dampingRatio = 1.0f, stiffness = defaultEffectsStiffness)
 }
 
 val LocalExpressiveMotionScheme = staticCompositionLocalOf { ExpressiveMotionScheme() }
 
-/**
- * 仿效官方 MaterialExpressiveTheme 擴充存取點，讓任一 Composable 可直接使用
- * `MaterialTheme.motionScheme.fastSpatialSpec()`。
- */
 val MaterialTheme.motionScheme: ExpressiveMotionScheme
     @Composable
     @ReadOnlyComposable

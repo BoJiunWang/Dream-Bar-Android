@@ -77,6 +77,8 @@
     <string name="ledger_per_month">NT$%1$s / 期</string>
     <string name="ledger_remaining_amount">餘額 NT$%1$s</string>
     <string name="ledger_billing_day_badge">每月 %1$d 日</string>
+    <string name="ledger_first_period_badge">首期 NT$%1$s</string>
+    <string name="ledger_interest_badge">利率 %1$s%%</string>
     <string name="ledger_delete_confirm">確認刪除</string>
     <string name="ledger_cancel">取消</string>
     <string name="ledger_share_card">分享卡片</string>
@@ -100,6 +102,16 @@
     <string name="field_category_hint">點選下方分類，或直接輸入自訂名稱</string>
     <string name="field_notes">備註（選填）</string>
     <string name="field_reminder_enabled">啟用此筆繳款通知</string>
+    <string name="field_has_interest_checkbox">含分期利率（預設 0%）</string>
+    <string name="field_interest_rate_label">年利率 (%)</string>
+    <string name="field_interest_rate_hint">例如 3.5 或 6.0</string>
+    <string name="calc_schedule_title">自動試算分期金額</string>
+    <string name="calc_schedule_hint">輸入分期總金額與總期數後自動試算每期應繳</string>
+    <string name="calc_first_period_label">首期應繳</string>
+    <string name="calc_regular_period_label">第 2–%1$d 期每期</string>
+    <string name="calc_even_period_label">每期應繳（共 %1$d 期）</string>
+    <string name="calc_remainder_note">無法整除，餘數 NT$%1$s 已併入首期</string>
+    <string name="calc_interest_summary">總利息 NT$%1$s · 應付總額 NT$%2$s</string>
     <string name="action_confirm">確認</string>
     <string name="action_save">儲存</string>
     <string name="action_close">關閉</string>
@@ -199,20 +211,29 @@
     <string name="import_success_msg">成功匯入 %1$d 筆資料！</string>
     <string name="import_empty_error">未偵測到有效分期列，請確認欄位格式。</string>
 
-    <!-- App Update (GitHub Releases) -->
-    <string name="section_app_update">版本檢查與更新</string>
-    <string name="section_app_update_desc">透過 GitHub Releases 檢查最新版本，有新版時可直接下載 APK 覆蓋升級。</string>
+    <!-- App Update (GitHub Releases In-App Update) -->
+    <string name="section_app_update">版本檢查與 App 內更新</string>
+    <string name="section_app_update_desc">透過 GitHub Releases 檢查最新版本，有新版時可於 App 內直接下載並安裝更新。</string>
     <string name="update_current_version">目前版本：v%1$s</string>
     <string name="update_auto_check_switch">開啟 App 時自動檢查新版本</string>
     <string name="update_check_btn">立即檢查更新</string>
     <string name="update_checking">檢查中…</string>
     <string name="update_up_to_date">目前已是最新版本（%1$s）</string>
-    <string name="update_available_banner">發現新版本 %1$s，可立即下載更新！</string>
-    <string name="update_view_btn">查看並下載</string>
+    <string name="update_available_banner">發現新版本 %1$s，可立即於 App 內下載更新！</string>
+    <string name="update_view_btn">查看並更新</string>
     <string name="update_dialog_title">發現新版本！</string>
     <string name="update_release_notes_label">更新內容</string>
     <string name="update_release_notes_empty">此版本未填寫更新說明。</string>
     <string name="update_download_apk">下載新版 APK</string>
+    <string name="update_in_app_btn">立即下載並更新</string>
+    <string name="update_downloading_title">正在下載更新檔…</string>
+    <string name="update_downloading_percent">%1$d%%</string>
+    <string name="update_cancel_download">取消下載</string>
+    <string name="update_ready_install">下載完成，立即安裝</string>
+    <string name="update_install_permission_hint">需先允許「安裝未知應用程式」權限，授權後返回即可直接安裝更新。</string>
+    <string name="update_open_permission_settings">前往開啟安裝權限</string>
+    <string name="update_retry_download">重新下載</string>
+    <string name="update_download_failed">下載失敗：%1$s</string>
     <string name="update_open_release_page">開啟 GitHub Release 頁面</string>
     <string name="update_later_btn">稍後再說</string>
     <string name="update_error_invalid_repo">請輸入正確格式：owner/repo（或貼上完整 GitHub 網址）</string>

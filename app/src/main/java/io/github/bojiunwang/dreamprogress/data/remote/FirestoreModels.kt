@@ -30,6 +30,8 @@ data class FirestoreInstallment(
     val totalPeriods: Int = 1,
     val remainingPeriods: Int = 0,
     val amountPerPeriod: Long = 0L,
+    val firstPeriodAmount: Long = 0L,
+    val interestRate: Double = 0.0,
     val billingDay: Int = 15,
     val purchaseDate: String = "",
     val category: String = InstallmentCategory.OTHER.name,
@@ -41,6 +43,8 @@ data class FirestoreInstallment(
 ) {
     fun toDomain(): InstallmentItem {
         val safeTotalPeriods = totalPeriods.coerceIn(1, 360)
+        val safePerPeriod = amountPerPeriod.coerceAtLeast(0L)
+        val safeFirstPeriod = if (firstPeriodAmount > 0L) firstPeriodAmount else safePerPeriod
         return InstallmentItem(
             id = id,
             itemName = itemName,
@@ -48,7 +52,9 @@ data class FirestoreInstallment(
             totalAmount = totalAmount.coerceAtLeast(1L),
             totalPeriods = safeTotalPeriods,
             remainingPeriods = remainingPeriods.coerceIn(0, safeTotalPeriods),
-            amountPerPeriod = amountPerPeriod.coerceAtLeast(0L),
+            amountPerPeriod = safePerPeriod,
+            firstPeriodAmount = safeFirstPeriod,
+            interestRate = interestRate.coerceIn(0.0, 100.0),
             billingDay = billingDay.coerceIn(1, 31),
             purchaseDate = purchaseDate,
             category = InstallmentCategory.normalizeForStorage(category),
@@ -96,6 +102,8 @@ fun InstallmentItem.toFirestoreCreateMap(userId: String): Map<String, Any> {
         "totalPeriods" to safeTotalPeriods,
         "remainingPeriods" to safeRemaining,
         "amountPerPeriod" to amountPerPeriod.coerceIn(0L, 100_000_000L),
+        "firstPeriodAmount" to effectiveFirstPeriodAmount.coerceIn(0L, 100_000_000L),
+        "interestRate" to interestRate.coerceIn(0.0, 100.0),
         "billingDay" to billingDay.coerceIn(1, 31),
         "purchaseDate" to purchaseDate.trim().take(20).ifEmpty { "2026-01-01" },
         "category" to InstallmentCategory.normalizeForStorage(category),
@@ -120,6 +128,8 @@ fun InstallmentItem.toFirestoreUpdateMap(): Map<String, Any> {
         "totalPeriods" to safeTotalPeriods,
         "remainingPeriods" to safeRemaining,
         "amountPerPeriod" to amountPerPeriod.coerceIn(0L, 100_000_000L),
+        "firstPeriodAmount" to effectiveFirstPeriodAmount.coerceIn(0L, 100_000_000L),
+        "interestRate" to interestRate.coerceIn(0.0, 100.0),
         "billingDay" to billingDay.coerceIn(1, 31),
         "purchaseDate" to purchaseDate.trim().take(20).ifEmpty { "2026-01-01" },
         "category" to InstallmentCategory.normalizeForStorage(category),

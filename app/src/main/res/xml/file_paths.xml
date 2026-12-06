@@ -6,4 +6,7 @@
     <cache-path
         name="shared_cards"
         path="cards/" />
+    <cache-path
+        name="apk_updates"
+        path="updates/" />
 </paths>
