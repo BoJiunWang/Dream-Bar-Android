@@ -364,11 +364,13 @@ fun ExpressiveSwitchRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     switchModifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    shape: Shape = MaterialTheme.shapes.large
 ) {
     ExpressiveSurfacePanel(
         modifier = modifier,
         containerColor = containerColor,
+        shape = shape,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(

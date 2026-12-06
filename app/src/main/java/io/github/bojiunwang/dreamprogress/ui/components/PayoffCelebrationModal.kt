@@ -354,8 +354,16 @@ fun PayoffCelebrationModal(
 
                     ExpressiveBadge(
                         text = "${event.paidPeriods} / ${event.totalPeriods}  •  NT$${numFmt.format(event.amountPerPeriod)}",
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = if (paidOffFinaleActive) paidOffColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        containerColor = if (paidOffFinaleActive) {
+                            MaterialTheme.semanticColors.paidOffContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        contentColor = if (paidOffFinaleActive) {
+                            MaterialTheme.semanticColors.onPaidOffContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         textStyle = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.Bold),
                         horizontalPadding = 14.dp,
                         verticalPadding = 6.dp

@@ -834,7 +834,7 @@ fun ToolsSettingsScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     // (A) 匯出至試算表（Google Sheets / Excel）
-                    ExpressiveSurfacePanel {
+                    ExpressiveSurfacePanel(shape = MaterialTheme.shapes.large) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
                                 text = stringResource(R.string.export_sheets_title),
@@ -922,7 +922,7 @@ fun ToolsSettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // (B) 完整本機備份與還原（JSON）
-                    ExpressiveSurfacePanel {
+                    ExpressiveSurfacePanel(shape = MaterialTheme.shapes.large) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
                                 text = stringResource(R.string.export_backup_title),
@@ -993,7 +993,7 @@ fun ToolsSettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // (C) 從試算表批次貼上匯入
-                    ExpressiveSurfacePanel {
+                    ExpressiveSurfacePanel(shape = MaterialTheme.shapes.large) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

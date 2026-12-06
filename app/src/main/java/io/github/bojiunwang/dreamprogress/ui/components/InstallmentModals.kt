@@ -282,7 +282,7 @@ fun InstallmentFormDialog(
 
                 // 勾選式分期利率開關（預設 0%，打勾才展開年利率設定欄）
                 ExpressiveSurfacePanel(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     shape = MaterialTheme.shapes.large,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                 ) {
@@ -514,7 +514,7 @@ fun InstallmentFormDialog(
                     title = stringResource(R.string.field_reminder_enabled),
                     checked = reminderEnabled,
                     onCheckedChange = { reminderEnabled = it },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
 
                 if (validationError) {
@@ -898,7 +898,7 @@ fun BankSettingsDialog(
                             containerColor = if (isEditing) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
+                                MaterialTheme.colorScheme.surfaceContainerHighest
                             },
                             contentColor = bankContentColor,
                             shape = MaterialTheme.shapes.large,
