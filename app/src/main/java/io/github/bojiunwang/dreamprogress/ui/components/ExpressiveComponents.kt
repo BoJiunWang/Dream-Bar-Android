@@ -348,25 +348,12 @@ fun <T> ExpressiveConnectedButtonGroup(
         items.forEachIndexed { index, item ->
             val isSelected = item == selectedItem
             val itemIcon = iconProvider?.invoke(item)
-            val buttonShapes = when {
-                items.size == 1 -> ToggleButtonDefaults.shapes()
-                index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                index == items.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
-
             val baseModifier = Modifier
                 .semantics { role = Role.RadioButton }
                 .let { mod -> if (equalWeights) mod.weight(1f) else mod }
                 .let { mod -> tagProvider?.invoke(item)?.let { mod.testTag(it) } ?: mod }
 
-            ToggleButton(
-                checked = isSelected,
-                onCheckedChange = { onItemSelected(item) },
-                shapes = buttonShapes,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = baseModifier
-            ) {
+            val buttonContent: @Composable RowScope.() -> Unit = {
                 val leadingVector = when {
                     isSelected && showCheckmarkWhenSelected -> Icons.Default.Check
                     itemIcon != null -> itemIcon
@@ -385,6 +372,30 @@ fun <T> ExpressiveConnectedButtonGroup(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     softWrap = false
+                )
+            }
+
+            if (items.size == 1) {
+                ToggleButton(
+                    checked = isSelected,
+                    onCheckedChange = { onItemSelected(item) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = baseModifier,
+                    content = buttonContent
+                )
+            } else {
+                val buttonShapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    items.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                }
+                ToggleButton(
+                    checked = isSelected,
+                    onCheckedChange = { onItemSelected(item) },
+                    shapes = buttonShapes,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = baseModifier,
+                    content = buttonContent
                 )
             }
         }
