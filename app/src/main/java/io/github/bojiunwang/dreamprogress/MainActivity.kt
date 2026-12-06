@@ -43,10 +43,8 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -520,22 +518,6 @@ private fun MainAppScaffold(
                                 onBankFilterChange = ledgerViewModel::updateSelectedBank,
                                 onStatusFilterChange = ledgerViewModel::updateStatusFilter,
                                 onSortChange = ledgerViewModel::updateSortOption,
-                                onAdvanceAllClick = {
-                                    ledgerViewModel.advanceAllActiveByOnePeriod { count ->
-                                        if (count > 0) {
-                                            scope.launch {
-                                                val result = snackbarHostState.showSnackbar(
-                                                    message = context.getString(R.string.ledger_advanced_msg, count),
-                                                    actionLabel = context.getString(R.string.ledger_undo),
-                                                    duration = SnackbarDuration.Long
-                                                )
-                                                if (result == SnackbarResult.ActionPerformed) {
-                                                    ledgerViewModel.undoAdvanceAll()
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
                                 onManageBanksClick = { showBankSettings = true },
                                 onAdjustPeriod = ledgerViewModel::adjustRemainingPeriods,
                                 onEditItem = { item ->

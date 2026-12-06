@@ -42,10 +42,13 @@
     <string name="chart_dim_category">分類</string>
     <string name="chart_dim_item">項目</string>
     <string name="chart_timeline_title">未來分期金額曲線</string>
+    <string name="chart_timeline_subtitle">各月預計應繳金額變化</string>
     <string name="chart_range_12m">12 個月</string>
     <string name="chart_range_full">完整期程</string>
     <string name="chart_milestone_label">本月繳清：%1$s</string>
+    <string name="chart_monthly_due_label">該月應繳</string>
     <string name="chart_monthly_payment">該月應繳：%1$s</string>
+    <string name="chart_remaining_balance">剩餘分期總額：%1$s</string>
     <string name="bank_summary_title">各銀行帳單彙整</string>
     <string name="bank_summary_manage">管理結帳日</string>
     <string name="bank_summary_empty">尚無進行中分期，點擊「新增分期」開始記錄您的帳本。</string>
@@ -62,9 +65,6 @@
     <string name="ledger_filter_almost">即將繳清</string>
     <string name="ledger_filter_paid">已繳清</string>
     <string name="ledger_all_banks">所有銀行</string>
-    <string name="ledger_advance_all">全部 -1 期</string>
-    <string name="ledger_undo">復原</string>
-    <string name="ledger_advanced_msg">已將 %1$d 筆進行中分期推進一期</string>
     <string name="ledger_sort_label">排序</string>
     <string name="sort_remaining_asc">剩餘期數少到多</string>
     <string name="sort_remaining_desc">剩餘期數多到少</string>
