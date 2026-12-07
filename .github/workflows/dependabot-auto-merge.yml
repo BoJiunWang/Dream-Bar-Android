@@ -1,0 +1,41 @@
+name: Dependabot Auto-Merge
+
+# 使用 pull_request_target 讓 Dependabot PR 具備 approve 與啟用 auto-merge 的權限
+# 安全鐵律：絕不 checkout PR 程式碼，並嚴格限制僅 dependabot[bot] 觸發
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    name: Approve & Enable Auto-Merge (Patch / Minor)
+    runs-on: ubuntu-latest
+    if: ${{ github.actor == 'dependabot[bot]' }}
+    steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Approve and enable auto-merge for patch / minor updates
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-minor'
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr review --approve "$PR_URL"
+          gh pr merge --auto --squash "$PR_URL"
+
+      - name: Skip auto-merge for major updates
+        if: steps.metadata.outputs.update-type == 'version-update:semver-major'
+        env:
+          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
+        run: |
+          printf 'Major dependency update detected (%s). Skipping auto-merge; manual review required.\n' "$DEPENDENCY_NAMES" >> "$GITHUB_STEP_SUMMARY"

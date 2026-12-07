@@ -1,0 +1,84 @@
+# GitHub Dependabot 設定檔
+# 每週一 09:00 (Asia/Taipei) 自動檢查 Gradle 依賴與 GitHub Actions 版本更新
+# 搭配 .github/workflows/dependabot-ci.yml 與 dependabot-auto-merge.yml 使用
+version: 2
+
+updates:
+  # 1. Android / Gradle 依賴（支援 gradle/libs.versions.toml Version Catalog）
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Taipei"
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - "dependencies"
+      - "gradle"
+    # 將同性質套件的 minor / patch 更新合併為單一 PR，減少 PR 數量
+    # major 更新刻意不列入群組，獨立開 PR 並由人工審查
+    groups:
+      androidx-compose:
+        patterns:
+          - "androidx.*"
+          - "com.google.accompanist:*"
+        update-types:
+          - "minor"
+          - "patch"
+      firebase-google:
+        patterns:
+          - "com.google.firebase:*"
+          - "com.google.gms:*"
+          - "com.google.android.gms:*"
+          - "com.google.android.libraries.*"
+        update-types:
+          - "minor"
+          - "patch"
+      kotlin-build-tools:
+        patterns:
+          - "org.jetbrains.kotlin*"
+          - "com.android.tools.build:*"
+          - "com.google.devtools.ksp:*"
+        update-types:
+          - "minor"
+          - "patch"
+      networking-and-media:
+        patterns:
+          - "com.squareup.*"
+          - "io.coil-kt:*"
+        update-types:
+          - "minor"
+          - "patch"
+      testing:
+        patterns:
+          - "junit:*"
+          - "org.robolectric:*"
+          - "org.jetbrains.kotlinx:kotlinx-coroutines-test"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # 2. GitHub Actions Workflow 版本更新
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Taipei"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(ci)"
+    labels:
+      - "dependencies"
+      - "github-actions"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
