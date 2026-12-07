@@ -1,0 +1,107 @@
+name: Publish Dream Sprite Prompt & Clean Old Assets
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "prompts/dream_sprite_prompt.json"
+      - ".github/workflows/publish-sprite-prompt.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-prompt:
+    name: Validate, Publish Latest Prompt & Delete Old Assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate prompt JSON and stamp versioned artifact
+        id: prepare
+        run: |
+          python3 - <<'PY'
+          import datetime
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          src = Path("prompts/dream_sprite_prompt.json")
+          raw = src.read_text(encoding="utf-8")
+          data = json.loads(raw)
+
+          for required_key in ("systemPromptZh", "systemPromptEn"):
+              val = data.get(required_key)
+              if not isinstance(val, str) or not val.strip():
+                  raise SystemExit(f"Missing or empty required key: {required_key}")
+
+          digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
+          base_version = str(data.get("version", "1.0.0")).strip() or "1.0.0"
+          now_utc = datetime.datetime.now(datetime.timezone.utc)
+          stamp = now_utc.strftime("%Y%m%d%H%M")
+          published_version = f"{base_version}-{stamp}-{digest}"
+
+          data["publishedVersion"] = published_version
+          data["contentHash"] = digest
+          data["updatedAt"] = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+          out_dir = Path("dist_prompt")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          asset_name = f"dream-sprite-prompt-{published_version}.json"
+          out_file = out_dir / asset_name
+          out_file.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"asset_name={asset_name}\n")
+              out.write(f"asset_path={out_file}\n")
+              out.write(f"published_version={published_version}\n")
+          print(f"Prepared prompt asset: {asset_name}")
+          PY
+
+      - name: Ensure sprite-prompt-latest prerelease, upload new prompt, and delete old assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ASSET_NAME: ${{ steps.prepare.outputs.asset_name }}
+          ASSET_PATH: ${{ steps.prepare.outputs.asset_path }}
+          PUBLISHED_VERSION: ${{ steps.prepare.outputs.published_version }}
+        run: |
+          TAG="sprite-prompt-latest"
+
+          # 1. 確保專用 prerelease 存在（使用 --prerelease 避免干擾 APK 的 /releases/latest 偵測！）
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Creating dedicated prerelease $TAG..."
+            gh release create "$TAG" \
+              --repo "$REPO" \
+              --title "Dream Sprite Prompt Config (Auto-Synced)" \
+              --notes "Auto-published prompt configuration for Dream Sprite AI companion. Latest version: ${PUBLISHED_VERSION}" \
+              --prerelease
+          fi
+
+          # 2. 列出此 Release 上所有舊的 dream-sprite-prompt-*.json 資產 ID（等新檔上傳成功後刪除）
+          OLD_ASSET_IDS=$(gh api "repos/${REPO}/releases/tags/${TAG}" \
+            --jq '.assets[] | select(.name | startswith("dream-sprite-prompt-")) | .id' || true)
+
+          # 3. 上傳全新的版本化 Prompt JSON 檔案
+          echo "Uploading new prompt asset: ${ASSET_NAME}"
+          gh release upload "$TAG" "$ASSET_PATH" --repo "$REPO" --clobber
+
+          # 4. 刪除所有舊的 Prompt 檔案，保持 Release 上永遠只有最新的一份檔案連結
+          if [ -n "$OLD_ASSET_IDS" ]; then
+            for ASSET_ID in $OLD_ASSET_IDS; do
+              echo "Deleting old prompt asset ID: ${ASSET_ID}"
+              gh api --method DELETE "repos/${REPO}/releases/assets/${ASSET_ID}" || true
+            done
+          fi
+
+          # 5. 更新 Release 說明以記錄最新 Prompt 版本
+          gh release edit "$TAG" \
+            --repo "$REPO" \
+            --title "Dream Sprite Prompt Config (${PUBLISHED_VERSION})" \
+            --notes "Auto-published from prompts/dream_sprite_prompt.json. Active asset: \`${ASSET_NAME}\`" \
+            --prerelease

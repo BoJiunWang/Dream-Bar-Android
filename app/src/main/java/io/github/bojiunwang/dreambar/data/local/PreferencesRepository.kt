@@ -5,18 +5,30 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.bojiunwang.dreambar.core.LocaleHelper
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
+import io.github.bojiunwang.dreambar.domain.model.DailySpritePool
+import io.github.bojiunwang.dreambar.domain.model.DailySpriteWhisper
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
+import io.github.bojiunwang.dreambar.domain.model.MAX_DAILY_SPRITE_WHISPERS
+import io.github.bojiunwang.dreambar.domain.engine.SpriteStyleGuard
+import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
+import io.github.bojiunwang.dreambar.domain.model.SpriteDailyPoolStore
+import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
+import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
+import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * 檔案層級：Data / Jetpack DataStore 偏好設定儲存層
@@ -31,7 +43,7 @@ private val Context.appPreferencesDataStore: DataStore<Preferences> by preferenc
     name = "installment_ledger_prefs"
 )
 
-class PreferencesRepository(private val context: Context) {
+class PreferencesRepository(private val context: Context) : SpriteDailyPoolStore {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -43,6 +55,13 @@ class PreferencesRepository(private val context: Context) {
         val CUSTOM_CATEGORIES_JSON = stringPreferencesKey("custom_categories_json")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val INCLUDE_MORTGAGES_IN_DASHBOARD = booleanPreferencesKey("include_mortgages_in_dashboard")
+        val MONTHLY_INCOME_BUDGET = longPreferencesKey("monthly_income_budget")
+        val DREAM_SPRITE_ENABLED = booleanPreferencesKey("dream_sprite_enabled")
+        val AUTO_UPDATE_SPRITE_PROMPT = booleanPreferencesKey("auto_update_sprite_prompt")
+        val SPRITE_PROMPT_CONFIG_JSON = stringPreferencesKey("sprite_prompt_config_json")
+        val SPRITE_VOICE_STYLE = stringPreferencesKey("sprite_voice_style")
+        val CUSTOM_SPRITE_STYLE_NOTE = stringPreferencesKey("custom_sprite_style_note")
+        val SPRITE_DAILY_POOL_JSON = stringPreferencesKey("sprite_daily_pool_json")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -59,6 +78,16 @@ class PreferencesRepository(private val context: Context) {
         val customCategories = decodeCategories(prefs[Keys.CUSTOM_CATEGORIES_JSON])
         val autoCheck = prefs[Keys.AUTO_CHECK_UPDATES] ?: true
         val includeMortgages = prefs[Keys.INCLUDE_MORTGAGES_IN_DASHBOARD] ?: false
+        val monthlyBudget = prefs[Keys.MONTHLY_INCOME_BUDGET]?.takeIf { it > 0L }
+        val spriteEnabled = prefs[Keys.DREAM_SPRITE_ENABLED] ?: true
+        val autoUpdatePrompt = prefs[Keys.AUTO_UPDATE_SPRITE_PROMPT] ?: true
+        val promptConfigJson = prefs[Keys.SPRITE_PROMPT_CONFIG_JSON]?.takeIf { it.isNotBlank() }
+        val voiceStyle = SpriteVoiceStyle.entries.firstOrNull { it.name == prefs[Keys.SPRITE_VOICE_STYLE] }
+            ?: SpriteVoiceStyle.WARM_HUMOR
+        val customStyleNote = when (val res = SpriteStyleGuard.validateCustomStyle(prefs[Keys.CUSTOM_SPRITE_STYLE_NOTE].orEmpty())) {
+            is StyleValidationResult.Valid -> res.sanitizedText
+            is StyleValidationResult.Rejected -> ""
+        }
         AppPreferences(
             themeMode = theme,
             dynamicColorEnabled = dynamicColor,
@@ -68,7 +97,13 @@ class PreferencesRepository(private val context: Context) {
             globalReminderEnabled = reminder,
             customCategories = customCategories,
             autoCheckUpdates = autoCheck,
-            includeMortgagesInDashboard = includeMortgages
+            includeMortgagesInDashboard = includeMortgages,
+            monthlyIncomeBudget = monthlyBudget,
+            dreamSpriteEnabled = spriteEnabled,
+            autoUpdateSpritePrompt = autoUpdatePrompt,
+            spritePromptConfigJson = promptConfigJson,
+            spriteVoiceStyle = voiceStyle,
+            customSpriteStyleNote = customStyleNote
         )
     }
 
@@ -127,6 +162,116 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setIncludeMortgagesInDashboard(enabled: Boolean) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.INCLUDE_MORTGAGES_IN_DASHBOARD] = enabled
+        }
+    }
+
+    suspend fun setMonthlyIncomeBudget(amount: Long?) {
+        context.appPreferencesDataStore.edit { prefs ->
+            val sanitized = amount?.takeIf { it > 0L }
+            if (sanitized == null) {
+                prefs.remove(Keys.MONTHLY_INCOME_BUDGET)
+            } else {
+                prefs[Keys.MONTHLY_INCOME_BUDGET] = sanitized
+            }
+        }
+    }
+
+    suspend fun setDreamSpriteEnabled(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.DREAM_SPRITE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAutoUpdateSpritePrompt(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.AUTO_UPDATE_SPRITE_PROMPT] = enabled
+        }
+    }
+
+    suspend fun saveSpritePromptConfig(config: SpritePromptConfig) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.SPRITE_PROMPT_CONFIG_JSON] = config.toJsonString()
+        }
+    }
+
+    suspend fun clearSpritePromptConfig() {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs.remove(Keys.SPRITE_PROMPT_CONFIG_JSON)
+        }
+    }
+
+    suspend fun setSpriteVoiceStyle(style: SpriteVoiceStyle) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.SPRITE_VOICE_STYLE] = style.name
+        }
+    }
+
+    suspend fun setCustomSpriteStyleNote(rawNote: String): StyleValidationResult {
+        val checked = SpriteStyleGuard.validateCustomStyle(rawNote)
+        if (checked is StyleValidationResult.Valid) {
+            context.appPreferencesDataStore.edit { prefs ->
+                if (checked.sanitizedText.isEmpty()) {
+                    prefs.remove(Keys.CUSTOM_SPRITE_STYLE_NOTE)
+                } else {
+                    prefs[Keys.CUSTOM_SPRITE_STYLE_NOTE] = checked.sanitizedText
+                }
+            }
+        }
+        return checked
+    }
+
+    override suspend fun loadPool(dateKey: String, languageTag: String): DailySpritePool {
+        val raw = runCatching {
+            context.appPreferencesDataStore.data.first()[Keys.SPRITE_DAILY_POOL_JSON]
+        }.getOrNull()
+        if (raw.isNullOrBlank()) {
+            return DailySpritePool(dateKey = dateKey, languageTag = languageTag)
+        }
+        return runCatching {
+            val root = JSONObject(raw)
+            val savedDate = root.optString("dateKey", "")
+            val savedLang = root.optString("languageTag", "")
+            if (savedDate != dateKey || savedLang != languageTag) {
+                DailySpritePool(dateKey = dateKey, languageTag = languageTag)
+            } else {
+                val arr = root.optJSONArray("whispers") ?: JSONArray()
+                val items = buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val text = obj.optString("text", "").trim()
+                        if (text.isEmpty()) continue
+                        val lensName = obj.optString("lens", SpriteInsightLens.HOLISTIC_DEEP.name)
+                        val lens = SpriteInsightLens.entries.firstOrNull { it.name == lensName }
+                            ?: SpriteInsightLens.HOLISTIC_DEEP
+                        val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                        add(DailySpriteWhisper(lens = lens, text = text, createdAt = createdAt))
+                    }
+                }.take(MAX_DAILY_SPRITE_WHISPERS)
+                DailySpritePool(dateKey = dateKey, languageTag = languageTag, whispers = items)
+            }
+        }.getOrDefault(DailySpritePool(dateKey = dateKey, languageTag = languageTag))
+    }
+
+    override suspend fun savePool(pool: DailySpritePool) {
+        val capped = pool.whispers.take(MAX_DAILY_SPRITE_WHISPERS)
+        val arr = JSONArray().apply {
+            capped.forEach { w ->
+                put(
+                    JSONObject().apply {
+                        put("lens", w.lens.name)
+                        put("text", w.text)
+                        put("createdAt", w.createdAt)
+                    }
+                )
+            }
+        }
+        val payload = JSONObject().apply {
+            put("dateKey", pool.dateKey)
+            put("languageTag", pool.languageTag)
+            put("whispers", arr)
+        }.toString()
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.SPRITE_DAILY_POOL_JSON] = payload
         }
     }
 
