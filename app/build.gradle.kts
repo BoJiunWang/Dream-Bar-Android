@@ -14,7 +14,7 @@ val useSdk37 = providers.gradleProperty("useSdk37").orNull?.toBoolean() == true
 android {
   namespace = "io.github.bojiunwang.dreambar"
   if (useSdk37) {
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
   } else {
     compileSdk { version = release(36) { minorApiLevel = 1 } }
   }
