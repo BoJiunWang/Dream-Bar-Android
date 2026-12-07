@@ -24,7 +24,7 @@ android {
     minSdk = if (useSdk37) 36 else 35
     targetSdk = if (useSdk37) 37 else 36
     versionCode = 7
-    versionName = "1.0.4.1"
+    versionName = "1.0.4.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

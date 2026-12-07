@@ -48,6 +48,7 @@ import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -122,6 +123,7 @@ import io.github.bojiunwang.dreambar.ui.screens.ToolsSettingsScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.viewmodel.DreamSpriteViewModel
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -501,6 +503,8 @@ private fun MainAppScaffold(
     var prepayMortgageId by remember { mutableStateOf<String?>(null) }
     var rateMortgageId by remember { mutableStateOf<String?>(null) }
     var reconcileMortgageTarget by remember { mutableStateOf<Pair<String, Int?>?>(null) }
+    // 新增築巢計劃或提前還款會觸發慶祝動畫彈窗（獨立 Dialog Window），先暫存 Toast 訊息並待動畫關閉後再顯示
+    var pendingPostCelebrationToast by remember { mutableStateOf<String?>(null) }
 
     val handleDeleteBank: (String, String) -> Unit = { bankId, bankName ->
         ledgerViewModel.deleteBankSetting(bankId)
@@ -513,6 +517,15 @@ private fun MainAppScaffold(
 
     BackHandler(enabled = currentDestination != AppDestination.DASHBOARD) {
         currentDestination = AppDestination.DASHBOARD
+    }
+
+    LaunchedEffect(uiState.activeCelebration, pendingPostCelebrationToast) {
+        val pendingMsg = pendingPostCelebrationToast ?: return@LaunchedEffect
+        if (uiState.activeCelebration != null) return@LaunchedEffect
+        // 等待慶祝彈窗完成退場或吸收同幀剛入列的慶祝事件，確保 Toast 絕不會被動畫遮擋
+        delay(250L)
+        pendingPostCelebrationToast = null
+        snackbarHostState.showSnackbar(pendingMsg)
     }
 
     LaunchedEffect(uiState.syncError) {
@@ -550,7 +563,20 @@ private fun MainAppScaffold(
                     scrollBehavior = topBarScrollBehavior
                 )
             },
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    // 依循目前深淺色模式與 Material You 動態色彩（secondaryContainer），避免預設反白／黑底在切換主題時突兀
+                    Snackbar(
+                        snackbarData = data,
+                        shape = MaterialTheme.shapes.large,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        actionColor = MaterialTheme.colorScheme.primary,
+                        actionContentColor = MaterialTheme.colorScheme.primary,
+                        dismissActionContentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            },
             bottomBar = {
                 if (!useNavRail) {
                     ShortNavigationBar {
@@ -846,8 +872,8 @@ private fun MainAppScaffold(
             enabled = preferences.dreamSpriteEnabled,
             onSpriteTapped = { dreamSpriteViewModel.onSpriteTapped(spriteSnapshot) },
             onCloseBubble = dreamSpriteViewModel::closeBubble,
-            onSelectLens = { lens -> dreamSpriteViewModel.selectLens(lens, spriteSnapshot) },
-            onRequestNextWhisper = { dreamSpriteViewModel.requestNextWhisper(spriteSnapshot) },
+            onSelectLens = dreamSpriteViewModel::selectLens,
+            onAnalyzeClick = { dreamSpriteViewModel.analyzeSelectedLens(spriteSnapshot) },
             onPreviousWhisper = { dreamSpriteViewModel.showPreviousWhisper(spriteSnapshot) },
             onNextCachedWhisper = { dreamSpriteViewModel.showNextCachedWhisper(spriteSnapshot) },
             onRetryInsight = { dreamSpriteViewModel.retryCurrentInsight(spriteSnapshot) },
@@ -931,10 +957,12 @@ private fun MainAppScaffold(
             onSave = { loan, isNew ->
                 ledgerViewModel.saveMortgage(loan, isNew) {
                     showMortgageForm = false
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            context.getString(R.string.mortgage_saved_toast, loan.loanName)
-                        )
+                    val savedMsg = context.getString(R.string.mortgage_saved_toast, loan.loanName)
+                    if (isNew || uiState.activeCelebration != null) {
+                        // 新增築巢計劃會觸發慶祝動畫，改於動畫結束後顯示 Toast
+                        pendingPostCelebrationToast = savedMsg
+                    } else {
+                        scope.launch { snackbarHostState.showSnackbar(savedMsg) }
                     }
                 }
             }
@@ -974,11 +1002,11 @@ private fun MainAppScaffold(
             onConfirm = { prepayment ->
                 ledgerViewModel.addMortgagePrepayment(activePrepaySummary.loan, prepayment) {
                     prepayMortgageId = null
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            context.getString(R.string.mortgage_saved_toast, activePrepaySummary.loan.loanName)
-                        )
-                    }
+                    // 提前還款同樣會觸發慶祝動畫，待動畫關閉後再顯示儲存成功 Toast
+                    pendingPostCelebrationToast = context.getString(
+                        R.string.mortgage_saved_toast,
+                        activePrepaySummary.loan.loanName
+                    )
                 }
             }
         )

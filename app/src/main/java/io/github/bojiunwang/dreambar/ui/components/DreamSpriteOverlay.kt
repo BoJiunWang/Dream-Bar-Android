@@ -109,7 +109,7 @@ fun DreamSpriteOverlay(
     onSpriteTapped: () -> Unit,
     onCloseBubble: () -> Unit,
     onSelectLens: (SpriteInsightLens) -> Unit,
-    onRequestNextWhisper: () -> Unit,
+    onAnalyzeClick: () -> Unit,
     onPreviousWhisper: () -> Unit,
     onNextCachedWhisper: () -> Unit,
     onRetryInsight: () -> Unit,
@@ -199,7 +199,7 @@ fun DreamSpriteOverlay(
                 snapshot = snapshot,
                 onClose = onCloseBubble,
                 onSelectLens = onSelectLens,
-                onRequestNextWhisper = onRequestNextWhisper,
+                onAnalyzeClick = onAnalyzeClick,
                 onPreviousWhisper = onPreviousWhisper,
                 onNextCachedWhisper = onNextCachedWhisper,
                 onRetry = onRetryInsight,
@@ -283,7 +283,7 @@ private fun DreamSpriteWhisperBubble(
     snapshot: SpriteLedgerSnapshot,
     onClose: () -> Unit,
     onSelectLens: (SpriteInsightLens) -> Unit,
-    onRequestNextWhisper: () -> Unit,
+    onAnalyzeClick: () -> Unit,
     onPreviousWhisper: () -> Unit,
     onNextCachedWhisper: () -> Unit,
     onRetry: () -> Unit,
@@ -350,10 +350,10 @@ private fun DreamSpriteWhisperBubble(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         // 今日 10 句語錄配額／輪播徽章
-                        val displayIndex = if (uiState.dailyGeneratedCount == 0) {
-                            1
-                        } else if (uiState.isStreaming) {
+                        val displayIndex = if (uiState.isStreaming) {
                             (uiState.dailyGeneratedCount + 1).coerceAtMost(uiState.maxDailyCount)
+                        } else if (uiState.dailyGeneratedCount == 0) {
+                            0
                         } else {
                             (uiState.currentWhisperIndex + 1).coerceAtMost(uiState.dailyGeneratedCount)
                         }
@@ -375,6 +375,7 @@ private fun DreamSpriteWhisperBubble(
                         text = when {
                             uiState.isVerifyingSecurity -> stringResource(R.string.sprite_status_verifying_recaptcha)
                             uiState.isStreaming -> stringResource(R.string.sprite_status_thinking)
+                            uiState.speechText.isBlank() -> stringResource(lensTitleRes(uiState.selectedLens))
                             else -> stringResource(lensTitleRes(uiState.activeLens))
                         },
                         style = MaterialTheme.typography.labelMedium,
@@ -459,6 +460,25 @@ private fun DreamSpriteWhisperBubble(
                             }
                         }
 
+                        uiState.speechText.isBlank() -> {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.sprite_ready_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.sprite_ready_desc),
+                                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("sprite_ready_hint")
+                                )
+                            }
+                        }
+
                         else -> {
                             Text(
                                 text = uiState.speechText,
@@ -473,7 +493,7 @@ private fun DreamSpriteWhisperBubble(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3. 四大深度剖析維度快選膠囊（1 鍵切換角度，免打字）
+            // 3. 四大深度剖析維度選項（先選好角度，按下「開始分析」才套用分析）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -481,7 +501,7 @@ private fun DreamSpriteWhisperBubble(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 SpriteInsightLens.entries.forEach { lens ->
-                    val selected = uiState.activeLens == lens
+                    val selected = uiState.selectedLens == lens
                     ExpressiveBadge(
                         text = stringResource(lensChipRes(lens)),
                         containerColor = if (selected) {
@@ -583,11 +603,11 @@ private fun DreamSpriteWhisperBubble(
                     }
 
                     ExpressiveButton(
-                        onClick = onRequestNextWhisper,
+                        onClick = onAnalyzeClick,
                         enabled = !uiState.isStreaming,
-                        variant = ExpressiveButtonVariant.TONAL,
+                        variant = ExpressiveButtonVariant.FILLED,
                         size = ExpressiveButtonSize.SMALL,
-                        modifier = Modifier.testTag("sprite_next_whisper_btn")
+                        modifier = Modifier.testTag("sprite_analyze_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
@@ -596,10 +616,10 @@ private fun DreamSpriteWhisperBubble(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (uiState.isDailyLimitReached) {
-                                stringResource(R.string.sprite_rotate_next_btn)
-                            } else {
-                                stringResource(R.string.sprite_hear_another_btn)
+                            text = when {
+                                uiState.isDailyLimitReached -> stringResource(R.string.sprite_apply_rotate_btn)
+                                uiState.hasPendingLensChange -> stringResource(R.string.sprite_apply_analyze_btn)
+                                else -> stringResource(R.string.sprite_analyze_btn)
                             },
                             maxLines = 1,
                             softWrap = false

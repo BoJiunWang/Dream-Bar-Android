@@ -442,4 +442,18 @@
     <string name="sprite_style_error_offtopic">Blocked: only ledger tone styling is allowed (no coding, translation, or general Q&amp;A).</string>
     <string name="sprite_status_verifying_recaptcha">Verifying reCAPTCHA…</string>
     <string name="sprite_verifying_recaptcha_hint">Confirming reCAPTCHA security token before summoning Dream Sprite…</string>
+    <string name="sprite_ready_title">Ready for a deep-dive whisper ✨</string>
+    <string name="sprite_ready_desc">Pick an analysis angle below (or set your optional monthly budget), then tap "Analyze" for a personalized breakdown of your ledger and bank dates.</string>
+    <string name="sprite_analyze_btn">Analyze</string>
+    <string name="sprite_apply_analyze_btn">Apply &amp; Analyze</string>
+    <string name="sprite_apply_rotate_btn">Apply &amp; Rotate</string>
+    <string name="toolbox_cat_all">All</string>
+    <string name="toolbox_cat_ledger">Ledger &amp; Alerts</string>
+    <string name="toolbox_cat_ai">AI Sprite</string>
+    <string name="toolbox_cat_personalization">Display</string>
+    <string name="toolbox_cat_data_system">Data &amp; System</string>
+    <string name="toolbox_group_ledger">Ledger &amp; Payment Reminders</string>
+    <string name="toolbox_group_ai">Dream Sprite AI Advisor</string>
+    <string name="toolbox_group_personalization">Appearance, Fonts &amp; Language</string>
+    <string name="toolbox_group_data_system">Account, Backup &amp; Updates</string>
 </resources>
