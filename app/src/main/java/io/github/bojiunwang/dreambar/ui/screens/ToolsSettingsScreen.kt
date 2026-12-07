@@ -60,9 +60,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -176,6 +178,7 @@ fun ToolsSettingsScreen(
     }
     var customStyleRejection by remember { mutableStateOf<StyleRejectionReason?>(null) }
     var hasNotifPerm by remember { mutableStateOf(NotificationHelper.hasNotificationPermission(context)) }
+    var selectedCategory by rememberSaveable { mutableStateOf(ToolboxCategory.ALL) }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -236,88 +239,50 @@ fun ToolsSettingsScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. 帳號與 Firebase 雲端同步
-            item(key = "account_card") {
-                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ExpressiveSectionHeader(
-                        icon = Icons.Default.AccountCircle,
-                        title = stringResource(R.string.auth_section_title),
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    if (userEmail != null) {
-                        ExpressiveSurfacePanel(
-                            shape = MaterialTheme.shapes.large,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                text = "${userName ?: "Google User"} ($userEmail)",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        if (uiState.guestPendingMigrationCount > 0) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            ExpressiveButton(
-                                onClick = onMigrateGuestClick,
-                                enabled = !uiState.isMigrating,
-                                variant = ExpressiveButtonVariant.FILLED,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    stringResource(
-                                        R.string.auth_migrate_banner_title,
-                                        uiState.guestPendingMigrationCount
-                                    )
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        ExpressiveButton(
-                            onClick = onSignOutClick,
-                            variant = ExpressiveButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("sign_out_button")
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.auth_sign_out))
-                        }
-                    } else {
-                        Text(
-                            text = stringResource(R.string.auth_guest_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        ExpressiveButton(
-                            onClick = onGoogleSignInClick,
-                            enabled = !isSigningIn,
-                            variant = ExpressiveButtonVariant.FILLED,
-                            size = ExpressiveButtonSize.SMALL,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("google_sign_in_button")
-                        ) {
-                            if (isSigningIn) {
-                                LoadingIndicator(
-                                    modifier = Modifier.size(22.dp)
-                                )
+            // 頂部快速分類篩選列：一鍵切換「全部／帳務與提醒／AI 小精靈／個人化／資料與系統」
+            item(key = "toolbox_category_bar") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ToolboxCategory.entries.forEach { category ->
+                        val isSelected = selectedCategory == category
+                        ExpressiveBadge(
+                            text = stringResource(category.labelRes),
+                            containerColor = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
                             } else {
-                                Text(stringResource(R.string.auth_sign_in_google))
-                            }
-                        }
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            contentColor = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            horizontalPadding = 14.dp,
+                            verticalPadding = 8.dp,
+                            onClick = { selectedCategory = category },
+                            modifier = Modifier.testTag("toolbox_cat_${category.name.lowercase()}")
+                        )
                     }
                 }
             }
 
-            // 2. 銀行資訊與結帳／扣款日專屬設定卡片
-            item(key = "bank_settings_card") {
+            // =========================================================================
+            // 群組一：帳務與繳款提醒（銀行結帳日、繳款通知／行事曆、自訂消費分類）
+            // =========================================================================
+            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.LEDGER_REMINDERS) {
+                item(key = "group_header_ledger") {
+                    ToolboxGroupHeader(
+                        icon = Icons.Default.AccountBalance,
+                        title = stringResource(R.string.toolbox_group_ledger)
+                    )
+                }
+
+                // 1-1. 銀行資訊與結帳／扣款日專屬設定卡片
+                item(key = "bank_settings_card") {
                 ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ExpressiveSectionHeader(
                         icon = Icons.Default.AccountBalance,
@@ -387,10 +352,102 @@ fun ToolsSettingsScreen(
                         Text(stringResource(R.string.bank_manage_action))
                     }
                 }
-            }
+                }
 
-            // 2.5 自訂消費分類管理（與內建 7 種分類並行，建立分期與統計圓餅圖即時套用）
-            item(key = "custom_categories_card") {
+                // 1-2. 繳款提醒（WorkManager 09:00）與 .ics 行事曆匯出
+                item(key = "reminders_card") {
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.Notifications,
+                            title = stringResource(R.string.section_reminders),
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.reminder_global_switch),
+                            subtitle = stringResource(R.string.reminder_global_desc),
+                            checked = preferences.globalReminderEnabled,
+                            onCheckedChange = onGlobalReminderToggle,
+                            switchModifier = Modifier.testTag("global_reminder_switch")
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (!hasNotifPerm) {
+                                ExpressiveButton(
+                                    onClick = {
+                                        runCatching {
+                                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    },
+                                    variant = ExpressiveButtonVariant.FILLED,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(stringResource(R.string.reminder_permission_grant))
+                                }
+                            } else {
+                                ExpressiveButton(
+                                    onClick = {
+                                        val sent = NotificationHelper.sendTestNotification(context)
+                                        if (sent) {
+                                            onShowMessage(context.getString(R.string.reminder_test_sent))
+                                        }
+                                    },
+                                    variant = ExpressiveButtonVariant.TONAL,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("send_test_notif_btn")
+                                ) {
+                                    Text(stringResource(R.string.reminder_test_btn))
+                                }
+                            }
+                            ExpressiveButton(
+                                onClick = onManageBanksClick,
+                                variant = ExpressiveButtonVariant.OUTLINED,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.bank_summary_manage))
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        ExpressiveButton(
+                            onClick = {
+                                val ics = ExportImportCodec.toIcsCalendar(
+                                    uiState.installments,
+                                    uiState.bankSettings
+                                )
+                                ShareCardRenderer.shareTextFile(
+                                    context = context,
+                                    fileName = "installment_reminders.ics",
+                                    mimeType = "text/calendar",
+                                    content = ics
+                                )
+                            },
+                            enabled = uiState.summary.activeCount > 0,
+                            variant = ExpressiveButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("export_ics_btn")
+                        ) {
+                            Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.reminder_export_ics))
+                        }
+                    }
+                }
+
+                // 1-3. 自訂消費分類管理（與內建 7 種分類並行，建立分期與統計圓餅圖即時套用）
+                item(key = "custom_categories_card") {
                 ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ExpressiveSectionHeader(
                         icon = Icons.Default.Category,
@@ -518,10 +575,22 @@ fun ToolsSettingsScreen(
                         }
                     }
                 }
+                }
             }
 
-            // 2.8 圓夢小精靈 AI 帳務顧問設定（開關與選填月收入／預算）
-            item(key = "dream_sprite_settings_card") {
+            // =========================================================================
+            // 群組二：圓夢小精靈 AI 顧問（開關、月預算、安全說話風格、GitHub Prompt 熱更新）
+            // =========================================================================
+            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.AI_SPRITE) {
+                item(key = "group_header_ai") {
+                    ToolboxGroupHeader(
+                        icon = Icons.Default.AutoAwesome,
+                        title = stringResource(R.string.toolbox_group_ai)
+                    )
+                }
+
+                // 2-1. 圓夢小精靈 AI 帳務顧問設定
+                item(key = "dream_sprite_settings_card") {
                 ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ExpressiveSectionHeader(
                         icon = Icons.Default.AutoAwesome,
@@ -767,10 +836,22 @@ fun ToolsSettingsScreen(
                         }
                     }
                 }
+                }
             }
 
-            // 3. 外觀與語言（M3 Expressive Connected Button Group）與動效預覽
-            item(key = "appearance_card") {
+            // =========================================================================
+            // 群組三：外觀、字體與語言（主題、動態取色、中英字體、雙語、慶祝動畫預覽）
+            // =========================================================================
+            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.PERSONALIZATION) {
+                item(key = "group_header_personalization") {
+                    ToolboxGroupHeader(
+                        icon = Icons.Default.Palette,
+                        title = stringResource(R.string.toolbox_group_personalization)
+                    )
+                }
+
+                // 3-1. 外觀與語言（M3 Expressive Connected Button Group）與動效預覽
+                item(key = "appearance_card") {
                 ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ExpressiveSectionHeader(
                         icon = Icons.Default.Palette,
@@ -988,102 +1069,102 @@ fun ToolsSettingsScreen(
                         }
                     }
                 }
-            }
-
-            // 4. 繳款提醒（WorkManager 09:00）與 .ics 行事曆匯出
-            item(key = "reminders_card") {
-                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ExpressiveSectionHeader(
-                        icon = Icons.Default.Notifications,
-                        title = stringResource(R.string.section_reminders),
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    ExpressiveSwitchRow(
-                        title = stringResource(R.string.reminder_global_switch),
-                        subtitle = stringResource(R.string.reminder_global_desc),
-                        checked = preferences.globalReminderEnabled,
-                        onCheckedChange = onGlobalReminderToggle,
-                        switchModifier = Modifier.testTag("global_reminder_switch")
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (!hasNotifPerm) {
-                            ExpressiveButton(
-                                onClick = {
-                                    runCatching {
-                                        notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                },
-                                variant = ExpressiveButtonVariant.FILLED,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(stringResource(R.string.reminder_permission_grant))
-                            }
-                        } else {
-                            ExpressiveButton(
-                                onClick = {
-                                    val sent = NotificationHelper.sendTestNotification(context)
-                                    if (sent) {
-                                        onShowMessage(context.getString(R.string.reminder_test_sent))
-                                    }
-                                },
-                                variant = ExpressiveButtonVariant.TONAL,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("send_test_notif_btn")
-                            ) {
-                                Text(stringResource(R.string.reminder_test_btn))
-                            }
-                        }
-                        ExpressiveButton(
-                            onClick = onManageBanksClick,
-                            variant = ExpressiveButtonVariant.OUTLINED,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.bank_summary_manage))
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    ExpressiveButton(
-                        onClick = {
-                            val ics = ExportImportCodec.toIcsCalendar(
-                                uiState.installments,
-                                uiState.bankSettings
-                            )
-                            ShareCardRenderer.shareTextFile(
-                                context = context,
-                                fileName = "installment_reminders.ics",
-                                mimeType = "text/calendar",
-                                content = ics
-                            )
-                        },
-                        enabled = uiState.summary.activeCount > 0,
-                        variant = ExpressiveButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("export_ics_btn")
-                    ) {
-                        Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.reminder_export_ics))
-                    }
                 }
             }
 
-            // 5. 試算表匯出、完整 JSON 備份還原與多列貼上批次匯入（分區明確說明各自用途）
-            item(key = "export_card") {
+            // =========================================================================
+            // 群組四：雲端帳號、備份匯出與 App 更新
+            // =========================================================================
+            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.DATA_SYSTEM) {
+                item(key = "group_header_data_system") {
+                    ToolboxGroupHeader(
+                        icon = Icons.Default.CloudUpload,
+                        title = stringResource(R.string.toolbox_group_data_system)
+                    )
+                }
+
+                // 4-1. 帳號與 Firebase 雲端同步
+                item(key = "account_card") {
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.AccountCircle,
+                            title = stringResource(R.string.auth_section_title),
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        if (userEmail != null) {
+                            ExpressiveSurfacePanel(
+                                shape = MaterialTheme.shapes.large,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = "${userName ?: "Google User"} ($userEmail)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            if (uiState.guestPendingMigrationCount > 0) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                ExpressiveButton(
+                                    onClick = onMigrateGuestClick,
+                                    enabled = !uiState.isMigrating,
+                                    variant = ExpressiveButtonVariant.FILLED,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        stringResource(
+                                            R.string.auth_migrate_banner_title,
+                                            uiState.guestPendingMigrationCount
+                                        )
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ExpressiveButton(
+                                onClick = onSignOutClick,
+                                variant = ExpressiveButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("sign_out_button")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.auth_sign_out))
+                            }
+                        } else {
+                            Text(
+                                text = stringResource(R.string.auth_guest_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            ExpressiveButton(
+                                onClick = onGoogleSignInClick,
+                                enabled = !isSigningIn,
+                                variant = ExpressiveButtonVariant.FILLED,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("google_sign_in_button")
+                            ) {
+                                if (isSigningIn) {
+                                    LoadingIndicator(
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                } else {
+                                    Text(stringResource(R.string.auth_sign_in_google))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4-2. 試算表匯出、完整 JSON 備份還原與多列貼上批次匯入
+                item(key = "export_card") {
                 ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ExpressiveSectionHeader(
                         icon = Icons.Default.TableChart,
@@ -1477,10 +1558,49 @@ fun ToolsSettingsScreen(
                         AppUpdateState.Idle, AppUpdateState.Checking -> Unit
                     }
                 }
+                }
             }
 
             item { Spacer(modifier = Modifier.height(72.dp)) }
         }
+    }
+}
+
+private enum class ToolboxCategory(val labelRes: Int) {
+    ALL(R.string.toolbox_cat_all),
+    LEDGER_REMINDERS(R.string.toolbox_cat_ledger),
+    AI_SPRITE(R.string.toolbox_cat_ai),
+    PERSONALIZATION(R.string.toolbox_cat_personalization),
+    DATA_SYSTEM(R.string.toolbox_cat_data_system)
+}
+
+@Composable
+private fun ToolboxGroupHeader(
+    icon: ImageVector,
+    title: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, start = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        )
     }
 }
 

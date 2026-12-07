@@ -210,13 +210,24 @@ class DreamSpriteContextBuilderTest {
         )
         val snap = sampleSnapshot(monthlyBudget = 120_000L)
 
-        // 前 10 次點擊：每次呼叫 Gemini 並存入今日輪播池
+        // 輕觸小精靈與切換視角選項時，皆不應自動消耗 Gemini API
+        vm.onSpriteTapped(snap)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isExpanded)
+        assertEquals(0, apiCalls)
+
+        vm.selectLens(SpriteInsightLens.PAYMENT_BURDEN)
+        advanceUntilIdle()
+        assertEquals(SpriteInsightLens.PAYMENT_BURDEN, vm.uiState.value.selectedLens)
+        assertEquals(0, apiCalls)
+
+        // 按下「開始分析」才會套用所選視角並呼叫 Gemini
+        vm.selectLens(SpriteInsightLens.HOLISTIC_DEEP)
         repeat(MAX_DAILY_SPRITE_WHISPERS) { idx ->
-            if (idx == 0) {
-                vm.onSpriteTapped(snap)
-            } else {
-                vm.requestNextWhisper(snap)
+            if (idx > 0) {
+                vm.selectLens(SpriteInsightLens.entries[idx % SpriteInsightLens.entries.size])
             }
+            vm.analyzeSelectedLens(snap)
             advanceUntilIdle()
         }
 
@@ -225,23 +236,30 @@ class DreamSpriteContextBuilderTest {
         assertTrue(vm.uiState.value.isDailyLimitReached)
         assertEquals("今日第 10 句深度財務解析（NECESSITY_CHECK）✨", vm.uiState.value.speechText)
 
-        // 第 11 與第 12 次點擊：不應再呼叫 Gemini，直接從第 1 句開始輪播！
-        vm.requestNextWhisper(snap)
+        // 第 11 與第 12 次按下分析：不應再呼叫 Gemini，直接從今日輪播池取用！
+        vm.selectLens(SpriteInsightLens.HOLISTIC_DEEP)
+        vm.analyzeSelectedLens(snap)
         advanceUntilIdle()
         assertEquals(10, apiCalls)
         assertEquals(0, vm.uiState.value.currentWhisperIndex)
         assertTrue(vm.uiState.value.speechText.contains("今日第 1 句"))
 
-        vm.requestNextWhisper(snap)
+        vm.selectLens(SpriteInsightLens.NECESSITY_CHECK)
+        vm.analyzeSelectedLens(snap)
         advanceUntilIdle()
         assertEquals(10, apiCalls)
         assertEquals(1, vm.uiState.value.currentWhisperIndex)
         assertTrue(vm.uiState.value.speechText.contains("今日第 2 句"))
 
-        // 跨到隔天：自動重置為新一天並重新向 Gemini 生成新語錄！
+        // 跨到隔天：開啟小精靈會重置今日池（但不自動呼叫 AI），按下分析才向 Gemini 生成新語錄！
         currentDay = "2026-12-08"
         vm.closeBubble()
         vm.onSpriteTapped(snap)
+        advanceUntilIdle()
+        assertEquals(10, apiCalls)
+        assertEquals(0, vm.uiState.value.dailyGeneratedCount)
+
+        vm.analyzeSelectedLens(snap)
         advanceUntilIdle()
         assertEquals(11, apiCalls)
         assertEquals(1, vm.uiState.value.dailyGeneratedCount)
@@ -274,6 +292,7 @@ class DreamSpriteContextBuilderTest {
         val snap = sampleSnapshot(monthlyBudget = 120_000L)
 
         vm.onSpriteTapped(snap)
+        vm.analyzeSelectedLens(snap)
         advanceUntilIdle()
 
         assertNotNull(vm.uiState.value.errorMessage)
@@ -413,8 +432,14 @@ class DreamSpriteContextBuilderTest {
         )
         val snap = sampleSnapshot()
 
-        // 1. 驗證失敗：絕不能呼叫 Gemini AI
+        // 1. 驗證失敗：先開啟泡泡並選好角度，按下「開始分析」若驗證失敗絕不能呼叫 Gemini AI
         vm.onSpriteTapped(snap)
+        vm.selectLens(SpriteInsightLens.DREAM_PROGRESS)
+        advanceUntilIdle()
+        assertEquals(0, verifyCalls)
+        assertEquals(0, aiCalls)
+
+        vm.analyzeSelectedLens(snap)
         advanceUntilIdle()
         assertEquals(1, verifyCalls)
         assertEquals(0, aiCalls)
@@ -431,8 +456,8 @@ class DreamSpriteContextBuilderTest {
         assertNull(vm.uiState.value.errorMessage)
         assertEquals("已通過 reCAPTCHA 驗證的深度分析 #1 ✨", vm.uiState.value.speechText)
 
-        // 3. 同一次開啟 App 內再次請求下一句：免重複驗證，直接呼叫 AI
-        vm.requestNextWhisper(snap)
+        // 3. 同一次開啟 App 內再次按下分析：免重複驗證，直接呼叫 AI
+        vm.analyzeSelectedLens(snap)
         advanceUntilIdle()
         assertEquals(2, verifyCalls)
         assertEquals(2, aiCalls)
@@ -440,7 +465,7 @@ class DreamSpriteContextBuilderTest {
 
         // 4. 若後續 AI 回傳 App Check 403 錯誤：清除快取，下次重試自動重新驗證
         failAiWithAppCheck = true
-        vm.requestNextWhisper(snap)
+        vm.analyzeSelectedLens(snap)
         advanceUntilIdle()
         assertEquals(2, verifyCalls)
         assertFalse(sessionVerified)

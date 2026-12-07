@@ -442,4 +442,18 @@
     <string name="sprite_style_error_offtopic">僅限設定本 App 帳務分析語氣，禁止要求寫程式、翻譯或一般問答。</string>
     <string name="sprite_status_verifying_recaptcha">reCAPTCHA 安全驗證中…</string>
     <string name="sprite_verifying_recaptcha_hint">正在透過 reCAPTCHA 確認安全權杖，驗證通過後立刻召喚小精靈…</string>
+    <string name="sprite_ready_title">準備好聽小精靈分析囉 ✨</string>
+    <string name="sprite_ready_desc">先在下方挑選想看的財務分析角度（或補充月預算），按下「開始分析」後就會依你的真實帳本與銀行帳單為你解析。</string>
+    <string name="sprite_analyze_btn">開始分析</string>
+    <string name="sprite_apply_analyze_btn">套用並分析</string>
+    <string name="sprite_apply_rotate_btn">套用輪播</string>
+    <string name="toolbox_cat_all">全部</string>
+    <string name="toolbox_cat_ledger">帳務與提醒</string>
+    <string name="toolbox_cat_ai">AI 小精靈</string>
+    <string name="toolbox_cat_personalization">個人化</string>
+    <string name="toolbox_cat_data_system">資料與系統</string>
+    <string name="toolbox_group_ledger">帳務與繳款提醒</string>
+    <string name="toolbox_group_ai">圓夢小精靈 AI 顧問</string>
+    <string name="toolbox_group_personalization">外觀、字體與語言</string>
+    <string name="toolbox_group_data_system">雲端帳號、備份與更新</string>
 </resources>

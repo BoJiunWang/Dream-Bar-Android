@@ -80,6 +80,7 @@ data class DreamSpriteUiState(
     val isExpanded: Boolean = false,
     val mood: SpriteMood = SpriteMood.IDLE,
     val activeLens: SpriteInsightLens = SpriteInsightLens.HOLISTIC_DEEP,
+    val selectedLens: SpriteInsightLens = SpriteInsightLens.HOLISTIC_DEEP,
     val speechText: String = "",
     val isVerifyingSecurity: Boolean = false,
     val isStreaming: Boolean = false,
@@ -92,6 +93,7 @@ data class DreamSpriteUiState(
     val isDailyLimitReached: Boolean get() = dailyWhispers.size >= maxDailyCount
     val canBrowsePrevious: Boolean get() = dailyWhispers.size > 1 && !isStreaming
     val canBrowseNext: Boolean get() = dailyWhispers.size > 1 && !isStreaming
+    val hasPendingLensChange: Boolean get() = speechText.isNotBlank() && selectedLens != activeLens
 }
 
 class DreamSpriteViewModel(
@@ -110,32 +112,72 @@ class DreamSpriteViewModel(
     /**
      * 點擊懸浮城堡小精靈：
      * - 泡泡已開啟 → 收合回待命。
-     * - 泡泡關閉 → 載入今日語錄池：
-     *   - 若今日未滿 10 句 → 輪換新角度向 Gemini 生成一段全新深度解析並存入今日池。
-     *   - 若今日已滿 10 句 → 零等待直接輪播下一句今日深度語錄！
+     * - 泡泡關閉 → 展開泡泡框並載入今日已保存語錄（不直接消耗 AI 次數），
+     *   讓使用者先挑選分析選項，按下「開始分析」後才套用選項分析。
      */
     fun onSpriteTapped(snapshot: SpriteLedgerSnapshot) {
         if (_uiState.value.isExpanded) {
             closeBubble()
             return
         }
-        triggerNextOrRotate(snapshot = snapshot, preferredLens = null)
+        activeJob?.cancel()
+        activeJob = viewModelScope.launch {
+            val today = todayProvider()
+            val langTag = snapshot.language.tag
+            val dailyCap = snapshot.effectiveMaxDailyWhispers
+            val pool = poolStore.loadPool(dateKey = today, languageTag = langTag)
+            val existing = pool.whispers
+            if (existing.isNotEmpty()) {
+                val targetIndex = if (lastShownPoolIndex in existing.indices) {
+                    lastShownPoolIndex
+                } else {
+                    existing.lastIndex
+                }
+                showCachedWhisperAt(existing, targetIndex, snapshot, dailyCap)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isExpanded = true,
+                        mood = SpriteMood.IDLE,
+                        speechText = "",
+                        isVerifyingSecurity = false,
+                        isStreaming = false,
+                        errorMessage = null,
+                        dailyWhispers = emptyList(),
+                        currentWhisperIndex = 0,
+                        maxDailyCount = dailyCap
+                    )
+                }
+            }
+        }
     }
 
     /**
-     * 在泡泡框內點選特定深度維度：
-     * - 未滿 10 句 → 以該維度向 Gemini 生成新一段深度解析。
-     * - 已滿 10 句 → 優先跳轉到今日池中對應維度的語錄（若有多句則在該維度內輪播）。
+     * 在泡泡框內點選深度分析選項：僅切換待套用選項，按下「開始分析」按鈕後才真正執行分析。
      */
-    fun selectLens(lens: SpriteInsightLens, snapshot: SpriteLedgerSnapshot) {
-        triggerNextOrRotate(snapshot = snapshot, preferredLens = lens)
+    fun selectLens(lens: SpriteInsightLens) {
+        if (_uiState.value.isStreaming) return
+        _uiState.update { state ->
+            state.copy(
+                selectedLens = lens,
+                errorMessage = null
+            )
+        }
     }
 
     /**
-     * 在泡泡框內點「再聽一段 ✨ / 下一句輪播 ✨」。
+     * 按下「開始分析」按鈕：套用目前選取的分析選項，執行 reCAPTCHA 驗證並向 Gemini 產生深度解析
+     * （若當日已達 10 句上限，則依所選選項從今日語錄池輪播）。
+     */
+    fun analyzeSelectedLens(snapshot: SpriteLedgerSnapshot) {
+        triggerNextOrRotate(snapshot = snapshot, preferredLens = _uiState.value.selectedLens)
+    }
+
+    /**
+     * 向下相容別名：等同套用目前選取選項並開始分析／輪播。
      */
     fun requestNextWhisper(snapshot: SpriteLedgerSnapshot) {
-        triggerNextOrRotate(snapshot = snapshot, preferredLens = null)
+        analyzeSelectedLens(snapshot)
     }
 
     /**
@@ -159,10 +201,10 @@ class DreamSpriteViewModel(
     }
 
     /**
-     * 錯誤重試：重新以當前視角向 Gemini 請求深度分析。
+     * 錯誤重試：重新以目前選取的分析選項向 Gemini 請求深度分析。
      */
     fun retryCurrentInsight(snapshot: SpriteLedgerSnapshot) {
-        triggerNextOrRotate(snapshot = snapshot, preferredLens = _uiState.value.activeLens)
+        analyzeSelectedLens(snapshot)
     }
 
     fun closeBubble() {
@@ -266,6 +308,7 @@ class DreamSpriteViewModel(
                     state.copy(
                         isExpanded = true,
                         activeLens = chosenLens,
+                        selectedLens = chosenLens,
                         speechText = cleaned,
                         isVerifyingSecurity = false,
                         isStreaming = false,
@@ -332,7 +375,9 @@ class DreamSpriteViewModel(
             it.copy(
                 isExpanded = true,
                 activeLens = whisper.lens,
+                selectedLens = whisper.lens,
                 speechText = whisper.text,
+                isVerifyingSecurity = false,
                 isStreaming = false,
                 mood = inferMoodAfterReply(snapshot),
                 errorMessage = null,
