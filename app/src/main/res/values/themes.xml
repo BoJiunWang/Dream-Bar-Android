@@ -3,7 +3,7 @@
     <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/splash_background</item>
         <item name="android:windowSplashScreenBackground">@color/splash_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_dream_progress</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_dream_bar</item>
         <item name="android:windowSplashScreenAnimationDuration">650</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
         <item name="android:windowLightStatusBar">true</item>

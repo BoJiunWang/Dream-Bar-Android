@@ -12,7 +12,7 @@ plugins {
 val useSdk37 = providers.gradleProperty("useSdk37").orNull?.toBoolean() == true
 
 android {
-  namespace = "io.github.bojiunwang.dreamprogress"
+  namespace = "io.github.bojiunwang.dreambar"
   if (useSdk37) {
     compileSdk = 37
   } else {
@@ -20,7 +20,7 @@ android {
   }
 
   defaultConfig {
-    applicationId = "io.github.bojiunwang.dreamprogress"
+    applicationId = "io.github.bojiunwang.dreambar"
     minSdk = if (useSdk37) 36 else 35
     targetSdk = if (useSdk37) 37 else 36
     versionCode = 6

@@ -1,0 +1,265 @@
+package io.github.bojiunwang.dreambar.domain.model
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
+import io.github.bojiunwang.dreambar.R
+
+/**
+ * 檔案層級：Domain / 核心領域模型層
+ * 套用模式：Value Objects & Sealed State Models
+ *
+ * 為什麼這樣設計（Why）：
+ * 領域模型保持純粹不可變（@Immutable），不直接耦合 Room Entity 或 Firestore 註解，
+ * 讓 UI 重組最佳化更有效率，並方便 Domain 計算引擎進行單元測試與擴充。
+ */
+
+enum class InstallmentCategory(
+    @StringRes val labelRes: Int,
+    val zhLabel: String,
+    val enLabel: String
+) {
+    ELECTRONICS(R.string.cat_electronics, "3C電子", "Electronics"),
+    APPLIANCES(R.string.cat_appliances, "家電家具", "Home & Appliances"),
+    TRAVEL(R.string.cat_travel, "交通旅遊", "Travel & Transit"),
+    INSURANCE_MEDICAL(R.string.cat_insurance_medical, "保險醫療", "Insurance & Medical"),
+    EDUCATION(R.string.cat_education, "教育進修", "Education"),
+    SHOPPING(R.string.cat_shopping, "購物消費", "Shopping"),
+    OTHER(R.string.cat_other, "其他", "Other");
+
+    companion object {
+        /**
+         * 嘗試精確比對內建分類（Enum 代碼、繁中標籤或英文標籤）；未命中代表為使用者自訂分類。
+         */
+        fun findPresetOrNull(raw: String?): InstallmentCategory? {
+            if (raw.isNullOrBlank()) return null
+            val trimmed = raw.trim()
+            return entries.firstOrNull {
+                it.name.equals(trimmed, ignoreCase = true) ||
+                    it.zhLabel.equals(trimmed, ignoreCase = true) ||
+                    it.enLabel.equals(trimmed, ignoreCase = true)
+            }
+        }
+
+        /**
+         * 正規化寫入資料庫之分類鍵值：內建分類轉成標準 Enum 名稱（確保中英文切換自動翻譯），
+         * 自訂分類則原樣保留並截斷至 40 字元（對齊 firestore.rules）。
+         */
+        fun normalizeForStorage(raw: String?): String {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) return OTHER.name
+            return findPresetOrNull(trimmed)?.name ?: trimmed.take(40)
+        }
+
+        /**
+         * 取得顯示給使用者的分類名稱：內建分類隨語系顯示，自訂分類原樣呈現。
+         */
+        fun displayLabel(raw: String?, isEnglish: Boolean): String {
+            val preset = findPresetOrNull(raw)
+            if (preset != null) {
+                return if (isEnglish) preset.enLabel else preset.zhLabel
+            }
+            val trimmed = raw?.trim().orEmpty()
+            return trimmed.ifEmpty { if (isEnglish) OTHER.enLabel else OTHER.zhLabel }
+        }
+
+        /**
+         * 判斷是否為使用者自訂分類（非內建 7 種預設值）。
+         */
+        fun isCustom(raw: String?): Boolean {
+            val trimmed = raw?.trim().orEmpty()
+            return trimmed.isNotEmpty() && findPresetOrNull(trimmed) == null
+        }
+
+        /**
+         * 判斷兩筆分類字串是否指向相同分類（例如 "ELECTRONICS" 與 "3C電子" 視為同一分類）。
+         */
+        fun isSameCategory(a: String?, b: String?): Boolean =
+            normalizeForStorage(a).equals(normalizeForStorage(b), ignoreCase = true)
+    }
+}
+
+@Immutable
+data class InstallmentItem(
+    val id: String,
+    val itemName: String,
+    val bankName: String,
+    val totalAmount: Long,
+    val totalPeriods: Int,
+    val remainingPeriods: Int,
+    val amountPerPeriod: Long,
+    val firstPeriodAmount: Long = amountPerPeriod,
+    val interestRate: Double = 0.0,
+    val billingDay: Int,
+    val purchaseDate: String,
+    val category: String,
+    val notes: String = "",
+    val reminderEnabled: Boolean = true,
+    val lastAutoSettledCycle: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    val effectiveFirstPeriodAmount: Long
+        get() = if (firstPeriodAmount > 0L) firstPeriodAmount else amountPerPeriod
+
+    val hasDistinctFirstPeriod: Boolean
+        get() = totalPeriods > 1 && effectiveFirstPeriodAmount != amountPerPeriod
+
+    val hasInterest: Boolean
+        get() = interestRate > 0.0001
+
+    val paidPeriods: Int
+        get() = (totalPeriods - remainingPeriods).coerceAtLeast(0)
+
+    /** 本期（下一次扣款）實際應繳金額：若首期尚未繳納則為首期金額，否則為其餘各期金額。 */
+    val currentPeriodAmount: Long
+        get() = paymentAmountAtRemaining(remainingPeriods)
+
+    /** 含利息在內之總應付金額（首期 + 其餘期數總和）。 */
+    val totalPayableAmount: Long
+        get() = when {
+            totalPeriods <= 0 -> totalAmount
+            totalPeriods == 1 -> effectiveFirstPeriodAmount
+            else -> effectiveFirstPeriodAmount + amountPerPeriod * (totalPeriods - 1).toLong()
+        }
+
+    val totalInterestAmount: Long
+        get() = (totalPayableAmount - totalAmount).coerceAtLeast(0L)
+
+    val remainingAmount: Long
+        get() = remainingAmountAt(remainingPeriods)
+
+    val paidAmount: Long
+        get() = (totalPayableAmount - remainingAmount).coerceAtLeast(0L)
+
+    val progressRatio: Float
+        get() = if (totalPeriods <= 0) 1f else (paidPeriods.toFloat() / totalPeriods.toFloat()).coerceIn(0f, 1f)
+
+    val isPaidOff: Boolean get() = remainingPeriods <= 0
+    val isAlmostDone: Boolean get() = remainingPeriods in 1..2
+
+    /** 依剩餘期數精確計算該時間點剩餘應付餘額（若含首期則計入首期金額）。 */
+    fun remainingAmountAt(periodsLeft: Int): Long {
+        if (periodsLeft <= 0) return 0L
+        return if (periodsLeft >= totalPeriods && totalPeriods > 0) {
+            effectiveFirstPeriodAmount + amountPerPeriod * (periodsLeft - 1).toLong()
+        } else {
+            amountPerPeriod * periodsLeft.toLong()
+        }
+    }
+
+    /** 依該時間點剩餘期數回傳當月應繳金額。 */
+    fun paymentAmountAtRemaining(periodsLeft: Int): Long {
+        if (periodsLeft <= 0) return 0L
+        return if (periodsLeft >= totalPeriods && totalPeriods > 0) {
+            effectiveFirstPeriodAmount
+        } else {
+            amountPerPeriod
+        }
+    }
+}
+
+@Immutable
+data class BankSetting(
+    val id: String,
+    val bankName: String,
+    val statementClosingDay: Int,
+    val paymentDueDay: Int,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+enum class LatinFontOption { INTER, VARELA_ROUND }
+
+enum class CjkFontOption { NOTO_SANS_TC, HUNINN }
+
+enum class AppLanguage(val tag: String) {
+    ZH_TW("zh-TW"),
+    EN("en");
+
+    companion object {
+        fun fromTag(tag: String?): AppLanguage =
+            if (tag.equals("en", ignoreCase = true)) EN else ZH_TW
+    }
+}
+
+@Immutable
+data class AppPreferences(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColorEnabled: Boolean = false,
+    val latinFont: LatinFontOption = LatinFontOption.INTER,
+    val cjkFont: CjkFontOption = CjkFontOption.NOTO_SANS_TC,
+    val language: AppLanguage = AppLanguage.ZH_TW,
+    val globalReminderEnabled: Boolean = true,
+    val customCategories: List<String> = emptyList(),
+    val autoCheckUpdates: Boolean = true
+)
+
+enum class LedgerStatusFilter { ALL, ACTIVE, ALMOST_DONE, PAID_OFF }
+
+enum class LedgerSortOption {
+    REMAINING_ASC,
+    REMAINING_DESC,
+    MONTHLY_DESC,
+    BILLING_DAY_ASC,
+    PURCHASE_DATE_DESC
+}
+
+enum class DonutDimension { BANK, CATEGORY, ITEM }
+
+enum class TimelineRange { TWELVE_MONTHS, FULL_HORIZON }
+
+enum class CelebrationMode { NEW_INSTALLMENT, SINGLE_PERIOD, PAID_OFF }
+
+@Immutable
+data class CelebrationEvent(
+    val mode: CelebrationMode,
+    val itemName: String,
+    val bankName: String,
+    val totalPeriods: Int,
+    val paidPeriods: Int,
+    val amountPerPeriod: Long,
+    val totalAmount: Long
+)
+
+@Immutable
+data class DonutSlice(
+    val label: String,
+    val amount: Long,
+    val percentage: Float,
+    val colorIndex: Int
+)
+
+@Immutable
+data class BalancePoint(
+    val monthIndex: Int,
+    val monthLabel: String,
+    val remainingBalance: Long,
+    val monthlyPayment: Long,
+    val milestoneItems: List<String> = emptyList()
+)
+
+@Immutable
+data class BankSummaryRow(
+    val bankName: String,
+    val activeCount: Int,
+    val monthlyDue: Long,
+    val remainingTotal: Long,
+    val statementClosingDay: Int?,
+    val paymentDueDay: Int?
+)
+
+@Immutable
+data class FinancialSummary(
+    val monthlyDueTotal: Long,
+    val remainingDebtTotal: Long,
+    val totalOriginalAmount: Long,
+    val totalPaidAmount: Long,
+    val overallProgress: Float,
+    val estimatedPayoffMonth: String?,
+    val nextMonthFreedAmount: Long,
+    val activeCount: Int,
+    val paidOffCount: Int,
+    val bankSummaryRows: List<BankSummaryRow>
+)
