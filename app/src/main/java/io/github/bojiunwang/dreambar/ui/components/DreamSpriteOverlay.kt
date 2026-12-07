@@ -372,10 +372,10 @@ private fun DreamSpriteWhisperBubble(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (uiState.isStreaming) {
-                            stringResource(R.string.sprite_status_thinking)
-                        } else {
-                            stringResource(lensTitleRes(uiState.activeLens))
+                        text = when {
+                            uiState.isVerifyingSecurity -> stringResource(R.string.sprite_status_verifying_recaptcha)
+                            uiState.isStreaming -> stringResource(R.string.sprite_status_thinking)
+                            else -> stringResource(lensTitleRes(uiState.activeLens))
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
@@ -448,7 +448,11 @@ private fun DreamSpriteWhisperBubble(
                             ) {
                                 SpriteThinkingDots()
                                 Text(
-                                    text = stringResource(R.string.sprite_thinking_deep_hint),
+                                    text = if (uiState.isVerifyingSecurity) {
+                                        stringResource(R.string.sprite_verifying_recaptcha_hint)
+                                    } else {
+                                        stringResource(R.string.sprite_thinking_deep_hint)
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

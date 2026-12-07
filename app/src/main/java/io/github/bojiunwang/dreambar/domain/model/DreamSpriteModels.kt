@@ -207,6 +207,15 @@ interface DreamSpriteAdvisor {
 }
 
 /**
+ * 呼叫 AI 前的 reCAPTCHA / Firebase App Check 安全驗證介面（同一次開啟 App 僅驗證一次直到權杖逾期）。
+ */
+interface SpriteSecurityVerifier {
+    fun isSessionVerified(): Boolean = false
+    suspend fun verifyBeforeAi()
+    fun invalidateSession() = Unit
+}
+
+/**
  * 今日小精靈語錄輪播池儲存介面（一天最多保存 10 句，跨日自動重置）。
  */
 interface SpriteDailyPoolStore {

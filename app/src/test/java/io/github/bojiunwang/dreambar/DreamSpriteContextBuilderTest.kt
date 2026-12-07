@@ -11,7 +11,9 @@ import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
 import io.github.bojiunwang.dreambar.domain.model.SpriteMood
+import io.github.bojiunwang.dreambar.core.AppCheckVerificationException
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
+import io.github.bojiunwang.dreambar.domain.model.SpriteSecurityVerifier
 import io.github.bojiunwang.dreambar.ui.viewmodel.DreamSpriteViewModel
 import io.github.bojiunwang.dreambar.ui.viewmodel.InMemorySpriteDailyPoolStore
 import kotlinx.coroutines.Dispatchers
@@ -197,9 +199,13 @@ class DreamSpriteContextBuilderTest {
         }
         var currentDay = "2026-12-07"
         val store = InMemorySpriteDailyPoolStore()
+        val passVerifier = object : SpriteSecurityVerifier {
+            override suspend fun verifyBeforeAi() = Unit
+        }
         val vm = DreamSpriteViewModel(
             advisor = fakeAdvisor,
             poolStore = store,
+            securityVerifier = passVerifier,
             todayProvider = { currentDay }
         )
         val snap = sampleSnapshot(monthlyBudget = 120_000L)
@@ -256,9 +262,13 @@ class DreamSpriteContextBuilderTest {
                 return "今天剛好是玉山銀行結帳日喔，你超棒的！✨"
             }
         }
+        val passVerifier = object : SpriteSecurityVerifier {
+            override suspend fun verifyBeforeAi() = Unit
+        }
         val vm = DreamSpriteViewModel(
             advisor = fakeAdvisor,
             poolStore = InMemorySpriteDailyPoolStore(),
+            securityVerifier = passVerifier,
             todayProvider = { "2026-12-07" }
         )
         val snap = sampleSnapshot(monthlyBudget = 120_000L)
@@ -356,6 +366,90 @@ class DreamSpriteContextBuilderTest {
         assertTrue(systemEn.contains("Formal, courteous, composed professional financial advisor tone"))
         assertFalse(systemEn.contains("Python script"))
         assertTrue(systemEn.contains("IMMUTABLE APPLICATION SCOPE & SECURITY GUARDRAIL"))
+    }
+
+    @Test
+    fun `viewModel enforces pre-AI reCAPTCHA verification and blocks Gemini call when verification fails`() = runTest {
+        var aiCalls = 0
+        var verifyCalls = 0
+        var allowVerification = false
+        var sessionVerified = false
+        var failAiWithAppCheck = false
+        val fakeAdvisor = object : DreamSpriteAdvisor {
+            override suspend fun streamInsight(
+                snapshot: SpriteLedgerSnapshot,
+                lens: SpriteInsightLens,
+                previousSpeech: String?,
+                onChunk: (String) -> Unit
+            ): String {
+                aiCalls++
+                if (failAiWithAppCheck) {
+                    throw IllegalStateException("Firebase App Check token is invalid (403)")
+                }
+                val reply = "已通過 reCAPTCHA 驗證的深度分析 #$aiCalls ✨"
+                onChunk(reply)
+                return reply
+            }
+        }
+        val fakeVerifier = object : SpriteSecurityVerifier {
+            override fun isSessionVerified(): Boolean = sessionVerified
+            override suspend fun verifyBeforeAi() {
+                verifyCalls++
+                if (!allowVerification) {
+                    sessionVerified = false
+                    throw AppCheckVerificationException("reCAPTCHA token rejected")
+                }
+                sessionVerified = true
+            }
+            override fun invalidateSession() {
+                sessionVerified = false
+            }
+        }
+        val vm = DreamSpriteViewModel(
+            advisor = fakeAdvisor,
+            poolStore = InMemorySpriteDailyPoolStore(),
+            securityVerifier = fakeVerifier,
+            todayProvider = { "2026-12-07" }
+        )
+        val snap = sampleSnapshot()
+
+        // 1. 驗證失敗：絕不能呼叫 Gemini AI
+        vm.onSpriteTapped(snap)
+        advanceUntilIdle()
+        assertEquals(1, verifyCalls)
+        assertEquals(0, aiCalls)
+        assertFalse(vm.uiState.value.isVerifyingSecurity)
+        assertFalse(vm.uiState.value.isStreaming)
+        assertTrue(vm.uiState.value.errorMessage.orEmpty().contains("reCAPTCHA"))
+
+        // 2. 驗證通過後重試：正常呼叫 Gemini AI 並記錄本次 App 期間已驗證
+        allowVerification = true
+        vm.retryCurrentInsight(snap)
+        advanceUntilIdle()
+        assertEquals(2, verifyCalls)
+        assertEquals(1, aiCalls)
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals("已通過 reCAPTCHA 驗證的深度分析 #1 ✨", vm.uiState.value.speechText)
+
+        // 3. 同一次開啟 App 內再次請求下一句：免重複驗證，直接呼叫 AI
+        vm.requestNextWhisper(snap)
+        advanceUntilIdle()
+        assertEquals(2, verifyCalls)
+        assertEquals(2, aiCalls)
+        assertEquals("已通過 reCAPTCHA 驗證的深度分析 #2 ✨", vm.uiState.value.speechText)
+
+        // 4. 若後續 AI 回傳 App Check 403 錯誤：清除快取，下次重試自動重新驗證
+        failAiWithAppCheck = true
+        vm.requestNextWhisper(snap)
+        advanceUntilIdle()
+        assertEquals(2, verifyCalls)
+        assertFalse(sessionVerified)
+
+        failAiWithAppCheck = false
+        vm.retryCurrentInsight(snap)
+        advanceUntilIdle()
+        assertEquals(3, verifyCalls)
+        assertNull(vm.uiState.value.errorMessage)
     }
 }
 

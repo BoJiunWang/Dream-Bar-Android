@@ -440,4 +440,6 @@
     <string name="sprite_style_error_too_long">自訂語氣最多 %1$d 字喔，請精簡描述。</string>
     <string name="sprite_style_error_injection">偵測到試圖覆寫系統規則的語句，已拒絕儲存。</string>
     <string name="sprite_style_error_offtopic">僅限設定本 App 帳務分析語氣，禁止要求寫程式、翻譯或一般問答。</string>
+    <string name="sprite_status_verifying_recaptcha">reCAPTCHA 安全驗證中…</string>
+    <string name="sprite_verifying_recaptcha_hint">正在透過 reCAPTCHA 確認安全權杖，驗證通過後立刻召喚小精靈…</string>
 </resources>
