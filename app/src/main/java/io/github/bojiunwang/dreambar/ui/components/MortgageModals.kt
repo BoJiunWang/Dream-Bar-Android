@@ -446,26 +446,26 @@ fun MortgageFormDialog(
                     onClick = {
                         val validPrincipal = parsedPrincipal != null && parsedPrincipal in 1L..MortgageAmortizationEngine.MAX_PRINCIPAL
                         val validYears = parsedYears != null && parsedYears in 1..40
-                        val validGrace = validYears && parsedGraceYears in 0..10 && parsedGraceYears < (parsedYears ?: 1)
+                        val validGrace = validYears && parsedGraceYears in 0..10 && parsedGraceYears < parsedYears
                         val validRate = parsedRate != null && parsedRate in 0.0..30.0
                         val validDay = parsedPaymentDay != null && parsedPaymentDay in 1..31
                         if (loanName.isBlank() || bankName.isBlank() || !validPrincipal || !validYears || !validGrace || !validRate || !validDay) {
                             showValidationError = true
                             return@ExpressiveButton
                         }
-                        val totalMonths = parsedYears!! * 12
+                        val totalMonths = parsedYears * 12
                         val graceMonths = parsedGraceYears * 12
                         val result = MortgageLoan(
                             id = initialLoan?.id.orEmpty(),
                             loanName = loanName.trim(),
                             bankName = bankName.trim(),
-                            principalAmount = parsedPrincipal!!,
+                            principalAmount = parsedPrincipal,
                             totalMonths = totalMonths,
                             gracePeriodMonths = graceMonths,
                             repaymentMethod = method,
                             startDate = startDate.trim().ifBlank { todayStr },
-                            paymentDay = parsedPaymentDay!!,
-                            initialAnnualRate = parsedRate!!,
+                            paymentDay = parsedPaymentDay,
+                            initialAnnualRate = parsedRate,
                             rateSegments = initialLoan?.rateSegments.orEmpty(),
                             prepayments = initialLoan?.prepayments.orEmpty(),
                             paymentOverrides = initialLoan?.paymentOverrides.orEmpty(),
