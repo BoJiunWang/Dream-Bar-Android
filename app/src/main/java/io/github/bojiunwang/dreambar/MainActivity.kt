@@ -93,14 +93,19 @@ import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
 import io.github.bojiunwang.dreambar.data.remote.FirestoreLedgerDataSource
+import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.repository.HybridLedgerRepository
+import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
+import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.system.ReminderScheduler
 import io.github.bojiunwang.dreambar.ui.components.AppUpdateDialog
 import io.github.bojiunwang.dreambar.ui.components.BankSettingsDialog
+import io.github.bojiunwang.dreambar.ui.components.DreamSpriteOverlay
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveFab
 import io.github.bojiunwang.dreambar.ui.components.InstallmentFormDialog
 import io.github.bojiunwang.dreambar.ui.components.MortgageDetailDialog
@@ -115,6 +120,7 @@ import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreambar.ui.screens.MortgageScreen
 import io.github.bojiunwang.dreambar.ui.screens.ToolsSettingsScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
+import io.github.bojiunwang.dreambar.ui.viewmodel.DreamSpriteViewModel
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -346,8 +352,15 @@ private fun InstallmentLedgerRoot(
                     }
                 }
             )
+            val dreamSpriteViewModel: DreamSpriteViewModel = viewModel(
+                key = "dream_sprite_${uid ?: "guest"}",
+                factory = viewModelFactory {
+                    initializer { DreamSpriteViewModel(poolStore = preferencesRepository) }
+                }
+            )
             MainAppScaffold(
                 ledgerViewModel = ledgerViewModel,
+                dreamSpriteViewModel = dreamSpriteViewModel,
                 userEmail = currentUser?.email,
                 userName = currentUser?.displayName,
                 isSignedIn = currentUser != null,
@@ -397,6 +410,7 @@ private fun InstallmentLedgerRoot(
 @Composable
 private fun MainAppScaffold(
     ledgerViewModel: LedgerViewModel,
+    dreamSpriteViewModel: DreamSpriteViewModel,
     userEmail: String?,
     userName: String?,
     isSignedIn: Boolean,
@@ -415,6 +429,47 @@ private fun MainAppScaffold(
     val updateState by ledgerViewModel.updateState.collectAsStateWithLifecycle()
     val showUpdateDialog by ledgerViewModel.showUpdateDialog.collectAsStateWithLifecycle()
     val inAppUpdateState by ledgerViewModel.inAppUpdateState.collectAsStateWithLifecycle()
+    val spritePromptSyncState by ledgerViewModel.spritePromptSyncState.collectAsStateWithLifecycle()
+    val spriteUiState by dreamSpriteViewModel.uiState.collectAsStateWithLifecycle()
+
+    val activePromptConfig = remember(preferences.spritePromptConfigJson) {
+        preferences.spritePromptConfigJson?.let { SpritePromptConfig.fromJsonString(it) }
+    }
+
+    // 獨立計算純分期摘要，並帶入銀行設定、自訂語氣風格與遠端 Prompt，避免重複加總房貸同時讓小精靈掌握結帳／繳款日與逐銀行欠款
+    val spriteSnapshot = remember(
+        uiState.installments,
+        uiState.bankSettings,
+        uiState.mortgagePortfolio,
+        preferences.monthlyIncomeBudget,
+        preferences.language,
+        activePromptConfig,
+        preferences.spriteVoiceStyle,
+        preferences.customSpriteStyleNote
+    ) {
+        val installmentOnlySummary = FinancialSummaryCalculator.calculateSummary(
+            items = uiState.installments,
+            bankSettings = uiState.bankSettings,
+            includeMortgages = false
+        )
+        SpriteLedgerSnapshot(
+            installmentMonthlyDue = installmentOnlySummary.monthlyDueTotal,
+            installmentRemainingDebt = installmentOnlySummary.remainingDebtTotal,
+            installmentActiveCount = installmentOnlySummary.activeCount,
+            installmentPaidOffCount = installmentOnlySummary.paidOffCount,
+            installmentOverallProgress = installmentOnlySummary.overallProgress,
+            installmentNextMonthFreed = installmentOnlySummary.nextMonthFreedAmount,
+            installmentEstimatedPayoffMonth = installmentOnlySummary.estimatedPayoffMonth,
+            activeInstallments = uiState.installments.filter { !it.isPaidOff },
+            bankSettings = uiState.bankSettings,
+            mortgagePortfolio = uiState.mortgagePortfolio,
+            monthlyIncomeBudget = preferences.monthlyIncomeBudget,
+            language = preferences.language,
+            promptConfig = activePromptConfig,
+            voiceStyle = preferences.spriteVoiceStyle,
+            customStyleNote = preferences.customSpriteStyleNote
+        )
+    }
 
     val isEnglish = preferences.language == AppLanguage.EN
 
@@ -423,6 +478,14 @@ private fun MainAppScaffold(
         if (!hasCheckedUpdatesOnLaunch && preferences.autoCheckUpdates) {
             hasCheckedUpdatesOnLaunch = true
             ledgerViewModel.checkForAppUpdate(silent = true)
+        }
+    }
+
+    var hasSyncedSpritePromptOnLaunch by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(preferences.autoUpdateSpritePrompt) {
+        if (!hasSyncedSpritePromptOnLaunch && preferences.autoUpdateSpritePrompt) {
+            hasSyncedSpritePromptOnLaunch = true
+            ledgerViewModel.syncSpritePrompt(silent = true)
         }
     }
 
@@ -729,6 +792,42 @@ private fun MainAppScaffold(
                                 onImportMortgages = { loans ->
                                     ledgerViewModel.importMortgages(loans) {}
                                 },
+                                onDreamSpriteToggle = ledgerViewModel::setDreamSpriteEnabled,
+                                onMonthlyIncomeBudgetSave = ledgerViewModel::setMonthlyIncomeBudget,
+                                spritePromptSyncState = spritePromptSyncState,
+                                onAutoUpdateSpritePromptToggle = ledgerViewModel::setAutoUpdateSpritePrompt,
+                                onSyncSpritePromptClick = {
+                                    ledgerViewModel.syncSpritePrompt(silent = false) { syncResult ->
+                                        val toast = when (syncResult) {
+                                            is SpritePromptSyncState.Updated -> context.getString(
+                                                R.string.sprite_prompt_updated_toast,
+                                                syncResult.config.version
+                                            )
+                                            is SpritePromptSyncState.UpToDate -> context.getString(
+                                                R.string.sprite_prompt_uptodate_toast,
+                                                syncResult.version
+                                            )
+                                            is SpritePromptSyncState.Error -> context.getString(
+                                                R.string.sprite_prompt_error_toast,
+                                                syncResult.detail
+                                            )
+                                            else -> null
+                                        }
+                                        if (toast != null) {
+                                            scope.launch { snackbarHostState.showSnackbar(toast) }
+                                        }
+                                    }
+                                },
+                                onResetSpritePromptClick = {
+                                    ledgerViewModel.resetSpritePromptToDefault()
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.sprite_prompt_reset_toast)
+                                        )
+                                    }
+                                },
+                                onSpriteVoiceStyleChange = ledgerViewModel::setSpriteVoiceStyle,
+                                onSaveCustomSpriteStyleNote = ledgerViewModel::saveCustomSpriteStyleNote,
                                 onShowMessage = { msg ->
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
                                 }
@@ -738,6 +837,28 @@ private fun MainAppScaffold(
                 }
             }
         }
+
+        // 圓夢小精靈可拖曳懸浮層與「一點即說深度財務解析泡泡框」（每日最多 10 句輪播）
+        DreamSpriteOverlay(
+            uiState = spriteUiState,
+            snapshot = spriteSnapshot,
+            enabled = preferences.dreamSpriteEnabled,
+            onSpriteTapped = { dreamSpriteViewModel.onSpriteTapped(spriteSnapshot) },
+            onCloseBubble = dreamSpriteViewModel::closeBubble,
+            onSelectLens = { lens -> dreamSpriteViewModel.selectLens(lens, spriteSnapshot) },
+            onRequestNextWhisper = { dreamSpriteViewModel.requestNextWhisper(spriteSnapshot) },
+            onPreviousWhisper = { dreamSpriteViewModel.showPreviousWhisper(spriteSnapshot) },
+            onNextCachedWhisper = { dreamSpriteViewModel.showNextCachedWhisper(spriteSnapshot) },
+            onRetryInsight = { dreamSpriteViewModel.retryCurrentInsight(spriteSnapshot) },
+            onSaveMonthlyBudget = { budget ->
+                ledgerViewModel.setMonthlyIncomeBudget(budget)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.sprite_settings_budget_saved)
+                    )
+                }
+            }
+        )
     }
 
     if (showInstallmentForm) {

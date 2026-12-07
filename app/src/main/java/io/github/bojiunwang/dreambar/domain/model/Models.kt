@@ -194,7 +194,13 @@ data class AppPreferences(
     val globalReminderEnabled: Boolean = true,
     val customCategories: List<String> = emptyList(),
     val autoCheckUpdates: Boolean = true,
-    val includeMortgagesInDashboard: Boolean = false
+    val includeMortgagesInDashboard: Boolean = false,
+    val monthlyIncomeBudget: Long? = null,
+    val dreamSpriteEnabled: Boolean = true,
+    val autoUpdateSpritePrompt: Boolean = true,
+    val spritePromptConfigJson: String? = null,
+    val spriteVoiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
+    val customSpriteStyleNote: String = ""
 )
 
 enum class LedgerStatusFilter { ALL, ACTIVE, ALMOST_DONE, PAID_OFF }

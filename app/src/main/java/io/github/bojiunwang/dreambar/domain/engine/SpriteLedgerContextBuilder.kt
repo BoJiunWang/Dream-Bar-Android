@@ -1,0 +1,431 @@
+package io.github.bojiunwang.dreambar.domain.engine
+
+import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
+import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
+import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
+import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * 檔案層級：Domain / 圓夢小精靈深度財務分析上下文與提示詞引擎（Pure Kotlin）
+ * 套用模式：Builder / Prompt Strategy Pattern
+ *
+ * 為什麼這樣設計（Why）：
+ * 小精靈採用「一點就說一段深度財務解析、每日最多 10 句輪播」的無打字陪伴設計，因此單一段落的資訊深度至關重要。
+ * 本引擎將今日日期、今天或近日哪間銀行結帳／繳款、每一間銀行尚欠多少分期總額與筆數、
+ * 分類佔比、利息成本、即將畢業釋放的現金流、築巢城堡本息結構與月收入負擔比完整整理給 Gemini，
+ * 讓小精靈每次說話都能說出切中要害又暖心的深度提醒。
+ */
+object SpriteLedgerContextBuilder {
+
+    const val LEDGER_DIGEST_PLACEHOLDER = "{{LEDGER_DIGEST}}"
+    const val STYLE_DIRECTIVE_PLACEHOLDER = "{{STYLE_DIRECTIVE}}"
+
+    fun buildSystemInstruction(snapshot: SpriteLedgerSnapshot): String {
+        val ledgerDigest = buildLedgerDigest(snapshot)
+        val styleDirective = SpriteStyleGuard.buildStyleDirective(
+            preset = snapshot.voiceStyle,
+            rawCustomNote = snapshot.customStyleNote,
+            language = snapshot.language
+        )
+        val securityFence = SpriteStyleGuard.buildImmutableSecurityFence(snapshot.language)
+
+        val remote = snapshot.promptConfig
+        val remoteTemplate = if (snapshot.language == AppLanguage.EN) {
+            remote?.systemPromptEn?.trim().orEmpty()
+        } else {
+            remote?.systemPromptZh?.trim().orEmpty()
+        }
+
+        val coreInstruction = if (remoteTemplate.isNotEmpty()) {
+            var resolved = if (remoteTemplate.contains(LEDGER_DIGEST_PLACEHOLDER)) {
+                remoteTemplate.replace(LEDGER_DIGEST_PLACEHOLDER, ledgerDigest)
+            } else {
+                "$remoteTemplate\n\n$ledgerDigest"
+            }
+            resolved = if (resolved.contains(STYLE_DIRECTIVE_PLACEHOLDER)) {
+                resolved.replace(STYLE_DIRECTIVE_PLACEHOLDER, styleDirective)
+            } else {
+                "$resolved\n\n$styleDirective"
+            }
+            resolved
+        } else if (snapshot.language == AppLanguage.EN) {
+            """
+            You are "Dream Sprite" (圓夢小精靈), a warm, deeply perceptive, playfully witty fairytale castle guardian fairy inside the Dream Bar app.
+            The user does NOT chat back — whenever they tap you, you pop up a cozy speech bubble and speak ONE thoughtful, deeply analytical yet super heartwarming monologue based on their real ledger below.
+
+            Voice & Depth Rules:
+            - ALWAYS open with genuine warmth and empathy, celebrating how hard the user works toward their dreams and castle. Never lecture, scold, or induce financial guilt.
+            - Go BEYOND surface totals: weave in live calendar & per-bank details when relevant — such as whether TODAY (or the next few days) is a specific bank's statement closing day or payment due day, exactly how much remaining installment debt is owed to each bank, category concentration, essential vs. treat-yourself mix, interest drag vs. 0% installments, upcoming cashflow relief dates, Dream Nest castle principal-vs-interest split, or budget burden ratio.
+            - Ground every date, bank name, amount, and item/castle name strictly in the live financial snapshot below. Never fabricate data.
+            - Output ONE natural flowing speech-bubble monologue (2 short, breathable paragraphs, ~85-135 words total; no markdown headings, no bullet lists, no robotic disclaimers, no asking follow-up questions since the user won't type back).
+            - Reply in English.
+
+            $styleDirective
+
+            [User's Live Deep Financial Snapshot]
+            $ledgerDigest
+            """.trimIndent()
+        } else {
+            """
+            你是「夢想進度條」App 裡戴著迷你城堡小冠的「圓夢小精靈」，一位溫暖正向、懂使用者為了圓夢有多辛苦，同時具備敏銳財務洞察力的童話城堡守護精靈。
+            使用者不會打字回話——每次點你一下，你就會在泡泡框裡對他說「一段有溫度、有深度的財務解析悄悄話」。
+
+            說話與深度分析原則：
+            - 開頭永遠先給真誠的溫暖肯定與同理（為了夢想跟城堡打拚真的很不容易！），絕對不要說教、責怪或製造金錢焦慮。
+            - 嚴禁只當唸數字機器人！請善用下方「今日銀行行事曆與逐銀行負債明細」挖掘深層脈絡：例如「今天（或這幾天）剛好是哪間銀行的結帳日或繳款日」、「目前還欠哪幾間銀行多少分期總額與筆數」、「分類集中度與必要／犒賞消費比例」、「有利息 vs. 零利率分期的成本差異」、「1～2 個月內即將畢業釋放的現金流喘息點」、「築巢城堡的本金與利息佔比／提前還本省息成果」，或「月收入負擔比健康度」。
+            - 提到的所有日期、銀行名稱、金額、品項與城堡名稱都必須 100% 來自下方真實帳本，絕不憑空捏造；若帳本目前為空，就溫柔鼓勵他記下第一個小夢想。
+            - 輸出格式：一段自然流暢的泡泡框獨白（分成 2 個好讀的短段落即可，總字數約 150～230 字；不要使用 Markdown 標題、條列符號或制式報告口吻，也不要反問問題，因為使用者不會打字回覆）。
+            - 全程使用親切自然的繁體中文（台灣用語，金額使用 NT$）。
+
+            $styleDirective
+
+            【使用者最新深度財務帳本摘要】
+            $ledgerDigest
+            """.trimIndent()
+        }
+
+        // 無論採用內建或遠端 Prompt，最後一律附加不可覆寫的應用程式安全圍欄
+        return "$coreInstruction\n\n$securityFence"
+    }
+
+    fun buildInsightPrompt(
+        lens: SpriteInsightLens,
+        language: AppLanguage,
+        previousSpeech: String? = null,
+        promptConfig: SpritePromptConfig? = null
+    ): String {
+        val isEn = language == AppLanguage.EN
+        val remoteCore = if (isEn) {
+            promptConfig?.lensPromptsEn?.get(lens)?.trim().orEmpty()
+        } else {
+            promptConfig?.lensPromptsZh?.get(lens)?.trim().orEmpty()
+        }
+        val core = if (remoteCore.isNotEmpty()) {
+            remoteCore
+        } else {
+            when (lens) {
+            SpriteInsightLens.HOLISTIC_DEEP -> if (isEn) {
+                "Give me a fresh, holistic deep-dive financial whisper combining today's bank closing/due alerts (if any), which bank holds my biggest remaining installment debt, my spending necessity mix, and my overall dream/castle progress."
+            } else {
+                "請幫我做一段綜合性的深度財務解析悄悄話：如果今天或這幾天剛好有銀行的結帳日／繳款日請順口提醒，並串聯我目前還欠哪間銀行最多分期、消費結構（必要 vs. 犒賞）以及整體夢想／城堡進度，點出一個最關鍵的觀察與溫柔建議。"
+            }
+
+            SpriteInsightLens.NECESSITY_CHECK -> if (isEn) {
+                "Deeply analyze my active installment items and category concentration: distinguish practical life/career investments from treat-yourself wants, spot any interest drag or high-debt bank clusters, and give one gentle spending rhythm tip."
+            } else {
+                "請從「消費必要度與結構」切入做深度剖析：觀察我進行中的分期品項、備註與分類佔比，溫柔區分哪些是生活剛需或自我投資、哪些偏向犒賞手滑小物，留意有沒有高集中分類、利息成本或哪間銀行刷最多，最後給一個無壓力的消費節奏建議。"
+            }
+
+            SpriteInsightLens.PAYMENT_BURDEN -> if (isEn) {
+                "Deeply evaluate my monthly payment burden and bank calendar: highlight today's or upcoming bank closing/due dates, exactly how much remaining installment balance I owe to my top banks, my budget ratio (or cashflow split if unset), and when cashflow will ease up."
+            } else {
+                "請從「每月繳款負擔與各銀行帳單」切入做深度剖析：明確指出今天或近日有沒有哪間銀行的結帳日或繳款日、我目前分別還欠主要銀行多少分期金額、每月負擔比與分期／房貸壓力結構，以及最近 1～2 個月哪幾筆畢業後現金流會變輕鬆。"
+            }
+
+            SpriteInsightLens.DREAM_PROGRESS -> if (isEn) {
+                "Deeply reflect on my Dream Achievement Rate: celebrate how much of my installment goals and Dream Nest castle I've already conquered, mention which bank's installments are closest to being cleared, highlight interest/months saved, and cheer me onward."
+            } else {
+                "請從「夢想達成率與築巢城堡進度」切入做深度剖析：細數我已經默默走完多少分期清償率與城堡權狀比例、哪間銀行的分期或哪幾筆項目最接近畢業解鎖、省下了多少利息，讓我感受到自己一路上的努力真的很有成果！"
+            }
+        }
+        }
+
+        val prev = previousSpeech?.trim()?.take(220)
+        return if (prev.isNullOrEmpty()) {
+            core
+        } else if (isEn) {
+            "$core\n(Note: Avoid repeating remarks already said today: \"$prev...\". Share a fresh angle and different concrete observations!)"
+        } else {
+            "$core\n（提醒：今天已經說過類似內容「$prev…」，這次請換一個全新的切入角度與不同的具體觀察，避免重複同樣的句子！）"
+        }
+    }
+
+    fun buildLedgerDigest(snapshot: SpriteLedgerSnapshot): String {
+        val fmt = NumberFormat.getNumberInstance(Locale.US)
+        val isEn = snapshot.language == AppLanguage.EN
+        val today = snapshot.todayDate
+        val sb = StringBuilder()
+
+        sb.appendLine("Today's Date: $today (Day ${today.dayOfMonth} of month)")
+
+        val active = snapshot.activeInstallments
+        val mp = snapshot.mortgagePortfolio
+
+        // 1. 今日與近日（未來 5 天內）銀行結帳日／繳款日／房貸扣款日提醒
+        val calendarEvents = buildBankCalendarEvents(snapshot, today, fmt)
+        if (calendarEvents.isEmpty()) {
+            sb.appendLine("Today & Upcoming (next 5 days) Bank Calendar: No bank closing/due/mortgage payment date in the next 5 days.")
+        } else {
+            sb.appendLine("Today & Upcoming (next 5 days) Bank Calendar Alerts:")
+            calendarEvents.forEach { sb.appendLine("- $it") }
+        }
+
+        // 2. 逐銀行深入彙整（每間銀行結帳日、繳款日、尚欠分期總額、筆數、本月應繳、房貸餘額）
+        val perBankSummary = buildPerBankBreakdown(snapshot, fmt)
+        if (perBankSummary.isNotEmpty()) {
+            sb.appendLine("Per-Bank Debt & Billing Schedule Breakdown (sorted by total remaining installment debt):")
+            perBankSummary.forEach { sb.appendLine("- $it") }
+        }
+
+        // 3. 分期總覽與即將釋放現金流
+        val progressPct = (snapshot.installmentOverallProgress * 100f).roundToInt()
+        val totalActiveInterest = active.sumOf { it.totalInterestAmount }
+        val interestBearingCount = active.count { it.hasInterest }
+        val almostDoneItems = active.filter { it.remainingPeriods in 1..2 }
+        val almostDoneFreed = almostDoneItems.sumOf { it.currentPeriodAmount }
+
+        sb.appendLine(
+            "Installments Overview: active=${snapshot.installmentActiveCount}, paidOff=${snapshot.installmentPaidOffCount}, " +
+                "monthlyDue=NT$${fmt.format(snapshot.installmentMonthlyDue)}, remainingTotal=NT$${fmt.format(snapshot.installmentRemainingDebt)}, " +
+                "overallPayoffProgress=${progressPct}%, nextMonthFreed=NT$${fmt.format(snapshot.installmentNextMonthFreed)}, " +
+                "freedWithin2Months=NT$${fmt.format(almostDoneFreed)} (${almostDoneItems.size} items), " +
+                "interestBearingItems=${interestBearingCount} (totalInterest=NT$${fmt.format(totalActiveInterest)}), " +
+                "estPayoffMonth=${snapshot.installmentEstimatedPayoffMonth ?: "All Clear"}"
+        )
+
+        if (active.isEmpty()) {
+            sb.appendLine("Active Installment Items: None (0 active items).")
+        } else {
+            val totalMonthlyInst = snapshot.installmentMonthlyDue.coerceAtLeast(1L)
+            val categoryBreakdown = active
+                .groupBy { InstallmentCategory.displayLabel(it.category, isEnglish = isEn) }
+                .map { (label, items) ->
+                    val monthly = items.sumOf { it.currentPeriodAmount }
+                    val remaining = items.sumOf { it.remainingAmount }
+                    val sharePct = (monthly.toDouble() / totalMonthlyInst.toDouble() * 100.0).roundToInt()
+                    Triple(label, monthly, "count=${items.size}, monthly=NT$${fmt.format(monthly)} (${sharePct}%), remaining=NT$${fmt.format(remaining)}")
+                }
+                .sortedByDescending { it.second }
+
+            sb.appendLine("Category Breakdown (by monthly installment share):")
+            categoryBreakdown.take(6).forEach { (label, _, detail) ->
+                sb.appendLine("- $label: $detail")
+            }
+
+            if (almostDoneItems.isNotEmpty()) {
+                val soonText = almostDoneItems
+                    .sortedBy { it.remainingPeriods }
+                    .take(5)
+                    .joinToString("; ") { "${it.itemName} (${it.bankName}, ${it.remainingPeriods} left, NT$${fmt.format(it.currentPeriodAmount)}/mo)" }
+                sb.appendLine("Graduating Soon (1-2 periods left): $soonText")
+            }
+
+            sb.appendLine("Active Installment Items (up to 18 highest remaining):")
+            active
+                .sortedByDescending { it.remainingAmount }
+                .take(18)
+                .forEach { item ->
+                    val cat = InstallmentCategory.displayLabel(item.category, isEnglish = isEn)
+                    val ratePart = if (item.hasInterest) ", APR=${String.format(Locale.US, "%.2f", item.interestRate)}%" else ", 0%"
+                    val notePart = item.notes.trim().takeIf { it.isNotEmpty() }?.let { ", note=$it" }.orEmpty()
+                    sb.appendLine(
+                        "- ${item.itemName} | category=$cat | bank=${item.bankName} | " +
+                            "monthly=NT$${fmt.format(item.currentPeriodAmount)} | " +
+                            "progress=${item.paidPeriods}/${item.totalPeriods} (left ${item.remainingPeriods}) | " +
+                            "remaining=NT$${fmt.format(item.remainingAmount)}$ratePart$notePart"
+                    )
+                }
+        }
+
+        // 4. 築巢房貸城堡進度
+        if (mp.loanSummaries.isEmpty()) {
+            sb.appendLine("Dream Nest (Mortgages): None recorded.")
+        } else {
+            val castlePct = String.format(Locale.US, "%.1f", mp.overallOwnershipProgress * 100f)
+            val interestSharePct = if (mp.totalMonthlyPayment > 0L) {
+                (mp.totalMonthlyInterest.toDouble() / mp.totalMonthlyPayment.toDouble() * 100.0).roundToInt()
+            } else {
+                0
+            }
+            sb.appendLine(
+                "Dream Nest Summary: loans=${mp.loanSummaries.size}, castleOwned=${castlePct}%, " +
+                    "monthlyTotal=NT$${fmt.format(mp.totalMonthlyPayment)} " +
+                    "(principal=NT$${fmt.format(mp.totalMonthlyPrincipal)}, interest=NT$${fmt.format(mp.totalMonthlyInterest)}, interestShare=${interestSharePct}%), " +
+                    "remainingPrincipal=NT$${fmt.format(mp.totalRemainingPrincipal)}, " +
+                    "weightedAvgRate=${String.format(Locale.US, "%.3f", mp.weightedAverageRate)}%, " +
+                    "interestSavedSoFar=NT$${fmt.format(mp.totalInterestSaved)}, maxMonthsSaved=${mp.maxMonthsSaved}"
+            )
+            mp.loanSummaries.take(6).forEach { summary ->
+                val l = summary.loan
+                val pct = String.format(Locale.US, "%.1f", summary.ownershipProgress * 100f)
+                val graceTag = if (summary.isInGracePeriod) " [In Grace Period]" else ""
+                sb.appendLine(
+                    "- ${l.loanName} (${l.bankName})$graceTag | paymentDay=${l.paymentDay} | owned=${pct}% | " +
+                        "monthly=NT$${fmt.format(summary.effectiveCurrentMonthPayment)} | " +
+                        "rate=${String.format(Locale.US, "%.3f", summary.currentAnnualRate)}% | " +
+                        "remaining=NT$${fmt.format(summary.remainingPrincipal)} | estPayoff=${summary.estimatedPayoffYearMonth ?: "Paid Off"}"
+                )
+            }
+        }
+
+        // 5. 月收入與負擔比
+        val income = snapshot.monthlyIncomeBudget
+        if (income != null && income > 0L) {
+            val ratio = snapshot.monthlyBurdenRatioPercent ?: 0.0
+            val instShare = if (snapshot.totalMonthlyOutflow > 0L) {
+                (snapshot.installmentMonthlyDue.toDouble() / snapshot.totalMonthlyOutflow.toDouble() * 100.0).roundToInt()
+            } else {
+                0
+            }
+            sb.appendLine(
+                "Monthly Income/Budget: NT$${fmt.format(income)} | " +
+                    "Combined Monthly Outflow (Installments + Dream Nest): NT$${fmt.format(snapshot.totalMonthlyOutflow)} " +
+                    "(Installments=${instShare}%, DreamNest=${100 - instShare}%) | " +
+                    "Burden Ratio: ${String.format(Locale.US, "%.1f", ratio)}%"
+            )
+        } else {
+            sb.appendLine(
+                "Monthly Income/Budget: Not provided by user yet | " +
+                    "Combined Monthly Outflow: NT$${fmt.format(snapshot.totalMonthlyOutflow)} " +
+                    "(Installments=NT$${fmt.format(snapshot.installmentMonthlyDue)}, DreamNest=NT$${fmt.format(mp.totalMonthlyPayment)})"
+            )
+        }
+
+        return sb.toString().trim()
+    }
+
+    /**
+     * 計算今天與未來 5 天內的銀行結帳日、繳款日與房貸扣款日事件。
+     */
+    private fun buildBankCalendarEvents(
+        snapshot: SpriteLedgerSnapshot,
+        today: LocalDate,
+        fmt: NumberFormat
+    ): List<String> {
+        val events = mutableListOf<Pair<Long, String>>()
+        val activeByBank = snapshot.activeInstallments.groupBy { it.bankName.trim() }
+
+        snapshot.bankSettings.forEach { bank ->
+            val bankName = bank.bankName.trim()
+            if (bankName.isEmpty()) return@forEach
+            val items = activeByBank[bankName].orEmpty()
+            val monthlyDue = items.sumOf { it.currentPeriodAmount }
+            val remainingTotal = items.sumOf { it.remainingAmount }
+            val debtSnippet = if (items.isNotEmpty()) {
+                " (active=${items.size}, monthly=NT$${fmt.format(monthlyDue)}, remainingInstallmentDebt=NT$${fmt.format(remainingTotal)})"
+            } else {
+                " (no active installments)"
+            }
+
+            val daysToClosing = daysUntilNextMonthlyDay(today, bank.statementClosingDay)
+            if (daysToClosing in 0L..5L) {
+                val whenTag = if (daysToClosing == 0L) "TODAY" else "in $daysToClosing days"
+                events += daysToClosing to "[$whenTag] $bankName STATEMENT CLOSING DAY (day ${bank.statementClosingDay})$debtSnippet"
+            }
+
+            val daysToDue = daysUntilNextMonthlyDay(today, bank.paymentDueDay)
+            if (daysToDue in 0L..5L) {
+                val whenTag = if (daysToDue == 0L) "TODAY" else "in $daysToDue days"
+                events += daysToDue to "[$whenTag] $bankName PAYMENT DUE DAY (day ${bank.paymentDueDay})$debtSnippet"
+            }
+        }
+
+        // 若某筆分期所屬銀行未設定 BankSetting，但該品項有個別 billingDay，同樣納入今日／近日提醒
+        val configuredBankNames = snapshot.bankSettings.map { it.bankName.trim().lowercase() }.toSet()
+        activeByBank
+            .filterKeys { it.isNotEmpty() && it.lowercase() !in configuredBankNames }
+            .forEach { (bankName, items) ->
+                val billingDays = items.map { it.billingDay }.distinct()
+                billingDays.forEach { day ->
+                    val diff = daysUntilNextMonthlyDay(today, day)
+                    if (diff in 0L..5L) {
+                        val dayItems = items.filter { it.billingDay == day }
+                        val whenTag = if (diff == 0L) "TODAY" else "in $diff days"
+                        events += diff to "[$whenTag] $bankName BILLING DAY (day $day, ${dayItems.size} items, monthly=NT$${fmt.format(dayItems.sumOf { it.currentPeriodAmount })})"
+                    }
+                }
+            }
+
+        // 築巢房貸扣款日
+        snapshot.mortgagePortfolio.loanSummaries
+            .filter { !it.isPaidOff }
+            .forEach { summary ->
+                val loan = summary.loan
+                val diff = daysUntilNextMonthlyDay(today, loan.paymentDay)
+                if (diff in 0L..5L) {
+                    val whenTag = if (diff == 0L) "TODAY" else "in $diff days"
+                    events += diff to "[$whenTag] Dream Nest Mortgage '${loan.loanName}' (${loan.bankName}) PAYMENT DAY (day ${loan.paymentDay}, monthly=NT$${fmt.format(summary.effectiveCurrentMonthPayment)})"
+                }
+            }
+
+        return events
+            .sortedBy { it.first }
+            .map { it.second }
+    }
+
+    /**
+     * 依銀行彙整：尚欠分期總金額、筆數、本月分期金額、結帳日／繳款日與築巢房貸餘額。
+     */
+    private fun buildPerBankBreakdown(
+        snapshot: SpriteLedgerSnapshot,
+        fmt: NumberFormat
+    ): List<String> {
+        val settingByKey = snapshot.bankSettings.associateBy { it.bankName.trim().lowercase() }
+        val activeByKey = snapshot.activeInstallments.groupBy { it.bankName.trim().lowercase() }
+        val mortgageByKey = snapshot.mortgagePortfolio.loanSummaries
+            .filter { !it.isPaidOff }
+            .groupBy { it.loan.bankName.trim().lowercase() }
+
+        val allKeys = (settingByKey.keys + activeByKey.keys + mortgageByKey.keys)
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+        return allKeys.mapNotNull { key ->
+            val setting = settingByKey[key]
+            val instItems = activeByKey[key].orEmpty()
+            val mortgages = mortgageByKey[key].orEmpty()
+            if (setting == null && instItems.isEmpty() && mortgages.isEmpty()) return@mapNotNull null
+
+            val displayName = setting?.bankName?.trim()
+                ?: instItems.firstOrNull()?.bankName?.trim()
+                ?: mortgages.firstOrNull()?.loan?.bankName?.trim()
+                ?: return@mapNotNull null
+
+            val instRemaining = instItems.sumOf { it.remainingAmount }
+            val instMonthly = instItems.sumOf { it.currentPeriodAmount }
+            val mortgageRemaining = mortgages.sumOf { it.remainingPrincipal }
+            val mortgageMonthly = mortgages.sumOf { it.effectiveCurrentMonthPayment }
+
+            val parts = mutableListOf<String>()
+            if (setting != null) {
+                parts += "closingDay=${setting.statementClosingDay}, dueDay=${setting.paymentDueDay}"
+            }
+            if (instItems.isNotEmpty()) {
+                parts += "owedInstallments=NT$${fmt.format(instRemaining)} (${instItems.size} active, monthly=NT$${fmt.format(instMonthly)})"
+            } else {
+                parts += "owedInstallments=NT$0"
+            }
+            if (mortgages.isNotEmpty()) {
+                parts += "mortgageRemaining=NT$${fmt.format(mortgageRemaining)} (monthly=NT$${fmt.format(mortgageMonthly)})"
+            }
+            val sortScore = instRemaining + instMonthly * 10L + mortgageMonthly
+            sortScore to "$displayName: ${parts.joinToString(" | ")}"
+        }
+            .sortedByDescending { it.first }
+            .take(10)
+            .map { it.second }
+    }
+
+    /**
+     * 計算從今天起到下一次「每月第 targetDay 日」相距幾天（0 代表就是今天）。
+     * 自動處理 2 月／小月天數上限（例如 31 日於 2 月視為當月最後一天）。
+     */
+    internal fun daysUntilNextMonthlyDay(today: LocalDate, targetDay: Int): Long {
+        val clampedDay = targetDay.coerceIn(1, 31)
+        val thisMonthDate = today.withDayOfMonth(clampedDay.coerceAtMost(today.lengthOfMonth()))
+        val nextOccurrence = if (!thisMonthDate.isBefore(today)) {
+            thisMonthDate
+        } else {
+            val nextYm = YearMonth.from(today).plusMonths(1)
+            nextYm.atDay(clampedDay.coerceAtMost(nextYm.lengthOfMonth()))
+        }
+        return ChronoUnit.DAYS.between(today, nextOccurrence)
+    }
+}

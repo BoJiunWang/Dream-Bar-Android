@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.TextFields
@@ -64,14 +66,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.BuildConfig
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
+import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.remote.UpdateErrorType
 import io.github.bojiunwang.dreambar.domain.engine.ExportImportCodec
+import io.github.bojiunwang.dreambar.domain.engine.SpriteStyleGuard
+import io.github.bojiunwang.dreambar.domain.engine.StyleRejectionReason
+import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
@@ -81,6 +88,8 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
+import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.system.NotificationHelper
 import io.github.bojiunwang.dreambar.system.ShareCardRenderer
@@ -139,6 +148,14 @@ fun ToolsSettingsScreen(
     onImportInstallments: (List<InstallmentItem>) -> Unit,
     onImportBanks: (List<BankSetting>) -> Unit,
     onImportMortgages: (List<MortgageLoan>) -> Unit = {},
+    onDreamSpriteToggle: (Boolean) -> Unit = {},
+    onMonthlyIncomeBudgetSave: (Long?) -> Unit = {},
+    spritePromptSyncState: SpritePromptSyncState = SpritePromptSyncState.Idle,
+    onAutoUpdateSpritePromptToggle: (Boolean) -> Unit = {},
+    onSyncSpritePromptClick: () -> Unit = {},
+    onResetSpritePromptClick: () -> Unit = {},
+    onSpriteVoiceStyleChange: (SpriteVoiceStyle) -> Unit = {},
+    onSaveCustomSpriteStyleNote: (String, (StyleValidationResult) -> Unit) -> Unit = { _, cb -> cb(StyleValidationResult.Valid("")) },
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -151,6 +168,13 @@ fun ToolsSettingsScreen(
     var newCategoryInput by remember { mutableStateOf("") }
     var categoryDuplicateError by remember { mutableStateOf(false) }
     var pendingDeleteCategory by remember { mutableStateOf<String?>(null) }
+    var monthlyBudgetInput by remember(preferences.monthlyIncomeBudget) {
+        mutableStateOf(preferences.monthlyIncomeBudget?.toString().orEmpty())
+    }
+    var customStyleInput by remember(preferences.customSpriteStyleNote) {
+        mutableStateOf(preferences.customSpriteStyleNote)
+    }
+    var customStyleRejection by remember { mutableStateOf<StyleRejectionReason?>(null) }
     var hasNotifPerm by remember { mutableStateOf(NotificationHelper.hasNotificationPermission(context)) }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
@@ -491,6 +515,255 @@ fun ToolsSettingsScreen(
                                 horizontalPadding = 10.dp,
                                 verticalPadding = 5.dp
                             )
+                        }
+                    }
+                }
+            }
+
+            // 2.8 圓夢小精靈 AI 帳務顧問設定（開關與選填月收入／預算）
+            item(key = "dream_sprite_settings_card") {
+                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    ExpressiveSectionHeader(
+                        icon = Icons.Default.AutoAwesome,
+                        title = stringResource(R.string.sprite_settings_title),
+                        subtitle = stringResource(R.string.sprite_settings_desc),
+                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    ExpressiveSwitchRow(
+                        title = stringResource(R.string.sprite_settings_toggle),
+                        subtitle = stringResource(R.string.sprite_settings_toggle_desc),
+                        checked = preferences.dreamSpriteEnabled,
+                        onCheckedChange = onDreamSpriteToggle,
+                        switchModifier = Modifier.testTag("dream_sprite_toggle_switch")
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressiveTextField(
+                            value = monthlyBudgetInput,
+                            onValueChange = { raw ->
+                                monthlyBudgetInput = raw.filter { it.isDigit() }.take(9)
+                            },
+                            label = stringResource(R.string.sprite_budget_input_label),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("tools_monthly_budget_input")
+                        )
+                        ExpressiveButton(
+                            onClick = {
+                                val parsed = monthlyBudgetInput.toLongOrNull()?.takeIf { it > 0L }
+                                onMonthlyIncomeBudgetSave(parsed)
+                                onShowMessage(context.getString(R.string.sprite_settings_budget_saved))
+                            },
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL,
+                            modifier = Modifier.testTag("tools_monthly_budget_save_btn")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_save),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // 小精靈說話風格設定（內建安全預設 + 嚴格防濫用自訂語氣補充）
+                    Text(
+                        text = stringResource(R.string.sprite_style_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.sprite_style_section_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SpriteVoiceStyle.entries.forEach { style ->
+                            val selected = preferences.spriteVoiceStyle == style
+                            ExpressiveBadge(
+                                text = stringResource(spriteStyleLabelRes(style)),
+                                containerColor = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                contentColor = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                onClick = { onSpriteVoiceStyleChange(style) },
+                                modifier = Modifier.testTag("sprite_style_${style.name.lowercase()}")
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val rejectionText = when (customStyleRejection) {
+                        StyleRejectionReason.TOO_LONG -> stringResource(
+                            R.string.sprite_style_error_too_long,
+                            SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH
+                        )
+                        StyleRejectionReason.PROMPT_INJECTION -> stringResource(R.string.sprite_style_error_injection)
+                        StyleRejectionReason.CODING_OR_OFF_TOPIC -> stringResource(R.string.sprite_style_error_offtopic)
+                        null -> null
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        ExpressiveTextField(
+                            value = customStyleInput,
+                            onValueChange = { raw ->
+                                customStyleInput = raw.take(SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH)
+                                customStyleRejection = null
+                            },
+                            label = stringResource(R.string.sprite_style_custom_label),
+                            placeholder = stringResource(R.string.sprite_style_custom_placeholder),
+                            isError = rejectionText != null,
+                            supportingText = rejectionText ?: stringResource(R.string.sprite_style_guard_hint),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("sprite_custom_style_input")
+                        )
+                        ExpressiveButton(
+                            onClick = {
+                                onSaveCustomSpriteStyleNote(customStyleInput) { result ->
+                                    when (result) {
+                                        is StyleValidationResult.Valid -> {
+                                            customStyleInput = result.sanitizedText
+                                            customStyleRejection = null
+                                            onShowMessage(context.getString(R.string.sprite_style_saved_toast))
+                                        }
+                                        is StyleValidationResult.Rejected -> {
+                                            customStyleRejection = result.reason
+                                        }
+                                    }
+                                }
+                            },
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL,
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .testTag("sprite_custom_style_save_btn")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_save),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // GitHub Prompt 自動偵測與手動熱更新區
+                    val activePromptConfig = remember(preferences.spritePromptConfigJson) {
+                        preferences.spritePromptConfigJson?.let { SpritePromptConfig.fromJsonString(it) }
+                    }
+                    Text(
+                        text = stringResource(R.string.sprite_prompt_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ExpressiveBadge(
+                        text = if (activePromptConfig != null) {
+                            stringResource(R.string.sprite_prompt_version_remote, activePromptConfig.version)
+                        } else {
+                            stringResource(R.string.sprite_prompt_version_builtin)
+                        },
+                        containerColor = if (activePromptConfig != null) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (activePromptConfig != null) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        horizontalPadding = 10.dp,
+                        verticalPadding = 5.dp
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ExpressiveSwitchRow(
+                        title = stringResource(R.string.sprite_prompt_auto_update),
+                        subtitle = stringResource(R.string.sprite_prompt_auto_update_desc),
+                        checked = preferences.autoUpdateSpritePrompt,
+                        onCheckedChange = onAutoUpdateSpritePromptToggle,
+                        switchModifier = Modifier.testTag("sprite_prompt_auto_update_switch")
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val isCheckingPrompt = spritePromptSyncState is SpritePromptSyncState.Checking
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressiveButton(
+                            onClick = onSyncSpritePromptClick,
+                            enabled = !isCheckingPrompt,
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("sprite_prompt_sync_btn")
+                        ) {
+                            if (isCheckingPrompt) {
+                                LoadingIndicator(modifier = Modifier.size(18.dp))
+                            } else {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.sprite_prompt_check_btn),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (activePromptConfig != null) {
+                            ExpressiveButton(
+                                onClick = onResetSpritePromptClick,
+                                enabled = !isCheckingPrompt,
+                                variant = ExpressiveButtonVariant.OUTLINED,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier.testTag("sprite_prompt_reset_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.sprite_prompt_reset_btn),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -1210,3 +1483,12 @@ fun ToolsSettingsScreen(
         }
     }
 }
+
+private fun spriteStyleLabelRes(style: SpriteVoiceStyle): Int = when (style) {
+    SpriteVoiceStyle.WARM_HUMOR -> R.string.sprite_style_warm_humor
+    SpriteVoiceStyle.FORMAL_ADVISOR -> R.string.sprite_style_formal
+    SpriteVoiceStyle.BIBLE_WISDOM -> R.string.sprite_style_bible
+    SpriteVoiceStyle.GENTLE_POETIC -> R.string.sprite_style_poetic
+    SpriteVoiceStyle.CRISP_COACH -> R.string.sprite_style_coach
+}
+

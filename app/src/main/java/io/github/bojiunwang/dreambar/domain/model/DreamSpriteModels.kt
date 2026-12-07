@@ -1,0 +1,215 @@
+package io.github.bojiunwang.dreambar.domain.model
+
+import androidx.compose.runtime.Immutable
+import org.json.JSONObject
+import java.time.LocalDate
+
+/**
+ * 檔案層級：Domain / 圓夢小精靈 AI 深度分析模型、每日 10 句輪播池與遠端 Prompt 設定模型
+ * 套用模式：Dependency Inversion Principle（純 Kotlin 介面隔離 AI 與本地儲存實作）+ Immutable State Models
+ *
+ * 為什麼這樣設計（Why）：
+ * 1. 使用者無須打字互動，點擊童話城堡小精靈即跳出一段基於真實帳本（含今日銀行結帳／繳款日、各銀行尚欠分期）
+ *    的深度財務分析悄悄話。
+ * 2. 透過 `DailySpritePool` 與 `SpriteDailyPoolStore`，一天最多向 Gemini 產生 10 句不同角度深度語錄，
+ *    滿額後自動於今日池內輪播（跨日歸零更新）。
+ * 3. `SpritePromptConfig` 封裝從 GitHub Actions 發布的最新 Prompt JSON，讓提示詞無需發版即可熱更新。
+ */
+
+const val MAX_DAILY_SPRITE_WHISPERS = 10
+
+enum class SpriteMood {
+    /** 悠閒眨眼、溫柔呼吸待命 */
+    IDLE,
+
+    /** 思考深度分析中，魔法星塵旋轉發亮 */
+    THINKING,
+
+    /** 正向鼓勵、瞇眼笑慶祝夢想進度 */
+    HAPPY,
+
+    /** 溫柔關心提醒繳款負擔或手滑消費 */
+    GENTLE_CARE
+}
+
+/**
+ * 每次點擊小精靈或切換焦點時的深度財務剖析維度。
+ */
+enum class SpriteInsightLens {
+    /** 綜合深度財務解析（串聯必要消費、現金流壓力、銀行帳單與夢想進度） */
+    HOLISTIC_DEEP,
+
+    /** 消費結構與必要度剖析（剛需投資 vs. 犒賞享樂、分類集中度） */
+    NECESSITY_CHECK,
+
+    /** 每月繳款負擔與銀行帳單剖析（負擔比、今日結帳／繳款日、各銀行尚欠分期） */
+    PAYMENT_BURDEN,
+
+    /** 夢想達成率與築巢城堡進度剖析（分期畢業率、城堡權狀里程碑、省息成果） */
+    DREAM_PROGRESS
+}
+
+/**
+ * 使用者於設定中可自由選擇的小精靈安全語氣風格預設（嚴格限定僅調整表達風格，不改變帳務分析範圍）。
+ */
+enum class SpriteVoiceStyle {
+    /** 溫暖正向＋輕盈幽默（預設） */
+    WARM_HUMOR,
+
+    /** 正式專業理財顧問語氣 */
+    FORMAL_ADVISOR,
+
+    /** 引用聖經智慧金句鼓勵 */
+    BIBLE_WISDOM,
+
+    /** 童話城堡溫柔詩意 */
+    GENTLE_POETIC,
+
+    /** 俐落行動圓夢教練 */
+    CRISP_COACH
+}
+
+@Immutable
+data class DailySpriteWhisper(
+    val lens: SpriteInsightLens,
+    val text: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Immutable
+data class DailySpritePool(
+    val dateKey: String,
+    val languageTag: String,
+    val whispers: List<DailySpriteWhisper> = emptyList()
+)
+
+/**
+ * 由 GitHub `prompts/dream_sprite_prompt.json` 經 Action 發布之動態 Prompt 設定檔。
+ */
+@Immutable
+data class SpritePromptConfig(
+    val version: String,
+    val assetName: String = "",
+    val updatedAt: String = "",
+    val maxDailyWhispers: Int = MAX_DAILY_SPRITE_WHISPERS,
+    val systemPromptZh: String,
+    val systemPromptEn: String,
+    val lensPromptsZh: Map<SpriteInsightLens, String> = emptyMap(),
+    val lensPromptsEn: Map<SpriteInsightLens, String> = emptyMap()
+) {
+    fun toJsonString(): String {
+        val zhLensObj = JSONObject().apply {
+            lensPromptsZh.forEach { (lens, prompt) -> put(lens.name, prompt) }
+        }
+        val enLensObj = JSONObject().apply {
+            lensPromptsEn.forEach { (lens, prompt) -> put(lens.name, prompt) }
+        }
+        return JSONObject().apply {
+            put("version", version)
+            put("assetName", assetName)
+            put("updatedAt", updatedAt)
+            put("maxDailyWhispers", maxDailyWhispers)
+            put("systemPromptZh", systemPromptZh)
+            put("systemPromptEn", systemPromptEn)
+            put("lensPromptsZh", zhLensObj)
+            put("lensPromptsEn", enLensObj)
+        }.toString()
+    }
+
+    companion object {
+        fun fromJsonString(raw: String, fallbackAssetName: String = ""): SpritePromptConfig? {
+            if (raw.isBlank()) return null
+            return runCatching {
+                val obj = JSONObject(raw)
+                val sysZh = obj.optString("systemPromptZh", "").trim()
+                val sysEn = obj.optString("systemPromptEn", "").trim()
+                if (sysZh.isEmpty() && sysEn.isEmpty()) return null
+
+                val publishedVersion = obj.optString("publishedVersion", "").trim()
+                val baseVersion = obj.optString("version", "").trim()
+                val resolvedVersion = publishedVersion.ifBlank { baseVersion }.ifBlank { "remote" }
+                val assetName = obj.optString("assetName", "").trim().ifBlank { fallbackAssetName }
+                val updatedAt = obj.optString("updatedAt", "").trim()
+                val maxDaily = obj.optInt("maxDailyWhispers", MAX_DAILY_SPRITE_WHISPERS).coerceIn(1, 50)
+
+                SpritePromptConfig(
+                    version = resolvedVersion,
+                    assetName = assetName,
+                    updatedAt = updatedAt,
+                    maxDailyWhispers = maxDaily,
+                    systemPromptZh = sysZh,
+                    systemPromptEn = sysEn,
+                    lensPromptsZh = parseLensMap(obj.optJSONObject("lensPromptsZh")),
+                    lensPromptsEn = parseLensMap(obj.optJSONObject("lensPromptsEn"))
+                )
+            }.getOrNull()
+        }
+
+        private fun parseLensMap(obj: JSONObject?): Map<SpriteInsightLens, String> {
+            if (obj == null) return emptyMap()
+            return buildMap {
+                SpriteInsightLens.entries.forEach { lens ->
+                    val text = obj.optString(lens.name, "").trim()
+                    if (text.isNotEmpty()) {
+                        put(lens, text)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Immutable
+data class SpriteLedgerSnapshot(
+    val installmentMonthlyDue: Long,
+    val installmentRemainingDebt: Long,
+    val installmentActiveCount: Int,
+    val installmentPaidOffCount: Int,
+    val installmentOverallProgress: Float,
+    val installmentNextMonthFreed: Long,
+    val installmentEstimatedPayoffMonth: String?,
+    val activeInstallments: List<InstallmentItem>,
+    val bankSettings: List<BankSetting> = emptyList(),
+    val mortgagePortfolio: MortgagePortfolioSummary,
+    val monthlyIncomeBudget: Long?,
+    val language: AppLanguage,
+    val todayDate: LocalDate = LocalDate.now(),
+    val promptConfig: SpritePromptConfig? = null,
+    val voiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
+    val customStyleNote: String = ""
+) {
+    /** 分期＋築巢每月合計支出 */
+    val totalMonthlyOutflow: Long
+        get() = installmentMonthlyDue + mortgagePortfolio.totalMonthlyPayment
+
+    /** 若使用者有選填月收入，計算月繳負擔比（百分比，0.0..999.0）；未填則回傳 null */
+    val monthlyBurdenRatioPercent: Double?
+        get() {
+            val income = monthlyIncomeBudget?.takeIf { it > 0L } ?: return null
+            return (totalMonthlyOutflow.toDouble() / income.toDouble()) * 100.0
+        }
+
+    /** 實際生效之每日語錄上限（可由 GitHub Prompt 設定檔遠端調整，預設 10 句） */
+    val effectiveMaxDailyWhispers: Int
+        get() = promptConfig?.maxDailyWhispers?.coerceIn(1, 50) ?: MAX_DAILY_SPRITE_WHISPERS
+}
+
+/**
+ * 圓夢小精靈單次深度分析顧問介面（由 Data 層 FirebaseDreamSpriteAdvisor 實作）。
+ */
+interface DreamSpriteAdvisor {
+    suspend fun streamInsight(
+        snapshot: SpriteLedgerSnapshot,
+        lens: SpriteInsightLens,
+        previousSpeech: String?,
+        onChunk: (String) -> Unit
+    ): String
+}
+
+/**
+ * 今日小精靈語錄輪播池儲存介面（一天最多保存 10 句，跨日自動重置）。
+ */
+interface SpriteDailyPoolStore {
+    suspend fun loadPool(dateKey: String, languageTag: String): DailySpritePool
+    suspend fun savePool(pool: DailySpritePool)
+}
