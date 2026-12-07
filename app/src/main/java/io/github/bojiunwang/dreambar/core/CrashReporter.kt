@@ -11,47 +11,52 @@ import io.github.bojiunwang.dreambar.BuildConfig
  *
  * 為什麼這樣設計（Why）：
  * 集中管理 Crashlytics 開關、自訂診斷鍵值（版本號、主題、語系、同步模式）與非致命例外紀錄，
- * 所有呼叫皆以 `runCatching` 防護，確保單元測試與冷啟動階段穩定運作。
+ * 所有呼叫皆以 `try/catch` 防護，確保單元測試與冷啟動階段穩定運作。
  */
 object CrashReporter {
 
     fun initialize() {
-        runCatching {
+        try {
             val crashlytics = Firebase.crashlytics
             crashlytics.isCrashlyticsCollectionEnabled = true
             crashlytics.setCustomKey("app_version_name", BuildConfig.VERSION_NAME)
             crashlytics.setCustomKey("app_version_code", BuildConfig.VERSION_CODE)
             crashlytics.setCustomKey("is_debug_build", BuildConfig.DEBUG)
+        } catch (_: Throwable) {
         }
     }
 
     fun setUserContext(uid: String?, isSignedIn: Boolean) {
-        runCatching {
+        try {
             val crashlytics = Firebase.crashlytics
             crashlytics.setUserId(uid ?: "guest")
             crashlytics.setCustomKey("auth_mode", if (isSignedIn) "google_cloud" else "local_guest")
+        } catch (_: Throwable) {
         }
     }
 
     fun setUiContext(themeMode: String, languageTag: String) {
-        runCatching {
+        try {
             val crashlytics = Firebase.crashlytics
             crashlytics.setCustomKey("theme_mode", themeMode)
             crashlytics.setCustomKey("language_tag", languageTag)
+        } catch (_: Throwable) {
         }
     }
 
     fun log(message: String) {
-        runCatching {
+        try {
             Firebase.crashlytics.log(message)
+        } catch (_: Throwable) {
         }
     }
 
     fun recordNonFatal(tag: String, throwable: Throwable) {
-        runCatching {
+        try {
             val crashlytics = Firebase.crashlytics
             crashlytics.log("[$tag] ${throwable.message ?: throwable::class.simpleName}")
             crashlytics.recordException(throwable)
+        } catch (_: Throwable) {
         }
     }
 }

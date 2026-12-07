@@ -69,7 +69,7 @@ object LocaleHelper {
         Locale.setDefault(toLocale(language))
 
         var systemWillRecreate = false
-        runCatching {
+        try {
             val lm = activity.getSystemService(LocaleManager::class.java)
             if (lm != null) {
                 val prevTags = lm.applicationLocales.toLanguageTags()
@@ -78,6 +78,7 @@ object LocaleHelper {
                     systemWillRecreate = true
                 }
             }
+        } catch (_: Throwable) {
         }
         if (!systemWillRecreate) {
             activity.recreate()
