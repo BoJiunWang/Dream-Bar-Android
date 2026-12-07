@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -59,11 +61,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.isCrossWindowBlurEnabled
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.flow.collectLatest
 
 /**
@@ -375,13 +380,50 @@ fun ExpressiveTextField(
 }
 
 /**
+ * Compose 1.13 原生跨視窗模糊 DialogProperties 工廠（含省電／不支援裝置之遮罩降級保護）：
+ *
+ * 為什麼這樣設計（Why）：
+ * - 透過 `LocalWindowInfo.current.isCrossWindowBlurEnabled` 動態偵測系統跨視窗模糊狀態。
+ * - 裝置支援且未開啟省電模式時啟用 `blurBehindRadius` 搭配較通透的 `blurredScrimAlpha`；
+ * - 若不支援模糊或執行期被系統關閉，則退回 `0.dp` 並提高 `fallbackScrimAlpha`，確保彈窗與背景對比清晰。
+ */
+@Composable
+fun rememberExpressiveDialogProperties(
+    dismissOnBackPress: Boolean = true,
+    dismissOnClickOutside: Boolean = true,
+    usePlatformDefaultWidth: Boolean = false,
+    blurBehindRadius: Dp = 12.dp,
+    blurredScrimAlpha: Float = 0.28f,
+    fallbackScrimAlpha: Float = 0.52f
+): DialogProperties {
+    val isBlurEnabled = LocalWindowInfo.current.isCrossWindowBlurEnabled
+    return remember(
+        dismissOnBackPress,
+        dismissOnClickOutside,
+        usePlatformDefaultWidth,
+        blurBehindRadius,
+        blurredScrimAlpha,
+        fallbackScrimAlpha,
+        isBlurEnabled
+    ) {
+        DialogProperties(
+            dismissOnBackPress = dismissOnBackPress,
+            dismissOnClickOutside = dismissOnClickOutside,
+            usePlatformDefaultWidth = usePlatformDefaultWidth,
+            blurBehindRadius = if (isBlurEnabled) blurBehindRadius else 0.dp,
+            scrimAlpha = if (isBlurEnabled) blurredScrimAlpha else fallbackScrimAlpha
+        )
+    }
+}
+
+/**
  * 官方 Material 3 `ListItem` 的清單列封裝（取代 Card + Row 手拼）。
  *
  * 為什麼用 ListItem（Why）：leading / headline / supporting / trailing 四個 slot 由官方負責
  * 對齊、最小高度與單雙行間距，之後 M3 規格調整時自動跟上；非互動列用不帶 onClick 的 overload，
  * 動作（刪除、編輯）留在 trailing 內各自的按鈕，TalkBack 不會多出一個無作用的可點目標。
  *
- * 此處呼叫的是不帶 onClick／selected／checked 的 overload，javap 確認它不是實驗 API（無需 OptIn）。
+ * 直接採用 M3 1.5+ trailing `content` 版 `ListItem`（無實驗 API、無棄用警告）。
  */
 @Composable
 fun ExpressiveListRow(
@@ -393,15 +435,15 @@ fun ExpressiveListRow(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     shape: Shape = MaterialTheme.shapes.large
 ) {
-    M3CompatListItem(
-        headline = headline,
+    ListItem(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape),
-        supporting = supporting,
-        leading = leading,
-        trailing = trailing,
-        colors = ListItemDefaults.colors(containerColor = containerColor)
+        supportingContent = supporting,
+        leadingContent = leading,
+        trailingContent = trailing,
+        colors = ListItemDefaults.colors(containerColor = containerColor),
+        content = headline
     )
 }
 

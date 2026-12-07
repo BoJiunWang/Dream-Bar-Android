@@ -1,6 +1,6 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -166,7 +166,7 @@ fun LedgerScreen(
                             )
                         }
 
-                        AnimatedVisibility(
+                        CapturedAnimatedVisibility(
                             visible = uiState.installments.isNotEmpty(),
                             enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
                                 expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),

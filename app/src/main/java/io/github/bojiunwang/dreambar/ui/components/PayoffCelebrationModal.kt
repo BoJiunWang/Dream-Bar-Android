@@ -48,7 +48,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.CelebrationEvent
 import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
@@ -190,7 +189,7 @@ fun PayoffCelebrationModal(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         Box(
             modifier = Modifier

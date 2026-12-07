@@ -1,6 +1,6 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -247,7 +247,7 @@ fun DashboardScreen(
                             }
 
                             // 併入築巢進度時，於主視覺卡右側精巧展示迷你城堡建築進度舞台
-                            AnimatedVisibility(
+                            CapturedAnimatedVisibility(
                                 visible = uiState.mortgages.isNotEmpty() && uiState.includeMortgagesInDashboard,
                                 enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
                                 exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)
