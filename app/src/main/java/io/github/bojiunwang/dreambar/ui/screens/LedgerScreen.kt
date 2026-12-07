@@ -59,6 +59,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
@@ -220,6 +221,7 @@ fun LedgerScreen(
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                         )
                                         sortOptions.forEachIndexed { index, opt ->
+                                            val isSelected = uiState.filters.sortOption == opt
                                             val labelRes = when (opt) {
                                                 LedgerSortOption.REMAINING_ASC -> R.string.sort_remaining_asc
                                                 LedgerSortOption.REMAINING_DESC -> R.string.sort_remaining_desc
@@ -227,21 +229,43 @@ fun LedgerScreen(
                                                 LedgerSortOption.BILLING_DAY_ASC -> R.string.sort_billing_day
                                                 LedgerSortOption.PURCHASE_DATE_DESC -> R.string.sort_purchase_desc
                                             }
+                                            val itemShapes = MenuDefaults.itemShape(index, sortOptions.size)
+                                            val itemShape = if (isSelected) itemShapes.selectedShape else itemShapes.shape
+                                            val itemTint = if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
                                             DropdownMenuItem(
-                                                selected = uiState.filters.sortOption == opt,
                                                 onClick = {
                                                     onSortChange(opt)
                                                     sortMenuExpanded = false
                                                 },
-                                                text = { Text(stringResource(labelRes)) },
-                                                shapes = MenuDefaults.itemShape(index, sortOptions.size),
-                                                selectedLeadingIcon = {
-                                                    Icon(
-                                                        Icons.Default.Check,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize)
+                                                text = {
+                                                    Text(
+                                                        text = stringResource(labelRes),
+                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = itemTint
                                                     )
-                                                }
+                                                },
+                                                shape = itemShape,
+                                                modifier = if (isSelected) {
+                                                    Modifier
+                                                        .clip(itemShape)
+                                                        .background(MaterialTheme.colorScheme.primaryContainer)
+                                                } else {
+                                                    Modifier
+                                                },
+                                                leadingIcon = if (isSelected) {
+                                                    {
+                                                        Icon(
+                                                            Icons.Default.Check,
+                                                            contentDescription = null,
+                                                            tint = itemTint,
+                                                            modifier = Modifier.size(MenuDefaults.LeadingIconSize)
+                                                        )
+                                                    }
+                                                } else null
                                             )
                                         }
                                     }
