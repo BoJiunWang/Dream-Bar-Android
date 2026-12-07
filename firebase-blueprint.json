@@ -169,6 +169,108 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "MortgageLoan": {
+      "title": "Dream Nest Mortgage Loan",
+      "description": "A home mortgage loan (up to 40 years / 480 months) with multi-stage rates, extra principal prepayments, and bank statement reconciliation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "loanName": {
+          "type": "string",
+          "description": "Display name of the mortgage plan."
+        },
+        "bankName": {
+          "type": "string",
+          "description": "Lending bank name."
+        },
+        "principalAmount": {
+          "type": "integer",
+          "description": "Original mortgage principal amount in TWD (1 to 1,000,000,000)."
+        },
+        "totalMonths": {
+          "type": "integer",
+          "description": "Total mortgage duration in months (1 to 480)."
+        },
+        "gracePeriodMonths": {
+          "type": "integer",
+          "description": "Interest-only grace period in months (0 to 120, strictly less than totalMonths)."
+        },
+        "repaymentMethod": {
+          "type": "string",
+          "enum": ["EQUAL_TOTAL_PAYMENT", "EQUAL_PRINCIPAL"],
+          "description": "Amortization calculation method."
+        },
+        "startDate": {
+          "type": "string",
+          "description": "Loan disbursement date in YYYY-MM-DD format."
+        },
+        "paymentDay": {
+          "type": "integer",
+          "description": "Monthly deduction day (1 to 31)."
+        },
+        "initialAnnualRate": {
+          "type": "number",
+          "description": "Initial annual interest rate percentage (0.0 to 30.0)."
+        },
+        "rateSegmentsJson": {
+          "type": "string",
+          "description": "JSON array of multi-stage rate segments and rate adjustment history."
+        },
+        "prepaymentsJson": {
+          "type": "string",
+          "description": "JSON array of extra principal prepayment events."
+        },
+        "paymentOverridesJson": {
+          "type": "string",
+          "description": "JSON array of per-period actual bank statement overrides."
+        },
+        "bankActualMonthlyPayment": {
+          "type": "integer",
+          "description": "Optional bank reference actual monthly payment (0 if unset)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user notes."
+        },
+        "reminderEnabled": {
+          "type": "boolean",
+          "description": "Whether monthly payment reminders are enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "loanName",
+        "bankName",
+        "principalAmount",
+        "totalMonths",
+        "gracePeriodMonths",
+        "repaymentMethod",
+        "startDate",
+        "paymentDay",
+        "initialAnnualRate",
+        "rateSegmentsJson",
+        "prepaymentsJson",
+        "paymentOverridesJson",
+        "bankActualMonthlyPayment",
+        "notes",
+        "reminderEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -183,6 +285,10 @@
     "/users/{userId}/bankSettings/{bankSettingId}": {
       "schema": { "$ref": "#/entities/BankSetting" },
       "description": "Per-user bank statement closing and payment due day settings."
+    },
+    "/users/{userId}/mortgages/{mortgageId}": {
+      "schema": { "$ref": "#/entities/MortgageLoan" },
+      "description": "Per-user Dream Nest mortgage loans up to 40 years."
     }
   }
 }

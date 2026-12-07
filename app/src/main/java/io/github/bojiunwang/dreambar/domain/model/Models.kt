@@ -193,7 +193,8 @@ data class AppPreferences(
     val language: AppLanguage = AppLanguage.ZH_TW,
     val globalReminderEnabled: Boolean = true,
     val customCategories: List<String> = emptyList(),
-    val autoCheckUpdates: Boolean = true
+    val autoCheckUpdates: Boolean = true,
+    val includeMortgagesInDashboard: Boolean = false
 )
 
 enum class LedgerStatusFilter { ALL, ACTIVE, ALMOST_DONE, PAID_OFF }

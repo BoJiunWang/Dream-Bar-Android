@@ -33,10 +33,12 @@ import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.MenuOpen
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -95,15 +97,22 @@ import io.github.bojiunwang.dreambar.data.repository.HybridLedgerRepository
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.system.ReminderScheduler
 import io.github.bojiunwang.dreambar.ui.components.AppUpdateDialog
 import io.github.bojiunwang.dreambar.ui.components.BankSettingsDialog
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveFab
 import io.github.bojiunwang.dreambar.ui.components.InstallmentFormDialog
+import io.github.bojiunwang.dreambar.ui.components.MortgageDetailDialog
+import io.github.bojiunwang.dreambar.ui.components.MortgageFormDialog
+import io.github.bojiunwang.dreambar.ui.components.MortgagePrepaymentDialog
+import io.github.bojiunwang.dreambar.ui.components.MortgageRateChangeDialog
+import io.github.bojiunwang.dreambar.ui.components.MortgageReconcileDialog
 import io.github.bojiunwang.dreambar.ui.components.PayoffCelebrationModal
 import io.github.bojiunwang.dreambar.ui.components.ShareCardDialog
 import io.github.bojiunwang.dreambar.ui.screens.DashboardScreen
 import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
+import io.github.bojiunwang.dreambar.ui.screens.MortgageScreen
 import io.github.bojiunwang.dreambar.ui.screens.ToolsSettingsScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerViewModel
@@ -140,6 +149,13 @@ private enum class AppDestination(
         Icons.AutoMirrored.Outlined.FormatListBulleted,
         "nav_ledger",
         R.string.ledger_title
+    ),
+    MORTGAGE(
+        R.string.nav_mortgage,
+        Icons.Filled.HomeWork,
+        Icons.Outlined.HomeWork,
+        "nav_mortgage",
+        R.string.mortgage_title
     ),
     TOOLS(R.string.nav_tools, Icons.Filled.Tune, Icons.Outlined.Tune, "nav_tools", R.string.tools_title)
 }
@@ -415,6 +431,12 @@ private fun MainAppScaffold(
     var editingInstallment by remember { mutableStateOf<InstallmentItem?>(null) }
     var showBankSettings by remember { mutableStateOf(false) }
     var shareCardItem by remember { mutableStateOf<InstallmentItem?>(null) }
+    var showMortgageForm by remember { mutableStateOf(false) }
+    var editingMortgage by remember { mutableStateOf<MortgageLoan?>(null) }
+    var detailMortgageId by remember { mutableStateOf<String?>(null) }
+    var prepayMortgageId by remember { mutableStateOf<String?>(null) }
+    var rateMortgageId by remember { mutableStateOf<String?>(null) }
+    var reconcileMortgageTarget by remember { mutableStateOf<Pair<String, Int?>?>(null) }
 
     val handleDeleteBank: (String, String) -> Unit = { bankId, bankName ->
         ledgerViewModel.deleteBankSetting(bankId)
@@ -490,16 +512,27 @@ private fun MainAppScaffold(
             },
             floatingActionButton = {
                 // FAB 常駐於組合，切到 Tools 時由官方 animateFloatingActionButton 播放收合動畫
+                val isMortgageTab = currentDestination == AppDestination.MORTGAGE
                 ExpressiveFab(
                     onClick = {
-                        editingInstallment = null
-                        showInstallmentForm = true
+                        if (isMortgageTab) {
+                            editingMortgage = null
+                            showMortgageForm = true
+                        } else {
+                            editingInstallment = null
+                            showInstallmentForm = true
+                        }
                     },
                     icon = Icons.Default.Add,
-                    contentDescription = stringResource(R.string.ledger_add),
+                    contentDescription = stringResource(
+                        if (isMortgageTab) R.string.mortgage_add else R.string.ledger_add
+                    ),
                     visible = currentDestination == AppDestination.LEDGER ||
-                        currentDestination == AppDestination.DASHBOARD,
-                    modifier = Modifier.testTag("fab_add_installment")
+                        currentDestination == AppDestination.DASHBOARD ||
+                        isMortgageTab,
+                    modifier = Modifier.testTag(
+                        if (isMortgageTab) "fab_add_mortgage" else "fab_add_installment"
+                    )
                 )
             }
         ) { innerPadding ->
@@ -593,7 +626,8 @@ private fun MainAppScaffold(
                                     }
                                 },
                                 onDonutDimensionChange = ledgerViewModel::updateDonutDimension,
-                                onTimelineRangeChange = ledgerViewModel::updateTimelineRange
+                                onTimelineRangeChange = ledgerViewModel::updateTimelineRange,
+                                onToggleIncludeMortgages = ledgerViewModel::setIncludeMortgagesInDashboard
                             )
 
                             AppDestination.LEDGER -> LedgerScreen(
@@ -611,6 +645,31 @@ private fun MainAppScaffold(
                                 },
                                 onShareItemCard = { item -> shareCardItem = item },
                                 onDeleteItem = ledgerViewModel::deleteInstallment
+                            )
+
+                            AppDestination.MORTGAGE -> MortgageScreen(
+                                portfolio = uiState.mortgagePortfolio,
+                                onAddMortgageClick = {
+                                    editingMortgage = null
+                                    showMortgageForm = true
+                                },
+                                onOpenDetail = { summary -> detailMortgageId = summary.loan.id },
+                                onEditLoan = { loan ->
+                                    editingMortgage = loan
+                                    showMortgageForm = true
+                                },
+                                onDeleteLoan = { loan ->
+                                    ledgerViewModel.deleteMortgage(loan.id)
+                                    if (detailMortgageId == loan.id) detailMortgageId = null
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.mortgage_deleted_toast, loan.loanName)
+                                        )
+                                    }
+                                },
+                                onOpenPrepayment = { summary -> prepayMortgageId = summary.loan.id },
+                                onOpenRateChange = { summary -> rateMortgageId = summary.loan.id },
+                                onOpenReconcile = { summary -> reconcileMortgageTarget = summary.loan.id to null }
                             )
 
                             AppDestination.TOOLS -> ToolsSettingsScreen(
@@ -666,6 +725,9 @@ private fun MainAppScaffold(
                                 },
                                 onImportBanks = { banks ->
                                     banks.forEach { bank -> ledgerViewModel.saveBankSetting(bank, isNew = false) }
+                                },
+                                onImportMortgages = { loans ->
+                                    ledgerViewModel.importMortgages(loans) {}
                                 },
                                 onShowMessage = { msg ->
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
@@ -736,6 +798,117 @@ private fun MainAppScaffold(
         PayoffCelebrationModal(
             event = activeCelebration,
             onDismiss = ledgerViewModel::dismissCelebration
+        )
+    }
+
+    if (showMortgageForm) {
+        MortgageFormDialog(
+            initialLoan = editingMortgage,
+            existingBanks = uiState.availableBanks,
+            onDismiss = { showMortgageForm = false },
+            onSave = { loan, isNew ->
+                ledgerViewModel.saveMortgage(loan, isNew) {
+                    showMortgageForm = false
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.mortgage_saved_toast, loan.loanName)
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    val activeDetailSummary = detailMortgageId?.let { targetId ->
+        uiState.mortgagePortfolio.loanSummaries.firstOrNull { it.loan.id == targetId }
+    }
+    if (activeDetailSummary != null) {
+        MortgageDetailDialog(
+            summary = activeDetailSummary,
+            onDismiss = { detailMortgageId = null },
+            onEditLoan = {
+                editingMortgage = activeDetailSummary.loan
+                showMortgageForm = true
+            },
+            onOpenPrepayment = { prepayMortgageId = activeDetailSummary.loan.id },
+            onOpenRateChange = { rateMortgageId = activeDetailSummary.loan.id },
+            onOpenReconcile = { period -> reconcileMortgageTarget = activeDetailSummary.loan.id to period },
+            onRemovePrepayment = { prepaymentId ->
+                ledgerViewModel.removeMortgagePrepayment(activeDetailSummary.loan, prepaymentId)
+            },
+            onRemoveRateSegment = { segmentId ->
+                ledgerViewModel.removeMortgageRateSegment(activeDetailSummary.loan, segmentId)
+            }
+        )
+    }
+
+    val activePrepaySummary = prepayMortgageId?.let { targetId ->
+        uiState.mortgagePortfolio.loanSummaries.firstOrNull { it.loan.id == targetId }
+    }
+    if (activePrepaySummary != null) {
+        MortgagePrepaymentDialog(
+            summary = activePrepaySummary,
+            onDismiss = { prepayMortgageId = null },
+            onConfirm = { prepayment ->
+                ledgerViewModel.addMortgagePrepayment(activePrepaySummary.loan, prepayment) {
+                    prepayMortgageId = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.mortgage_saved_toast, activePrepaySummary.loan.loanName)
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    val activeRateSummary = rateMortgageId?.let { targetId ->
+        uiState.mortgagePortfolio.loanSummaries.firstOrNull { it.loan.id == targetId }
+    }
+    if (activeRateSummary != null) {
+        MortgageRateChangeDialog(
+            loan = activeRateSummary.loan,
+            currentPeriod = activeRateSummary.currentPeriodIndex,
+            onDismiss = { rateMortgageId = null },
+            onAddSegment = { segment ->
+                ledgerViewModel.upsertMortgageRateSegment(activeRateSummary.loan, segment) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.mortgage_saved_toast, activeRateSummary.loan.loanName)
+                        )
+                    }
+                }
+            },
+            onRemoveSegment = { segmentId ->
+                ledgerViewModel.removeMortgageRateSegment(activeRateSummary.loan, segmentId)
+            }
+        )
+    }
+
+    val activeReconcileTarget = reconcileMortgageTarget
+    val activeReconcileSummary = activeReconcileTarget?.first?.let { targetId ->
+        uiState.mortgagePortfolio.loanSummaries.firstOrNull { it.loan.id == targetId }
+    }
+    if (activeReconcileTarget != null && activeReconcileSummary != null) {
+        MortgageReconcileDialog(
+            summary = activeReconcileSummary,
+            initialPeriod = activeReconcileTarget.second,
+            onDismiss = { reconcileMortgageTarget = null },
+            onSave = { bankActualMonthlyPayment, periodOverride, removePeriodOverrideFor ->
+                ledgerViewModel.updateMortgageBankReconciliation(
+                    loan = activeReconcileSummary.loan,
+                    bankActualMonthlyPayment = bankActualMonthlyPayment,
+                    periodOverride = periodOverride,
+                    removePeriodOverrideFor = removePeriodOverrideFor
+                ) {
+                    reconcileMortgageTarget = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.mortgage_saved_toast, activeReconcileSummary.loan.loanName)
+                        )
+                    }
+                }
+            }
         )
     }
 

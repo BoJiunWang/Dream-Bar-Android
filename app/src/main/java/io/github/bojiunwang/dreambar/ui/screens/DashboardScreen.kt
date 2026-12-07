@@ -63,6 +63,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveLinearProgressBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChip
 import io.github.bojiunwang.dreambar.ui.components.InteractiveDonutChartCard
 import io.github.bojiunwang.dreambar.ui.components.RemainingBalanceAreaChartCard
 import io.github.bojiunwang.dreambar.ui.theme.tabular
@@ -95,25 +96,44 @@ fun DashboardScreen(
     onMigrateGuestClick: () -> Unit,
     onDonutDimensionChange: (DonutDimension) -> Unit,
     onTimelineRangeChange: (TimelineRange) -> Unit,
+    onToggleIncludeMortgages: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val summary = uiState.summary
     val paidOffColor = MaterialTheme.semanticColors.paidOff
     var pendingDeleteBankId by remember { mutableStateOf<String?>(null) }
+    val mortgageCategoryLabel = stringResource(R.string.mortgage_category_label)
 
-    val donutSlices = remember(uiState.installments, uiState.filters.donutDimension, isEnglish) {
+    val donutSlices = remember(
+        uiState.installments,
+        uiState.filters.donutDimension,
+        isEnglish,
+        uiState.mortgagePortfolio.loanSummaries,
+        uiState.includeMortgagesInDashboard,
+        mortgageCategoryLabel
+    ) {
         FinancialSummaryCalculator.calculateDonutSlices(
             items = uiState.installments,
             dimension = uiState.filters.donutDimension,
-            categoryLabelProvider = { InstallmentCategory.displayLabel(it.category, isEnglish) }
+            categoryLabelProvider = { InstallmentCategory.displayLabel(it.category, isEnglish) },
+            mortgageSummaries = uiState.mortgagePortfolio.loanSummaries,
+            includeMortgages = uiState.includeMortgagesInDashboard,
+            mortgageCategoryLabel = mortgageCategoryLabel
         )
     }
 
-    val balancePoints = remember(uiState.installments, uiState.filters.timelineRange) {
+    val balancePoints = remember(
+        uiState.installments,
+        uiState.filters.timelineRange,
+        uiState.mortgagePortfolio.loanSummaries,
+        uiState.includeMortgagesInDashboard
+    ) {
         FinancialSummaryCalculator.calculateBalanceTimeline(
             items = uiState.installments,
-            range = uiState.filters.timelineRange
+            range = uiState.filters.timelineRange,
+            mortgageSummaries = uiState.mortgagePortfolio.loanSummaries,
+            includeMortgages = uiState.includeMortgagesInDashboard
         )
     }
 
@@ -224,6 +244,16 @@ fun DashboardScreen(
                                 horizontalPadding = 12.dp,
                                 verticalPadding = 7.dp
                             )
+
+                            if (uiState.mortgages.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                ExpressiveSelectChip(
+                                    label = stringResource(R.string.mortgage_dashboard_toggle),
+                                    selected = uiState.includeMortgagesInDashboard,
+                                    onClick = { onToggleIncludeMortgages(!uiState.includeMortgagesInDashboard) },
+                                    modifier = Modifier.testTag("dashboard_include_mortgages_toggle")
+                                )
+                            }
                         }
                     }
                 }

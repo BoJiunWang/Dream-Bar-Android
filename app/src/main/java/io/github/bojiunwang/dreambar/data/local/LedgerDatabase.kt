@@ -17,8 +17,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * 版本升級皆透過明確的 Migration SQL 腳本保留既有帳本資料，絕不破壞性重建。
  */
 @Database(
-    entities = [InstallmentEntity::class, BankSettingEntity::class],
-    version = 2,
+    entities = [InstallmentEntity::class, BankSettingEntity::class, MortgageEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -41,6 +41,37 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `mortgages` (
+                        `id` TEXT NOT NULL,
+                        `loanName` TEXT NOT NULL,
+                        `bankName` TEXT NOT NULL,
+                        `principalAmount` INTEGER NOT NULL,
+                        `totalMonths` INTEGER NOT NULL,
+                        `gracePeriodMonths` INTEGER NOT NULL,
+                        `repaymentMethod` TEXT NOT NULL,
+                        `startDate` TEXT NOT NULL,
+                        `paymentDay` INTEGER NOT NULL,
+                        `initialAnnualRate` REAL NOT NULL,
+                        `rateSegmentsJson` TEXT NOT NULL,
+                        `prepaymentsJson` TEXT NOT NULL,
+                        `paymentOverridesJson` TEXT NOT NULL,
+                        `bankActualMonthlyPayment` INTEGER,
+                        `notes` TEXT NOT NULL,
+                        `reminderEnabled` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `ownerScope` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: LedgerDatabase? = null
 
@@ -51,7 +82,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                     LedgerDatabase::class.java,
                     "installment_ledger.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

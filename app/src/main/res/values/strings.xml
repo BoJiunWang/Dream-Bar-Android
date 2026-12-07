@@ -254,4 +254,135 @@
     <string name="nav_rail_collapse">收合導覽列</string>
     <string name="nav_rail_state_expanded">已展開</string>
     <string name="nav_rail_state_collapsed">已收合</string>
+
+    <!-- Dream Nest Progress (築巢進度) -->
+    <string name="nav_mortgage">築巢進度</string>
+    <string name="mortgage_title">築巢進度</string>
+    <string name="mortgage_subtitle">一磚一瓦把權狀從銀行手上贏回來 🏡</string>
+    <string name="mortgage_add">新增築巢計畫</string>
+    <string name="mortgage_edit">編輯築巢計畫</string>
+    <string name="mortgage_dashboard_toggle">把築巢進度也算進來 🏡</string>
+    <string name="mortgage_category_label">築巢進度</string>
+    <string name="mortgage_hero_ownership">城堡已收編 %1$s%%</string>
+    <string name="mortgage_hero_ownership_sub">這棟夢想家已有 %1$s%% 寫著你的名字 ✨</string>
+    <string name="mortgage_kpi_monthly">本月添磚金</string>
+    <string name="mortgage_kpi_left_to_claim">離拿回權狀還差</string>
+    <string name="mortgage_kpi_bank_slice">銀行暫管份額</string>
+    <string name="mortgage_kpi_weighted_rate">平均利率 %1$s%%</string>
+    <string name="mortgage_kpi_loan_count">%1$d 筆築巢計畫</string>
+    <string name="mortgage_saved_banner">直接少送銀行 %1$s 小費・提早 %2$s 拿權狀！🏆</string>
+    <string name="mortgage_saved_interest_only">已靠大招少送銀行 %1$s 小費！🏆</string>
+    <string name="mortgage_breakdown_line">買回本金 %1$s · 銀行小費(息) %2$s</string>
+    <string name="mortgage_grace_badge">暖身寬限期・先繳息蓄大招 🔋</string>
+    <string name="mortgage_paidoff_badge">100% 拿回權狀！城堡完全歸你 🏰🎉</string>
+    <string name="mortgage_method_equal_total">本息均攤</string>
+    <string name="mortgage_method_equal_principal">本金均攤</string>
+    <string name="mortgage_rate_badge">利率 %1$s%%</string>
+    <string name="mortgage_term_badge">%1$d 年 (%2$d 期)</string>
+    <string name="mortgage_payoff_est">預計 %1$s 拿回完整權狀</string>
+    <string name="mortgage_period_progress">第 %1$d / %2$d 期</string>
+    <string name="mortgage_action_detail">攤還表與分析</string>
+    <string name="mortgage_action_prepay">丟大招還本 ⚡</string>
+    <string name="mortgage_action_rate">利率風向 🌬️</string>
+    <string name="mortgage_action_reconcile">帳單捉蟲 🔎</string>
+    <string name="mortgage_radar_match">帳單神準同步 ✨</string>
+    <string name="mortgage_radar_diff">抓到差額 %1$s 🔎</string>
+    <string name="mortgage_empty_title">準備好收編你的夢想城堡了嗎？🏰</string>
+    <string name="mortgage_empty_desc">支援最長 40 年、多筆不同利率、寬限期與大招提前還本！看著銀行小費越砍越少超療癒 ✨</string>
+
+    <!-- Mortgage Form -->
+    <string name="mortgage_field_name">房貸暱稱（例：夢想城堡一號・新青安）</string>
+    <string name="mortgage_field_bank">承貸銀行</string>
+    <string name="mortgage_field_principal">貸款本金 (NT$)</string>
+    <string name="mortgage_field_years">貸款年限（1–40 年）</string>
+    <string name="mortgage_field_grace_years">寬限期（年，0–10 年）</string>
+    <string name="mortgage_field_rate">初始年利率 (%)</string>
+    <string name="mortgage_field_start_date">撥款起始日</string>
+    <string name="mortgage_field_payment_day">每月扣款日 (1–31)</string>
+    <string name="mortgage_field_method">攤還方式</string>
+    <string name="mortgage_field_bank_actual">銀行目前實際應繳月付金（選填，用來捉蟲對帳）</string>
+    <string name="mortgage_field_notes">築巢筆記（選填）</string>
+    <string name="mortgage_form_preview_title">即時築巢試算預覽</string>
+    <string name="mortgage_form_preview_monthly">試算首期添磚金：%1$s / 月</string>
+    <string name="mortgage_form_preview_total_interest">預估總銀行小費(息)：%1$s</string>
+    <string name="mortgage_saved_toast">築巢進度「%1$s」已更新！🏡</string>
+    <string name="mortgage_deleted_toast">已移除築巢進度「%1$s」</string>
+
+    <!-- Prepayment Modal (丟大招提前還本) -->
+    <string name="mortgage_prepay_title">丟大招提前還本 ⚡</string>
+    <string name="mortgage_prepay_subtitle">多還一點本金，直接把銀行的利息小費砍掉！</string>
+    <string name="mortgage_prepay_amount">提前清償本金金額 (NT$)</string>
+    <string name="mortgage_prepay_period">生效期數（第幾期）</string>
+    <string name="mortgage_prepay_strategy_label">重算策略</string>
+    <string name="mortgage_strategy_shorten">暴擊縮期・提早拿權狀 🚀</string>
+    <string name="mortgage_strategy_shorten_desc">月付金維持不變，直接砍掉後期期數、省息威力最大！</string>
+    <string name="mortgage_strategy_reduce">減壓護盾・每月更輕鬆 🛡️</string>
+    <string name="mortgage_strategy_reduce_desc">總期數維持不變，重新計算調降之後每個月的添磚金！</string>
+    <string name="mortgage_prepay_note">大招備註（例：年終獎金加速！）</string>
+    <string name="mortgage_prepay_preview_title">這波大招威力預覽 ✨</string>
+    <string name="mortgage_prepay_preview_saved">馬上再少送銀行 %1$s 利息小費！</string>
+    <string name="mortgage_prepay_preview_months">提早 %1$s 拿回權狀（預計 %2$s）</string>
+    <string name="mortgage_prepay_preview_payment">下期月付：%1$s → %2$s</string>
+    <string name="mortgage_prepay_submit">確認發動大招！⚡</string>
+
+    <!-- Rate Change Modal (利率風向) -->
+    <string name="mortgage_rate_modal_title">更新利率風向 🌬️</string>
+    <string name="mortgage_rate_modal_subtitle">新增多段利率（如新青安第 4 年起）或升息／降息紀錄，系統自動重算後續所有利息！</string>
+    <string name="mortgage_rate_effective_period">生效起始期數（第幾期起，例：37）</string>
+    <string name="mortgage_rate_new_value">新生效年利率 (%)</string>
+    <string name="mortgage_rate_label_field">備註標籤（例：央行升息半碼 / 補貼結束）</string>
+    <string name="mortgage_rate_add_btn">加入調息並重算</string>
+    <string name="mortgage_rate_history_title">已設定的利率段落</string>
+    <string name="mortgage_rate_initial_item">第 1 期起（初始利率）：%1$s%%</string>
+    <string name="mortgage_rate_segment_item">第 %1$d 期起：%2$s%%</string>
+
+    <!-- Bank Statement Reconciliation Radar (帳單捉蟲雷達) -->
+    <string name="mortgage_reconcile_title">帳單捉蟲雷達 🔎</string>
+    <string name="mortgage_reconcile_subtitle">填上銀行帳單真正的應繳金額，馬上比對公式差額並抓出銀行計息秘密！</string>
+    <string name="mortgage_reconcile_loan_level_label">銀行目前每月實際扣款金額 (NT$)</string>
+    <string name="mortgage_reconcile_period_section">或針對特定單期帳單精準覆寫校正</string>
+    <string name="mortgage_reconcile_period_num">對帳期數（第幾期）</string>
+    <string name="mortgage_reconcile_actual_total">該期銀行實際應繳總額 (NT$)</string>
+    <string name="mortgage_reconcile_actual_principal">該期銀行實繳本金（選填）</string>
+    <string name="mortgage_reconcile_actual_interest">該期銀行實繳利息（選填）</string>
+    <string name="mortgage_reconcile_ending_principal">校正該期後剩餘本金（選填，後續自動接軌重算）</string>
+    <string name="mortgage_reconcile_note">對帳筆記（選填）</string>
+    <string name="mortgage_reconcile_save">儲存並更新對帳</string>
+    <string name="mortgage_reconcile_clear_override">移除此期覆寫</string>
+    <string name="mortgage_diag_formula">標準月利率試算：%1$s</string>
+    <string name="mortgage_diag_bank">銀行實際帳單：%1$s</string>
+    <string name="mortgage_diag_delta">差額：%1$s</string>
+    <string name="mortgage_diag_actual365">改用日計息（%1$d/365 天）試算約：%2$s</string>
+    <string name="mortgage_diag_reason_exact">太神了！App 試算與銀行帳單一毛不差 ✨</string>
+    <string name="mortgage_diag_reason_rounding">差額僅在 ±$5 內，屬於銀行整數四捨五入或無條件進位的正常微差。</string>
+    <string name="mortgage_diag_reason_365">抓到了！銀行這期很可能採「實際天數計息（%1$d/365 天）」而非固定 1/12 月利率。</string>
+    <string name="mortgage_diag_reason_366">抓到了！銀行這期很可能採「閏年實際天數（%1$d/366 天）」日計息。</string>
+    <string name="mortgage_diag_reason_mid_rate">抓到了！本期適逢利率調整，銀行多半會依生效日前後切期採新舊利率分段計息。</string>
+    <string name="mortgage_diag_reason_first_period">抓到了！首期常因撥款日至首次扣款日非完整一個月，產生破月天數利息差。</string>
+    <string name="mortgage_diag_reason_other">可能包含銀行帳管費、寬限期天數差異或未同步的調息紀錄，建議填入該期實繳本金或剩餘本金自動接軌校正。</string>
+
+    <!-- Mortgage Detail & Schedule -->
+    <string name="mortgage_detail_chart_title">城堡收編曲線（原路線 vs. 大招加速）</string>
+    <string name="mortgage_detail_chart_subtitle">實線為最新剩餘份額，虛線為未加速原路線</string>
+    <string name="mortgage_detail_events_title">大招還本與利率風向紀錄</string>
+    <string name="mortgage_detail_no_events">尚未新增調息或提前還本大招，隨時可從上方按鈕啟動！</string>
+    <string name="mortgage_detail_schedule_title">完整攤還明細表（共 %1$d 期）</string>
+    <string name="mortgage_detail_filter_all">全部期數</string>
+    <string name="mortgage_detail_filter_events">僅看事件／對帳</string>
+    <string name="mortgage_detail_year_chip">第 %1$d 年</string>
+    <string name="mortgage_detail_row_tap_hint">輕觸任一期數可直接輸入該期銀行帳單實繳金額</string>
+    <string name="mortgage_detail_col_period">第 %1$d 期 · %2$s</string>
+    <string name="mortgage_detail_col_principal">本金 %1$s</string>
+    <string name="mortgage_detail_col_interest">息 %1$s</string>
+    <string name="mortgage_detail_col_extra">⚡大招 +%1$s</string>
+    <string name="mortgage_detail_col_remaining">剩餘 %1$s</string>
+    <string name="mortgage_duration_years_months">%1$d 年 %2$d 個月</string>
+    <string name="mortgage_duration_months_only">%1$d 個月</string>
+    <string name="mortgage_castle_stage_0">藍圖繪製中・準備開工 📐</string>
+    <string name="mortgage_castle_stage_1">打穩地基・堆砌第一排磚 🧱</string>
+    <string name="mortgage_castle_stage_2">城牆成形・大門正式立起 🚪</string>
+    <string name="mortgage_castle_stage_3">雙翼高塔升空・初具氣勢 🗼</string>
+    <string name="mortgage_castle_stage_4">中央主堡封頂・權狀在望 👑</string>
+    <string name="mortgage_castle_stage_5">最後裝潢點燈・準備交屋 ✨</string>
+    <string name="mortgage_castle_stage_6">夢想城堡竣工！100% 拿回權狀 🏰🎉</string>
 </resources>

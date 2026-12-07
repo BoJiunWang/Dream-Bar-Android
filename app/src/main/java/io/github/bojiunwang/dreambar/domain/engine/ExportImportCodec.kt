@@ -3,6 +3,8 @@ package io.github.bojiunwang.dreambar.domain.engine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -19,12 +21,13 @@ import java.util.UUID
  *
  * 為什麼這樣設計（Why）：
  * 1. 全面改用 `java.time`（`LocalDate`、`LocalDateTime`、`Instant`、`DateTimeFormatter`）。
- * 2. 完整匯出／還原首期金額（`firstPeriodAmount`）與年利率（`interestRate`），並於批次貼上時
- *    使用 `InstallmentCalculator` 自動精確拆分首期餘數。
+ * 2. 完整匯出／還原首期金額（`firstPeriodAmount`）、年利率（`interestRate`）與築巢房貸（`mortgages`），
+ *    並保持完全向下相容舊版僅含 `installments` 之 JSON 備份檔。
  */
 data class LedgerBackupPayload(
     val installments: List<InstallmentItem>,
-    val bankSettings: List<BankSetting>
+    val bankSettings: List<BankSetting>,
+    val mortgages: List<MortgageLoan> = emptyList()
 )
 
 object ExportImportCodec {
@@ -107,11 +110,15 @@ object ExportImportCodec {
     }
 
     /**
-     * 匯出完整 JSON 備份（含分期紀錄、首期金額、利率與銀行設定）。
+     * 匯出完整 JSON 備份（含分期紀錄、築巢房貸與銀行設定）。
      */
-    fun toJsonBackup(items: List<InstallmentItem>, bankSettings: List<BankSetting>): String {
+    fun toJsonBackup(
+        items: List<InstallmentItem>,
+        bankSettings: List<BankSetting>,
+        mortgages: List<MortgageLoan> = emptyList()
+    ): String {
         val root = JSONObject()
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("exportedAt", LocalDateTime.now().format(ISO_DATETIME_FMT))
 
         val instArray = JSONArray()
@@ -153,6 +160,33 @@ object ExportImportCodec {
         }
         root.put("bankSettings", bankArray)
 
+        val mortgageArray = JSONArray()
+        mortgages.forEach { loan ->
+            mortgageArray.put(
+                JSONObject().apply {
+                    put("id", loan.id)
+                    put("loanName", loan.loanName)
+                    put("bankName", loan.bankName)
+                    put("principalAmount", loan.principalAmount)
+                    put("totalMonths", loan.totalMonths)
+                    put("gracePeriodMonths", loan.gracePeriodMonths)
+                    put("repaymentMethod", loan.repaymentMethod.name)
+                    put("startDate", loan.startDate)
+                    put("paymentDay", loan.paymentDay)
+                    put("initialAnnualRate", loan.initialAnnualRate)
+                    put("rateSegmentsJson", MortgageJsonCodec.encodeRateSegments(loan.rateSegments))
+                    put("prepaymentsJson", MortgageJsonCodec.encodePrepayments(loan.prepayments))
+                    put("paymentOverridesJson", MortgageJsonCodec.encodePaymentOverrides(loan.paymentOverrides))
+                    if (loan.bankActualMonthlyPayment != null) {
+                        put("bankActualMonthlyPayment", loan.bankActualMonthlyPayment)
+                    }
+                    put("notes", loan.notes)
+                    put("reminderEnabled", loan.reminderEnabled)
+                }
+            )
+        }
+        root.put("mortgages", mortgageArray)
+
         return root.toString(2)
     }
 
@@ -166,6 +200,7 @@ object ExportImportCodec {
 
         val installments = mutableListOf<InstallmentItem>()
         val bankSettings = mutableListOf<BankSetting>()
+        val mortgages = mutableListOf<MortgageLoan>()
 
         fun parseInstallmentArray(arr: JSONArray) {
             for (i in 0 until arr.length()) {
@@ -244,9 +279,59 @@ object ExportImportCodec {
                     )
                 }
             }
+            root.optJSONArray("mortgages")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val loanName = obj.optString("loanName", "").trim()
+                    val bankName = obj.optString("bankName", "").trim()
+                    if (loanName.isEmpty() || bankName.isEmpty()) continue
+                    val totalMonths = obj.optInt("totalMonths", 360)
+                        .coerceIn(MortgageAmortizationEngine.MIN_MONTHS, MortgageAmortizationEngine.MAX_MONTHS)
+                    val graceMonths = obj.optInt("gracePeriodMonths", 0)
+                        .coerceIn(0, (totalMonths - 1).coerceAtLeast(0))
+                    val method = MortgageRepaymentMethod.entries.firstOrNull {
+                        it.name == obj.optString("repaymentMethod", MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT.name)
+                    } ?: MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT
+                    val id = obj.optString("id", "").takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) }
+                        ?: "mort_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                    val bankActual = if (obj.has("bankActualMonthlyPayment") && !obj.isNull("bankActualMonthlyPayment")) {
+                        obj.optLong("bankActualMonthlyPayment", 0L).takeIf { it > 0L }
+                    } else {
+                        null
+                    }
+                    mortgages.add(
+                        MortgageLoan(
+                            id = id,
+                            loanName = loanName.take(120),
+                            bankName = bankName.take(60),
+                            principalAmount = obj.optLong("principalAmount", 1_000_000L)
+                                .coerceIn(1L, MortgageAmortizationEngine.MAX_PRINCIPAL),
+                            totalMonths = totalMonths,
+                            gracePeriodMonths = graceMonths,
+                            repaymentMethod = method,
+                            startDate = obj.optString("startDate", todayStr).ifBlank { todayStr }.take(20),
+                            paymentDay = obj.optInt("paymentDay", 15).coerceIn(1, 31),
+                            initialAnnualRate = obj.optDouble("initialAnnualRate", 2.0)
+                                .let { if (it.isNaN() || it.isInfinite()) 2.0 else it.coerceIn(0.0, 30.0) },
+                            rateSegments = MortgageJsonCodec.decodeRateSegments(obj.optString("rateSegmentsJson", "[]")),
+                            prepayments = MortgageJsonCodec.decodePrepayments(obj.optString("prepaymentsJson", "[]")),
+                            paymentOverrides = MortgageJsonCodec.decodePaymentOverrides(obj.optString("paymentOverridesJson", "[]")),
+                            bankActualMonthlyPayment = bankActual,
+                            notes = obj.optString("notes", "").take(500),
+                            reminderEnabled = obj.optBoolean("reminderEnabled", true),
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                }
+            }
         }
 
-        LedgerBackupPayload(installments = installments, bankSettings = bankSettings)
+        LedgerBackupPayload(
+            installments = installments,
+            bankSettings = bankSettings,
+            mortgages = mortgages
+        )
     }
 
     /**

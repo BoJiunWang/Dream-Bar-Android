@@ -6,9 +6,13 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
+import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
+import io.github.bojiunwang.dreambar.domain.engine.MortgageJsonCodec
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
 
 /**
  * 檔案層級：Data / Cloud Firestore DTO 與序列化映射層
@@ -155,3 +159,102 @@ fun BankSetting.toFirestoreUpdateMap(): Map<String, Any> = mapOf(
     "paymentDueDay" to paymentDueDay.coerceIn(1, 31),
     "updatedAt" to FieldValue.serverTimestamp()
 )
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreMortgage(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val loanName: String = "",
+    val bankName: String = "",
+    val principalAmount: Long = 1L,
+    val totalMonths: Int = 360,
+    val gracePeriodMonths: Int = 0,
+    val repaymentMethod: String = MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT.name,
+    val startDate: String = "2026-01-01",
+    val paymentDay: Int = 15,
+    val initialAnnualRate: Double = 2.0,
+    val rateSegmentsJson: String = "[]",
+    val prepaymentsJson: String = "[]",
+    val paymentOverridesJson: String = "[]",
+    val bankActualMonthlyPayment: Long = 0L,
+    val notes: String = "",
+    val reminderEnabled: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): MortgageLoan {
+        val safeMonths = totalMonths.coerceIn(MortgageAmortizationEngine.MIN_MONTHS, MortgageAmortizationEngine.MAX_MONTHS)
+        val safeGrace = gracePeriodMonths.coerceIn(0, (safeMonths - 1).coerceAtLeast(0))
+        val method = MortgageRepaymentMethod.entries.firstOrNull { it.name == repaymentMethod }
+            ?: MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT
+        return MortgageLoan(
+            id = id,
+            loanName = loanName,
+            bankName = bankName,
+            principalAmount = principalAmount.coerceIn(1L, MortgageAmortizationEngine.MAX_PRINCIPAL),
+            totalMonths = safeMonths,
+            gracePeriodMonths = safeGrace,
+            repaymentMethod = method,
+            startDate = startDate.ifBlank { "2026-01-01" },
+            paymentDay = paymentDay.coerceIn(1, 31),
+            initialAnnualRate = initialAnnualRate.coerceIn(0.0, 30.0),
+            rateSegments = MortgageJsonCodec.decodeRateSegments(rateSegmentsJson),
+            prepayments = MortgageJsonCodec.decodePrepayments(prepaymentsJson),
+            paymentOverrides = MortgageJsonCodec.decodePaymentOverrides(paymentOverridesJson),
+            bankActualMonthlyPayment = bankActualMonthlyPayment.takeIf { it > 0L },
+            notes = notes,
+            reminderEnabled = reminderEnabled,
+            createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
+            updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
+        )
+    }
+}
+
+fun MortgageLoan.toFirestoreCreateMap(userId: String): Map<String, Any> {
+    val safeMonths = totalMonths.coerceIn(MortgageAmortizationEngine.MIN_MONTHS, MortgageAmortizationEngine.MAX_MONTHS)
+    val safeGrace = gracePeriodMonths.coerceIn(0, (safeMonths - 1).coerceAtLeast(0))
+    return mapOf(
+        "userId" to userId,
+        "loanName" to loanName.trim().take(120).ifEmpty { "Dream Nest" },
+        "bankName" to bankName.trim().take(60).ifEmpty { "Bank" },
+        "principalAmount" to principalAmount.coerceIn(1L, MortgageAmortizationEngine.MAX_PRINCIPAL),
+        "totalMonths" to safeMonths,
+        "gracePeriodMonths" to safeGrace,
+        "repaymentMethod" to repaymentMethod.name,
+        "startDate" to startDate.trim().take(20).ifEmpty { "2026-01-01" },
+        "paymentDay" to paymentDay.coerceIn(1, 31),
+        "initialAnnualRate" to initialAnnualRate.coerceIn(0.0, 30.0),
+        "rateSegmentsJson" to MortgageJsonCodec.encodeRateSegments(rateSegments).take(32768),
+        "prepaymentsJson" to MortgageJsonCodec.encodePrepayments(prepayments).take(32768),
+        "paymentOverridesJson" to MortgageJsonCodec.encodePaymentOverrides(paymentOverrides).take(32768),
+        "bankActualMonthlyPayment" to (bankActualMonthlyPayment ?: 0L).coerceIn(0L, MortgageAmortizationEngine.MAX_PRINCIPAL),
+        "notes" to notes.trim().take(500),
+        "reminderEnabled" to reminderEnabled,
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}
+
+fun MortgageLoan.toFirestoreUpdateMap(): Map<String, Any> {
+    val safeMonths = totalMonths.coerceIn(MortgageAmortizationEngine.MIN_MONTHS, MortgageAmortizationEngine.MAX_MONTHS)
+    val safeGrace = gracePeriodMonths.coerceIn(0, (safeMonths - 1).coerceAtLeast(0))
+    return mapOf(
+        "loanName" to loanName.trim().take(120).ifEmpty { "Dream Nest" },
+        "bankName" to bankName.trim().take(60).ifEmpty { "Bank" },
+        "principalAmount" to principalAmount.coerceIn(1L, MortgageAmortizationEngine.MAX_PRINCIPAL),
+        "totalMonths" to safeMonths,
+        "gracePeriodMonths" to safeGrace,
+        "repaymentMethod" to repaymentMethod.name,
+        "startDate" to startDate.trim().take(20).ifEmpty { "2026-01-01" },
+        "paymentDay" to paymentDay.coerceIn(1, 31),
+        "initialAnnualRate" to initialAnnualRate.coerceIn(0.0, 30.0),
+        "rateSegmentsJson" to MortgageJsonCodec.encodeRateSegments(rateSegments).take(32768),
+        "prepaymentsJson" to MortgageJsonCodec.encodePrepayments(prepayments).take(32768),
+        "paymentOverridesJson" to MortgageJsonCodec.encodePaymentOverrides(paymentOverrides).take(32768),
+        "bankActualMonthlyPayment" to (bankActualMonthlyPayment ?: 0L).coerceIn(0L, MortgageAmortizationEngine.MAX_PRINCIPAL),
+        "notes" to notes.trim().take(500),
+        "reminderEnabled" to reminderEnabled,
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}

@@ -50,6 +50,31 @@ function validBankPayload(uid, overrides = {}) {
   };
 }
 
+function validMortgagePayload(uid, overrides = {}) {
+  const now = new Date(Date.now() - 5000);
+  return {
+    userId: uid,
+    loanName: "夢想城堡一號（新青安）",
+    bankName: "臺灣銀行",
+    principalAmount: 10000000,
+    totalMonths: 480,
+    gracePeriodMonths: 60,
+    repaymentMethod: "EQUAL_TOTAL_PAYMENT",
+    startDate: "2026-01-15",
+    paymentDay: 15,
+    initialAnnualRate: 1.775,
+    rateSegmentsJson: "[]",
+    prepaymentsJson: "[]",
+    paymentOverridesJson: "[]",
+    bankActualMonthlyPayment: 0,
+    notes: "40年期築巢計畫",
+    reminderEnabled: true,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
 before(async () => {
   const rules = fs.readFileSync("./firestore.rules", "utf8");
   testEnv = await initializeTestEnvironment({
@@ -256,4 +281,71 @@ test("Owner can CRUD bankSettings and profile while enforcing day bounds", async
     })
   );
   await assertFails(aliceDb.collection("users").get());
+});
+
+test("Owner can CRUD 40-year mortgages while enforcing bounds and cross-user isolation", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("mortgages").get()
+  );
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const mortgageCol = aliceDb.collection("users").doc(ALICE_UID).collection("mortgages");
+
+  await assertSucceeds(mortgageCol.get());
+  await assertSucceeds(mortgageCol.doc("mort_1").set(validMortgagePayload(ALICE_UID)));
+
+  // Partial update adding bankActualMonthlyPayment & rate segments preserving createdAt
+  await assertSucceeds(
+    mortgageCol.doc("mort_1").update({
+      bankActualMonthlyPayment: 31250,
+      rateSegmentsJson: JSON.stringify([
+        { id: "r1", effectiveFromPeriod: 37, annualRatePercent: 2.275, label: "第4年起回復機動" },
+      ]),
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject > 480 months (> 40 years)
+  await assertFails(
+    mortgageCol.doc("mort_too_long").set(validMortgagePayload(ALICE_UID, { totalMonths: 481 }))
+  );
+
+  // Reject gracePeriodMonths >= totalMonths
+  await assertFails(
+    mortgageCol
+      .doc("mort_bad_grace")
+      .set(validMortgagePayload(ALICE_UID, { totalMonths: 36, gracePeriodMonths: 36 }))
+  );
+
+  // Reject invalid repaymentMethod
+  await assertFails(
+    mortgageCol
+      .doc("mort_bad_method")
+      .set(validMortgagePayload(ALICE_UID, { repaymentMethod: "BALLOON" }))
+  );
+
+  // Reject id leak & ghost fields
+  await assertFails(
+    mortgageCol.doc("mort_id").set(validMortgagePayload(ALICE_UID, { id: "mort_id" }))
+  );
+  await assertFails(
+    mortgageCol.doc("mort_ghost").set(validMortgagePayload(ALICE_UID, { hack: 1 }))
+  );
+
+  // Reject cross-user access by Bob
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("mortgages").get()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("mortgages")
+      .doc("mort_1")
+      .update({ loanName: "Stolen", updatedAt: new Date(Date.now() - 1000) })
+  );
+
+  await assertSucceeds(mortgageCol.doc("mort_1").delete());
 });

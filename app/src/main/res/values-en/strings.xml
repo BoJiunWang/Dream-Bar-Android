@@ -254,4 +254,135 @@
     <string name="nav_rail_collapse">Collapse navigation rail</string>
     <string name="nav_rail_state_expanded">Expanded</string>
     <string name="nav_rail_state_collapsed">Collapsed</string>
+
+    <!-- Dream Nest Mortgage -->
+    <string name="nav_mortgage">Dream Nest</string>
+    <string name="mortgage_title">Dream Nest</string>
+    <string name="mortgage_subtitle">Winning the deed back, brick by brick 🏡</string>
+    <string name="mortgage_add">Add Dream Nest Loan</string>
+    <string name="mortgage_edit">Edit Dream Nest Loan</string>
+    <string name="mortgage_dashboard_toggle">Include Dream Nest 🏡</string>
+    <string name="mortgage_category_label">Dream Nest</string>
+    <string name="mortgage_hero_ownership">%1$s%% Yours</string>
+    <string name="mortgage_hero_ownership_sub">%1$s%% of this dream castle already has your name on it ✨</string>
+    <string name="mortgage_kpi_monthly">Monthly Brick Drop</string>
+    <string name="mortgage_kpi_left_to_claim">Left to Claim Deed</string>
+    <string name="mortgage_kpi_bank_slice">Bank\'s remaining slice</string>
+    <string name="mortgage_kpi_weighted_rate">Avg Rate %1$s%%</string>
+    <string name="mortgage_kpi_loan_count">%1$d active nest loans</string>
+    <string name="mortgage_saved_banner">Kept %1$s from the bank · %2$s sooner! 🏆</string>
+    <string name="mortgage_saved_interest_only">Kept %1$s in bank tips via power-ups! 🏆</string>
+    <string name="mortgage_breakdown_line">Principal %1$s · Bank Tip (Int.) %2$s</string>
+    <string name="mortgage_grace_badge">Grace Warm-Up · Charging Up 🔋</string>
+    <string name="mortgage_paidoff_badge">100% Deed Claimed! Castle is Yours 🏰🎉</string>
+    <string name="mortgage_method_equal_total">Equal Payment</string>
+    <string name="mortgage_method_equal_principal">Equal Principal</string>
+    <string name="mortgage_rate_badge">Rate %1$s%%</string>
+    <string name="mortgage_term_badge">%1$d yrs (%2$d mo)</string>
+    <string name="mortgage_payoff_est">Deed yours est. %1$s</string>
+    <string name="mortgage_period_progress">Mo %1$d / %2$d</string>
+    <string name="mortgage_action_detail">Schedule &amp; Insights</string>
+    <string name="mortgage_action_prepay">Power-Up ⚡</string>
+    <string name="mortgage_action_rate">Rate Wind 🌬️</string>
+    <string name="mortgage_action_reconcile">Bill Radar 🔎</string>
+    <string name="mortgage_radar_match">Bill Exact Match ✨</string>
+    <string name="mortgage_radar_diff">Spotted Diff %1$s 🔎</string>
+    <string name="mortgage_empty_title">Ready to claim your dream castle? 🏰</string>
+    <string name="mortgage_empty_desc">Supports up to 40 years, multiple loans, multi-stage rates, grace periods &amp; extra principal power-ups! Watch bank tips shrink ✨</string>
+
+    <!-- Mortgage Form -->
+    <string name="mortgage_field_name">Loan Nickname (e.g., Dream Castle #1)</string>
+    <string name="mortgage_field_bank">Lending Bank</string>
+    <string name="mortgage_field_principal">Loan Principal (NT$)</string>
+    <string name="mortgage_field_years">Loan Term (1–40 years)</string>
+    <string name="mortgage_field_grace_years">Grace Period (0–10 years)</string>
+    <string name="mortgage_field_rate">Initial Annual Rate (%)</string>
+    <string name="mortgage_field_start_date">Start Date</string>
+    <string name="mortgage_field_payment_day">Monthly Deduction Day (1–31)</string>
+    <string name="mortgage_field_method">Amortization Method</string>
+    <string name="mortgage_field_bank_actual">Bank Actual Monthly Bill (Optional, for Bill Radar)</string>
+    <string name="mortgage_field_notes">Castle Notes (Optional)</string>
+    <string name="mortgage_form_preview_title">Instant Nest Preview</string>
+    <string name="mortgage_form_preview_monthly">Est. Period 1 Brick Drop: %1$s / mo</string>
+    <string name="mortgage_form_preview_total_interest">Est. Total Bank Tips (Int.): %1$s</string>
+    <string name="mortgage_saved_toast">Dream Nest \"%1$s\" saved! 🏡</string>
+    <string name="mortgage_deleted_toast">Removed Dream Nest \"%1$s\"</string>
+
+    <!-- Prepayment Modal -->
+    <string name="mortgage_prepay_title">Power-Up Principal Prepayment ⚡</string>
+    <string name="mortgage_prepay_subtitle">Drop extra principal and slice those bank interest tips right down!</string>
+    <string name="mortgage_prepay_amount">Extra Principal Amount (NT$)</string>
+    <string name="mortgage_prepay_period">Effective Period (Month #)</string>
+    <string name="mortgage_prepay_strategy_label">Recalculation Strategy</string>
+    <string name="mortgage_strategy_shorten">Fast-Forward Deed 🚀</string>
+    <string name="mortgage_strategy_shorten_desc">Keep monthly payment steady, shave off months, max interest saved!</string>
+    <string name="mortgage_strategy_reduce">Lighter Monthly Shield 🛡️</string>
+    <string name="mortgage_strategy_reduce_desc">Keep remaining term steady and lower your monthly payment!</string>
+    <string name="mortgage_prepay_note">Power-Up Note (e.g., Year-End Bonus!)</string>
+    <string name="mortgage_prepay_preview_title">Power-Up Impact Preview ✨</string>
+    <string name="mortgage_prepay_preview_saved">Slashes %1$s more in bank tips!</string>
+    <string name="mortgage_prepay_preview_months">Deed %1$s sooner (est. %2$s)</string>
+    <string name="mortgage_prepay_preview_payment">Next monthly: %1$s → %2$s</string>
+    <string name="mortgage_prepay_submit">Launch Power-Up! ⚡</string>
+
+    <!-- Rate Change Modal -->
+    <string name="mortgage_rate_modal_title">Update Rate Wind 🌬️</string>
+    <string name="mortgage_rate_modal_subtitle">Add multi-stage rates or rate hikes/cuts — remaining interest recalculates automatically!</string>
+    <string name="mortgage_rate_effective_period">Effective From Period (Month #, e.g., 37)</string>
+    <string name="mortgage_rate_new_value">New Annual Rate (%)</string>
+    <string name="mortgage_rate_label_field">Stage Label (e.g., Rate Hike / Year 4 Rate)</string>
+    <string name="mortgage_rate_add_btn">Add Rate &amp; Recalculate</string>
+    <string name="mortgage_rate_history_title">Configured Rate Timeline</string>
+    <string name="mortgage_rate_initial_item">From Month 1 (Initial): %1$s%%</string>
+    <string name="mortgage_rate_segment_item">From Month %1$d: %2$s%%</string>
+
+    <!-- Bank Statement Reconciliation Radar -->
+    <string name="mortgage_reconcile_title">Bill Detective Radar 🔎</string>
+    <string name="mortgage_reconcile_subtitle">Enter your bank\'s actual bill amount to compare with formula math and uncover the difference!</string>
+    <string name="mortgage_reconcile_loan_level_label">Current Bank Actual Monthly Payment (NT$)</string>
+    <string name="mortgage_reconcile_period_section">Or override a specific month\'s bank statement</string>
+    <string name="mortgage_reconcile_period_num">Period Number (Month #)</string>
+    <string name="mortgage_reconcile_actual_total">Bank Actual Total Due (NT$)</string>
+    <string name="mortgage_reconcile_actual_principal">Bank Actual Principal (Optional)</string>
+    <string name="mortgage_reconcile_actual_interest">Bank Actual Interest (Optional)</string>
+    <string name="mortgage_reconcile_ending_principal">Calibrate Ending Principal (Optional, chains forward)</string>
+    <string name="mortgage_reconcile_note">Reconciliation Note (Optional)</string>
+    <string name="mortgage_reconcile_save">Save &amp; Update Radar</string>
+    <string name="mortgage_reconcile_clear_override">Remove Override</string>
+    <string name="mortgage_diag_formula">Formula (1/12 monthly): %1$s</string>
+    <string name="mortgage_diag_bank">Bank actual bill: %1$s</string>
+    <string name="mortgage_diag_delta">Difference: %1$s</string>
+    <string name="mortgage_diag_actual365">Actual-days (%1$d/365) estimate: %2$s</string>
+    <string name="mortgage_diag_reason_exact">Spot on! Formula matches your bank bill down to the dollar ✨</string>
+    <string name="mortgage_diag_reason_rounding">Within ±$5 — normal bank rounding or ceiling difference.</string>
+    <string name="mortgage_diag_reason_365">Clue found! Your bank likely accrues interest by actual calendar days (%1$d/365) instead of flat 1/12 monthly rate.</string>
+    <string name="mortgage_diag_reason_366">Clue found! Your bank likely accrues interest on leap-year actual days (%1$d/366).</string>
+    <string name="mortgage_diag_reason_mid_rate">Clue found! A rate change took effect this period, so the bank likely prorated old and new rates mid-cycle.</string>
+    <string name="mortgage_diag_reason_first_period">Clue found! Period 1 often has odd days between disbursement and the first payment date.</string>
+    <string name="mortgage_diag_reason_other">May reflect bank fees, grace-period day counts, or an unrecorded rate update. Enter actual principal or ending balance to calibrate forward.</string>
+
+    <!-- Mortgage Detail & Schedule -->
+    <string name="mortgage_detail_chart_title">Castle Claim Curve (Original vs. Power-Up)</string>
+    <string name="mortgage_detail_chart_subtitle">Solid: current remaining slice · Dashed: original path</string>
+    <string name="mortgage_detail_events_title">Power-Ups &amp; Rate Wind Timeline</string>
+    <string name="mortgage_detail_no_events">No rate changes or power-up prepayments yet — launch one anytime above!</string>
+    <string name="mortgage_detail_schedule_title">Full Amortization Schedule (%1$d months)</string>
+    <string name="mortgage_detail_filter_all">All Months</string>
+    <string name="mortgage_detail_filter_events">Events &amp; Radar Only</string>
+    <string name="mortgage_detail_year_chip">Year %1$d</string>
+    <string name="mortgage_detail_row_tap_hint">Tap any month row to enter your bank\'s actual bill amount</string>
+    <string name="mortgage_detail_col_period">Mo %1$d · %2$s</string>
+    <string name="mortgage_detail_col_principal">Prin %1$s</string>
+    <string name="mortgage_detail_col_interest">Tip %1$s</string>
+    <string name="mortgage_detail_col_extra">⚡Power +%1$s</string>
+    <string name="mortgage_detail_col_remaining">Left %1$s</string>
+    <string name="mortgage_duration_years_months">%1$dy %2$dm</string>
+    <string name="mortgage_duration_months_only">%1$dm</string>
+    <string name="mortgage_castle_stage_0">Blueprint Ready · Breaking Ground 📐</string>
+    <string name="mortgage_castle_stage_1">Laying Foundation &amp; First Bricks 🧱</string>
+    <string name="mortgage_castle_stage_2">Castle Walls &amp; Gate Rising 🚪</string>
+    <string name="mortgage_castle_stage_3">Twin Watchtowers Taking Shape 🗼</string>
+    <string name="mortgage_castle_stage_4">Grand Keep Crowning · Deed in Sight 👑</string>
+    <string name="mortgage_castle_stage_5">Final Touches &amp; Warm Lights ✨</string>
+    <string name="mortgage_castle_stage_6">Dream Castle Complete! 100% Yours 🏰🎉</string>
 </resources>

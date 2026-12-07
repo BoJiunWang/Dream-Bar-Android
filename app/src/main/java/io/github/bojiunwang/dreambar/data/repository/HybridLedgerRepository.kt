@@ -7,6 +7,7 @@ import io.github.bojiunwang.dreambar.data.local.toEntity
 import io.github.bojiunwang.dreambar.data.remote.FirestoreLedgerDataSource
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -24,14 +25,19 @@ import kotlinx.coroutines.flow.onEach
 interface LedgerRepository {
     fun observeLocalInstallments(uid: String?): Flow<List<InstallmentItem>>
     fun observeLocalBankSettings(uid: String?): Flow<List<BankSetting>>
+    fun observeLocalMortgages(uid: String?): Flow<List<MortgageLoan>>
     fun observeRemoteInstallmentsAndCache(uid: String): Flow<List<InstallmentItem>>
     fun observeRemoteBankSettingsAndCache(uid: String): Flow<List<BankSetting>>
+    fun observeRemoteMortgagesAndCache(uid: String): Flow<List<MortgageLoan>>
     suspend fun getGuestInstallmentCount(): Int
     suspend fun upsertInstallment(uid: String?, item: InstallmentItem, isNew: Boolean = false): Result<Unit>
     suspend fun upsertInstallments(uid: String?, items: List<InstallmentItem>): Result<Unit>
     suspend fun deleteInstallment(uid: String?, itemId: String): Result<Unit>
     suspend fun upsertBankSetting(uid: String?, setting: BankSetting, isNew: Boolean = false): Result<Unit>
     suspend fun deleteBankSetting(uid: String?, settingId: String): Result<Unit>
+    suspend fun upsertMortgage(uid: String?, loan: MortgageLoan, isNew: Boolean = false): Result<Unit>
+    suspend fun upsertMortgages(uid: String?, loans: List<MortgageLoan>): Result<Unit>
+    suspend fun deleteMortgage(uid: String?, loanId: String): Result<Unit>
     suspend fun migrateGuestDataToCloud(uid: String): Result<Int>
 }
 
@@ -48,6 +54,9 @@ class HybridLedgerRepository(
     override fun observeLocalBankSettings(uid: String?): Flow<List<BankSetting>> =
         dao.observeBankSettings(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
 
+    override fun observeLocalMortgages(uid: String?): Flow<List<MortgageLoan>> =
+        dao.observeMortgages(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
+
     override fun observeRemoteInstallmentsAndCache(uid: String): Flow<List<InstallmentItem>> =
         remote.observeInstallments(uid).onEach { cloudItems ->
             dao.replaceInstallmentsForScope(uid, cloudItems.map { it.toEntity(uid) })
@@ -58,8 +67,14 @@ class HybridLedgerRepository(
             dao.replaceBankSettingsForScope(uid, cloudBanks.map { it.toEntity(uid) })
         }
 
+    override fun observeRemoteMortgagesAndCache(uid: String): Flow<List<MortgageLoan>> =
+        remote.observeMortgages(uid).onEach { cloudLoans ->
+            dao.replaceMortgagesForScope(uid, cloudLoans.map { it.toEntity(uid) })
+        }
+
     override suspend fun getGuestInstallmentCount(): Int {
-        return dao.getInstallmentsOnce(LedgerDatabase.GUEST_SCOPE).size
+        return dao.getInstallmentsOnce(LedgerDatabase.GUEST_SCOPE).size +
+            dao.getMortgagesOnce(LedgerDatabase.GUEST_SCOPE).size
     }
 
     override suspend fun upsertInstallment(
@@ -126,13 +141,56 @@ class HybridLedgerRepository(
         return Result.success(Unit)
     }
 
+    override suspend fun upsertMortgage(
+        uid: String?,
+        loan: MortgageLoan,
+        isNew: Boolean
+    ): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.upsertMortgage(loan.toEntity(scope))
+        if (!uid.isNullOrBlank()) {
+            return remote.upsertMortgage(loan, isNewHint = isNew)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun upsertMortgages(
+        uid: String?,
+        loans: List<MortgageLoan>
+    ): Result<Unit> {
+        if (loans.isEmpty()) return Result.success(Unit)
+        val scope = scopeFor(uid)
+        dao.upsertMortgages(loans.map { it.toEntity(scope) })
+        if (!uid.isNullOrBlank()) {
+            var lastFailure: Throwable? = null
+            for (loan in loans) {
+                val res = remote.upsertMortgage(loan, isNewHint = false)
+                if (res.isFailure) {
+                    lastFailure = res.exceptionOrNull()
+                }
+            }
+            if (lastFailure != null) return Result.failure(lastFailure)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun deleteMortgage(uid: String?, loanId: String): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.deleteMortgage(loanId, scope)
+        if (!uid.isNullOrBlank()) {
+            return remote.deleteMortgage(loanId)
+        }
+        return Result.success(Unit)
+    }
+
     /**
-     * 一鍵將本地訪客模式的分期與銀行設定遷移至已登入使用者的雲端 Firestore，並清除訪客待遷移清單。
+     * 一鍵將本地訪客模式的分期、房貸與銀行設定遷移至已登入使用者的雲端 Firestore，並清除訪客待遷移清單。
      */
     override suspend fun migrateGuestDataToCloud(uid: String): Result<Int> {
         return try {
             val guestInstallments = dao.getInstallmentsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestBanks = dao.getBankSettingsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
+            val guestMortgages = dao.getMortgagesOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
 
             var migratedCount = 0
             for (bank in guestBanks) {
@@ -149,8 +207,17 @@ class HybridLedgerRepository(
                 dao.upsertInstallment(item.toEntity(uid))
                 migratedCount++
             }
+            for (loan in guestMortgages) {
+                val res = remote.upsertMortgage(loan, isNewHint = false)
+                if (res.isFailure) {
+                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Mortgage migration failed"))
+                }
+                dao.upsertMortgage(loan.toEntity(uid))
+                migratedCount++
+            }
             dao.deleteAllInstallmentsForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAllBankSettingsForScope(LedgerDatabase.GUEST_SCOPE)
+            dao.deleteAllMortgagesForScope(LedgerDatabase.GUEST_SCOPE)
             Result.success(migratedCount)
         } catch (e: CancellationException) {
             throw e
