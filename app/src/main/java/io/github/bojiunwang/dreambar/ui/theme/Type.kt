@@ -5,7 +5,6 @@ import android.graphics.Typeface
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.EmojiSupportMatch
 import androidx.compose.ui.text.PlatformTextStyle
@@ -33,6 +32,15 @@ import java.util.concurrent.ConcurrentHashMap
  * 彩色表情符號）本地打包進 APK；透過三層 CustomFallbackBuilder 依序解析：
  * 「英數主字體 → 繁體中文回退字體 → 本地 Noto Color Emoji 表情符號回退 → 系統安全回退」，
  * 讓使用者可於設定頁即時切換字體組合，且全 App 與表情符號不受各廠牌系統字體差異影響。
+ *
+ * 字重限制（M3 Expressive 的 Emphasized 需要真實字重差才看得出來）：
+ * - 可變字型（wght 軸）：Inter（inter_variable.ttf，100–900）、Noto Sans TC（100–900）。
+ *   以 Font.Builder.setFontVariationSettings("'wght' N") 為 400/500/600/700/800 各建一個實例，
+ *   Emphasized 的 Medium／Bold 因此會有真實字重差。
+ * - 單一字重字型：Varela Round、粉圓體（Huninn）官方只發行 Regular（400），無法可變。
+ *   選這兩款時，Emphasized 的 Medium（500）看起來會與 Regular 相同，故對含單一字重字型的組合，
+ *   Emphasized 的 Medium 一律提升為 SemiBold（600），讓系統對靜態字型合成粗體（是否合成依 minikin
+ *   規則推論，未實機驗證），強調層級才不會完全消失。
  */
 private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
     private val baseCache = ConcurrentHashMap<Pair<Int, Int>, Typeface>()
@@ -78,7 +86,7 @@ private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
                 val latinFamily = buildFontFamily(
                     res = res,
                     resId = latinResId,
-                    isVariableWeight = false
+                    isVariableWeight = (latinResId == R.font.inter_variable)
                 )
                 val cjkFamily = buildFontFamily(
                     res = res,
@@ -137,11 +145,11 @@ private class BundledCompositeFont(
 }
 
 val InterFontFamily = FontFamily(
-    Font(R.font.inter, FontWeight.Normal),
-    Font(R.font.inter, FontWeight.Medium),
-    Font(R.font.inter, FontWeight.SemiBold),
-    Font(R.font.inter, FontWeight.Bold),
-    Font(R.font.inter, FontWeight.ExtraBold)
+    Font(R.font.inter_variable, FontWeight.Normal),
+    Font(R.font.inter_variable, FontWeight.Medium),
+    Font(R.font.inter_variable, FontWeight.SemiBold),
+    Font(R.font.inter_variable, FontWeight.Bold),
+    Font(R.font.inter_variable, FontWeight.ExtraBold)
 )
 
 val VarelaRoundFontFamily = FontFamily(
@@ -179,8 +187,8 @@ private fun buildCompositeFontFamily(
     BundledCompositeFont(latinResId, cjkResId, FontWeight.ExtraBold)
 )
 
-val InterNotoFontFamily = buildCompositeFontFamily(R.font.inter, R.font.noto_sans_tc)
-val InterHuninnFontFamily = buildCompositeFontFamily(R.font.inter, R.font.huninn)
+val InterNotoFontFamily = buildCompositeFontFamily(R.font.inter_variable, R.font.noto_sans_tc)
+val InterHuninnFontFamily = buildCompositeFontFamily(R.font.inter_variable, R.font.huninn)
 val VarelaNotoFontFamily = buildCompositeFontFamily(R.font.varela_round, R.font.noto_sans_tc)
 val VarelaHuninnFontFamily = buildCompositeFontFamily(R.font.varela_round, R.font.huninn)
 
@@ -205,90 +213,85 @@ private val BundledEmojiPlatformStyle = PlatformTextStyle(
 )
 
 /**
- * 金額與期數專用等寬數字樣式（跟隨使用者自訂之英數／中文＋Noto 彩色表情符號字體鏈，啟用 tnum 對齊）。
+ * 在任一 M3 typography role 上啟用等寬數字（tnum），字級、字重、行高、字距全沿用該 role，
+ * 避免另立一套平行字級；字型家族已由 Typography 帶入（含使用者選的英數／中文組合與表情符號鏈）。
  */
-@Composable
-@ReadOnlyComposable
-fun monoNumericStyle(
-    fontSizeSp: Float = 16f,
-    fontWeight: FontWeight = FontWeight.Bold
-): TextStyle = TextStyle(
-    fontFamily = LocalAppFontFamily.current,
-    fontWeight = fontWeight,
-    fontSize = fontSizeSp.sp,
-    letterSpacing = if (fontSizeSp >= 20f) (-0.5).sp else 0.sp,
-    fontFeatureSettings = "tnum",
-    platformStyle = BundledEmojiPlatformStyle
-)
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-fun buildExpressiveTypography(fontFamily: FontFamily): Typography {
+fun buildExpressiveTypography(
+    fontFamily: FontFamily,
+    emphasizedMedium: FontWeight = FontWeight.Medium,
+    isCjkLocale: Boolean = false
+): Typography {
+    // 中文字填滿 em 方框：負字距會讓字擠在一起，中文語系一律 0；拉丁語系保留原本的緊字距
+    fun tracking(value: Double) = if (isCjkLocale) 0.sp else value.sp
     val displayLargeBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Normal,
         fontSize = 57.sp,
         lineHeight = 64.sp,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = tracking(-0.5),
         platformStyle = BundledEmojiPlatformStyle
     )
     val displayMediumBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Normal,
         fontSize = 45.sp,
         lineHeight = 52.sp,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = tracking(-0.4),
         platformStyle = BundledEmojiPlatformStyle
     )
     val displaySmallBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.ExtraBold,
+        fontWeight = FontWeight.Normal,
         fontSize = 34.sp,
         lineHeight = 40.sp,
-        letterSpacing = (-0.8).sp,
+        letterSpacing = tracking(-0.8),
         platformStyle = BundledEmojiPlatformStyle
     )
     val headlineLargeBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Normal,
         fontSize = 32.sp,
         lineHeight = 40.sp,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = tracking(-0.4),
         platformStyle = BundledEmojiPlatformStyle
     )
     val headlineMediumBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.ExtraBold,
+        fontWeight = FontWeight.Normal,
         fontSize = 28.sp,
         lineHeight = 34.sp,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = tracking(-0.5),
         platformStyle = BundledEmojiPlatformStyle
     )
     val headlineSmallBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Normal,
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        letterSpacing = (-0.25).sp,
+        letterSpacing = tracking(-0.25),
         platformStyle = BundledEmojiPlatformStyle
     )
     val titleLargeBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Normal,
         fontSize = 20.sp,
         lineHeight = 26.sp,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = tracking(-0.2),
         platformStyle = BundledEmojiPlatformStyle
     )
     val titleMediumBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
         lineHeight = 22.sp,
         platformStyle = BundledEmojiPlatformStyle
     )
     val titleSmallBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         platformStyle = BundledEmojiPlatformStyle
@@ -296,43 +299,43 @@ fun buildExpressiveTypography(fontFamily: FontFamily): Typography {
     val bodyLargeBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
         platformStyle = BundledEmojiPlatformStyle
     )
     val bodyMediumBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 19.sp,
+        fontSize = 14.sp,
+        lineHeight = (if (isCjkLocale) 21 else 20).sp,
         platformStyle = BundledEmojiPlatformStyle
     )
     val bodySmallBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 16.sp,
+        lineHeight = (if (isCjkLocale) 18 else 16).sp,
         platformStyle = BundledEmojiPlatformStyle
     )
     val labelLargeBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         platformStyle = BundledEmojiPlatformStyle
     )
     val labelMediumBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         platformStyle = BundledEmojiPlatformStyle
     )
     val labelSmallBase = TextStyle(
         fontFamily = fontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
-        lineHeight = 14.sp,
+        lineHeight = (if (isCjkLocale) 17 else 16).sp,
         fontFeatureSettings = "tnum",
         platformStyle = BundledEmojiPlatformStyle
     )
@@ -353,37 +356,44 @@ fun buildExpressiveTypography(fontFamily: FontFamily): Typography {
         labelLarge = labelLargeBase,
         labelMedium = labelMediumBase,
         labelSmall = labelSmallBase,
-        displayLargeEmphasized = displayLargeBase.copy(fontWeight = FontWeight.ExtraBold),
-        displayMediumEmphasized = displayMediumBase.copy(fontWeight = FontWeight.ExtraBold),
-        displaySmallEmphasized = displaySmallBase.copy(fontWeight = FontWeight.ExtraBold),
-        headlineLargeEmphasized = headlineLargeBase.copy(fontWeight = FontWeight.ExtraBold),
-        headlineMediumEmphasized = headlineMediumBase.copy(fontWeight = FontWeight.ExtraBold),
-        headlineSmallEmphasized = headlineSmallBase.copy(fontWeight = FontWeight.ExtraBold),
-        titleLargeEmphasized = titleLargeBase.copy(fontWeight = FontWeight.ExtraBold),
-        titleMediumEmphasized = titleMediumBase.copy(fontWeight = FontWeight.ExtraBold),
+        displayLargeEmphasized = displayLargeBase.copy(fontWeight = emphasizedMedium),
+        displayMediumEmphasized = displayMediumBase.copy(fontWeight = emphasizedMedium),
+        displaySmallEmphasized = displaySmallBase.copy(fontWeight = emphasizedMedium),
+        headlineLargeEmphasized = headlineLargeBase.copy(fontWeight = emphasizedMedium),
+        headlineMediumEmphasized = headlineMediumBase.copy(fontWeight = emphasizedMedium),
+        headlineSmallEmphasized = headlineSmallBase.copy(fontWeight = emphasizedMedium),
+        titleLargeEmphasized = titleLargeBase.copy(fontWeight = emphasizedMedium),
+        titleMediumEmphasized = titleMediumBase.copy(fontWeight = FontWeight.Bold),
         titleSmallEmphasized = titleSmallBase.copy(fontWeight = FontWeight.Bold),
-        bodyLargeEmphasized = bodyLargeBase.copy(fontWeight = FontWeight.Medium),
-        bodyMediumEmphasized = bodyMediumBase.copy(fontWeight = FontWeight.Medium),
-        bodySmallEmphasized = bodySmallBase.copy(fontWeight = FontWeight.Medium),
-        labelLargeEmphasized = labelLargeBase.copy(fontWeight = FontWeight.ExtraBold),
+        bodyLargeEmphasized = bodyLargeBase.copy(fontWeight = emphasizedMedium),
+        bodyMediumEmphasized = bodyMediumBase.copy(fontWeight = emphasizedMedium),
+        bodySmallEmphasized = bodySmallBase.copy(fontWeight = emphasizedMedium),
+        labelLargeEmphasized = labelLargeBase.copy(fontWeight = FontWeight.Bold),
         labelMediumEmphasized = labelMediumBase.copy(fontWeight = FontWeight.Bold),
         labelSmallEmphasized = labelSmallBase.copy(fontWeight = FontWeight.Bold)
     )
 }
 
-private val TypographyCache: Map<FontFamily, Typography> = mapOf(
-    InterNotoFontFamily to buildExpressiveTypography(InterNotoFontFamily),
-    InterHuninnFontFamily to buildExpressiveTypography(InterHuninnFontFamily),
-    VarelaNotoFontFamily to buildExpressiveTypography(VarelaNotoFontFamily),
-    VarelaHuninnFontFamily to buildExpressiveTypography(VarelaHuninnFontFamily)
-)
+private val TypographyCache = HashMap<Pair<FontFamily, Boolean>, Typography>()
 
-val Typography: Typography = TypographyCache.getValue(InterNotoFontFamily)
+private fun emphasizedMediumFor(family: FontFamily): FontWeight =
+    if (family === InterNotoFontFamily) FontWeight.Medium else FontWeight.SemiBold
+
+val Typography: Typography = resolveExpressiveTypography(
+    LatinFontOption.INTER,
+    CjkFontOption.NOTO_SANS_TC,
+    isCjkLocale = true
+)
 
 fun resolveExpressiveTypography(
     latinFont: LatinFontOption,
-    cjkFont: CjkFontOption
+    cjkFont: CjkFontOption,
+    isCjkLocale: Boolean
 ): Typography {
     val family = resolveCompositeFontFamily(latinFont, cjkFont)
-    return TypographyCache[family] ?: buildExpressiveTypography(family)
+    return synchronized(TypographyCache) {
+        TypographyCache.getOrPut(family to isCjkLocale) {
+            buildExpressiveTypography(family, emphasizedMediumFor(family), isCjkLocale)
+        }
+    }
 }

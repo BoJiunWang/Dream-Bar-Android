@@ -11,6 +11,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.text.TextPaint
+import android.text.TextUtils
 import androidx.core.content.FileProvider
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
@@ -109,8 +111,9 @@ object ShareCardRenderer {
             else -> if (isEnglish) "ACTIVE" else "分期進行中"
         }
         val statusColor = when {
-            item.isPaidOff -> Color.parseColor("#2E9E6B")
-            item.isAlmostDone -> Color.parseColor("#D98A2B")
+            // light 版對齊 App 內 token（StatusPaidOffLight / StatusAlmostDoneLight），對比皆 ≥4.5:1
+            item.isPaidOff -> Color.parseColor(if (darkTheme) "#2E9E6B" else "#1F7A4D")
+            item.isAlmostDone -> Color.parseColor(if (darkTheme) "#D98A2B" else "#8F5200")
             else -> if (darkTheme) accentColor else primaryDark
         }
         val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -122,12 +125,18 @@ object ShareCardRenderer {
         canvas.drawText(statusText, width - 64f, 94f, statusPaint)
 
         // 3. 項目名稱
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = textPrimary
             textSize = 52f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        val safeTitle = if (item.itemName.length > 22) item.itemName.take(21) + "…" else item.itemName
+        // 以實際像素寬度量測截斷（中文每字約 52px，字數截斷會超出畫布）；左右各留 64px 邊距
+        val safeTitle = TextUtils.ellipsize(
+            item.itemName,
+            titlePaint,
+            width - 128f,
+            TextUtils.TruncateAt.END
+        ).toString()
         canvas.drawText(safeTitle, 64f, 194f, titlePaint)
 
         // 4. 三大等寬數據欄（每期應繳 / 剩餘總額 / 進度期數）
@@ -172,7 +181,7 @@ object ShareCardRenderer {
         val blockBottom = 426f
 
         val litPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (item.isPaidOff) Color.parseColor("#2E9E6B") else if (darkTheme) accentColor else primaryDark
+            color = if (item.isPaidOff) Color.parseColor(if (darkTheme) "#2E9E6B" else "#1F7A4D") else if (darkTheme) accentColor else primaryDark
         }
         val unlitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (darkTheme) Color.argb(45, 255, 255, 255) else Color.argb(35, 15, 91, 97)

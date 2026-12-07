@@ -17,7 +17,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,17 +62,18 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.BalancePoint
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.DonutSlice
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
 import io.github.bojiunwang.dreambar.ui.theme.expressiveChartPalette
-import io.github.bojiunwang.dreambar.ui.theme.monoNumericStyle
+import io.github.bojiunwang.dreambar.ui.theme.tabular
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import java.text.NumberFormat
 import java.util.Locale
@@ -264,15 +266,18 @@ fun InteractiveDonutChartCard(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "NT$${numFmt.format(current?.amount ?: totalAmount)}",
-                            style = monoNumericStyle(fontSizeSp = 16f, fontWeight = FontWeight.ExtraBold),
+                            style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            softWrap = false
+                            overflow = TextOverflow.Ellipsis,
+                            // 限制在圓環內側空洞寬度內，大字體時縮小字級避免壓到圓環
+                            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 16.sp),
+                            modifier = Modifier.widthIn(max = 100.dp)
                         )
                         if (current != null) {
                             Text(
                                 text = "${(current.percentage * 100f).roundToInt()}%",
-                                style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelMediumEmphasized.tabular(),
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 softWrap = false
@@ -308,7 +313,8 @@ fun InteractiveDonutChartCard(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(rowCorner))
                             .background(rowContainer)
-                            .clickable {
+                            // selectable 讓 TalkBack 讀出「已選取」狀態
+                            .selectable(selected = isSelected, role = Role.RadioButton) {
                                 selectedIndex = if (isSelected) -1 else idx
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
@@ -324,9 +330,11 @@ fun InteractiveDonutChartCard(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = slice.label,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            ),
+                            style = if (isSelected) {
+                                MaterialTheme.typography.bodyMediumEmphasized
+                            } else {
+                                MaterialTheme.typography.bodyMedium
+                            },
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
@@ -338,7 +346,7 @@ fun InteractiveDonutChartCard(
                         )
                         Text(
                             text = "NT$${numFmt.format(slice.amount)}",
-                            style = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelLargeEmphasized.tabular(),
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
@@ -350,7 +358,7 @@ fun InteractiveDonutChartCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "${(slice.percentage * 100f).roundToInt()}%",
-                            style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelMedium.tabular(),
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
@@ -486,7 +494,7 @@ fun RemainingBalanceAreaChartCard(
                                         text = point.monthLabel,
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        textStyle = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
+                                        textStyle = MaterialTheme.typography.labelMediumEmphasized.tabular(),
                                         horizontalPadding = 10.dp,
                                         verticalPadding = 3.dp
                                     )
@@ -500,7 +508,7 @@ fun RemainingBalanceAreaChartCard(
                                 }
                                 Text(
                                     text = "NT$${numFmt.format(point.monthlyPayment)}",
-                                    style = monoNumericStyle(fontSizeSp = 17f, fontWeight = FontWeight.ExtraBold),
+                                    style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     softWrap = false
