@@ -128,7 +128,7 @@ fun LedgerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 840.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 64.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 獨立頁面標題 + 寬敞單行 M3 Expressive 操作列（銀行設定、排序）
@@ -386,7 +386,6 @@ fun LedgerScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(88.dp)) }
         }
     }
 }

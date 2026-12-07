@@ -64,11 +64,13 @@ fun castleStageStringRes(progress: Float): Int {
  * - [HERO_SCENIC]：用於主視覺卡內，右側／下方清晰呈現彩繪城堡與藍圖輪廓，左側柔和漸層保文字清晰。
  * - [PAGE_AMBIENT]：用於整個「築巢進度」分頁的最底層背景，柔和低透明度常駐，捲動清單時也能看見城堡慢慢長高。
  * - [CARD_WATERMARK]：用於單筆房貸卡片右下角，精巧呈現該筆房貸各自的城堡進度。
+ * - [DASHBOARD_MINI]：用於總覽主視覺卡內嵌小舞台，乾淨精巧地呈現築巢城堡簡約進度。
  */
 enum class CastleBackdropStyle {
     HERO_SCENIC,
     PAGE_AMBIENT,
-    CARD_WATERMARK
+    CARD_WATERMARK,
+    DASHBOARD_MINI
 }
 
 @Composable
@@ -110,6 +112,7 @@ fun ProgressiveCastleCanvas(
 
     val alphaScale = when (style) {
         CastleBackdropStyle.HERO_SCENIC -> 1f
+        CastleBackdropStyle.DASHBOARD_MINI -> 0.90f
         CastleBackdropStyle.PAGE_AMBIENT -> 0.46f
         CastleBackdropStyle.CARD_WATERMARK -> 0.34f
     }
@@ -133,7 +136,7 @@ fun ProgressiveCastleCanvas(
         if (size.width <= 0f || size.height <= 0f) return@Canvas
 
         // 1. 夢幻天空柔光與遠近山丘
-        if (style != CastleBackdropStyle.CARD_WATERMARK) {
+        if (style != CastleBackdropStyle.CARD_WATERMARK && style != CastleBackdropStyle.DASHBOARD_MINI) {
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(primaryGlowColor, Color.Transparent),
@@ -187,10 +190,26 @@ fun ProgressiveCastleCanvas(
                     bottom = size.height - 8f
                 )
             }
+            CastleBackdropStyle.DASHBOARD_MINI -> {
+                val padX = size.width * 0.08f
+                val padTop = size.height * 0.10f
+                val padBottom = size.height * 0.06f
+                val availW = (size.width - padX * 2f).coerceAtLeast(1f)
+                val availH = (size.height - padTop - padBottom).coerceAtLeast(1f)
+                val castleW = availW.coerceAtMost(availH / 0.82f)
+                val castleH = castleW * 0.82f
+                val left = (size.width - castleW) / 2f
+                Rect(
+                    left = left,
+                    top = size.height - padBottom - castleH,
+                    right = left + castleW,
+                    bottom = size.height - padBottom
+                )
+            }
         }
 
         // 2. 底部柔和草丘底座
-        if (style != CastleBackdropStyle.CARD_WATERMARK) {
+        if (style != CastleBackdropStyle.CARD_WATERMARK && style != CastleBackdropStyle.DASHBOARD_MINI) {
             drawCastleHills(
                 baseY = castleBounds.bottom,
                 hillBackColor = hillBackColor,
@@ -199,7 +218,7 @@ fun ProgressiveCastleCanvas(
         }
 
         // 3. 漂浮雲朵（隨進度漸明，營造童話天際感）
-        if (style != CastleBackdropStyle.CARD_WATERMARK) {
+        if (style != CastleBackdropStyle.CARD_WATERMARK && style != CastleBackdropStyle.DASHBOARD_MINI) {
             drawSoftCloud(
                 center = Offset(
                     castleBounds.left + castleBounds.width * 0.14f + sin(wavePhase * 0.5f) * 5f,
