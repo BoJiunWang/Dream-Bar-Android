@@ -366,7 +366,6 @@ private fun InstallmentLedgerRoot(
                 dreamSpriteViewModel = dreamSpriteViewModel,
                 userEmail = currentUser?.email,
                 userName = currentUser?.displayName,
-                isSignedIn = currentUser != null,
                 isSigningIn = isSigningIn,
                 onGoogleSignInClick = {
                     isSigningIn = true
@@ -416,7 +415,6 @@ private fun MainAppScaffold(
     dreamSpriteViewModel: DreamSpriteViewModel,
     userEmail: String?,
     userName: String?,
-    isSignedIn: Boolean,
     isSigningIn: Boolean,
     onGoogleSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
@@ -701,20 +699,9 @@ private fun MainAppScaffold(
                         when (destination) {
                             AppDestination.DASHBOARD -> DashboardScreen(
                                 uiState = uiState,
-                                isSignedIn = isSignedIn,
                                 isEnglish = isEnglish,
                                 onManageBanksClick = { showBankSettings = true },
                                 onDeleteBankSetting = handleDeleteBank,
-                                onSignInClick = onGoogleSignInClick,
-                                onMigrateGuestClick = {
-                                    ledgerViewModel.migrateGuestData { count ->
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                context.getString(R.string.auth_migrated_toast, count)
-                                            )
-                                        }
-                                    }
-                                },
                                 onDonutDimensionChange = ledgerViewModel::updateDonutDimension,
                                 onTimelineRangeChange = ledgerViewModel::updateTimelineRange,
                                 onToggleIncludeMortgages = ledgerViewModel::setIncludeMortgagesInDashboard

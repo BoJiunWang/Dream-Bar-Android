@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.TextFields
@@ -108,6 +110,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitch
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveTextField
+import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -236,7 +239,7 @@ fun ToolsSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 840.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 頂部快速分類篩選列：一鍵切換「全部／帳務與提醒／AI 小精靈／個人化／資料與系統」
@@ -1083,14 +1086,30 @@ fun ToolsSettingsScreen(
                     )
                 }
 
-                // 4-1. 帳號與 Firebase 雲端同步
+                // 4-1. 帳號與 Firebase 雲端同步（本機訪客模式／雲端已同步狀態統一集中於設定頁）
                 item(key = "account_card") {
+                    val isSignedIn = userEmail != null
+                    val paidOffColor = MaterialTheme.semanticColors.paidOff
                     ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         ExpressiveSectionHeader(
                             icon = Icons.Default.AccountCircle,
                             title = stringResource(R.string.auth_section_title),
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            trailing = {
+                                ExpressiveBadge(
+                                    text = stringResource(
+                                        if (isSignedIn) R.string.auth_cloud_synced else R.string.auth_guest_badge
+                                    ),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    leadingIcon = if (isSignedIn) Icons.Default.CloudDone else Icons.Default.Smartphone,
+                                    leadingIconTint = if (isSignedIn) paidOffColor else MaterialTheme.colorScheme.primary,
+                                    horizontalPadding = 10.dp,
+                                    verticalPadding = 5.dp,
+                                    modifier = Modifier.testTag("settings_auth_badge")
+                                )
+                            }
                         )
                         Spacer(modifier = Modifier.height(12.dp))
 
@@ -1560,8 +1579,6 @@ fun ToolsSettingsScreen(
                 }
                 }
             }
-
-            item { Spacer(modifier = Modifier.height(72.dp)) }
         }
     }
 }

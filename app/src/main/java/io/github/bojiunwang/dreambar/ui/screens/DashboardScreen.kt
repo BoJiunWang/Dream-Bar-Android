@@ -1,14 +1,21 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,12 +28,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +58,7 @@ import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
+import io.github.bojiunwang.dreambar.ui.components.CastleBackdropStyle
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
@@ -65,6 +70,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChip
 import io.github.bojiunwang.dreambar.ui.components.InteractiveDonutChartCard
+import io.github.bojiunwang.dreambar.ui.components.ProgressiveCastleCanvas
 import io.github.bojiunwang.dreambar.ui.components.RemainingBalanceAreaChartCard
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
@@ -88,12 +94,9 @@ import kotlin.math.roundToLong
 @Composable
 fun DashboardScreen(
     uiState: LedgerUiState,
-    isSignedIn: Boolean,
     isEnglish: Boolean,
     onManageBanksClick: () -> Unit,
     onDeleteBankSetting: (String, String) -> Unit,
-    onSignInClick: () -> Unit,
-    onMigrateGuestClick: () -> Unit,
     onDonutDimensionChange: (DonutDimension) -> Unit,
     onTimelineRangeChange: (TimelineRange) -> Unit,
     onToggleIncludeMortgages: (Boolean) -> Unit = {},
@@ -162,7 +165,7 @@ fun DashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 840.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 64.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. M3 Expressive 主視覺卡（有機光暈背景 + 狀態徽章；標題在 TopAppBar，卡內無需 Emphasized 字級）
@@ -203,109 +206,81 @@ fun DashboardScreen(
                             )
                         }
 
-                        Column(modifier = Modifier.padding(22.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.dashboard_subtitle),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                ExpressiveBadge(
-                                    text = stringResource(
-                                        if (isSignedIn) R.string.auth_cloud_synced else R.string.auth_guest_badge
-                                    ),
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    leadingIcon = if (isSignedIn) Icons.Default.CloudDone else Icons.Default.Smartphone,
-                                    leadingIconTint = if (isSignedIn) paidOffColor else primaryColor,
-                                    onClick = if (!isSignedIn) onSignInClick else null,
-                                    modifier = Modifier.testTag("dashboard_auth_badge")
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            ExpressiveBadge(
-                                text = stringResource(
-                                    R.string.kpi_active_count,
-                                    summary.activeCount,
-                                    summary.paidOffCount
-                                ),
-                                containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.08f),
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                textStyle = MaterialTheme.typography.labelLarge,
-                                horizontalPadding = 12.dp,
-                                verticalPadding = 7.dp
-                            )
-
-                            if (uiState.mortgages.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                ExpressiveSelectChip(
-                                    label = stringResource(R.string.mortgage_dashboard_toggle),
-                                    selected = uiState.includeMortgagesInDashboard,
-                                    onClick = { onToggleIncludeMortgages(!uiState.includeMortgagesInDashboard) },
-                                    modifier = Modifier.testTag("dashboard_include_mortgages_toggle")
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 2. 登入後偵測到訪客本地資料：一鍵遷移橫幅
-            if (isSignedIn && uiState.guestPendingMigrationCount > 0) {
-                item(key = "migration_banner") {
-                    ExpressiveCard(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(MaterialTheme.shapes.large)
-                                    .background(MaterialTheme.colorScheme.tertiary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CloudUpload,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
+                                    text = stringResource(R.string.dashboard_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
+                                )
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                ExpressiveBadge(
                                     text = stringResource(
-                                        R.string.auth_migrate_banner_title,
-                                        uiState.guestPendingMigrationCount
+                                        R.string.kpi_active_count,
+                                        summary.activeCount,
+                                        summary.paidOffCount
                                     ),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.08f),
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    horizontalPadding = 12.dp,
+                                    verticalPadding = 7.dp
                                 )
-                                Text(
-                                    text = stringResource(R.string.auth_migrate_banner_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
-                                )
+
+                                if (uiState.mortgages.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    ExpressiveSelectChip(
+                                        label = stringResource(R.string.mortgage_dashboard_toggle),
+                                        selected = uiState.includeMortgagesInDashboard,
+                                        onClick = { onToggleIncludeMortgages(!uiState.includeMortgagesInDashboard) },
+                                        modifier = Modifier.testTag("dashboard_include_mortgages_toggle")
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            ExpressiveButton(
-                                onClick = onMigrateGuestClick,
-                                enabled = !uiState.isMigrating,
-                                variant = ExpressiveButtonVariant.FILLED,
-                                size = ExpressiveButtonSize.SMALL,
-                                modifier = Modifier.testTag("migrate_guest_button")
+
+                            // 併入築巢進度時，於主視覺卡右側精巧展示迷你城堡建築進度舞台
+                            AnimatedVisibility(
+                                visible = uiState.mortgages.isNotEmpty() && uiState.includeMortgagesInDashboard,
+                                enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+                                exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)
                             ) {
-                                Text(stringResource(R.string.auth_migrate_action))
+                                val castlePct = String.format(
+                                    Locale.US,
+                                    "%.1f%%",
+                                    uiState.mortgagePortfolio.overallOwnershipProgress * 100f
+                                )
+                                Surface(
+                                    shape = MaterialTheme.shapes.large,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.52f),
+                                    modifier = Modifier.testTag("dashboard_mini_castle_card")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        ProgressiveCastleCanvas(
+                                            progress = uiState.mortgagePortfolio.overallOwnershipProgress,
+                                            style = CastleBackdropStyle.DASHBOARD_MINI,
+                                            modifier = Modifier.size(width = 86.dp, height = 68.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "🏰 $castlePct",
+                                            style = MaterialTheme.typography.labelSmall.tabular(),
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -316,7 +291,9 @@ fun DashboardScreen(
             item(key = "kpi_grid") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         ExpressiveKpiCard(
@@ -328,7 +305,9 @@ fun DashboardScreen(
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             iconBgColor = MaterialTheme.colorScheme.primary,
                             iconTint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                         ExpressiveKpiCard(
                             title = stringResource(R.string.kpi_remaining_debt),
@@ -339,17 +318,23 @@ fun DashboardScreen(
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             iconBgColor = MaterialTheme.colorScheme.primaryContainer,
                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         // 清償進度條卡片（含 M3 Expressive 末端停駐點進度條）
                         ExpressiveCard(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             contentPadding = PaddingValues(16.dp)
                         ) {
@@ -404,7 +389,9 @@ fun DashboardScreen(
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             iconBgColor = MaterialTheme.colorScheme.tertiary,
                             iconTint = MaterialTheme.colorScheme.onTertiary,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
                     }
                 }
@@ -547,7 +534,6 @@ fun DashboardScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(84.dp)) }
         }
     }
 }
@@ -605,13 +591,14 @@ private fun ExpressiveKpiCard(
             autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 20.sp)
         )
         if (!subtitle.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = contentColor.copy(alpha = 0.78f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = contentColor.copy(alpha = 0.84f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp)
             )
         }
     }

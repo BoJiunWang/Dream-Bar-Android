@@ -95,7 +95,7 @@ fun MortgageScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 840.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 64.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (portfolio.loanSummaries.isEmpty()) {
@@ -130,9 +130,6 @@ fun MortgageScreen(
                     )
                 }
 
-                item(key = "mortgage_bottom_spacer") {
-                    Spacer(modifier = Modifier.height(72.dp))
-                }
             }
         }
     }
