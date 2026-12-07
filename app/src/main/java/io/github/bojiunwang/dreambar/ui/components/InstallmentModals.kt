@@ -1,6 +1,6 @@
 package io.github.bojiunwang.dreambar.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +40,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +62,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import io.github.bojiunwang.dreambar.R
 import kotlinx.coroutines.launch
 import io.github.bojiunwang.dreambar.domain.engine.InstallmentCalculator
@@ -112,8 +112,9 @@ private fun AdaptiveFormContainer(
         val dirtyState = rememberUpdatedState(isDirty)
         ModalBottomSheet(
             onDismissRequest = onDismiss,
-            sheetState = rememberCompatModalBottomSheetState(
-                skipPartiallyExpanded = true,
+            sheetState = rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
                 confirmValueChange = { it != SheetValue.Hidden || !dirtyState.value }
             )
         ) {
@@ -126,7 +127,7 @@ private fun AdaptiveFormContainer(
     } else {
         BasicAlertDialog(
             onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
         ) {
             ExpressiveDialogSurface(
                 modifier = Modifier
@@ -399,7 +400,7 @@ fun InstallmentFormDialog(
                         }
 
                         val motion = MaterialTheme.motionScheme
-                        AnimatedVisibility(
+                        CapturedAnimatedVisibility(
                             visible = hasInterest,
                             enter = fadeIn(motion.fastEffectsSpec()) +
                                 expandVertically(motion.defaultSpatialSpec()),
@@ -818,7 +819,7 @@ fun BankSettingsDialog(
 
     BasicAlertDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         ExpressiveDialogSurface(
             modifier = Modifier
