@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "DreamProgress"
+rootProject.name = "DreamBar"
 
 include(":app")

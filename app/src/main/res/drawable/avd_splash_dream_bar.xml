@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_splash_dream_bar">
+    <target
+        android:name="card_group"
+        android:animation="@animator/splash_card_pop" />
+    <target
+        android:name="bar_block_1"
+        android:animation="@animator/splash_bar_1" />
+    <target
+        android:name="bar_block_2"
+        android:animation="@animator/splash_bar_2" />
+    <target
+        android:name="bar_block_3"
+        android:animation="@animator/splash_bar_3" />
+    <target
+        android:name="sparkle_group"
+        android:animation="@animator/splash_sparkle_pop" />
+</animated-vector>

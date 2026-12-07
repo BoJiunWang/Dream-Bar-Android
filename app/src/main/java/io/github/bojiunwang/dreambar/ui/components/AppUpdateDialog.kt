@@ -1,0 +1,479 @@
+package io.github.bojiunwang.dreambar.ui.components
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.net.toUri
+import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.data.remote.GitHubReleaseInfo
+import io.github.bojiunwang.dreambar.system.InAppUpdateDownloadState
+import io.github.bojiunwang.dreambar.system.InAppUpdateManager
+import io.github.bojiunwang.dreambar.ui.theme.monoNumericStyle
+import java.util.Locale
+
+/**
+ * 檔案層級：UI / GitHub Releases App 內更新彈窗（M3 Expressive）
+ * 套用模式：Stateless Dialog Composable + In-App Streaming Download & FileProvider Installer
+ * 原生 API：InAppUpdateManager、FileProvider、Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES
+ *
+ * 為什麼這樣設計（Why）：
+ * 1. 有直接 APK 資產時支援 App 內即時串流下載、進度條顯示、隨時取消與直接喚起系統安裝器，
+ *    免跳離瀏覽器再手動找下載資料夾。
+ * 2. 若系統尚未授與「安裝未知應用程式」權限，清楚引導一鍵前往授權並於返回後直接安裝；
+ *    同時保留「開啟 GitHub Release 頁面」作為備援。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun AppUpdateDialog(
+    currentVersion: String,
+    release: GitHubReleaseInfo,
+    downloadState: InAppUpdateDownloadState,
+    onStartInAppDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstallReadyApk: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val hasDirectApk = !release.apkDownloadUrl.isNullOrBlank()
+    val isDownloading = downloadState is InAppUpdateDownloadState.Downloading
+
+    Dialog(
+        onDismissRequest = { if (!isDownloading) onDismiss() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !isDownloading,
+            dismissOnClickOutside = !isDownloading
+        )
+    ) {
+        ExpressiveDialogSurface(
+            modifier = Modifier
+                .padding(20.dp)
+                .heightIn(max = 620.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.update_dialog_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    ExpressiveBadge(
+                        text = "v$currentVersion → ${release.tagName}",
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        textStyle = monoNumericStyle(12f, FontWeight.Bold),
+                        horizontalPadding = 10.dp,
+                        verticalPadding = 3.dp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (hasDirectApk && release.apkFileName != null) {
+                val sizeLabel = formatApkSize(release.apkSizeBytes)
+                ExpressiveSurfacePanel(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shape = MaterialTheme.shapes.large,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = if (sizeLabel.isNotEmpty()) {
+                            "${release.apkFileName} · $sizeLabel"
+                        } else {
+                            release.apkFileName
+                        },
+                        style = monoNumericStyle(12f, FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            ExpressiveSurfacePanel(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                shape = MaterialTheme.shapes.large,
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 200.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.update_release_notes_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = release.releaseNotes.ifBlank {
+                            stringResource(R.string.update_release_notes_empty)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // App 內下載狀態區（即時進度條 / 權限提示 / 錯誤提示）
+            when (downloadState) {
+                is InAppUpdateDownloadState.Downloading -> {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    val dlOnContainer = MaterialTheme.colorScheme.onPrimaryContainer
+                    ExpressiveSurfacePanel(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = dlOnContainer,
+                        shape = MaterialTheme.shapes.large,
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.update_downloading_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = dlOnContainer
+                                )
+                                if (downloadState.progress >= 0f) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.update_downloading_percent,
+                                            (downloadState.progress * 100f).toInt().coerceIn(0, 100)
+                                        ),
+                                        style = monoNumericStyle(13f, FontWeight.Bold),
+                                        color = dlOnContainer
+                                    )
+                                }
+                            }
+                            if (downloadState.progress >= 0f) {
+                                ExpressiveLinearProgressBar(
+                                    progress = downloadState.progress,
+                                    activeColor = dlOnContainer,
+                                    trackColor = dlOnContainer.copy(alpha = 0.22f),
+                                    height = 10.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                LinearWavyProgressIndicator(
+                                    color = dlOnContainer,
+                                    trackColor = dlOnContainer.copy(alpha = 0.22f),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            val downloadedStr = formatApkSize(downloadState.downloadedBytes).ifEmpty { "0.0 MB" }
+                            val totalStr = formatApkSize(downloadState.totalBytes)
+                            Text(
+                                text = if (totalStr.isNotEmpty()) "$downloadedStr / $totalStr" else downloadedStr,
+                                style = monoNumericStyle(11f, FontWeight.Medium),
+                                color = dlOnContainer.copy(alpha = 0.78f)
+                            )
+                        }
+                    }
+                }
+
+                is InAppUpdateDownloadState.PermissionRequired -> {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    ExpressiveSurfacePanel(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = MaterialTheme.shapes.large,
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Security,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.update_install_permission_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+
+                is InAppUpdateDownloadState.Error -> {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    ExpressiveSurfacePanel(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = MaterialTheme.shapes.large,
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.update_download_failed, downloadState.message),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+
+                else -> Unit
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 主要動作按鈕：依目前 App 內更新階段切換
+            when (downloadState) {
+                is InAppUpdateDownloadState.Downloading -> {
+                    ExpressiveButton(
+                        onClick = onCancelDownload,
+                        variant = ExpressiveButtonVariant.OUTLINED,
+                        size = ExpressiveButtonSize.MEDIUM,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("update_cancel_download_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.update_cancel_download))
+                    }
+                }
+
+                is InAppUpdateDownloadState.PermissionRequired -> {
+                    ExpressiveButton(
+                        onClick = { InAppUpdateManager.openInstallPermissionSettings(context) },
+                        variant = ExpressiveButtonVariant.FILLED,
+                        size = ExpressiveButtonSize.MEDIUM,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("update_open_permission_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Security,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.update_open_permission_settings))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ExpressiveButton(
+                        onClick = onInstallReadyApk,
+                        variant = ExpressiveButtonVariant.TONAL,
+                        size = ExpressiveButtonSize.MEDIUM,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("update_install_ready_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.InstallMobile,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.update_ready_install))
+                    }
+                }
+
+                is InAppUpdateDownloadState.ReadyToInstall -> {
+                    ExpressiveButton(
+                        onClick = onInstallReadyApk,
+                        variant = ExpressiveButtonVariant.FILLED,
+                        size = ExpressiveButtonSize.MEDIUM,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("update_install_ready_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.InstallMobile,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.update_ready_install))
+                    }
+                }
+
+                is InAppUpdateDownloadState.Error -> {
+                    ExpressiveButton(
+                        onClick = {
+                            if (hasDirectApk) onStartInAppDownload()
+                            else openExternalUrl(context, release.htmlUrl)
+                        },
+                        variant = ExpressiveButtonVariant.FILLED,
+                        size = ExpressiveButtonSize.MEDIUM,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("update_retry_download_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.update_retry_download))
+                    }
+                }
+
+                InAppUpdateDownloadState.Idle -> {
+                    ExpressiveButton(
+                        onClick = {
+                            if (hasDirectApk) {
+                                onStartInAppDownload()
+                            } else {
+                                openExternalUrl(context, release.htmlUrl)
+                                onDismiss()
+                            }
+                        },
+                        variant = ExpressiveButtonVariant.FILLED,
+                        size = ExpressiveButtonSize.MEDIUM,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("update_download_apk_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (hasDirectApk) Icons.Default.Download else Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            stringResource(
+                                if (hasDirectApk) R.string.update_in_app_btn else R.string.update_open_release_page
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (hasDirectApk && release.htmlUrl.isNotBlank() && !isDownloading) {
+                Spacer(modifier = Modifier.height(8.dp))
+                ExpressiveButton(
+                    onClick = { openExternalUrl(context, release.htmlUrl) },
+                    variant = ExpressiveButtonVariant.OUTLINED,
+                    size = ExpressiveButtonSize.SMALL,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.update_open_release_page))
+                }
+            }
+
+            if (!isDownloading) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    ExpressiveButton(
+                        onClick = onDismiss,
+                        variant = ExpressiveButtonVariant.TEXT,
+                        size = ExpressiveButtonSize.SMALL,
+                        modifier = Modifier.testTag("update_later_btn")
+                    ) {
+                        Text(stringResource(R.string.update_later_btn))
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun openExternalUrl(context: Context, url: String) {
+    runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+}
+
+private fun formatApkSize(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val mb = bytes / (1024.0 * 1024.0)
+    return String.format(Locale.US, "%.1f MB", mb)
+}
