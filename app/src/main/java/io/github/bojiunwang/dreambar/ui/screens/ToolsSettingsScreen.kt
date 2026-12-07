@@ -385,8 +385,9 @@ fun ToolsSettingsScreen(
                             if (!hasNotifPerm) {
                                 ExpressiveButton(
                                     onClick = {
-                                        runCatching {
+                                        try {
                                             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } catch (_: Throwable) {
                                         }
                                     },
                                     variant = ExpressiveButtonVariant.FILLED,
@@ -1338,8 +1339,9 @@ fun ToolsSettingsScreen(
                                 }
                                 ExpressiveButton(
                                     onClick = {
-                                        runCatching {
+                                        try {
                                             jsonImportLauncher.launch(arrayOf("application/json", "text/plain"))
+                                        } catch (_: Throwable) {
                                         }
                                     },
                                     variant = ExpressiveButtonVariant.OUTLINED,

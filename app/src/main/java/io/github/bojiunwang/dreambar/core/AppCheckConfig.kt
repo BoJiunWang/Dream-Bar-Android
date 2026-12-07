@@ -154,7 +154,10 @@ suspend fun verifyAppCheckBeforeAiCall(timeoutMs: Long = 12_000L): String {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        runCatching { Log.w(TAG, "Cached App Check token fetch failed; forcing reCAPTCHA refresh", e) }
+        try {
+            Log.w(TAG, "Cached App Check token fetch failed; forcing reCAPTCHA refresh", e)
+        } catch (_: Throwable) {
+        }
         null
     }
     val firstToken = firstAttempt?.token
@@ -171,7 +174,10 @@ suspend fun verifyAppCheckBeforeAiCall(timeoutMs: Long = 12_000L): String {
         throw e
     } catch (e: Exception) {
         invalidateSessionAppCheck()
-        runCatching { Log.e(TAG, "reCAPTCHA App Check verification failed on force refresh", e) }
+        try {
+            Log.e(TAG, "reCAPTCHA App Check verification failed on force refresh", e)
+        } catch (_: Throwable) {
+        }
         throw AppCheckVerificationException(
             detailMessage = e.localizedMessage ?: "reCAPTCHA verification failed",
             cause = e

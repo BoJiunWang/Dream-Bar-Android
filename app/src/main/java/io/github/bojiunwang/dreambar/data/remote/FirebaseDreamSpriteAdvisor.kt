@@ -134,14 +134,20 @@ class FirebaseDreamSpriteAdvisor : DreamSpriteAdvisor {
             return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            runCatching { Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e) }
+            try {
+                Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+            } catch (_: Throwable) {
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isTransientAiFailure(e)) {
                 throw e
             }
-            runCatching { Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) hit transient error; falling back", e) }
+            try {
+                Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) hit transient error; falling back", e)
+            } catch (_: Throwable) {
+            }
         }
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
