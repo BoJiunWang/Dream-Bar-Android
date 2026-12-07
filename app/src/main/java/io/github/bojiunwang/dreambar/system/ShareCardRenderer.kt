@@ -175,7 +175,7 @@ object ShareCardRenderer {
             color = if (item.isPaidOff) Color.parseColor("#2E9E6B") else if (darkTheme) accentColor else primaryDark
         }
         val unlitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkTheme) Color.argb(45, 255, 255, 255) else Color.argb(35, 15, 91, 97)
+            color = if (darkTheme) Color.argb(45, 255, 255, 255) else Color.argb(38, 82, 94, 40)
         }
         for (i in 0 until blockCount) {
             val left = barStartX + i * (blockW + gap)
