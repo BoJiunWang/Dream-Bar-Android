@@ -12,6 +12,7 @@ import io.github.bojiunwang.dreambar.core.OperationType
 import io.github.bojiunwang.dreambar.core.handleFirestoreError
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -197,6 +198,82 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
             val safeId = sanitizeDocId(settingId)
             val docRef = db.collection("users").document(uid)
                 .collection("bankSettings").document(safeId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 即時觀察已登入使用者的築巢房貸清單。僅在有效 UID 登入後呼叫。
+     */
+    fun observeMortgages(expectedUid: String): Flow<List<MortgageLoan>> = flow {
+        val uid = requireUserId()
+        require(uid == expectedUid) { "Mismatched authenticated UID" }
+        val path = "users/$uid/mortgages"
+        emitAll(
+            db.collection("users").document(uid).collection("mortgages")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        FirestoreMortgage::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).map { it.toDomain() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertMortgage(loan: MortgageLoan, isNewHint: Boolean = false): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/mortgages/${loan.id}"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(loan.id)
+            val docRef = db.collection("users").document(uid)
+                .collection("mortgages").document(safeId)
+            docPath = docRef.path
+
+            val exists = if (isNewHint) false else docRef.get().await().exists()
+            if (exists) {
+                docRef.update(loan.toFirestoreUpdateMap()).await()
+            } else {
+                docRef.set(loan.toFirestoreCreateMap(uid)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (isNewHint) OperationType.CREATE else OperationType.WRITE,
+                docPath
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteMortgage(loanId: String): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/mortgages/$loanId"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(loanId)
+            val docRef = db.collection("users").document(uid)
+                .collection("mortgages").document(safeId)
             docPath = docRef.path
             docRef.delete().await()
             Result.success(Unit)

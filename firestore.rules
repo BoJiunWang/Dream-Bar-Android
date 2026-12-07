@@ -108,6 +108,56 @@ service cloud.firestore {
              data.updatedAt <= request.time;
     }
 
+    function isValidMortgage(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.loanName is string &&
+             data.loanName.size() >= 1 &&
+             data.loanName.size() <= 120 &&
+             data.bankName is string &&
+             data.bankName.size() >= 1 &&
+             data.bankName.size() <= 60 &&
+             data.principalAmount is int &&
+             data.principalAmount >= 1 &&
+             data.principalAmount <= 1000000000 &&
+             data.totalMonths is int &&
+             data.totalMonths >= 1 &&
+             data.totalMonths <= 480 &&
+             data.gracePeriodMonths is int &&
+             data.gracePeriodMonths >= 0 &&
+             data.gracePeriodMonths <= 120 &&
+             data.gracePeriodMonths < data.totalMonths &&
+             data.repaymentMethod is string &&
+             data.repaymentMethod in ['EQUAL_TOTAL_PAYMENT', 'EQUAL_PRINCIPAL'] &&
+             data.startDate is string &&
+             data.startDate.size() >= 1 &&
+             data.startDate.size() <= 20 &&
+             data.paymentDay is int &&
+             data.paymentDay >= 1 &&
+             data.paymentDay <= 31 &&
+             data.initialAnnualRate is number &&
+             data.initialAnnualRate >= 0 &&
+             data.initialAnnualRate <= 30 &&
+             data.rateSegmentsJson is string &&
+             data.rateSegmentsJson.size() <= 32768 &&
+             data.prepaymentsJson is string &&
+             data.prepaymentsJson.size() <= 32768 &&
+             data.paymentOverridesJson is string &&
+             data.paymentOverridesJson.size() <= 32768 &&
+             data.bankActualMonthlyPayment is int &&
+             data.bankActualMonthlyPayment >= 0 &&
+             data.bankActualMonthlyPayment <= 1000000000 &&
+             data.notes is string &&
+             data.notes.size() <= 500 &&
+             data.reminderEnabled is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -245,6 +295,81 @@ service cloud.firestore {
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(bankSettingId);
+      }
+
+      match /mortgages/{mortgageId} {
+        allow get: if isOwner(userId) && isValidId(mortgageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(mortgageId) &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'loanName',
+                           'bankName',
+                           'principalAmount',
+                           'totalMonths',
+                           'gracePeriodMonths',
+                           'repaymentMethod',
+                           'startDate',
+                           'paymentDay',
+                           'initialAnnualRate',
+                           'rateSegmentsJson',
+                           'prepaymentsJson',
+                           'paymentOverridesJson',
+                           'bankActualMonthlyPayment',
+                           'notes',
+                           'reminderEnabled',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'loanName',
+                           'bankName',
+                           'principalAmount',
+                           'totalMonths',
+                           'gracePeriodMonths',
+                           'repaymentMethod',
+                           'startDate',
+                           'paymentDay',
+                           'initialAnnualRate',
+                           'rateSegmentsJson',
+                           'prepaymentsJson',
+                           'paymentOverridesJson',
+                           'bankActualMonthlyPayment',
+                           'notes',
+                           'reminderEnabled',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidMortgage(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(mortgageId) &&
+                         isValidMortgage(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'loanName',
+                           'bankName',
+                           'principalAmount',
+                           'totalMonths',
+                           'gracePeriodMonths',
+                           'repaymentMethod',
+                           'startDate',
+                           'paymentDay',
+                           'initialAnnualRate',
+                           'rateSegmentsJson',
+                           'prepaymentsJson',
+                           'paymentOverridesJson',
+                           'bankActualMonthlyPayment',
+                           'notes',
+                           'reminderEnabled',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(mortgageId);
       }
     }
   }

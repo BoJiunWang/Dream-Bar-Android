@@ -13,6 +13,7 @@ import io.github.bojiunwang.dreambar.data.remote.GitHubReleaseUpdateChecker
 import io.github.bojiunwang.dreambar.data.repository.LedgerRepository
 import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
+import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.system.ApkInstallLaunchResult
 import io.github.bojiunwang.dreambar.system.InAppUpdateDownloadState
 import io.github.bojiunwang.dreambar.system.InAppUpdateManager
@@ -30,6 +31,11 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import io.github.bojiunwang.dreambar.domain.model.LedgerSortOption
 import io.github.bojiunwang.dreambar.domain.model.LedgerStatusFilter
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.MortgagePaymentOverride
+import io.github.bojiunwang.dreambar.domain.model.MortgagePortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.MortgagePrepayment
+import io.github.bojiunwang.dreambar.domain.model.MortgageRateSegment
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
 import kotlinx.coroutines.CancellationException
@@ -67,6 +73,9 @@ data class LedgerUiState(
     val installments: List<InstallmentItem> = emptyList(),
     val filteredInstallments: List<InstallmentItem> = emptyList(),
     val bankSettings: List<BankSetting> = emptyList(),
+    val mortgages: List<MortgageLoan> = emptyList(),
+    val mortgagePortfolio: MortgagePortfolioSummary = MortgageAmortizationEngine.calculatePortfolio(emptyList()),
+    val includeMortgagesInDashboard: Boolean = false,
     val availableBanks: List<String> = emptyList(),
     val customCategories: List<String> = emptyList(),
     val summary: FinancialSummary = FinancialSummaryCalculator.calculateSummary(emptyList(), emptyList()),
@@ -112,19 +121,41 @@ class LedgerViewModel(
 
     private val localInstallmentsFlow = repository.observeLocalInstallments(currentUid)
     private val localBankSettingsFlow = repository.observeLocalBankSettings(currentUid)
+    private val localMortgagesFlow = repository.observeLocalMortgages(currentUid)
+
+    private data class CoreDataBundle(
+        val items: List<InstallmentItem>,
+        val banks: List<BankSetting>,
+        val mortgages: List<MortgageLoan>
+    )
 
     val uiState: StateFlow<LedgerUiState> = combine(
-        localInstallmentsFlow,
-        localBankSettingsFlow,
+        combine(localInstallmentsFlow, localBankSettingsFlow, localMortgagesFlow) { items, banks, mortgages ->
+            CoreDataBundle(items, banks, mortgages)
+        },
         _filters,
         preferencesRepository.preferencesFlow,
         combine(_guestPendingCount, _isMigrating, _syncError, _celebrationQueue) {
                 guestCount, migrating, syncErr, queue ->
             AuxState(guestCount, migrating, syncErr, queue.firstOrNull())
         }
-    ) { items, banks, filters, prefs, aux ->
-        val summary = FinancialSummaryCalculator.calculateSummary(items, banks)
-        val availableBanks = (items.map { it.bankName } + banks.map { it.bankName })
+    ) { core, filters, prefs, aux ->
+        val items = core.items
+        val banks = core.banks
+        val mortgages = core.mortgages
+        val mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(mortgages)
+        val includeMortgages = prefs.includeMortgagesInDashboard
+        val summary = FinancialSummaryCalculator.calculateSummary(
+            items = items,
+            bankSettings = banks,
+            mortgagePortfolio = mortgagePortfolio,
+            includeMortgages = includeMortgages
+        )
+        val availableBanks = (
+            items.map { it.bankName } +
+                banks.map { it.bankName } +
+                mortgages.map { it.bankName }
+            )
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
@@ -146,6 +177,9 @@ class LedgerViewModel(
             installments = items,
             filteredInstallments = filtered,
             bankSettings = banks,
+            mortgages = mortgages,
+            mortgagePortfolio = mortgagePortfolio,
+            includeMortgagesInDashboard = includeMortgages,
             availableBanks = availableBanks,
             customCategories = customCategories,
             summary = summary,
@@ -207,6 +241,19 @@ class LedgerViewModel(
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         CrashReporter.recordNonFatal("FirestoreBankSettingsSync", root)
+                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                    }
+                    .collect { /* synced into Room cache */ }
+            }
+            launch {
+                repository.observeRemoteMortgagesAndCache(uid)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val root = firestoreError ?: error
+                        CrashReporter.recordNonFatal("FirestoreMortgagesSync", root)
                         _syncError.value = root.localizedMessage ?: "Cloud sync error"
                     }
                     .collect { /* synced into Room cache */ }
@@ -446,6 +493,134 @@ class LedgerViewModel(
         }
     }
 
+    fun saveMortgage(loan: MortgageLoan, isNew: Boolean, onSaved: () -> Unit = {}) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val safeMonths = loan.totalMonths.coerceIn(
+                MortgageAmortizationEngine.MIN_MONTHS,
+                MortgageAmortizationEngine.MAX_MONTHS
+            )
+            val safeGrace = loan.gracePeriodMonths.coerceIn(0, (safeMonths - 1).coerceAtLeast(0))
+            val normalized = loan.copy(
+                id = loan.id.ifBlank { "mort_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
+                loanName = loan.loanName.trim().take(120),
+                bankName = loan.bankName.trim().take(60),
+                principalAmount = loan.principalAmount.coerceIn(1L, MortgageAmortizationEngine.MAX_PRINCIPAL),
+                totalMonths = safeMonths,
+                gracePeriodMonths = safeGrace,
+                paymentDay = loan.paymentDay.coerceIn(1, 31),
+                initialAnnualRate = loan.initialAnnualRate.coerceIn(0.0, 30.0),
+                rateSegments = loan.rateSegments.sortedBy { it.effectiveFromPeriod },
+                prepayments = loan.prepayments.sortedBy { it.targetPeriod },
+                paymentOverrides = loan.paymentOverrides.sortedBy { it.period },
+                bankActualMonthlyPayment = loan.bankActualMonthlyPayment?.takeIf { it > 0L },
+                notes = loan.notes.trim().take(500),
+                createdAt = if (isNew) now else loan.createdAt,
+                updatedAt = now
+            )
+            val res = repository.upsertMortgage(currentUid, normalized, isNew = isNew)
+            res.onFailure {
+                CrashReporter.recordNonFatal("SaveMortgage", it)
+                _syncError.value = it.localizedMessage
+            }
+            if (isNew) {
+                val schedule = MortgageAmortizationEngine.calculateSchedule(normalized)
+                enqueueCelebrations(
+                    listOf(
+                        CelebrationEvent(
+                            mode = CelebrationMode.NEW_INSTALLMENT,
+                            itemName = normalized.loanName,
+                            bankName = normalized.bankName,
+                            totalPeriods = normalized.totalMonths,
+                            paidPeriods = schedule.paidPeriods,
+                            amountPerPeriod = schedule.effectiveCurrentMonthPayment,
+                            totalAmount = normalized.principalAmount
+                        )
+                    )
+                )
+            }
+            onSaved()
+        }
+    }
+
+    fun deleteMortgage(loanId: String) {
+        viewModelScope.launch {
+            val res = repository.deleteMortgage(currentUid, loanId)
+            res.onFailure { _syncError.value = it.localizedMessage }
+        }
+    }
+
+    fun importMortgages(loans: List<MortgageLoan>, onImported: (Int) -> Unit = {}) {
+        if (loans.isEmpty()) return
+        viewModelScope.launch {
+            val res = repository.upsertMortgages(currentUid, loans)
+            res.onFailure { _syncError.value = it.localizedMessage }
+            onImported(loans.size)
+        }
+    }
+
+    fun addMortgagePrepayment(loan: MortgageLoan, prepayment: MortgagePrepayment, onSaved: () -> Unit = {}) {
+        val nextPrepayment = prepayment.copy(
+            id = prepayment.id.ifBlank { "pre_${UUID.randomUUID().toString().replace("-", "").take(10)}" }
+        )
+        val updated = loan.copy(prepayments = (loan.prepayments + nextPrepayment).sortedBy { it.targetPeriod })
+        saveMortgage(updated, isNew = false) {
+            val schedule = MortgageAmortizationEngine.calculateSchedule(updated)
+            enqueueCelebrations(
+                listOf(
+                    CelebrationEvent(
+                        mode = if (schedule.isPaidOff) CelebrationMode.PAID_OFF else CelebrationMode.SINGLE_PERIOD,
+                        itemName = updated.loanName,
+                        bankName = updated.bankName,
+                        totalPeriods = schedule.actualPayoffPeriods,
+                        paidPeriods = schedule.paidPeriods.coerceAtLeast(1),
+                        amountPerPeriod = nextPrepayment.amount,
+                        totalAmount = updated.principalAmount
+                    )
+                )
+            )
+            onSaved()
+        }
+    }
+
+    fun removeMortgagePrepayment(loan: MortgageLoan, prepaymentId: String) {
+        val updated = loan.copy(prepayments = loan.prepayments.filterNot { it.id == prepaymentId })
+        saveMortgage(updated, isNew = false)
+    }
+
+    fun upsertMortgageRateSegment(loan: MortgageLoan, segment: MortgageRateSegment, onSaved: () -> Unit = {}) {
+        val segId = segment.id.ifBlank { "rate_${UUID.randomUUID().toString().replace("-", "").take(10)}" }
+        val cleaned = segment.copy(id = segId)
+        val nextList = (loan.rateSegments.filterNot { it.id == segId } + cleaned)
+            .sortedBy { it.effectiveFromPeriod }
+        saveMortgage(loan.copy(rateSegments = nextList), isNew = false, onSaved = onSaved)
+    }
+
+    fun removeMortgageRateSegment(loan: MortgageLoan, segmentId: String) {
+        val updated = loan.copy(rateSegments = loan.rateSegments.filterNot { it.id == segmentId })
+        saveMortgage(updated, isNew = false)
+    }
+
+    fun updateMortgageBankReconciliation(
+        loan: MortgageLoan,
+        bankActualMonthlyPayment: Long?,
+        periodOverride: MortgagePaymentOverride?,
+        removePeriodOverrideFor: Int? = null,
+        onSaved: () -> Unit = {}
+    ) {
+        val nextOverrides = loan.paymentOverrides
+            .filterNot { ov ->
+                ov.period == periodOverride?.period || ov.period == removePeriodOverrideFor
+            }
+            .let { list -> if (periodOverride != null) list + periodOverride else list }
+            .sortedBy { it.period }
+        val updated = loan.copy(
+            bankActualMonthlyPayment = bankActualMonthlyPayment?.takeIf { it > 0L },
+            paymentOverrides = nextOverrides
+        )
+        saveMortgage(updated, isNew = false, onSaved = onSaved)
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { preferencesRepository.setThemeMode(mode) }
     }
@@ -480,6 +655,10 @@ class LedgerViewModel(
 
     fun setAutoCheckUpdates(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setAutoCheckUpdates(enabled) }
+    }
+
+    fun setIncludeMortgagesInDashboard(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setIncludeMortgagesInDashboard(enabled) }
     }
 
     fun checkForAppUpdate(silent: Boolean = false) {

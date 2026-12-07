@@ -80,6 +80,7 @@ import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.system.NotificationHelper
 import io.github.bojiunwang.dreambar.system.ShareCardRenderer
@@ -137,6 +138,7 @@ fun ToolsSettingsScreen(
     onPreviewCelebration: (CelebrationMode) -> Unit,
     onImportInstallments: (List<InstallmentItem>) -> Unit,
     onImportBanks: (List<BankSetting>) -> Unit,
+    onImportMortgages: (List<MortgageLoan>) -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -182,7 +184,13 @@ fun ToolsSettingsScreen(
                     }
                     if (payload.installments.isNotEmpty()) {
                         onImportInstallments(payload.installments)
-                        onShowMessage(context.getString(R.string.import_success_msg, payload.installments.size))
+                    }
+                    if (payload.mortgages.isNotEmpty()) {
+                        onImportMortgages(payload.mortgages)
+                    }
+                    val totalImported = payload.installments.size + payload.mortgages.size
+                    if (totalImported > 0) {
+                        onShowMessage(context.getString(R.string.import_success_msg, totalImported))
                     } else {
                         onShowMessage(context.getString(R.string.import_empty_error))
                     }
@@ -927,8 +935,9 @@ fun ToolsSettingsScreen(
                                 ExpressiveButton(
                                     onClick = {
                                         val json = ExportImportCodec.toJsonBackup(
-                                            uiState.installments,
-                                            uiState.bankSettings
+                                            items = uiState.installments,
+                                            bankSettings = uiState.bankSettings,
+                                            mortgages = uiState.mortgages
                                         )
                                         ShareCardRenderer.shareTextFile(
                                             context = context,
@@ -937,7 +946,9 @@ fun ToolsSettingsScreen(
                                             content = json
                                         )
                                     },
-                                    enabled = uiState.installments.isNotEmpty() || uiState.bankSettings.isNotEmpty(),
+                                    enabled = uiState.installments.isNotEmpty() ||
+                                        uiState.bankSettings.isNotEmpty() ||
+                                        uiState.mortgages.isNotEmpty(),
                                     variant = ExpressiveButtonVariant.TONAL,
                                     hasStartIcon = true,
                                     modifier = Modifier

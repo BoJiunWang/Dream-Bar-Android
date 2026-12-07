@@ -42,6 +42,7 @@ class PreferencesRepository(private val context: Context) {
         val GLOBAL_REMINDER = booleanPreferencesKey("global_reminder_enabled")
         val CUSTOM_CATEGORIES_JSON = stringPreferencesKey("custom_categories_json")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
+        val INCLUDE_MORTGAGES_IN_DASHBOARD = booleanPreferencesKey("include_mortgages_in_dashboard")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -57,6 +58,7 @@ class PreferencesRepository(private val context: Context) {
         val reminder = prefs[Keys.GLOBAL_REMINDER] ?: true
         val customCategories = decodeCategories(prefs[Keys.CUSTOM_CATEGORIES_JSON])
         val autoCheck = prefs[Keys.AUTO_CHECK_UPDATES] ?: true
+        val includeMortgages = prefs[Keys.INCLUDE_MORTGAGES_IN_DASHBOARD] ?: false
         AppPreferences(
             themeMode = theme,
             dynamicColorEnabled = dynamicColor,
@@ -65,7 +67,8 @@ class PreferencesRepository(private val context: Context) {
             language = language,
             globalReminderEnabled = reminder,
             customCategories = customCategories,
-            autoCheckUpdates = autoCheck
+            autoCheckUpdates = autoCheck,
+            includeMortgagesInDashboard = includeMortgages
         )
     }
 
@@ -118,6 +121,12 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setAutoCheckUpdates(enabled: Boolean) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.AUTO_CHECK_UPDATES] = enabled
+        }
+    }
+
+    suspend fun setIncludeMortgagesInDashboard(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.INCLUDE_MORTGAGES_IN_DASHBOARD] = enabled
         }
     }
 

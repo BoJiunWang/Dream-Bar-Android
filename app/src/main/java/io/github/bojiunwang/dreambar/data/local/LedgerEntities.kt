@@ -2,9 +2,13 @@ package io.github.bojiunwang.dreambar.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
+import io.github.bojiunwang.dreambar.domain.engine.MortgageJsonCodec
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
 
 /**
  * 檔案層級：Data / Room SQLite 本地實體與映射層
@@ -43,6 +47,29 @@ data class BankSettingEntity(
     val bankName: String,
     val statementClosingDay: Int,
     val paymentDueDay: Int,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val ownerScope: String
+)
+
+@Entity(tableName = "mortgages")
+data class MortgageEntity(
+    @PrimaryKey val id: String,
+    val loanName: String,
+    val bankName: String,
+    val principalAmount: Long,
+    val totalMonths: Int,
+    val gracePeriodMonths: Int,
+    val repaymentMethod: String,
+    val startDate: String,
+    val paymentDay: Int,
+    val initialAnnualRate: Double,
+    val rateSegmentsJson: String,
+    val prepaymentsJson: String,
+    val paymentOverridesJson: String,
+    val bankActualMonthlyPayment: Long?,
+    val notes: String,
+    val reminderEnabled: Boolean,
     val createdAt: Long,
     val updatedAt: Long,
     val ownerScope: String
@@ -107,3 +134,56 @@ fun BankSetting.toEntity(ownerScope: String): BankSettingEntity = BankSettingEnt
     updatedAt = updatedAt,
     ownerScope = ownerScope
 )
+
+fun MortgageEntity.toDomain(): MortgageLoan {
+    val safeMonths = totalMonths.coerceIn(MortgageAmortizationEngine.MIN_MONTHS, MortgageAmortizationEngine.MAX_MONTHS)
+    val safeGrace = gracePeriodMonths.coerceIn(0, (safeMonths - 1).coerceAtLeast(0))
+    val method = MortgageRepaymentMethod.entries.firstOrNull { it.name == repaymentMethod }
+        ?: MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT
+    return MortgageLoan(
+        id = id,
+        loanName = loanName,
+        bankName = bankName,
+        principalAmount = principalAmount.coerceIn(1L, MortgageAmortizationEngine.MAX_PRINCIPAL),
+        totalMonths = safeMonths,
+        gracePeriodMonths = safeGrace,
+        repaymentMethod = method,
+        startDate = startDate,
+        paymentDay = paymentDay.coerceIn(1, 31),
+        initialAnnualRate = initialAnnualRate.coerceIn(0.0, 30.0),
+        rateSegments = MortgageJsonCodec.decodeRateSegments(rateSegmentsJson),
+        prepayments = MortgageJsonCodec.decodePrepayments(prepaymentsJson),
+        paymentOverrides = MortgageJsonCodec.decodePaymentOverrides(paymentOverridesJson),
+        bankActualMonthlyPayment = bankActualMonthlyPayment?.takeIf { it > 0L },
+        notes = notes,
+        reminderEnabled = reminderEnabled,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+}
+
+fun MortgageLoan.toEntity(ownerScope: String): MortgageEntity {
+    val safeMonths = totalMonths.coerceIn(MortgageAmortizationEngine.MIN_MONTHS, MortgageAmortizationEngine.MAX_MONTHS)
+    val safeGrace = gracePeriodMonths.coerceIn(0, (safeMonths - 1).coerceAtLeast(0))
+    return MortgageEntity(
+        id = id,
+        loanName = loanName,
+        bankName = bankName,
+        principalAmount = principalAmount.coerceIn(1L, MortgageAmortizationEngine.MAX_PRINCIPAL),
+        totalMonths = safeMonths,
+        gracePeriodMonths = safeGrace,
+        repaymentMethod = repaymentMethod.name,
+        startDate = startDate,
+        paymentDay = paymentDay.coerceIn(1, 31),
+        initialAnnualRate = initialAnnualRate.coerceIn(0.0, 30.0),
+        rateSegmentsJson = MortgageJsonCodec.encodeRateSegments(rateSegments),
+        prepaymentsJson = MortgageJsonCodec.encodePrepayments(prepayments),
+        paymentOverridesJson = MortgageJsonCodec.encodePaymentOverrides(paymentOverrides),
+        bankActualMonthlyPayment = bankActualMonthlyPayment?.takeIf { it > 0L },
+        notes = notes,
+        reminderEnabled = reminderEnabled,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        ownerScope = ownerScope
+    )
+}

@@ -7,6 +7,8 @@ import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.DonutSlice
 import io.github.bojiunwang.dreambar.domain.model.FinancialSummary
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgagePortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.MortgageScheduleSummary
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -18,7 +20,7 @@ import java.util.Locale
  *
  * 為什麼這樣設計（Why）：
  * 1. 全面改用 `java.time.YearMonth` 與 `DateTimeFormatter` 取代舊式 `Calendar`。
- * 2. 完整支援首期不同金額與含利率總還款額，精確計算本月應繳、剩餘分期總額與未來曲線。
+ * 2. 完整支援首期不同金額、含利率總還款額，並可依使用者儀表板開關選擇性併入築巢房貸。
  */
 object FinancialSummaryCalculator {
 
@@ -26,53 +28,90 @@ object FinancialSummaryCalculator {
     private val AXIS_MONTH_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yy/MM", Locale.US)
 
     /**
-     * 計算總覽頁 4 張 KPI 卡片與銀行彙整表資料。
+     * 計算總覽頁 4 張 KPI 卡片與銀行彙整表資料（可選擇性併入築巢房貸）。
      */
     fun calculateSummary(
         items: List<InstallmentItem>,
         bankSettings: List<BankSetting>,
-        referenceMonth: YearMonth = YearMonth.now()
+        referenceMonth: YearMonth = YearMonth.now(),
+        mortgagePortfolio: MortgagePortfolioSummary? = null,
+        includeMortgages: Boolean = false
     ): FinancialSummary {
         val activeItems = items.filter { !it.isPaidOff }
         val paidOffCount = items.count { it.isPaidOff }
 
-        val monthlyDueTotal = activeItems.sumOf { it.currentPeriodAmount }
-        val remainingDebtTotal = activeItems.sumOf { it.remainingAmount }
-        val totalOriginalAmount = items.sumOf { it.totalPayableAmount }
-        val totalPaidAmount = items.sumOf { it.paidAmount }
+        val activeMortgages = if (includeMortgages && mortgagePortfolio != null) {
+            mortgagePortfolio.loanSummaries.filter { !it.isPaidOff }
+        } else {
+            emptyList()
+        }
+        val paidOffMortgages = if (includeMortgages && mortgagePortfolio != null) {
+            mortgagePortfolio.paidOffLoanCount
+        } else {
+            0
+        }
+
+        val monthlyDueTotal = activeItems.sumOf { it.currentPeriodAmount } +
+            activeMortgages.sumOf { it.effectiveCurrentMonthPayment }
+        val remainingDebtTotal = activeItems.sumOf { it.remainingAmount } +
+            activeMortgages.sumOf { it.remainingPrincipal }
+        val totalOriginalAmount = items.sumOf { it.totalPayableAmount } +
+            if (includeMortgages && mortgagePortfolio != null) mortgagePortfolio.totalOriginalPrincipal else 0L
+        val totalPaidAmount = items.sumOf { it.paidAmount } +
+            if (includeMortgages && mortgagePortfolio != null) mortgagePortfolio.totalPaidPrincipal else 0L
         val overallProgress = if (totalOriginalAmount > 0L) {
             (totalPaidAmount.toFloat() / totalOriginalAmount.toFloat()).coerceIn(0f, 1f)
         } else {
             0f
         }
 
-        // 計算預估全數繳清月份（取所有分期中最大剩餘期數）
+        // 計算預估全數繳清月份
         val maxRemaining = activeItems.maxOfOrNull { it.remainingPeriods } ?: 0
-        val estimatedPayoffMonth = if (maxRemaining > 0) {
+        val installmentPayoffMonth = if (maxRemaining > 0) {
             referenceMonth.plusMonths((maxRemaining - 1).toLong()).format(PAYOFF_MONTH_FMT)
         } else {
             null
         }
+        val mortgagePayoffMonth = if (includeMortgages && mortgagePortfolio != null) {
+            mortgagePortfolio.latestPayoffYearMonth
+        } else {
+            null
+        }
+        val estimatedPayoffMonth = listOfNotNull(installmentPayoffMonth, mortgagePayoffMonth).maxOrNull()
 
-        // 下月釋放金額：目前僅剩最後 1 期（remainingPeriods == 1）的分期月繳總和
+        // 下月釋放金額：目前僅剩最後 1 期（remainingPeriods == 1）的分期或房貸月繳總和
         val nextMonthFreedAmount = activeItems
             .filter { it.remainingPeriods == 1 }
-            .sumOf { it.currentPeriodAmount }
+            .sumOf { it.currentPeriodAmount } +
+            activeMortgages
+                .filter { it.remainingPeriods == 1 }
+                .sumOf { it.effectiveCurrentMonthPayment }
 
         // 銀行帳單彙整表
         val bankSettingMap = bankSettings.associateBy { it.bankName.trim() }
-        val allBankNames = (items.map { it.bankName.trim() } + bankSettings.map { it.bankName.trim() })
+        val allBankNames = (
+            items.map { it.bankName.trim() } +
+                bankSettings.map { it.bankName.trim() } +
+                if (includeMortgages && mortgagePortfolio != null) {
+                    mortgagePortfolio.loanSummaries.map { it.loan.bankName.trim() }
+                } else {
+                    emptyList()
+                }
+            )
             .filter { it.isNotBlank() }
             .distinct()
 
         val bankSummaryRows = allBankNames.map { bank ->
             val bankActive = activeItems.filter { it.bankName.trim() == bank }
+            val bankMortgages = activeMortgages.filter { it.loan.bankName.trim() == bank }
             val setting = bankSettingMap[bank]
             BankSummaryRow(
                 bankName = bank,
-                activeCount = bankActive.size,
-                monthlyDue = bankActive.sumOf { it.currentPeriodAmount },
-                remainingTotal = bankActive.sumOf { it.remainingAmount },
+                activeCount = bankActive.size + bankMortgages.size,
+                monthlyDue = bankActive.sumOf { it.currentPeriodAmount } +
+                    bankMortgages.sumOf { it.effectiveCurrentMonthPayment },
+                remainingTotal = bankActive.sumOf { it.remainingAmount } +
+                    bankMortgages.sumOf { it.remainingPrincipal },
                 statementClosingDay = setting?.statementClosingDay,
                 paymentDueDay = setting?.paymentDueDay
             )
@@ -90,30 +129,49 @@ object FinancialSummaryCalculator {
             overallProgress = overallProgress,
             estimatedPayoffMonth = estimatedPayoffMonth,
             nextMonthFreedAmount = nextMonthFreedAmount,
-            activeCount = activeItems.size,
-            paidOffCount = paidOffCount,
+            activeCount = activeItems.size + activeMortgages.size,
+            paidOffCount = paidOffCount + paidOffMortgages,
             bankSummaryRows = bankSummaryRows
         )
     }
 
     /**
-     * 依指定維度（銀行 / 分類 / 項目）計算甜甜圈圖分佈（以剩餘應繳金額為權重）。
+     * 依指定維度（銀行 / 分類 / 項目）計算甜甜圈圖分佈（以剩餘金額為權重，可選擇性併入築巢房貸）。
      */
     fun calculateDonutSlices(
         items: List<InstallmentItem>,
         dimension: DonutDimension,
-        categoryLabelProvider: (InstallmentItem) -> String
+        categoryLabelProvider: (InstallmentItem) -> String,
+        mortgageSummaries: List<MortgageScheduleSummary> = emptyList(),
+        includeMortgages: Boolean = false,
+        mortgageCategoryLabel: String = "築巢進度"
     ): List<DonutSlice> {
         val activeItems = items.filter { !it.isPaidOff && it.remainingAmount > 0L }
-        if (activeItems.isEmpty()) return emptyList()
+        val activeMortgages = if (includeMortgages) {
+            mortgageSummaries.filter { !it.isPaidOff && it.remainingPrincipal > 0L }
+        } else {
+            emptyList()
+        }
+        if (activeItems.isEmpty() && activeMortgages.isEmpty()) return emptyList()
 
-        val grouped: Map<String, Long> = when (dimension) {
-            DonutDimension.BANK -> activeItems.groupBy { it.bankName }
-                .mapValues { (_, list) -> list.sumOf { it.remainingAmount } }
-            DonutDimension.CATEGORY -> activeItems.groupBy { categoryLabelProvider(it) }
-                .mapValues { (_, list) -> list.sumOf { it.remainingAmount } }
-            DonutDimension.ITEM -> activeItems.associate { item ->
-                item.itemName to item.remainingAmount
+        val grouped = LinkedHashMap<String, Long>()
+        fun addAmount(key: String, amount: Long) {
+            if (amount <= 0L) return
+            grouped[key] = (grouped[key] ?: 0L) + amount
+        }
+
+        when (dimension) {
+            DonutDimension.BANK -> {
+                activeItems.forEach { addAmount(it.bankName, it.remainingAmount) }
+                activeMortgages.forEach { addAmount(it.loan.bankName, it.remainingPrincipal) }
+            }
+            DonutDimension.CATEGORY -> {
+                activeItems.forEach { addAmount(categoryLabelProvider(it), it.remainingAmount) }
+                activeMortgages.forEach { addAmount(mortgageCategoryLabel, it.remainingPrincipal) }
+            }
+            DonutDimension.ITEM -> {
+                activeItems.forEach { addAmount(it.itemName, it.remainingAmount) }
+                activeMortgages.forEach { addAmount(it.loan.loanName, it.remainingPrincipal) }
             }
         }
 
@@ -141,21 +199,27 @@ object FinancialSummaryCalculator {
     }
 
     /**
-     * 計算分期每月應繳金額曲線與各月繳清里程碑節點：
-     * - TWELVE_MONTHS：自本月（offset = 0）起算未來 12 個月。
-     * - FULL_HORIZON（完整期程）：自動回推至最早一筆分期之起始月份（含已繳期數與歷史已繳清項目），
-     *   完整呈現從最一開始到全部繳清為止的每月應繳變化。
+     * 計算分期（及選擇性併入之築巢房貸）每月應繳金額曲線與各月圓夢里程碑節點。
      */
     fun calculateBalanceTimeline(
         items: List<InstallmentItem>,
         range: TimelineRange,
-        referenceMonth: YearMonth = YearMonth.now()
+        referenceMonth: YearMonth = YearMonth.now(),
+        mortgageSummaries: List<MortgageScheduleSummary> = emptyList(),
+        includeMortgages: Boolean = false
     ): List<BalancePoint> {
         val validItems = items.filter { it.totalPeriods > 0 }
         val activeItems = validItems.filter { !it.isPaidOff && it.remainingPeriods > 0 }
+        val activeMortgages = if (includeMortgages) {
+            mortgageSummaries.filter { !it.isPaidOff && it.schedule.isNotEmpty() }
+        } else {
+            emptyList()
+        }
 
-        if (range == TimelineRange.TWELVE_MONTHS && activeItems.isEmpty()) return emptyList()
-        if (validItems.isEmpty()) return emptyList()
+        if (range == TimelineRange.TWELVE_MONTHS && activeItems.isEmpty() && activeMortgages.isEmpty()) {
+            return emptyList()
+        }
+        if (validItems.isEmpty() && activeMortgages.isEmpty()) return emptyList()
 
         data class TimelineItemSpan(
             val item: InstallmentItem,
@@ -177,13 +241,22 @@ object FinancialSummaryCalculator {
                 }
             }
         }
-        if (spans.isEmpty()) return emptyList()
+
+        val mortgageRowMaps: List<Pair<MortgageScheduleSummary, Map<String, io.github.bojiunwang.dreambar.domain.model.MortgagePeriodRow>>> =
+            activeMortgages.map { summary ->
+                summary to summary.schedule.associateBy { it.yearMonth }
+            }
 
         val minOffset = when (range) {
             TimelineRange.TWELVE_MONTHS -> 0
-            TimelineRange.FULL_HORIZON -> spans.minOf { it.startOffset }.coerceIn(-36, 0)
+            TimelineRange.FULL_HORIZON -> {
+                val instMin = spans.minOfOrNull { it.startOffset } ?: 0
+                instMin.coerceIn(-36, 0)
+            }
         }
-        val maxEndOffset = spans.maxOf { it.startOffset + it.item.totalPeriods }
+        val instMaxEnd = spans.maxOfOrNull { it.startOffset + it.item.totalPeriods } ?: 0
+        val mortgageMaxEnd = activeMortgages.maxOfOrNull { it.remainingPeriods } ?: 0
+        val maxEndOffset = maxOf(instMaxEnd, mortgageMaxEnd)
         val maxOffset = when (range) {
             TimelineRange.TWELVE_MONTHS -> minOf(11, maxEndOffset).coerceAtLeast(1)
             TimelineRange.FULL_HORIZON -> maxEndOffset.coerceIn(1, 60)
@@ -193,6 +266,7 @@ object FinancialSummaryCalculator {
         return (minOffset..safeMaxOffset).map { offset ->
             val targetMonth = referenceMonth.plusMonths(offset.toLong())
             val label = targetMonth.format(AXIS_MONTH_FMT)
+            val targetYmKey = targetMonth.format(PAYOFF_MONTH_FMT)
 
             var remainingAtOffset = 0L
             var paymentAtOffset = 0L
@@ -206,6 +280,17 @@ object FinancialSummaryCalculator {
                     paymentAtOffset += item.paymentAmountAtRemaining(rem)
                 } else if (periodIdx == item.totalPeriods) {
                     milestones += item.itemName
+                }
+            }
+
+            mortgageRowMaps.forEach { (summary, rowByYm) ->
+                val row = rowByYm[targetYmKey]
+                if (row != null) {
+                    remainingAtOffset += row.endingPrincipal
+                    paymentAtOffset += row.actualBankPayment ?: row.scheduledPayment
+                    if (row.period == summary.actualPayoffPeriods) {
+                        milestones += summary.loan.loanName
+                    }
                 }
             }
 

@@ -76,4 +76,30 @@ interface LedgerDao {
             upsertBankSettings(entities)
         }
     }
+
+    @Query("SELECT * FROM mortgages WHERE ownerScope = :ownerScope ORDER BY updatedAt DESC")
+    fun observeMortgages(ownerScope: String): Flow<List<MortgageEntity>>
+
+    @Query("SELECT * FROM mortgages WHERE ownerScope = :ownerScope ORDER BY updatedAt DESC")
+    suspend fun getMortgagesOnce(ownerScope: String): List<MortgageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMortgage(entity: MortgageEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMortgages(entities: List<MortgageEntity>)
+
+    @Query("DELETE FROM mortgages WHERE id = :id AND ownerScope = :ownerScope")
+    suspend fun deleteMortgage(id: String, ownerScope: String)
+
+    @Query("DELETE FROM mortgages WHERE ownerScope = :ownerScope")
+    suspend fun deleteAllMortgagesForScope(ownerScope: String)
+
+    @Transaction
+    suspend fun replaceMortgagesForScope(ownerScope: String, entities: List<MortgageEntity>) {
+        deleteAllMortgagesForScope(ownerScope)
+        if (entities.isNotEmpty()) {
+            upsertMortgages(entities)
+        }
+    }
 }
