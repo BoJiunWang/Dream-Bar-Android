@@ -58,6 +58,52 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Prepare dummy google-services.json for CI build & tests
+        run: |
+          if [ ! -f "app/google-services.json" ]; then
+            cat <<'EOF' > app/google-services.json
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "dream-bar-ci-dummy",
+              "storage_bucket": "dream-bar-ci-dummy.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                  "android_client_info": {
+                    "package_name": "io.github.bojiunwang.dreambar"
+                  }
+                },
+                "oauth_client": [
+                  {
+                    "client_id": "000000000000-ci0dummy0client.apps.googleusercontent.com",
+                    "client_type": 3
+                  }
+                ],
+                "api_key": [
+                  {
+                    "current_key": "ci-dummy-api-key-not-a-secret"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": [
+                      {
+                        "client_id": "000000000000-ci0dummy0client.apps.googleusercontent.com",
+                        "client_type": 3
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+          fi
+
       - name: Run unit tests and assemble Debug APK (SDK 37)
         run: |
           chmod +x ./gradlew
