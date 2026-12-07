@@ -440,4 +440,6 @@
     <string name="sprite_style_error_too_long">Custom tone note must be %1$d characters or fewer.</string>
     <string name="sprite_style_error_injection">Blocked: attempting to override system instructions is not allowed.</string>
     <string name="sprite_style_error_offtopic">Blocked: only ledger tone styling is allowed (no coding, translation, or general Q&amp;A).</string>
+    <string name="sprite_status_verifying_recaptcha">Verifying reCAPTCHA…</string>
+    <string name="sprite_verifying_recaptcha_hint">Confirming reCAPTCHA security token before summoning Dream Sprite…</string>
 </resources>

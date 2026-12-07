@@ -4,7 +4,12 @@ import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.bojiunwang.dreambar.core.AppCheckVerificationException
+import io.github.bojiunwang.dreambar.core.hasValidSessionAppCheck
+import io.github.bojiunwang.dreambar.core.invalidateSessionAppCheck
+import io.github.bojiunwang.dreambar.core.verifyAppCheckBeforeAiCall
 import io.github.bojiunwang.dreambar.data.remote.FirebaseDreamSpriteAdvisor
+import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.DailySpritePool
 import io.github.bojiunwang.dreambar.domain.model.DailySpriteWhisper
 import io.github.bojiunwang.dreambar.domain.model.DreamSpriteAdvisor
@@ -13,6 +18,7 @@ import io.github.bojiunwang.dreambar.domain.model.SpriteDailyPoolStore
 import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
 import io.github.bojiunwang.dreambar.domain.model.SpriteMood
+import io.github.bojiunwang.dreambar.domain.model.SpriteSecurityVerifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -53,12 +59,29 @@ class InMemorySpriteDailyPoolStore : SpriteDailyPoolStore {
     }
 }
 
+/**
+ * 預設安全驗證實作：同一次開啟 App 期間首次呼叫 Gemini AI 前透過 reCAPTCHA / App Check 驗證，
+ * 驗證通過且權杖尚未接近過期前免重複驗證；若發生 403 / App Check 錯誤則自動清除並重驗。
+ */
+class FirebaseRecaptchaAppCheckVerifier : SpriteSecurityVerifier {
+    override fun isSessionVerified(): Boolean = hasValidSessionAppCheck()
+
+    override suspend fun verifyBeforeAi() {
+        verifyAppCheckBeforeAiCall()
+    }
+
+    override fun invalidateSession() {
+        invalidateSessionAppCheck()
+    }
+}
+
 @Immutable
 data class DreamSpriteUiState(
     val isExpanded: Boolean = false,
     val mood: SpriteMood = SpriteMood.IDLE,
     val activeLens: SpriteInsightLens = SpriteInsightLens.HOLISTIC_DEEP,
     val speechText: String = "",
+    val isVerifyingSecurity: Boolean = false,
     val isStreaming: Boolean = false,
     val errorMessage: String? = null,
     val dailyWhispers: List<DailySpriteWhisper> = emptyList(),
@@ -74,6 +97,7 @@ data class DreamSpriteUiState(
 class DreamSpriteViewModel(
     private val advisor: DreamSpriteAdvisor = FirebaseDreamSpriteAdvisor(),
     private val poolStore: SpriteDailyPoolStore = InMemorySpriteDailyPoolStore(),
+    private val securityVerifier: SpriteSecurityVerifier = FirebaseRecaptchaAppCheckVerifier(),
     private val todayProvider: () -> String = { LocalDate.now().toString() }
 ) : ViewModel() {
 
@@ -147,6 +171,7 @@ class DreamSpriteViewModel(
         _uiState.update {
             it.copy(
                 isExpanded = false,
+                isVerifyingSecurity = false,
                 isStreaming = false,
                 mood = SpriteMood.IDLE
             )
@@ -180,12 +205,14 @@ class DreamSpriteViewModel(
                 .joinToString(" / ") { it.text.take(60) }
                 .takeIf { it.isNotBlank() }
 
+            val needsSecurityCheck = !securityVerifier.isSessionVerified()
             _uiState.update {
                 it.copy(
                     isExpanded = true,
                     activeLens = chosenLens,
                     mood = SpriteMood.THINKING,
                     speechText = "",
+                    isVerifyingSecurity = needsSecurityCheck,
                     isStreaming = true,
                     errorMessage = null,
                     dailyWhispers = existing,
@@ -195,6 +222,14 @@ class DreamSpriteViewModel(
             }
 
             try {
+                // 第一道安全關卡：同一次開啟 App 尚未驗證（或權杖過期）時，呼叫 AI 前先通過 reCAPTCHA / App Check
+                if (needsSecurityCheck) {
+                    securityVerifier.verifyBeforeAi()
+                    _uiState.update { state ->
+                        state.copy(isVerifyingSecurity = false)
+                    }
+                }
+
                 val finalText = advisor.streamInsight(
                     snapshot = snapshot,
                     lens = chosenLens,
@@ -232,6 +267,7 @@ class DreamSpriteViewModel(
                         isExpanded = true,
                         activeLens = chosenLens,
                         speechText = cleaned,
+                        isVerifyingSecurity = false,
                         isStreaming = false,
                         mood = inferMoodAfterReply(snapshot),
                         errorMessage = null,
@@ -240,12 +276,24 @@ class DreamSpriteViewModel(
                         maxDailyCount = dailyCap
                     )
                 }
+            } catch (e: AppCheckVerificationException) {
+                runCatching { Log.e(TAG, "Pre-AI reCAPTCHA App Check verification failed", e) }
+                val message = if (snapshot.language == AppLanguage.EN) {
+                    "reCAPTCHA security verification failed before calling AI (${e.detailMessage}). Please try again."
+                } else {
+                    "呼叫 AI 前的 reCAPTCHA 安全驗證未通過（${e.detailMessage}），請確認網路連線後重試。"
+                }
+                handleFailure(message)
             } catch (e: TimeoutCancellationException) {
                 runCatching { Log.e(TAG, "Dream Sprite Gemini request timed out after fallback", e) }
                 handleFailure("連線逾時了，小精靈剛剛飛得有點喘，請再試一次！")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val msgLower = e.message.orEmpty().lowercase()
+                if ("app check" in msgLower || "403" in msgLower) {
+                    securityVerifier.invalidateSession()
+                }
                 runCatching { Log.e(TAG, "Dream Sprite Gemini inference failed", e) }
                 handleFailure(e.localizedMessage ?: "AI 連線發生錯誤，請稍後再試。")
             }
@@ -298,6 +346,7 @@ class DreamSpriteViewModel(
     private fun handleFailure(errorMsg: String) {
         _uiState.update { state ->
             state.copy(
+                isVerifyingSecurity = false,
                 isStreaming = false,
                 mood = SpriteMood.GENTLE_CARE,
                 errorMessage = errorMsg
