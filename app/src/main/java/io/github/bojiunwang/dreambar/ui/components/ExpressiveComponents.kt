@@ -441,7 +441,7 @@ fun <T> ExpressiveConnectedButtonGroup(
                 )
             }
 
-            // 直接建構 ToggleButtonColors 以同時相容 Material3 1.5.0-alpha17 (toggleButtonColors) 與 1.5.0 正式版 (colors)
+            // 統一以目前主題色階建構 ToggleButtonColors，在表面與提升容器上維持一致對比
             val colorScheme = MaterialTheme.colorScheme
             val buttonColors = ToggleButtonColors(
                 containerColor = if (onElevatedSurface) {

@@ -51,7 +51,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.model.BankDiffDiagnostic
@@ -194,7 +193,7 @@ fun MortgageFormDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         ExpressiveDialogSurface(
             modifier = Modifier
@@ -575,7 +574,7 @@ fun MortgagePrepaymentDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         ExpressiveDialogSurface(
             modifier = Modifier
@@ -773,7 +772,7 @@ fun MortgageRateChangeDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         ExpressiveDialogSurface(
             modifier = Modifier
@@ -974,7 +973,7 @@ fun MortgageReconcileDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         ExpressiveDialogSurface(
             modifier = Modifier
