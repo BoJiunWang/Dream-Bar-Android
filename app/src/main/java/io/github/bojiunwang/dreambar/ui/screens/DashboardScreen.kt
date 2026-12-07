@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -45,9 +46,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
@@ -60,11 +61,11 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveLinearProgressBar
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
-import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreambar.ui.components.InteractiveDonutChartCard
 import io.github.bojiunwang.dreambar.ui.components.RemainingBalanceAreaChartCard
-import io.github.bojiunwang.dreambar.ui.theme.monoNumericStyle
+import io.github.bojiunwang.dreambar.ui.theme.tabular
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
 import java.text.NumberFormat
@@ -78,7 +79,8 @@ import kotlin.math.roundToLong
  *
  * 為什麼這樣設計（Why）：
  * 全面套用 Material Design 3 Expressive 規範：
- * - 有機幾何裝飾的主視覺卡片（32.dp 圓角 + 柔和放射光暈）與強調字體階級（Emphasized Typography）。
+ * - 有機幾何裝飾的主視覺卡片（MaterialTheme.shapes.extraLarge 圓角 + 柔和放射光暈）；頁面標題改由 MainActivity 的官方 MediumFlexibleTopAppBar 呈現，本頁不再重複繪製。
+ * - 銀行彙整列用官方 ListItem（leading / headline / supporting / trailing），不再 Card + Row 手拼。
  * - 五階 Surface Container 色階拉開 KPI 卡片與圖表層次，搭配 Shape-Morphing 按鈕與端點進度條。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -143,7 +145,7 @@ fun DashboardScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. M3 Expressive 主視覺標題卡（有機光暈背景 + Emphasized Typography + 形變按鈕）
+            // 1. M3 Expressive 主視覺卡（有機光暈背景 + 狀態徽章；標題在 TopAppBar，卡內無需 Emphasized 字級）
             item(key = "hero_header") {
                 val primaryColor = MaterialTheme.colorScheme.primary
                 val tertiaryColor = MaterialTheme.colorScheme.tertiary
@@ -189,12 +191,6 @@ fun DashboardScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = stringResource(R.string.dashboard_title),
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
                                         text = stringResource(R.string.dashboard_subtitle),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
@@ -209,8 +205,6 @@ fun DashboardScreen(
                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                     leadingIcon = if (isSignedIn) Icons.Default.CloudDone else Icons.Default.Smartphone,
                                     leadingIconTint = if (isSignedIn) paidOffColor else primaryColor,
-                                    horizontalPadding = 12.dp,
-                                    verticalPadding = 8.dp,
                                     onClick = if (!isSignedIn) onSignInClick else null,
                                     modifier = Modifier.testTag("dashboard_auth_badge")
                                 )
@@ -356,15 +350,14 @@ fun DashboardScreen(
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = "${(animatedProgress * 100f).roundToInt()}%",
-                                style = monoNumericStyle(fontSizeSp = 24f, fontWeight = FontWeight.ExtraBold),
+                                style = MaterialTheme.typography.headlineSmallEmphasized.tabular(),
                                 color = paidOffColor
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             ExpressiveLinearProgressBar(
                                 progress = animatedProgress,
                                 activeColor = paidOffColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                height = 10.dp
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                             )
                         }
 
@@ -438,15 +431,9 @@ fun DashboardScreen(
                                 val matchedSetting = uiState.bankSettings.firstOrNull {
                                     it.bankName.trim().equals(row.bankName.trim(), ignoreCase = true)
                                 }
-                                ExpressiveSurfacePanel(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    shape = MaterialTheme.shapes.large,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                                val unset = stringResource(R.string.bank_day_unset)
+                                ExpressiveListRow(
+                                    leading = {
                                         Box(
                                             modifier = Modifier
                                                 .size(42.dp)
@@ -460,66 +447,70 @@ fun DashboardScreen(
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                                             )
                                         }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                    },
+                                    headline = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = row.bankName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.bank_col_count, row.activeCount),
+                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                textStyle = MaterialTheme.typography.labelSmall,
+                                                horizontalPadding = 7.dp,
+                                                verticalPadding = 2.dp
+                                            )
+                                        }
+                                    },
+                                    supporting = {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.bank_col_closing_due,
+                                                row.statementClosingDay?.toString() ?: unset,
+                                                row.paymentDueDay?.toString() ?: unset
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    trailing = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(horizontalAlignment = Alignment.End) {
                                                 Text(
-                                                    text = row.bankName,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = MaterialTheme.colorScheme.onSurface
+                                                    text = "NT$${numFmt.format(row.monthlyDue)}",
+                                                    style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
+                                                    color = MaterialTheme.colorScheme.primary
                                                 )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                ExpressiveBadge(
-                                                    text = stringResource(R.string.bank_col_count, row.activeCount),
-                                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    textStyle = MaterialTheme.typography.labelSmall,
-                                                    horizontalPadding = 7.dp,
-                                                    verticalPadding = 2.dp
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.ledger_remaining_amount,
+                                                        numFmt.format(row.remainingTotal)
+                                                    ),
+                                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            val unset = stringResource(R.string.bank_day_unset)
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.bank_col_closing_due,
-                                                    row.statementClosingDay?.toString() ?: unset,
-                                                    row.paymentDueDay?.toString() ?: unset
-                                                ),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            Text(
-                                                text = "NT$${numFmt.format(row.monthlyDue)}",
-                                                style = monoNumericStyle(fontSizeSp = 15f, fontWeight = FontWeight.ExtraBold),
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.ledger_remaining_amount,
-                                                    numFmt.format(row.remainingTotal)
-                                                ),
-                                                style = monoNumericStyle(fontSizeSp = 11f, fontWeight = FontWeight.Medium),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        if (matchedSetting != null) {
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            ExpressiveInlineDeleteAction(
-                                                isConfirming = pendingDeleteBankId == matchedSetting.id,
-                                                onRequestDelete = { pendingDeleteBankId = matchedSetting.id },
-                                                onCancelDelete = { pendingDeleteBankId = null },
-                                                onConfirmDelete = {
-                                                    pendingDeleteBankId = null
-                                                    onDeleteBankSetting(matchedSetting.id, matchedSetting.bankName)
-                                                },
-                                                deleteButtonTag = "dash_delete_bank_${matchedSetting.id}"
-                                            )
+                                            if (matchedSetting != null) {
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                ExpressiveInlineDeleteAction(
+                                                    isConfirming = pendingDeleteBankId == matchedSetting.id,
+                                                    onRequestDelete = { pendingDeleteBankId = matchedSetting.id },
+                                                    onCancelDelete = { pendingDeleteBankId = null },
+                                                    onConfirmDelete = {
+                                                        pendingDeleteBankId = null
+                                                        onDeleteBankSetting(matchedSetting.id, matchedSetting.bankName)
+                                                    },
+                                                    deleteButtonTag = "dash_delete_bank_${matchedSetting.id}"
+                                                )
+                                            }
                                         }
                                     }
-                                }
+                                )
                             }
                         }
                     }
@@ -576,10 +567,12 @@ private fun ExpressiveKpiCard(
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = value,
-            style = monoNumericStyle(fontSizeSp = 20f, fontWeight = FontWeight.ExtraBold),
+            style = MaterialTheme.typography.titleLargeEmphasized.tabular(),
             color = contentColor,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            // 大字體時優先縮小字級；縮到下限仍放不下才以省略號標示被截斷
+            overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 20.sp)
         )
         if (!subtitle.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(4.dp))

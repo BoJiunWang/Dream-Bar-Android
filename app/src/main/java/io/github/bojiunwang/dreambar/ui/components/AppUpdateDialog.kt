@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -38,16 +40,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.data.remote.GitHubReleaseInfo
 import io.github.bojiunwang.dreambar.system.InAppUpdateDownloadState
 import io.github.bojiunwang.dreambar.system.InAppUpdateManager
-import io.github.bojiunwang.dreambar.ui.theme.monoNumericStyle
+import io.github.bojiunwang.dreambar.ui.theme.tabular
 import java.util.Locale
 
 /**
@@ -61,7 +61,8 @@ import java.util.Locale
  * 2. 若系統尚未授與「安裝未知應用程式」權限，清楚引導一鍵前往授權並於返回後直接安裝；
  *    同時保留「開啟 GitHub Release 頁面」作為備援。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+// BasicAlertDialog 在 alpha17 屬 ExperimentalMaterial3Api
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppUpdateDialog(
     currentVersion: String,
@@ -76,7 +77,7 @@ fun AppUpdateDialog(
     val hasDirectApk = !release.apkDownloadUrl.isNullOrBlank()
     val isDownloading = downloadState is InAppUpdateDownloadState.Downloading
 
-    Dialog(
+    BasicAlertDialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
@@ -119,7 +120,7 @@ fun AppUpdateDialog(
                         text = "v$currentVersion → ${release.tagName}",
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        textStyle = monoNumericStyle(12f, FontWeight.Bold),
+                        textStyle = MaterialTheme.typography.labelMediumEmphasized.tabular(),
                         horizontalPadding = 10.dp,
                         verticalPadding = 3.dp
                     )
@@ -141,7 +142,7 @@ fun AppUpdateDialog(
                         } else {
                             release.apkFileName
                         },
-                        style = monoNumericStyle(12f, FontWeight.SemiBold),
+                        style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -206,7 +207,7 @@ fun AppUpdateDialog(
                                             R.string.update_downloading_percent,
                                             (downloadState.progress * 100f).toInt().coerceIn(0, 100)
                                         ),
-                                        style = monoNumericStyle(13f, FontWeight.Bold),
+                                        style = MaterialTheme.typography.labelLargeEmphasized.tabular(),
                                         color = dlOnContainer
                                     )
                                 }
@@ -216,7 +217,6 @@ fun AppUpdateDialog(
                                     progress = downloadState.progress,
                                     activeColor = dlOnContainer,
                                     trackColor = dlOnContainer.copy(alpha = 0.22f),
-                                    height = 10.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             } else {
@@ -230,7 +230,7 @@ fun AppUpdateDialog(
                             val totalStr = formatApkSize(downloadState.totalBytes)
                             Text(
                                 text = if (totalStr.isNotEmpty()) "$downloadedStr / $totalStr" else downloadedStr,
-                                style = monoNumericStyle(11f, FontWeight.Medium),
+                                style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = dlOnContainer.copy(alpha = 0.78f)
                             )
                         }
@@ -302,7 +302,7 @@ fun AppUpdateDialog(
                     ExpressiveButton(
                         onClick = onCancelDownload,
                         variant = ExpressiveButtonVariant.OUTLINED,
-                        size = ExpressiveButtonSize.MEDIUM,
+                        size = ExpressiveButtonSize.SMALL,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_cancel_download_btn")
@@ -321,7 +321,7 @@ fun AppUpdateDialog(
                     ExpressiveButton(
                         onClick = { InAppUpdateManager.openInstallPermissionSettings(context) },
                         variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.MEDIUM,
+                        size = ExpressiveButtonSize.SMALL,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_open_permission_btn")
@@ -338,7 +338,7 @@ fun AppUpdateDialog(
                     ExpressiveButton(
                         onClick = onInstallReadyApk,
                         variant = ExpressiveButtonVariant.TONAL,
-                        size = ExpressiveButtonSize.MEDIUM,
+                        size = ExpressiveButtonSize.SMALL,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_install_ready_btn")
@@ -357,7 +357,7 @@ fun AppUpdateDialog(
                     ExpressiveButton(
                         onClick = onInstallReadyApk,
                         variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.MEDIUM,
+                        size = ExpressiveButtonSize.SMALL,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_install_ready_btn")
@@ -379,7 +379,7 @@ fun AppUpdateDialog(
                             else openExternalUrl(context, release.htmlUrl)
                         },
                         variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.MEDIUM,
+                        size = ExpressiveButtonSize.SMALL,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_retry_download_btn")
@@ -405,7 +405,7 @@ fun AppUpdateDialog(
                             }
                         },
                         variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.MEDIUM,
+                        size = ExpressiveButtonSize.SMALL,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_download_apk_btn")

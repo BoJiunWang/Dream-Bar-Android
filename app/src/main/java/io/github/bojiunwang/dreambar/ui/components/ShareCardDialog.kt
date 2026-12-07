@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
@@ -43,6 +44,7 @@ import io.github.bojiunwang.dreambar.system.ShareCardRenderer
  * 以 M3 Expressive 高層級表面（surfaceContainerHigh）、Connected Button Group（淺色／深色卡片切換）
  * 與 Shape-Morphing 按鈕呈現無個資 PNG 分享預覽。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareCardDialog(
     item: InstallmentItem,
@@ -62,7 +64,7 @@ fun ShareCardDialog(
         )
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    BasicAlertDialog(onDismissRequest = onDismiss) {
         ExpressiveDialogSurface {
             Text(
                 text = stringResource(R.string.share_card_title),

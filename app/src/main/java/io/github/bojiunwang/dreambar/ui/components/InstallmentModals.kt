@@ -7,8 +7,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,11 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -31,31 +36,40 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.bojiunwang.dreambar.R
+import kotlinx.coroutines.launch
 import io.github.bojiunwang.dreambar.domain.engine.InstallmentCalculator
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
-import io.github.bojiunwang.dreambar.ui.theme.monoNumericStyle
+import io.github.bojiunwang.dreambar.ui.theme.tabular
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -77,6 +91,53 @@ private val DEFAULT_TW_BANKS = listOf(
     "玉山銀行", "國泰世華", "中國信託", "台新銀行",
     "台北富邦", "永豐銀行", "聯邦銀行", "星展銀行"
 )
+
+/**
+ * 長表單的自適應容器（官方 M3 對話框規範：長表單不放在 basic dialog，compact 寬度改用 bottom sheet）。
+ * - compact（寬 < 600dp，與 MainActivity 的導覽切換門檻一致）：`ModalBottomSheet`，展開到全高，
+ *   內建 safeDrawing insets（含 IME），表單捲動區才不會被鍵盤蓋住。
+ * - 其他寬度：`BasicAlertDialog` + `ExpressiveDialogSurface`（自帶 pane 語意，寬度上限 560dp）。
+ * `isDirty` 只影響 compact 的 sheet：true 時下滑／點外側不會關閉（確認值變更被否決，簡化取捨：表單內的取消鈕不受影響）。
+ * 兩者都把內容交給 `ColumnScope`，呼叫端可用 `Modifier.weight(1f, fill = false)` 放捲動區。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AdaptiveFormContainer(
+    onDismiss: () -> Unit,
+    isDirty: Boolean,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val isCompact = LocalConfiguration.current.screenWidthDp < 600
+    if (isCompact) {
+        // 有未儲存輸入時擋下 Hidden（下滑、點 scrim），避免誤丟資料；使用者仍可按「取消」明確關閉
+        val dirtyState = rememberUpdatedState(isDirty)
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(
+                skipPartiallyExpanded = true,
+                confirmValueChange = { it != SheetValue.Hidden || !dirtyState.value }
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+                content = content
+            )
+        }
+    } else {
+        BasicAlertDialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            ExpressiveDialogSurface(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .heightIn(max = 690.dp),
+                content = content
+            )
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -169,15 +230,25 @@ fun InstallmentFormDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        ExpressiveDialogSurface(
-            modifier = Modifier
-                .padding(16.dp)
-                .heightIn(max = 690.dp)
-        ) {
+    val fieldInvalidMsg = stringResource(R.string.validation_field_invalid)
+    val itemNameInvalid = validationError && itemName.isBlank()
+    val bankNameInvalid = validationError && bankName.isBlank()
+    val totalAmountInvalid = validationError && parsedTotalAmount <= 0L
+    val totalPeriodsInvalid = validationError && parsedTotalPeriods !in 1..360
+
+    val isDirty = itemName != (initialItem?.itemName ?: "") ||
+        bankName != (initialItem?.bankName ?: "") ||
+        totalAmountText != (initialItem?.totalAmount?.toString() ?: "") ||
+        notes != (initialItem?.notes ?: "")
+
+    // 儲存失敗時把第一個錯誤欄位捲進畫面；各欄位各一個 requester
+    val scope = rememberCoroutineScope()
+    val itemNameBring = remember { BringIntoViewRequester() }
+    val bankNameBring = remember { BringIntoViewRequester() }
+    val totalAmountBring = remember { BringIntoViewRequester() }
+    val totalPeriodsBring = remember { BringIntoViewRequester() }
+
+    AdaptiveFormContainer(onDismiss = onDismiss, isDirty = isDirty) {
             Text(
                 text = stringResource(
                     if (isNew) R.string.modal_add_installment else R.string.modal_edit_installment
@@ -198,8 +269,11 @@ fun InstallmentFormDialog(
                     value = itemName,
                     onValueChange = { itemName = it; validationError = false },
                     label = stringResource(R.string.field_item_name),
+                    isError = itemNameInvalid,
+                    supportingText = fieldInvalidMsg.takeIf { itemNameInvalid },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewRequester(itemNameBring)
                         .testTag("input_item_name")
                 )
 
@@ -217,8 +291,11 @@ fun InstallmentFormDialog(
                         }
                     },
                     label = stringResource(R.string.field_bank_name),
+                    isError = bankNameInvalid,
+                    supportingText = fieldInvalidMsg.takeIf { bankNameInvalid },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewRequester(bankNameBring)
                         .testTag("input_bank_name")
                 )
 
@@ -247,10 +324,13 @@ fun InstallmentFormDialog(
                         validationError = false
                     },
                     label = stringResource(R.string.field_total_amount),
+                    isError = totalAmountInvalid,
+                    supportingText = fieldInvalidMsg.takeIf { totalAmountInvalid },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = monoNumericStyle(15f),
+                    textStyle = MaterialTheme.typography.bodyLarge.tabular(),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .bringIntoViewRequester(totalAmountBring)
                         .testTag("input_total_amount")
                 )
 
@@ -264,10 +344,13 @@ fun InstallmentFormDialog(
                             validationError = false
                         },
                         label = stringResource(R.string.field_total_periods),
+                        isError = totalPeriodsInvalid,
+                        supportingText = fieldInvalidMsg.takeIf { totalPeriodsInvalid },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = monoNumericStyle(15f),
+                        textStyle = MaterialTheme.typography.bodyLarge.tabular(),
                         modifier = Modifier
                             .weight(1f)
+                            .bringIntoViewRequester(totalPeriodsBring)
                             .testTag("input_total_periods")
                     )
                     ExpressiveTextField(
@@ -275,7 +358,7 @@ fun InstallmentFormDialog(
                         onValueChange = { remainingPeriodsText = it.filter { c -> c.isDigit() } },
                         label = stringResource(R.string.field_remaining_periods),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = monoNumericStyle(15f),
+                        textStyle = MaterialTheme.typography.bodyLarge.tabular(),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -291,20 +374,22 @@ fun InstallmentFormDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(MaterialTheme.shapes.medium)
-                                .clickable(role = Role.Checkbox) {
-                                    hasInterest = !hasInterest
-                                    if (!hasInterest) interestRateText = ""
-                                }
+                                // 整列 toggleable：標籤 + 勾選狀態合併為單一 Checkbox 語意節點
+                                .toggleable(
+                                    value = hasInterest,
+                                    role = Role.Checkbox,
+                                    onValueChange = { checked ->
+                                        hasInterest = checked
+                                        if (!checked) interestRateText = ""
+                                    }
+                                )
                                 .padding(vertical = 4.dp)
                                 .testTag("checkbox_has_interest"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
                                 checked = hasInterest,
-                                onCheckedChange = { checked ->
-                                    hasInterest = checked
-                                    if (!checked) interestRateText = ""
-                                }
+                                onCheckedChange = null
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -330,7 +415,7 @@ fun InstallmentFormDialog(
                                 label = stringResource(R.string.field_interest_rate_label),
                                 placeholder = stringResource(R.string.field_interest_rate_hint),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                textStyle = monoNumericStyle(15f),
+                                textStyle = MaterialTheme.typography.bodyLarge.tabular(),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 4.dp, vertical = 4.dp)
@@ -374,7 +459,7 @@ fun InstallmentFormDialog(
                                     )
                                     Text(
                                         text = "NT$${numFmt.format(calculatedSchedule.firstPeriodAmount)}",
-                                        style = monoNumericStyle(17f, FontWeight.ExtraBold),
+                                        style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
                                         color = previewOnContainer,
                                         modifier = Modifier.testTag("preview_first_period_amount")
                                     )
@@ -390,7 +475,7 @@ fun InstallmentFormDialog(
                                     )
                                     Text(
                                         text = "NT$${numFmt.format(calculatedSchedule.regularPeriodAmount)}",
-                                        style = monoNumericStyle(17f, FontWeight.Bold),
+                                        style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
                                         color = previewOnContainer,
                                         modifier = Modifier.testTag("preview_regular_period_amount")
                                     )
@@ -420,7 +505,7 @@ fun InstallmentFormDialog(
                                 )
                                 Text(
                                     text = "NT$${numFmt.format(calculatedSchedule.regularPeriodAmount)}",
-                                    style = monoNumericStyle(18f, FontWeight.ExtraBold),
+                                    style = MaterialTheme.typography.titleLargeEmphasized.tabular(),
                                     color = previewOnContainer,
                                     modifier = Modifier.testTag("preview_regular_period_amount")
                                 )
@@ -437,7 +522,7 @@ fun InstallmentFormDialog(
                                     numFmt.format(calculatedSchedule.totalInterest),
                                     numFmt.format(calculatedSchedule.totalPayable)
                                 ),
-                                style = monoNumericStyle(12f, FontWeight.SemiBold),
+                                style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = previewOnContainerMuted
                             )
                         }
@@ -450,7 +535,7 @@ fun InstallmentFormDialog(
                         onValueChange = { billingDayText = it.filter { c -> c.isDigit() }.take(2) },
                         label = stringResource(R.string.field_billing_day),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = monoNumericStyle(15f),
+                        textStyle = MaterialTheme.typography.bodyLarge.tabular(),
                         modifier = Modifier.weight(1f)
                     )
                     Box(modifier = Modifier.weight(1.3f)) {
@@ -459,7 +544,7 @@ fun InstallmentFormDialog(
                             onValueChange = {},
                             label = stringResource(R.string.field_purchase_date),
                             readOnly = true,
-                            textStyle = monoNumericStyle(14f),
+                            textStyle = MaterialTheme.typography.bodyLarge.tabular(),
                             trailingIcon = {
                                 Icon(
                                     imageVector = Icons.Default.CalendarMonth,
@@ -471,6 +556,7 @@ fun InstallmentFormDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
                         // 透明覆蓋層攔截整個欄位點擊，確保點選日期文字或圖示皆直接開啟 M3 DatePicker
+                        val purchaseDateLabel = stringResource(R.string.field_purchase_date)
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
@@ -479,6 +565,8 @@ fun InstallmentFormDialog(
                                     role = Role.Button,
                                     onClick = { showPurchaseDatePicker = true }
                                 )
+                                // 覆蓋層是唯一的點擊目標，補上標籤讓 TalkBack 讀得出是哪個欄位
+                                .semantics { contentDescription = purchaseDateLabel }
                                 .testTag("input_purchase_date")
                         )
                     }
@@ -517,16 +605,22 @@ fun InstallmentFormDialog(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
 
-                if (validationError) {
-                    Text(
-                        text = stringResource(R.string.validation_required),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            // 捲動區外的固定錯誤摘要：不論捲到哪都看得到；liveRegion 讓 TalkBack 在出現時播報
+            if (validationError) {
+                Text(
+                    text = fieldInvalidMsg,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -549,6 +643,13 @@ fun InstallmentFormDialog(
 
                         if (itemName.isBlank() || bankName.isBlank() || totalAmt <= 0L || totalP !in 1..360) {
                             validationError = true
+                            val firstInvalid = when {
+                                itemName.isBlank() -> itemNameBring
+                                bankName.isBlank() -> bankNameBring
+                                totalAmt <= 0L -> totalAmountBring
+                                else -> totalPeriodsBring
+                            }
+                            scope.launch { firstInvalid.bringIntoView() }
                             return@ExpressiveButton
                         }
                         val schedule = InstallmentCalculator.calculate(
@@ -584,7 +685,6 @@ fun InstallmentFormDialog(
                     Text(stringResource(R.string.action_save))
                 }
             }
-        }
     }
 
     if (showPurchaseDatePicker) {
@@ -667,6 +767,7 @@ private fun formatInterestRate(rate: Double): String {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BankSettingsDialog(
     bankSettings: List<BankSetting>,
@@ -710,7 +811,13 @@ fun BankSettingsDialog(
         }
     }
 
-    Dialog(
+    val bankNameInvalid = validationError && bankName.trim().isEmpty()
+    val closingDayInvalid = validationError && closingDay.toIntOrNull()?.let { it in 1..31 } != true
+    val dueDayInvalid = validationError && dueDay.toIntOrNull()?.let { it in 1..31 } != true
+    val fieldInvalidMsg = stringResource(R.string.validation_field_invalid)
+    val dayRangeMsg = stringResource(R.string.validation_day_range)
+
+    BasicAlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
@@ -766,6 +873,8 @@ fun BankSettingsDialog(
                         validationError = false
                     },
                     label = stringResource(R.string.field_bank_name),
+                    isError = bankNameInvalid,
+                    supportingText = fieldInvalidMsg.takeIf { bankNameInvalid },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("bank_setting_name_input")
@@ -779,8 +888,10 @@ fun BankSettingsDialog(
                             validationError = false
                         },
                         label = stringResource(R.string.bank_field_closing),
+                        isError = closingDayInvalid,
+                        supportingText = dayRangeMsg.takeIf { closingDayInvalid },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = monoNumericStyle(15f),
+                        textStyle = MaterialTheme.typography.bodyLarge.tabular(),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("bank_setting_closing_input")
@@ -792,19 +903,13 @@ fun BankSettingsDialog(
                             validationError = false
                         },
                         label = stringResource(R.string.bank_field_due),
+                        isError = dueDayInvalid,
+                        supportingText = dayRangeMsg.takeIf { dueDayInvalid },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = monoNumericStyle(15f),
+                        textStyle = MaterialTheme.typography.bodyLarge.tabular(),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("bank_setting_due_input")
-                    )
-                }
-
-                if (validationError) {
-                    Text(
-                        text = stringResource(R.string.bank_validation_error),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
                     )
                 }
 
@@ -822,7 +927,7 @@ fun BankSettingsDialog(
                                 validationError = false
                             },
                             variant = ExpressiveButtonVariant.TEXT,
-                            size = ExpressiveButtonSize.MEDIUM
+                            size = ExpressiveButtonSize.SMALL
                         ) {
                             Text(stringResource(R.string.bank_cancel_edit))
                         }
@@ -857,7 +962,7 @@ fun BankSettingsDialog(
                             validationError = false
                         },
                         variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.MEDIUM,
+                        size = ExpressiveButtonSize.SMALL,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("save_bank_setting_btn")
@@ -894,37 +999,31 @@ fun BankSettingsDialog(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
-                        ExpressiveSurfacePanel(
+                        ExpressiveListRow(
                             containerColor = if (isEditing) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
                                 MaterialTheme.colorScheme.surfaceContainerHighest
                             },
-                            contentColor = bankContentColor,
-                            shape = MaterialTheme.shapes.large,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = bank.bankName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = bankContentColor
-                                    )
-                                    Text(
-                                        text = stringResource(
-                                            R.string.bank_col_closing_due,
-                                            bank.statementClosingDay.toString(),
-                                            bank.paymentDueDay.toString()
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = bankSubtitleColor
-                                    )
-                                }
-
+                            headline = {
+                                Text(
+                                    text = bank.bankName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = bankContentColor
+                                )
+                            },
+                            supporting = {
+                                Text(
+                                    text = stringResource(
+                                        R.string.bank_col_closing_due,
+                                        bank.statementClosingDay.toString(),
+                                        bank.paymentDueDay.toString()
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = bankSubtitleColor
+                                )
+                            },
+                            trailing = {
                                 ExpressiveInlineDeleteAction(
                                     isConfirming = pendingDeleteId == bank.id,
                                     onRequestDelete = { pendingDeleteId = bank.id },
@@ -953,14 +1052,13 @@ fun BankSettingsDialog(
                                             icon = Icons.Default.Edit,
                                             contentDescription = stringResource(R.string.ledger_edit),
                                             style = ExpressiveIconButtonStyle.STANDARD,
-                                            visualSize = 38.dp,
                                             iconSize = 18.dp,
                                             modifier = Modifier.testTag("edit_bank_${bank.id}")
                                         )
                                     }
                                 )
                             }
-                        }
+                        )
                     }
                 }
             }

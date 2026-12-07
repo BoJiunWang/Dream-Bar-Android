@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.BuildConfig
 import io.github.bojiunwang.dreambar.R
@@ -88,6 +90,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveConnectedButtonGroup
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitch
@@ -201,14 +204,6 @@ fun ToolsSettingsScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item(key = "tools_header") {
-                Text(
-                    text = stringResource(R.string.tools_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-
             // 1. 帳號與 Firebase 雲端同步
             item(key = "account_card") {
                 ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -272,15 +267,14 @@ fun ToolsSettingsScreen(
                             onClick = onGoogleSignInClick,
                             enabled = !isSigningIn,
                             variant = ExpressiveButtonVariant.FILLED,
-                            size = ExpressiveButtonSize.MEDIUM,
+                            size = ExpressiveButtonSize.SMALL,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("google_sign_in_button")
                         ) {
                             if (isSigningIn) {
                                 LoadingIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary
+                                    modifier = Modifier.size(22.dp)
                                 )
                             } else {
                                 Text(stringResource(R.string.auth_sign_in_google))
@@ -311,30 +305,26 @@ fun ToolsSettingsScreen(
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             uiState.bankSettings.forEach { bank ->
-                                ExpressiveSurfacePanel(
-                                    shape = MaterialTheme.shapes.large,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = bank.bankName,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.bank_col_closing_due,
-                                                    bank.statementClosingDay.toString(),
-                                                    bank.paymentDueDay.toString()
-                                                ),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                ExpressiveListRow(
+                                    headline = {
+                                        Text(
+                                            text = bank.bankName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    supporting = {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.bank_col_closing_due,
+                                                bank.statementClosingDay.toString(),
+                                                bank.paymentDueDay.toString()
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    trailing = {
                                         ExpressiveInlineDeleteAction(
                                             isConfirming = pendingDeleteBankId == bank.id,
                                             onRequestDelete = { pendingDeleteBankId = bank.id },
@@ -347,7 +337,7 @@ fun ToolsSettingsScreen(
                                             confirmButtonTag = "tools_confirm_delete_bank_${bank.id}"
                                         )
                                     }
-                                }
+                                )
                             }
                         }
                     }
@@ -391,6 +381,9 @@ fun ToolsSettingsScreen(
                                 categoryDuplicateError = false
                             },
                             label = stringResource(R.string.custom_category_input_label),
+                            isError = categoryDuplicateError,
+                            supportingText = stringResource(R.string.custom_category_exists_hint)
+                                .takeIf { categoryDuplicateError },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("custom_category_input")
@@ -413,8 +406,8 @@ fun ToolsSettingsScreen(
                             },
                             enabled = newCategoryInput.isNotBlank(),
                             variant = ExpressiveButtonVariant.FILLED,
-                            size = ExpressiveButtonSize.MEDIUM,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            size = ExpressiveButtonSize.SMALL,
+                            hasStartIcon = true,
                             modifier = Modifier.testTag("add_custom_category_btn")
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -425,15 +418,6 @@ fun ToolsSettingsScreen(
                                 softWrap = false
                             )
                         }
-                    }
-
-                    if (categoryDuplicateError) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.custom_category_exists_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -447,22 +431,17 @@ fun ToolsSettingsScreen(
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             preferences.customCategories.forEach { catName ->
-                                ExpressiveSurfacePanel(
-                                    shape = MaterialTheme.shapes.large,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                                ExpressiveListRow(
+                                    headline = {
                                         Text(
                                             text = catName,
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                    },
+                                    trailing = {
                                         ExpressiveInlineDeleteAction(
                                             isConfirming = pendingDeleteCategory == catName,
                                             onRequestDelete = { pendingDeleteCategory = catName },
@@ -475,7 +454,7 @@ fun ToolsSettingsScreen(
                                             confirmButtonTag = "confirm_delete_custom_category_$catName"
                                         )
                                     }
-                                }
+                                )
                             }
                         }
                     }
@@ -847,7 +826,14 @@ fun ToolsSettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                // 整列 toggleable：標籤與狀態合併給 TalkBack
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = includeSheetsFormulas,
+                                        role = Role.Switch,
+                                        onValueChange = { includeSheetsFormulas = it }
+                                    ),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -858,7 +844,7 @@ fun ToolsSettingsScreen(
                                 )
                                 ExpressiveSwitch(
                                     checked = includeSheetsFormulas,
-                                    onCheckedChange = { includeSheetsFormulas = it }
+                                    onCheckedChange = null
                                 )
                             }
                             Row(
@@ -877,7 +863,7 @@ fun ToolsSettingsScreen(
                                     },
                                     enabled = uiState.installments.isNotEmpty(),
                                     variant = ExpressiveButtonVariant.TONAL,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    hasStartIcon = true,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("copy_tsv_btn")
@@ -902,7 +888,7 @@ fun ToolsSettingsScreen(
                                     },
                                     enabled = uiState.installments.isNotEmpty(),
                                     variant = ExpressiveButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    hasStartIcon = true,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("export_csv_btn")
@@ -953,7 +939,7 @@ fun ToolsSettingsScreen(
                                     },
                                     enabled = uiState.installments.isNotEmpty() || uiState.bankSettings.isNotEmpty(),
                                     variant = ExpressiveButtonVariant.TONAL,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    hasStartIcon = true,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("export_json_btn")
@@ -973,7 +959,7 @@ fun ToolsSettingsScreen(
                                         }
                                     },
                                     variant = ExpressiveButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    hasStartIcon = true,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("import_json_btn")
@@ -1012,7 +998,6 @@ fun ToolsSettingsScreen(
                                     },
                                     variant = ExpressiveButtonVariant.TEXT,
                                     size = ExpressiveButtonSize.SMALL,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Text(stringResource(R.string.import_paste_sample_btn))
                                 }
@@ -1092,15 +1077,14 @@ fun ToolsSettingsScreen(
                         onClick = onCheckForUpdate,
                         enabled = !isChecking,
                         variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.MEDIUM,
+                        size = ExpressiveButtonSize.SMALL,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("check_update_btn")
                     ) {
                         if (isChecking) {
                             LoadingIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onPrimary
+                                modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(stringResource(R.string.update_checking))

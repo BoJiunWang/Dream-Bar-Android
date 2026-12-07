@@ -11,25 +11,35 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProgressIndicatorDefaults
+import androidx.compose.material3.SearchBar
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -41,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -200,7 +211,14 @@ fun ExpressiveSectionHeader(
 
 /**
  * 狀態標籤徽章（使用官方 MaterialTheme.shapes.small）。
+ *
+ * 可點擊（[onClick] 非 null）時改用官方 Expressive XS 按鈕：developer.android.com chip 文件
+ * （"Assist and suggestion chips"）說明 Assist／Suggestion Chip 在 M3 Expressive 已併入 Expressive Button，
+ * 所以互動版不用 AssistChip，而用 `ButtonDefaults.*For(ExtraSmallContainerHeight)` 推導內距、形狀、字級與圖示。
+ * 因此互動版的 [textStyle]、[horizontalPadding]、[verticalPadding] 不生效（一律由官方 Button 規格決定）；
+ * 這三個參數只作用於純顯示版。純顯示版維持 Surface，因為 M3 沒有對應的「狀態膠囊」元件。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveBadge(
     text: String,
@@ -214,39 +232,34 @@ fun ExpressiveBadge(
     verticalPadding: Dp = 4.dp,
     onClick: (() -> Unit)? = null
 ) {
-    val badgeContent: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = verticalPadding),
-            verticalAlignment = Alignment.CenterVertically
+    if (onClick != null) {
+        val size = ExpressiveButtonSize.EXTRA_SMALL
+        val height = size.containerHeight()
+        Button(
+            onClick = onClick,
+            shapes = ButtonDefaults.shapesFor(height),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = containerColor,
+                contentColor = contentColor
+            ),
+            contentPadding = ButtonDefaults.contentPaddingFor(height, hasStartIcon = leadingIcon != null),
+            modifier = modifier.heightIn(min = height)
         ) {
             if (leadingIcon != null) {
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
                     tint = leadingIconTint,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(size.iconSize())
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(size.iconSpacing()))
             }
             Text(
                 text = text,
-                style = textStyle,
-                color = contentColor,
+                style = ButtonDefaults.textStyleFor(height),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-        }
-    }
-
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            shape = MaterialTheme.shapes.small,
-            color = containerColor,
-            contentColor = contentColor,
-            modifier = modifier
-        ) {
-            badgeContent()
         }
     } else {
         Surface(
@@ -255,13 +268,34 @@ fun ExpressiveBadge(
             contentColor = contentColor,
             modifier = modifier
         ) {
-            badgeContent()
+            Row(
+                modifier = Modifier.padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (leadingIcon != null) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = leadingIconTint,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                }
+                Text(
+                    text = text,
+                    style = textStyle,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
 
 /**
  * 官方標準 Material 3 OutlinedTextField（保持官方透明底色與邊框，不產生標題背景色塊）。
+ * 驗證錯誤用官方 `isError` + `supportingText`：錯誤色、無障礙錯誤狀態與提示文字都綁在欄位本身。
  */
 @Composable
 fun ExpressiveTextField(
@@ -277,13 +311,17 @@ fun ExpressiveTextField(
     textStyle: TextStyle = LocalTextStyle.current,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     leadingIcon: (@Composable () -> Unit)? = null,
-    trailingIcon: (@Composable () -> Unit)? = null
+    trailingIcon: (@Composable () -> Unit)? = null,
+    isError: Boolean = false,
+    supportingText: String? = null
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = label?.let { { Text(it) } },
         placeholder = placeholder?.let { { Text(it) } },
+        isError = isError,
+        supportingText = supportingText?.let { { Text(it) } },
         singleLine = singleLine,
         readOnly = readOnly,
         minLines = minLines,
@@ -297,9 +335,46 @@ fun ExpressiveTextField(
 }
 
 /**
- * 官方 Material 3 搜尋輸入框（膠囊 OutlinedTextField + 官方 Expressive 形變清除按鈕）。
+ * 官方 Material 3 `ListItem` 的清單列封裝（取代 Card + Row 手拼）。
+ *
+ * 為什麼用 ListItem（Why）：leading / headline / supporting / trailing 四個 slot 由官方負責
+ * 對齊、最小高度與單雙行間距，之後 M3 規格調整時自動跟上；非互動列用不帶 onClick 的 overload，
+ * 動作（刪除、編輯）留在 trailing 內各自的按鈕，TalkBack 不會多出一個無作用的可點目標。
+ *
+ * 此處呼叫的是不帶 onClick／selected／checked 的 overload，javap 確認它不是實驗 API（無需 OptIn）。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveListRow(
+    headline: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    supporting: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    shape: Shape = MaterialTheme.shapes.large
+) {
+    ListItem(
+        headlineContent = headline,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape),
+        supportingContent = supporting,
+        leadingContent = leading,
+        trailingContent = trailing,
+        colors = ListItemDefaults.colors(containerColor = containerColor)
+    )
+}
+
+/**
+ * 官方 Material 3 Expressive 搜尋列：`SearchBar(state, inputField)` + `SearchBarDefaults.InputField`。
+ *
+ * 為什麼只用收合態（Why）：此處只是「即時篩選下方清單」，結果就顯示在頁面本身的清單，
+ * 不需要官方 `ExpandedDockedSearchBar` / `ExpandedFullScreenSearchBar` 的建議結果容器，
+ * 所以 InputField 的 `expanded` 固定 false；也避開已 deprecated 的 query 版 `SearchBar`。
+ * 清除按鈕沿用官方 Expressive 形變 IconButton。
+ */
+// SearchBar(state) 系列在 alpha17 屬 ExperimentalMaterial3Api，需 OptIn
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveSearchBar(
     query: String,
@@ -308,42 +383,52 @@ fun ExpressiveSearchBar(
     clearContentDescription: String,
     modifier: Modifier = Modifier
 ) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        placeholder = { Text(placeholder) },
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Default.Search,
-                contentDescription = null
+    val searchBarState = rememberSearchBarState()
+    SearchBar(
+        state = searchBarState,
+        inputField = {
+            SearchBarDefaults.InputField(
+                query = query,
+                onQueryChange = onQueryChange,
+                onSearch = {},
+                expanded = false,
+                onExpandedChange = {},
+                placeholder = { Text(placeholder) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null
+                    )
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onQueryChange("") },
+                            shapes = IconButtonDefaults.shapes()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = clearContentDescription
+                            )
+                        }
+                    }
+                },
+                modifier = modifier
             )
         },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(
-                    onClick = { onQueryChange("") },
-                    shapes = IconButtonDefaults.shapes()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = clearContentDescription
-                    )
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        modifier = modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth()
     )
 }
 
 /**
  * 官方標準 Material 3 Switch。
+ * 放在 `toggleable(role = Role.Switch)` 的整列內時傳 `onCheckedChange = null`，
+ * 由外層列統一提供標籤與狀態語意（TalkBack 才讀得到標題）。
  */
 @Composable
 fun ExpressiveSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     Switch(
@@ -368,7 +453,13 @@ fun ExpressiveSwitchRow(
     shape: Shape = MaterialTheme.shapes.large
 ) {
     ExpressiveSurfacePanel(
-        modifier = modifier,
+        // 整列可點：標題 + 狀態合併成單一 Switch 語意節點
+        // clip 必須在 toggleable 之前，ripple 才會被圓角裁切
+        modifier = modifier.clip(shape).toggleable(
+            value = checked,
+            role = Role.Switch,
+            onValueChange = onCheckedChange
+        ),
         containerColor = containerColor,
         shape = shape,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
@@ -395,7 +486,7 @@ fun ExpressiveSwitchRow(
             Spacer(modifier = Modifier.width(8.dp))
             ExpressiveSwitch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = null,
                 modifier = switchModifier
             )
         }
@@ -411,8 +502,7 @@ fun ExpressiveLinearProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
     activeColor: Color = MaterialTheme.colorScheme.primary,
-    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    height: Dp = 10.dp
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),

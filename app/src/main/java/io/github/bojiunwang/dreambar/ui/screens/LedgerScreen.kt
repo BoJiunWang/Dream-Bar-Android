@@ -11,6 +11,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,16 +33,18 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,7 +59,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
@@ -74,7 +77,10 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButtonStyle
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveLinearProgressBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSearchBar
-import io.github.bojiunwang.dreambar.ui.theme.monoNumericStyle
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChip
+import io.github.bojiunwang.dreambar.ui.components.iconSize
+import io.github.bojiunwang.dreambar.ui.components.iconSpacing
+import io.github.bojiunwang.dreambar.ui.theme.tabular
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
 import java.text.NumberFormat
@@ -86,10 +92,10 @@ import java.util.Locale
  *
  * 為什麼這樣設計（Why）：
  * - 頂部操作列提供「銀行設定」與附帶旋轉箭頭的「排序」選單，兼顧帳單日管理與清單檢視。
- * - 狀態篩選與銀行篩選升級為 Connected Button Group（選中時以彈簧 morph 為完整膠囊）。
+ * - 狀態篩選（4 個固定選項）用 Connected Button Group；銀行篩選數量不定，改用 FilterChip + FlowRow。
  * - 每筆分期卡片採 Tonal Surface 分層、端點停駐進度條、圓形形變微調按鈕與固定寬度原地確認刪除。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun LedgerScreen(
     uiState: LedgerUiState,
@@ -132,12 +138,6 @@ fun LedgerScreen(
                     label = "ledger_sort_arrow"
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = stringResource(R.string.ledger_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -149,15 +149,15 @@ fun LedgerScreen(
                             onClick = onManageBanksClick,
                             variant = ExpressiveButtonVariant.OUTLINED,
                             size = ExpressiveButtonSize.SMALL,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            hasStartIcon = true,
                             modifier = Modifier.testTag("ledger_banks_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.AccountBalance,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(ExpressiveButtonSize.SMALL.iconSize())
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(ExpressiveButtonSize.SMALL.iconSpacing()))
                             Text(
                                 text = stringResource(R.string.bank_settings_short),
                                 maxLines = 1,
@@ -181,15 +181,15 @@ fun LedgerScreen(
                                         ExpressiveButtonVariant.OUTLINED
                                     },
                                     size = ExpressiveButtonSize.SMALL,
-                                    contentPadding = PaddingValues(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                                    hasStartIcon = true,
                                     modifier = Modifier.testTag("ledger_sort_button")
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Sort,
                                         contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(ExpressiveButtonSize.SMALL.iconSize())
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(ExpressiveButtonSize.SMALL.iconSpacing()))
                                     Text(
                                         text = stringResource(R.string.ledger_sort_label),
                                         maxLines = 1,
@@ -205,53 +205,45 @@ fun LedgerScreen(
                                     )
                                 }
 
-                                DropdownMenu(
+                                // 官方 Expressive 選單：DropdownMenuPopup + DropdownMenuGroup，
+                                // 單選項用 DropdownMenuItem(selected, …)，選取外觀（形狀、色、勾選圖示）由官方負責
+                                DropdownMenuPopup(
                                     expanded = sortMenuExpanded,
                                     onDismissRequest = { sortMenuExpanded = false }
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.ledger_sort_label),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                    )
-                                    HorizontalDivider()
-                                    LedgerSortOption.entries.forEach { opt ->
-                                        val isCurrent = uiState.filters.sortOption == opt
-                                        val labelRes = when (opt) {
-                                            LedgerSortOption.REMAINING_ASC -> R.string.sort_remaining_asc
-                                            LedgerSortOption.REMAINING_DESC -> R.string.sort_remaining_desc
-                                            LedgerSortOption.MONTHLY_DESC -> R.string.sort_monthly_desc
-                                            LedgerSortOption.BILLING_DAY_ASC -> R.string.sort_billing_day
-                                            LedgerSortOption.PURCHASE_DATE_DESC -> R.string.sort_purchase_desc
-                                        }
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = stringResource(labelRes),
-                                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                                    color = if (isCurrent) {
-                                                        MaterialTheme.colorScheme.primary
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurface
-                                                    }
-                                                )
-                                            },
-                                            trailingIcon = if (isCurrent) {
-                                                {
+                                    val sortOptions = LedgerSortOption.entries
+                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                                        Text(
+                                            text = stringResource(R.string.ledger_sort_label),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                        )
+                                        sortOptions.forEachIndexed { index, opt ->
+                                            val labelRes = when (opt) {
+                                                LedgerSortOption.REMAINING_ASC -> R.string.sort_remaining_asc
+                                                LedgerSortOption.REMAINING_DESC -> R.string.sort_remaining_desc
+                                                LedgerSortOption.MONTHLY_DESC -> R.string.sort_monthly_desc
+                                                LedgerSortOption.BILLING_DAY_ASC -> R.string.sort_billing_day
+                                                LedgerSortOption.PURCHASE_DATE_DESC -> R.string.sort_purchase_desc
+                                            }
+                                            DropdownMenuItem(
+                                                selected = uiState.filters.sortOption == opt,
+                                                onClick = {
+                                                    onSortChange(opt)
+                                                    sortMenuExpanded = false
+                                                },
+                                                text = { Text(stringResource(labelRes)) },
+                                                shapes = MenuDefaults.itemShape(index, sortOptions.size),
+                                                selectedLeadingIcon = {
                                                     Icon(
                                                         Icons.Default.Check,
                                                         contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(18.dp)
+                                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize)
                                                     )
                                                 }
-                                            } else null,
-                                            onClick = {
-                                                onSortChange(opt)
-                                                sortMenuExpanded = false
-                                            }
-                                        )
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -285,20 +277,24 @@ fun LedgerScreen(
                         equalWeights = false
                     )
 
-                    // M3 Expressive Connected Button Group：銀行篩選列
+                    // 銀行篩選（數量不固定）：官方 FilterChip + FlowRow 自動換行，不隱藏在橫向捲動裡
                     if (uiState.availableBanks.isNotEmpty()) {
-                        ExpressiveConnectedButtonGroup(
-                            items = bankFilterOptions,
-                            selectedItem = uiState.filters.selectedBank,
-                            onItemSelected = { bank ->
-                                onBankFilterChange(
-                                    if (bank != null && uiState.filters.selectedBank == bank) null else bank
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            bankFilterOptions.forEach { bank ->
+                                ExpressiveSelectChip(
+                                    label = bank ?: allBanksLabel,
+                                    selected = uiState.filters.selectedBank == bank,
+                                    onClick = {
+                                        onBankFilterChange(
+                                            if (bank != null && uiState.filters.selectedBank == bank) null else bank
+                                        )
+                                    }
                                 )
-                            },
-                            labelProvider = { bank -> bank ?: allBanksLabel },
-                            equalWeights = false,
-                            showCheckmarkWhenSelected = true
-                        )
+                            }
+                        }
                     }
                 }
             }
@@ -371,6 +367,7 @@ fun LedgerScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InstallmentItemCard(
     item: InstallmentItem,
@@ -436,9 +433,11 @@ private fun InstallmentItemCard(
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
+                // 大字體時徽章換行，避免被省略號截掉
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     ExpressiveBadge(
                         text = item.bankName,
@@ -459,12 +458,24 @@ private fun InstallmentItemCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    // 即將繳清：圖示 + 文字標籤，不只靠顏色（比照已繳清的 ✔ 標籤）
+                    if (item.isAlmostDone && !item.isPaidOff) {
+                        ExpressiveBadge(
+                            text = stringResource(R.string.ledger_filter_almost),
+                            containerColor = semanticColors.almostDoneContainer,
+                            contentColor = semanticColors.onAlmostDoneContainer,
+                            leadingIcon = Icons.Default.HourglassBottom,
+                            horizontalPadding = 9.dp,
+                            verticalPadding = 3.dp
+                        )
+                    }
                 }
                 if (item.hasDistinctFirstPeriod || item.hasInterest) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         if (item.hasDistinctFirstPeriod) {
                             ExpressiveBadge(
@@ -503,12 +514,12 @@ private fun InstallmentItemCard(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = stringResource(R.string.ledger_per_month, numFmt.format(item.currentPeriodAmount)),
-                    style = monoNumericStyle(fontSizeSp = 16f, fontWeight = FontWeight.ExtraBold),
+                    style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
                     color = accentColor
                 )
                 Text(
                     text = stringResource(R.string.ledger_remaining_amount, numFmt.format(item.remainingAmount)),
-                    style = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Medium),
+                    style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -526,14 +537,13 @@ private fun InstallmentItemCard(
                 progress = item.progressRatio,
                 activeColor = accentColor,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                height = 10.dp,
                 modifier = Modifier.weight(1f)
             )
             ExpressiveBadge(
                 text = stringResource(R.string.ledger_period_ratio, item.remainingPeriods, item.totalPeriods),
                 containerColor = badgeContainerColor,
                 contentColor = badgeContentColor,
-                textStyle = monoNumericStyle(fontSizeSp = 12f, fontWeight = FontWeight.Bold),
+                textStyle = MaterialTheme.typography.labelMediumEmphasized.tabular(),
                 horizontalPadding = 9.dp,
                 verticalPadding = 3.dp
             )
@@ -552,7 +562,7 @@ private fun InstallmentItemCard(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 底部控制列：左側形變微調按鈕 (-1/+1)，右側固定寬度 184dp 原地刪除確認
+        // 底部控制列：左側形變微調按鈕 (-1/+1)，右側最小寬 184dp 原地刪除確認
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -580,7 +590,6 @@ private fun InstallmentItemCard(
                         icon = Icons.Default.Remove,
                         contentDescription = stringResource(R.string.ledger_minus_one),
                         style = ExpressiveIconButtonStyle.TONAL,
-                        visualSize = 40.dp,
                         iconSize = 18.dp,
                         modifier = Modifier.testTag("minus_period_${item.id}")
                     )
@@ -594,15 +603,14 @@ private fun InstallmentItemCard(
                     contentDescription = stringResource(R.string.ledger_plus_one),
                     style = ExpressiveIconButtonStyle.TONAL,
                     enabled = item.remainingPeriods < item.totalPeriods,
-                    visualSize = 40.dp,
                     iconSize = 18.dp,
                     modifier = Modifier.testTag("plus_period_${item.id}")
                 )
             }
 
-            // 固定寬度操作欄（184.dp），共用 M3 Expressive 原地刪除確認元件
+            // 操作欄最小寬 184.dp（大字體時可撐開），共用 M3 Expressive 原地刪除確認元件
             Box(
-                modifier = Modifier.width(184.dp),
+                modifier = Modifier.widthIn(min = 184.dp),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 ExpressiveInlineDeleteAction(
@@ -618,7 +626,6 @@ private fun InstallmentItemCard(
                             icon = Icons.Default.Share,
                             contentDescription = stringResource(R.string.ledger_share_card),
                             style = ExpressiveIconButtonStyle.STANDARD,
-                            visualSize = 38.dp,
                             iconSize = 19.dp,
                             modifier = Modifier.testTag("share_card_${item.id}")
                         )
@@ -627,7 +634,6 @@ private fun InstallmentItemCard(
                             icon = Icons.Default.Edit,
                             contentDescription = stringResource(R.string.ledger_edit),
                             style = ExpressiveIconButtonStyle.STANDARD,
-                            visualSize = 38.dp,
                             iconSize = 19.dp,
                             modifier = Modifier.testTag("edit_item_${item.id}")
                         )
