@@ -123,6 +123,7 @@ import io.github.bojiunwang.dreambar.ui.screens.ToolsSettingsScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.viewmodel.DreamSpriteViewModel
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -216,7 +217,7 @@ class MainActivity : ComponentActivity() {
             }
         )
 
-        runCatching {
+        try {
             splashScreen.setOnExitAnimationListener { splashView ->
                 val emphasizedInterpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
                 val animators = mutableListOf<Animator>()
@@ -256,6 +257,8 @@ class MainActivity : ComponentActivity() {
                     start()
                 }
             }
+        } catch (_: Throwable) {
+            // 退場動畫設定失敗時不阻斷啟動流程
         }
     }
 }
@@ -282,7 +285,13 @@ private fun InstallmentLedgerRoot(
     )
 
     LaunchedEffect(preferencesRepository) {
-        runCatching { preferencesRepository.preferencesFlow.first() }
+        try {
+            preferencesRepository.preferencesFlow.first()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // 偏好初始化失敗時仍解除啟動畫面，避免卡在 Splash
+        }
         onInitialPreferencesReady()
     }
 

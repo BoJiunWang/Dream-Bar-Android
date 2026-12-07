@@ -245,7 +245,10 @@ object ShareCardRenderer {
         val chooser = Intent.createChooser(shareIntent, null).apply {
             if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(chooser) }
+        try {
+            context.startActivity(chooser)
+        } catch (_: Throwable) {
+        }
     }
 
     /**
@@ -265,6 +268,9 @@ object ShareCardRenderer {
         val chooser = Intent.createChooser(shareIntent, null).apply {
             if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(chooser) }
+        try {
+            context.startActivity(chooser)
+        } catch (_: Throwable) {
+        }
     }
 }

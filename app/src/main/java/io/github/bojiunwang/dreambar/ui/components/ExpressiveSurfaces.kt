@@ -16,8 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -51,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * 檔案層級：UI / 官方 Material Design 3 Expressive 容器、輸入框、開關與波浪進度條封裝層
@@ -300,8 +303,9 @@ fun ExpressiveBadge(
 }
 
 /**
- * 官方標準 Material 3 OutlinedTextField（保持官方透明底色與邊框，不產生標題背景色塊）。
- * 驗證錯誤用官方 `isError` + `supportingText`：錯誤色、無障礙錯誤狀態與提示文字都綁在欄位本身。
+ * 官方標準 Material 3 `OutlinedTextField(state)`（TextFieldState 版，取代已 deprecated 的字串版 overload）。
+ * 保持官方透明底色與邊框，不產生標題背景色塊；驗證錯誤用官方 `isError` + `supportingText`。
+ * 維持外部 `value` / `onValueChange` 介面不變，內部以 `TextFieldState` 雙向同步，讓既有表單呼叫端無痛升級。
  */
 @Composable
 fun ExpressiveTextField(
@@ -316,26 +320,54 @@ fun ExpressiveTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     textStyle: TextStyle = LocalTextStyle.current,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     isError: Boolean = false,
     supportingText: String? = null
 ) {
+    val textFieldState = rememberTextFieldState(initialText = value)
+    val currentValue by rememberUpdatedState(value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+
+    // 外部狀態主動變更（如重設表單、切換編輯項目）時同步進 TextFieldState
+    LaunchedEffect(value) {
+        if (textFieldState.text.toString() != value) {
+            textFieldState.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+    // 使用者輸入時通知外部；若外部 onValueChange 過濾或截斷輸入導致 value 未更新，下一幀回寫外部權威值
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }
+            .collectLatest { latest ->
+                if (latest != currentValue) {
+                    currentOnValueChange(latest)
+                    withFrameNanos { }
+                    if (textFieldState.text.toString() != currentValue) {
+                        textFieldState.setTextAndPlaceCursorAtEnd(currentValue)
+                    }
+                }
+            }
+    }
+
     OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = textFieldState,
         label = label?.let { { Text(it) } },
         placeholder = placeholder?.let { { Text(it) } },
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
-        singleLine = singleLine,
+        lineLimits = if (singleLine) {
+            TextFieldLineLimits.SingleLine
+        } else {
+            TextFieldLineLimits.MultiLine(
+                minHeightInLines = minLines,
+                maxHeightInLines = maxLines
+            )
+        },
         readOnly = readOnly,
-        minLines = minLines,
-        maxLines = maxLines,
         textStyle = textStyle,
         keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
+        onKeyboardAction = onKeyboardAction,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         modifier = modifier

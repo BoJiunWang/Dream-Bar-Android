@@ -320,7 +320,10 @@ class DreamSpriteViewModel(
                     )
                 }
             } catch (e: AppCheckVerificationException) {
-                runCatching { Log.e(TAG, "Pre-AI reCAPTCHA App Check verification failed", e) }
+                try {
+                    Log.e(TAG, "Pre-AI reCAPTCHA App Check verification failed", e)
+                } catch (_: Throwable) {
+                }
                 val message = if (snapshot.language == AppLanguage.EN) {
                     "reCAPTCHA security verification failed before calling AI (${e.detailMessage}). Please try again."
                 } else {
@@ -328,7 +331,10 @@ class DreamSpriteViewModel(
                 }
                 handleFailure(message)
             } catch (e: TimeoutCancellationException) {
-                runCatching { Log.e(TAG, "Dream Sprite Gemini request timed out after fallback", e) }
+                try {
+                    Log.e(TAG, "Dream Sprite Gemini request timed out after fallback", e)
+                } catch (_: Throwable) {
+                }
                 handleFailure("連線逾時了，小精靈剛剛飛得有點喘，請再試一次！")
             } catch (e: CancellationException) {
                 throw e
@@ -337,7 +343,10 @@ class DreamSpriteViewModel(
                 if ("app check" in msgLower || "403" in msgLower) {
                     securityVerifier.invalidateSession()
                 }
-                runCatching { Log.e(TAG, "Dream Sprite Gemini inference failed", e) }
+                try {
+                    Log.e(TAG, "Dream Sprite Gemini inference failed", e)
+                } catch (_: Throwable) {
+                }
                 handleFailure(e.localizedMessage ?: "AI 連線發生錯誤，請稍後再試。")
             }
         }
