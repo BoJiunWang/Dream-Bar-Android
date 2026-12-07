@@ -115,7 +115,7 @@
     <string name="action_confirm">Confirm</string>
     <string name="action_save">Save</string>
     <string name="action_close">Close</string>
-    <string name="validation_required">Please enter a valid item, bank/lender, amount, and periods</string>
+    <string name="validation_field_invalid">Required or invalid</string>
 
     <string name="bank_modal_title">Banks &amp; Billing Dates</string>
     <string name="bank_field_closing">Closing Day (1–31)</string>
@@ -126,7 +126,7 @@
     <string name="bank_quick_pick">Quick Select Bank</string>
     <string name="bank_unconfigured_hint">Banks in your list without a schedule yet</string>
     <string name="bank_empty_hint">No banks configured yet. Add closing and due days for auto-progress and timely 09:00 reminders.</string>
-    <string name="bank_validation_error">Please enter a bank name and valid days (1–31)</string>
+    <string name="validation_day_range">Enter a day from 1 to 31</string>
     <string name="bank_saved_toast">Saved schedule for %1$s</string>
     <string name="bank_deleted_toast">Deleted schedule for %1$s</string>
     <string name="bank_settings_short">Banks</string>
@@ -250,4 +250,8 @@
     <string name="update_error_not_found">Repository or published release not found (make sure repo is public)</string>
     <string name="update_error_rate_limit">GitHub API rate limit reached. Try again later</string>
     <string name="update_error_network">Update check failed. Check your network connection</string>
+    <string name="nav_rail_expand">Expand navigation rail</string>
+    <string name="nav_rail_collapse">Collapse navigation rail</string>
+    <string name="nav_rail_state_expanded">Expanded</string>
+    <string name="nav_rail_state_collapsed">Collapsed</string>
 </resources>

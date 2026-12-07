@@ -16,6 +16,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
@@ -186,6 +187,7 @@ fun InstallmentLedgerTheme(
     dynamicColor: Boolean = false,
     latinFont: LatinFontOption = LatinFontOption.INTER,
     cjkFont: CjkFontOption = CjkFontOption.NOTO_SANS_TC,
+    language: AppLanguage = AppLanguage.ZH_TW,
     content: @Composable () -> Unit
 ) {
     val isDark = when (themeMode) {
@@ -204,7 +206,11 @@ fun InstallmentLedgerTheme(
 
     val semanticColors = if (isDark) DarkSemanticStatusColors else LightSemanticStatusColors
     val activeFontFamily = resolveCompositeFontFamily(latinFont = latinFont, cjkFont = cjkFont)
-    val activeTypography = resolveExpressiveTypography(latinFont = latinFont, cjkFont = cjkFont)
+    val activeTypography = resolveExpressiveTypography(
+        latinFont = latinFont,
+        cjkFont = cjkFont,
+        isCjkLocale = language != AppLanguage.EN
+    )
 
     CompositionLocalProvider(
         LocalSemanticStatusColors provides semanticColors,

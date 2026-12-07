@@ -27,10 +27,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.MenuOpen
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Dashboard
@@ -38,14 +41,19 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailValue
+import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -57,10 +65,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,6 +85,7 @@ import com.google.firebase.auth.auth
 import io.github.bojiunwang.dreambar.core.AuthManager
 import io.github.bojiunwang.dreambar.core.CrashReporter
 import io.github.bojiunwang.dreambar.core.LocaleHelper
+import io.github.bojiunwang.dreambar.core.ThemeModeHelper
 import io.github.bojiunwang.dreambar.core.configureAppCheck
 import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
@@ -94,7 +107,9 @@ import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreambar.ui.screens.ToolsSettingsScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -105,23 +120,28 @@ import kotlinx.coroutines.launch
  * 為什麼這樣設計（Why）：
  * 1. 導覽列採用 M3 Expressive surfaceContainer 底色與高對比 primaryContainer 選中膠囊，
  *    頁籤切換採用 ExpressiveMotionScheme 物理彈簧過場。
- * 2. 新增分期 FAB 採用 M3 Expressive Shape Morphing（靜止 20.dp Squircle，按壓彈簧變形為 28.dp 圓角並微縮放）。
- * 3. 透過 attachBaseContext 與 LocaleHelper 確保全 App、彈窗與下拉選單語系完全同步。
+ * 2. 新增分期 FAB 使用官方 FloatingActionButton，出現／消失走官方 animateFloatingActionButton
+ *    （官方單顆 FAB 無按壓形變 API，形變僅屬 ToggleFloatingActionButton，故不模擬）。
+ * 3. 頁面標題由官方 MediumFlexibleTopAppBar（exitUntilCollapsed）統一呈現；寬螢幕（≥600dp）用 WideNavigationRail，
+ *    手機用 ShortNavigationBar；rail 不自帶 insets，由 Scaffold innerPadding 統一處理，避免雙重 padding。
+ * 4. 透過 attachBaseContext 與 LocaleHelper 確保全 App、彈窗與下拉選單語系完全同步。
  */
 private enum class AppDestination(
     val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
-    val tag: String
+    val tag: String,
+    val titleRes: Int
 ) {
-    DASHBOARD(R.string.nav_dashboard, Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_dashboard"),
+    DASHBOARD(R.string.nav_dashboard, Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_dashboard", R.string.dashboard_title),
     LEDGER(
         R.string.nav_ledger,
         Icons.AutoMirrored.Filled.FormatListBulleted,
         Icons.AutoMirrored.Outlined.FormatListBulleted,
-        "nav_ledger"
+        "nav_ledger",
+        R.string.ledger_title
     ),
-    TOOLS(R.string.nav_tools, Icons.Filled.Tune, Icons.Outlined.Tune, "nav_tools")
+    TOOLS(R.string.nav_tools, Icons.Filled.Tune, Icons.Outlined.Tune, "nav_tools", R.string.tools_title)
 }
 
 class MainActivity : ComponentActivity() {
@@ -241,6 +261,15 @@ private fun InstallmentLedgerRoot(
         onInitialPreferencesReady()
     }
 
+    // 直接收集 DataStore（不用帶預設值的 state），避免首幀預設 SYSTEM 誤觸發夜間模式切換
+    // 每次建立 Activity 都會進來；ThemeModeHelper 以紀錄值比對，相同模式不重複呼叫系統
+    LaunchedEffect(preferencesRepository) {
+        preferencesRepository.preferencesFlow
+            .map { it.themeMode }
+            .distinctUntilChanged()
+            .collect { ThemeModeHelper.applyThemeMode(appContext, it) }
+    }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var isSigningIn by remember { mutableStateOf(false) }
 
@@ -284,7 +313,8 @@ private fun InstallmentLedgerRoot(
         themeMode = preferences.themeMode,
         dynamicColor = preferences.dynamicColorEnabled,
         latinFont = preferences.latinFont,
-        cjkFont = preferences.cjkFont
+        cjkFont = preferences.cjkFont,
+        language = preferences.language
     ) {
         val uid = currentUser?.uid
         key(uid ?: "guest") {
@@ -407,11 +437,33 @@ private fun MainAppScaffold(
         }
     }
 
+    // exitUntilCollapsed 為官方 Medium/Large Flexible 頂欄之建議行為；切頁時重置，避免新頁停在頂端卻帶著收合狀態
+    val topBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    LaunchedEffect(currentDestination) {
+        topBarScrollBehavior.state.heightOffset = 0f
+        topBarScrollBehavior.state.contentOffset = 0f
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 600.dp
+        val railState = rememberWideNavigationRailState()
 
         Scaffold(
+            modifier = Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
             contentWindowInsets = WindowInsets.safeDrawing,
+            topBar = {
+                // 官方 Flexible 頂欄：頁面標題統一由此呈現（各頁 LazyColumn 不再自畫標題）
+                MediumFlexibleTopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(currentDestination.titleRes),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    scrollBehavior = topBarScrollBehavior
+                )
+            },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (!useNavRail) {
@@ -437,17 +489,18 @@ private fun MainAppScaffold(
                 }
             },
             floatingActionButton = {
-                if (currentDestination == AppDestination.LEDGER || currentDestination == AppDestination.DASHBOARD) {
-                    ExpressiveFab(
-                        onClick = {
-                            editingInstallment = null
-                            showInstallmentForm = true
-                        },
-                        icon = Icons.Default.Add,
-                        contentDescription = stringResource(R.string.ledger_add),
-                        modifier = Modifier.testTag("fab_add_installment")
-                    )
-                }
+                // FAB 常駐於組合，切到 Tools 時由官方 animateFloatingActionButton 播放收合動畫
+                ExpressiveFab(
+                    onClick = {
+                        editingInstallment = null
+                        showInstallmentForm = true
+                    },
+                    icon = Icons.Default.Add,
+                    contentDescription = stringResource(R.string.ledger_add),
+                    visible = currentDestination == AppDestination.LEDGER ||
+                        currentDestination == AppDestination.DASHBOARD,
+                    modifier = Modifier.testTag("fab_add_installment")
+                )
             }
         ) { innerPadding ->
             Row(
@@ -456,10 +509,46 @@ private fun MainAppScaffold(
                     .padding(innerPadding)
             ) {
                 if (useNavRail) {
-                    NavigationRail {
+                    val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+                    val railStateText = stringResource(
+                        if (railState.currentValue == WideNavigationRailValue.Expanded) {
+                            R.string.nav_rail_state_expanded
+                        } else {
+                            R.string.nav_rail_state_collapsed
+                        }
+                    )
+                    // innerPadding 已含頂欄與系統列，rail 不再自帶 insets，避免雙重 padding
+                    WideNavigationRail(
+                        state = railState,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        header = {
+                            IconButton(
+                                modifier = Modifier
+                                    .padding(start = 24.dp)
+                                    .semantics { stateDescription = railStateText },
+                                onClick = {
+                                    scope.launch {
+                                        if (railExpanded) railState.collapse() else railState.expand()
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (railExpanded) {
+                                        Icons.AutoMirrored.Filled.MenuOpen
+                                    } else {
+                                        Icons.Default.Menu
+                                    },
+                                    contentDescription = stringResource(
+                                        if (railExpanded) R.string.nav_rail_collapse else R.string.nav_rail_expand
+                                    )
+                                )
+                            }
+                        }
+                    ) {
                         AppDestination.entries.forEach { dest ->
                             val selected = currentDestination == dest
-                            NavigationRailItem(
+                            WideNavigationRailItem(
+                                railExpanded = railExpanded,
                                 selected = selected,
                                 onClick = { currentDestination = dest },
                                 icon = {

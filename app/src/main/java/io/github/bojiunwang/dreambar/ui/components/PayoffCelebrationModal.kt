@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -55,7 +54,7 @@ import io.github.bojiunwang.dreambar.domain.model.CelebrationEvent
 import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
 import io.github.bojiunwang.dreambar.ui.theme.FireworkGold
 import io.github.bojiunwang.dreambar.ui.theme.expressiveChartPalette
-import io.github.bojiunwang.dreambar.ui.theme.monoNumericStyle
+import io.github.bojiunwang.dreambar.ui.theme.tabular
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -257,7 +256,7 @@ fun PayoffCelebrationModal(
                             CelebrationMode.SINGLE_PERIOD -> stringResource(R.string.celebrate_single_title)
                             CelebrationMode.PAID_OFF -> stringResource(R.string.celebrate_paidoff_title)
                         },
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
@@ -364,7 +363,7 @@ fun PayoffCelebrationModal(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        textStyle = monoNumericStyle(fontSizeSp = 13f, fontWeight = FontWeight.Bold),
+                        textStyle = MaterialTheme.typography.labelLargeEmphasized.tabular(),
                         horizontalPadding = 14.dp,
                         verticalPadding = 6.dp
                     )
@@ -374,7 +373,7 @@ fun PayoffCelebrationModal(
                     ExpressiveButton(
                         onClick = onDismiss,
                         variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.MEDIUM,
+                        size = ExpressiveButtonSize.SMALL,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("celebration_dismiss_button")

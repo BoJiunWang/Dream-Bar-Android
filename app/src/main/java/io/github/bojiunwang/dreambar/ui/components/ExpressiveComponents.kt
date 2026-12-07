@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -28,12 +28,14 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
@@ -47,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -56,7 +59,7 @@ import io.github.bojiunwang.dreambar.R
 /**
  * 檔案層級：UI / 官方 Material Design 3 Expressive 互動元件封裝層
  * 套用模式：Facade Pattern（統一委派給官方 Material 3 Expressive 元件）
- * 原生 API：ButtonDefaults.shapes()、IconButtonDefaults.shapes()、ToggleButton、
+ * 原生 API：ButtonDefaults.shapesFor/contentPaddingFor/textStyleFor/iconSizeFor、IconButtonDefaults.shapes()、ToggleButton、
  *           ButtonGroupDefaults.connectedLeading/Middle/TrailingButtonShapes()、
  *           ButtonGroupDefaults.ConnectedSpaceBetween、FloatingActionButton、FilterChip
  */
@@ -68,18 +71,43 @@ enum class ExpressiveButtonVariant {
     TEXT
 }
 
-enum class ExpressiveButtonSize(
-    val minHeight: Dp,
-    val horizontalPadding: Dp,
-    val iconSize: Dp
-) {
-    SMALL(40.dp, 16.dp, 16.dp),
-    MEDIUM(44.dp, 20.dp, 18.dp),
-    LARGE(52.dp, 24.dp, 20.dp)
+/**
+ * 官方 Material 3 Expressive 按鈕尺寸：XS 32 / S 40 / M 56 / L 96dp（見 [containerHeight]）。
+ * 高度取自 `ButtonDefaults.*ContainerHeight`，內距、形狀、字級、圖示尺寸皆由該高度經
+ * `ButtonDefaults.contentPaddingFor / shapesFor / textStyleFor / iconSizeFor` 推導，不再自訂 dp。
+ */
+enum class ExpressiveButtonSize {
+    EXTRA_SMALL,
+    SMALL,
+    MEDIUM,
+    LARGE
 }
 
 /**
- * 官方 Material 3 Expressive 按鈕（啟用官方 ButtonDefaults.shapes() 按壓形變動效）。
+ * 取得官方 token 高度。`ExtraSmall/Medium/LargeContainerHeight` 為實驗 API，故在此集中 OptIn，
+ * 其餘呼叫端不必再各自標註。`ButtonDefaults.MinHeight` 即官方預設 Small（40dp）。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+fun ExpressiveButtonSize.containerHeight(): Dp = when (this) {
+    ExpressiveButtonSize.EXTRA_SMALL -> ButtonDefaults.ExtraSmallContainerHeight
+    ExpressiveButtonSize.SMALL -> ButtonDefaults.MinHeight
+    ExpressiveButtonSize.MEDIUM -> ButtonDefaults.MediumContainerHeight
+    ExpressiveButtonSize.LARGE -> ButtonDefaults.LargeContainerHeight
+}
+
+/** 官方該尺寸的圖示大小（`ButtonDefaults.iconSizeFor`）。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+fun ExpressiveButtonSize.iconSize(): Dp = ButtonDefaults.iconSizeFor(containerHeight())
+
+/** 官方該尺寸的圖示與文字間距（`ButtonDefaults.iconSpacingFor`）。 */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+fun ExpressiveButtonSize.iconSpacing(): Dp = ButtonDefaults.iconSpacingFor(containerHeight())
+
+/**
+ * 官方 Material 3 Expressive 按鈕（啟用官方 ButtonDefaults.shapesFor(height) 按壓形變動效）。
+ * 觸控目標：Button 內部的 Surface(onClick) 會自動補足 48dp 最小互動區（XS 32dp 亦然，未實機驗證）。
+ *
+ * @param hasStartIcon 內容是否以圖示開頭，官方 contentPaddingFor 會據此縮減起始內距
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -87,14 +115,21 @@ fun ExpressiveButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     variant: ExpressiveButtonVariant = ExpressiveButtonVariant.FILLED,
-    size: ExpressiveButtonSize = ExpressiveButtonSize.MEDIUM,
+    size: ExpressiveButtonSize = ExpressiveButtonSize.SMALL,
     enabled: Boolean = true,
     contentPadding: PaddingValues? = null,
+    hasStartIcon: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
-    val effectivePadding = contentPadding ?: ButtonDefaults.ContentPadding
-    val sizedModifier = modifier.defaultMinSize(minHeight = size.minHeight)
-    val expressiveShapes = ButtonDefaults.shapes()
+    val height = size.containerHeight()
+    val effectivePadding = contentPadding
+        ?: ButtonDefaults.contentPaddingFor(height, hasStartIcon = hasStartIcon)
+    val sizedModifier = modifier.heightIn(min = height)
+    val expressiveShapes = ButtonDefaults.shapesFor(height)
+    // 官方 textStyleFor：M 以上字級會放大，S 以下維持 labelLarge
+    val styledContent: @Composable RowScope.() -> Unit = {
+        ProvideTextStyle(ButtonDefaults.textStyleFor(height)) { content() }
+    }
 
     when (variant) {
         ExpressiveButtonVariant.FILLED -> Button(
@@ -103,7 +138,7 @@ fun ExpressiveButton(
             shapes = expressiveShapes,
             contentPadding = effectivePadding,
             modifier = sizedModifier,
-            content = content
+            content = styledContent
         )
 
         ExpressiveButtonVariant.TONAL -> FilledTonalButton(
@@ -112,7 +147,7 @@ fun ExpressiveButton(
             shapes = expressiveShapes,
             contentPadding = effectivePadding,
             modifier = sizedModifier,
-            content = content
+            content = styledContent
         )
 
         ExpressiveButtonVariant.OUTLINED -> OutlinedButton(
@@ -121,7 +156,7 @@ fun ExpressiveButton(
             shapes = expressiveShapes,
             contentPadding = effectivePadding,
             modifier = sizedModifier,
-            content = content
+            content = styledContent
         )
 
         ExpressiveButtonVariant.DANGER -> Button(
@@ -134,7 +169,7 @@ fun ExpressiveButton(
             ),
             contentPadding = effectivePadding,
             modifier = sizedModifier,
-            content = content
+            content = styledContent
         )
 
         ExpressiveButtonVariant.TEXT -> TextButton(
@@ -143,7 +178,7 @@ fun ExpressiveButton(
             shapes = expressiveShapes,
             contentPadding = contentPadding ?: ButtonDefaults.TextButtonContentPadding,
             modifier = sizedModifier,
-            content = content
+            content = styledContent
         )
     }
 }
@@ -168,7 +203,6 @@ fun ExpressiveIconButton(
     modifier: Modifier = Modifier,
     style: ExpressiveIconButtonStyle = ExpressiveIconButtonStyle.TONAL,
     enabled: Boolean = true,
-    visualSize: Dp = 40.dp,
     iconSize: Dp = 20.dp
 ) {
     val expressiveShapes = IconButtonDefaults.shapes()
@@ -228,18 +262,28 @@ fun ExpressiveIconButton(
 }
 
 /**
- * 官方 Material 3 Expressive FloatingActionButton（繼承 MaterialExpressiveTheme 預設外觀）。
+ * 官方 Material 3 FloatingActionButton。
+ * 出現／消失使用官方 `Modifier.animateFloatingActionButton`（縮放 + 淡入淡出，spec 取自 MotionScheme）。
+ * 單顆 FAB 在官方 API 沒有按壓形變參數（形變只存在於 `ToggleFloatingActionButton`／FAB Menu），
+ * 因此外觀沿用 `FloatingActionButtonDefaults.shape`，不另外模擬形變。
+ * 隱藏時元件仍在組合中（才能播收合動畫），所以另外標成對無障礙服務不可見，避免 TalkBack 讀到看不見的按鈕。
+ *
+ * @param visible false 時縮小並淡出
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveFab(
     onClick: () -> Unit,
     icon: ImageVector,
     contentDescription: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    visible: Boolean = true
 ) {
     FloatingActionButton(
         onClick = onClick,
         modifier = modifier
+            .animateFloatingActionButton(visible = visible, alignment = Alignment.BottomEnd)
+            .semantics { if (!visible) hideFromAccessibility() }
     ) {
         Icon(imageVector = icon, contentDescription = contentDescription)
     }
@@ -343,9 +387,14 @@ fun <T> ExpressiveConnectedButtonGroup(
     tagProvider: ((T) -> String)? = null,
     equalWeights: Boolean = true,
     showCheckmarkWhenSelected: Boolean = false,
-    onElevatedSurface: Boolean = false
+    onElevatedSurface: Boolean = false,
+    size: ExpressiveButtonSize = ExpressiveButtonSize.SMALL
 ) {
     if (items.isEmpty()) return
+
+    // 官方 token：ToggleButtonDefaults.shapesFor / ButtonDefaults.contentPaddingFor / iconSizeFor / textStyleFor
+    val height = size.containerHeight()
+    val contentPadding = ButtonDefaults.contentPaddingFor(height)
 
     val rowModifier = if (equalWeights) {
         modifier.fillMaxWidth()
@@ -364,6 +413,7 @@ fun <T> ExpressiveConnectedButtonGroup(
             val isSelected = item == selectedItem
             val itemIcon = iconProvider?.invoke(item)
             val baseModifier = Modifier
+                .heightIn(min = height)
                 .semantics { role = Role.RadioButton }
                 .let { mod -> if (equalWeights) mod.weight(1f) else mod }
                 .let { mod -> tagProvider?.invoke(item)?.let { mod.testTag(it) } ?: mod }
@@ -378,12 +428,13 @@ fun <T> ExpressiveConnectedButtonGroup(
                     Icon(
                         imageVector = leadingVector,
                         contentDescription = null,
-                        modifier = Modifier.size(ToggleButtonDefaults.IconSize)
+                        modifier = Modifier.size(size.iconSize())
                     )
-                    Spacer(modifier = Modifier.width(ToggleButtonDefaults.IconSpacing))
+                    Spacer(modifier = Modifier.width(size.iconSpacing()))
                 }
                 Text(
                     text = labelProvider(item),
+                    style = ButtonDefaults.textStyleFor(height),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     softWrap = false
@@ -409,8 +460,9 @@ fun <T> ExpressiveConnectedButtonGroup(
                 ToggleButton(
                     checked = isSelected,
                     onCheckedChange = { onItemSelected(item) },
+                    shapes = ToggleButtonDefaults.shapesFor(height),
                     colors = buttonColors,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = contentPadding,
                     modifier = baseModifier,
                     content = buttonContent
                 )
@@ -425,7 +477,7 @@ fun <T> ExpressiveConnectedButtonGroup(
                     onCheckedChange = { onItemSelected(item) },
                     shapes = buttonShapes,
                     colors = buttonColors,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = contentPadding,
                     modifier = baseModifier,
                     content = buttonContent
                 )

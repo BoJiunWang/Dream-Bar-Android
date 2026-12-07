@@ -11,7 +11,7 @@ class FontBundleVerificationTest {
     fun verifyBundledFontsContainExpectedGlyphs() {
         val fontDir = File("src/main/res/font")
 
-        val inter = Font.createFont(Font.TRUETYPE_FONT, File(fontDir, "inter.ttf"))
+        val inter = Font.createFont(Font.TRUETYPE_FONT, File(fontDir, "inter_variable.ttf"))
         assertTrue("Inter must support Latin & digits", inter.canDisplay('A') && inter.canDisplay('0'))
 
         val varela = Font.createFont(Font.TRUETYPE_FONT, File(fontDir, "varela_round.ttf"))

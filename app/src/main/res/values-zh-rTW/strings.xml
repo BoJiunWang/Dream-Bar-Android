@@ -115,7 +115,7 @@
     <string name="action_confirm">確認</string>
     <string name="action_save">儲存</string>
     <string name="action_close">關閉</string>
-    <string name="validation_required">請填寫項目名稱、銀行／機構，以及有效的金額與期數</string>
+    <string name="validation_field_invalid">此欄位必填，或內容不正確</string>
 
     <string name="bank_modal_title">銀行與結帳日設定</string>
     <string name="bank_field_closing">結帳日 (1–31)</string>
@@ -126,7 +126,7 @@
     <string name="bank_quick_pick">快速選擇銀行</string>
     <string name="bank_unconfigured_hint">夢想清單中尚待設定結帳日的銀行</string>
     <string name="bank_empty_hint">尚未設定任何銀行資訊，新增後即可自動套用帳單日、每月自動推進進度並準時提醒。</string>
-    <string name="bank_validation_error">請輸入銀行名稱與有效日期（1–31）</string>
+    <string name="validation_day_range">請輸入 1–31 的日期</string>
     <string name="bank_saved_toast">已儲存「%1$s」的結帳／扣款日設定</string>
     <string name="bank_deleted_toast">已刪除「%1$s」的銀行設定</string>
     <string name="bank_settings_short">銀行設定</string>
@@ -250,4 +250,8 @@
     <string name="update_error_not_found">找不到該 Repository 或尚未建立任何正式 Release（請確認 Repo 為公開）</string>
     <string name="update_error_rate_limit">GitHub API 查詢次數已達上限，請稍後再試</string>
     <string name="update_error_network">檢查失敗，請確認網路連線後再試</string>
+    <string name="nav_rail_expand">展開導覽列</string>
+    <string name="nav_rail_collapse">收合導覽列</string>
+    <string name="nav_rail_state_expanded">已展開</string>
+    <string name="nav_rail_state_collapsed">已收合</string>
 </resources>
