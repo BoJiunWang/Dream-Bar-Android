@@ -116,7 +116,7 @@ val StatusPaidOffDark = Color(0xFF66D99F)
 val StatusPaidOffContainerDark = Color(0xFF0F5132)
 val StatusOnPaidOffContainerDark = Color(0xFFC8F0DA)
 
-val StatusAlmostDoneLight = Color(0xFFB86B14)
+val StatusAlmostDoneLight = Color(0xFF8F5200)
 val StatusAlmostDoneContainerLight = Color(0xFFFFE0B8)
 val StatusOnAlmostDoneContainerLight = Color(0xFF331900)
 
