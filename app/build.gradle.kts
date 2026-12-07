@@ -33,12 +33,6 @@ android {
     localeFilters += listOf("en", "zh-rTW")
   }
 
-  sourceSets {
-    getByName("main") {
-      kotlin.directories.add(if (useSdk37) "src/m3Sdk37/java" else "src/m3Legacy/java")
-    }
-  }
-
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {
@@ -111,9 +105,7 @@ dependencies {
   // implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
-  implementation(
-    if (useSdk37) libs.androidx.compose.material3.sdk37 else libs.androidx.compose.material3
-  )
+  implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)

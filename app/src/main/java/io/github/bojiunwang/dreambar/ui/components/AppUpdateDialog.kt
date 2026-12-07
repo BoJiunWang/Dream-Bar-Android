@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.data.remote.GitHubReleaseInfo
@@ -79,7 +78,7 @@ fun AppUpdateDialog(
 
     BasicAlertDialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
-        properties = DialogProperties(
+        properties = rememberExpressiveDialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnBackPress = !isDownloading,
             dismissOnClickOutside = !isDownloading

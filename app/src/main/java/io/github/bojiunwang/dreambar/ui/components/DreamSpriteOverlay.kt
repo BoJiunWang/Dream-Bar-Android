@@ -1,7 +1,7 @@
 package io.github.bojiunwang.dreambar.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -159,8 +159,8 @@ fun DreamSpriteOverlay(
             }
         }
 
-        // 展開時的柔焦背景遮罩（輕觸空白處即收合泡泡框）
-        AnimatedVisibility(
+        // 展開時的柔焦背景遮罩（輕觸空白處即收合泡泡框；退場採 CapturedAnimatedVisibility 立即釋放子樹並播快照淡出）
+        CapturedAnimatedVisibility(
             visible = uiState.isExpanded,
             enter = fadeIn(animationSpec = tween(180)),
             exit = fadeOut(animationSpec = tween(150))
@@ -178,7 +178,7 @@ fun DreamSpriteOverlay(
         }
 
         // 展開的小精靈深度財務解析「說話泡泡框」（無聊天輸入框，專注呈現一段有溫度的深度悄悄話）
-        AnimatedVisibility(
+        CapturedAnimatedVisibility(
             visible = uiState.isExpanded,
             enter = fadeIn(tween(180)) + scaleIn(
                 initialScale = 0.86f,
@@ -208,7 +208,7 @@ fun DreamSpriteOverlay(
         }
 
         // 可自由拖曳並貼齊邊緣的童話城堡小精靈（泡泡展開時暫時淡出讓版面更清爽）
-        AnimatedVisibility(
+        CapturedAnimatedVisibility(
             visible = !uiState.isExpanded,
             enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.82f),
             exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.82f)
@@ -629,7 +629,7 @@ private fun DreamSpriteWhisperBubble(
             }
 
             // 5. 選填月收入／預算快設折疊區（僅點擊預算徽章時展開）
-            AnimatedVisibility(visible = showBudgetEditor) {
+            CapturedAnimatedVisibility(visible = showBudgetEditor) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

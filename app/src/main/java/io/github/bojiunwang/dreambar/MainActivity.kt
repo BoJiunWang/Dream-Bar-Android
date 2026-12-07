@@ -16,10 +16,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -41,6 +37,7 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FadeThroughNavigationTransitions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
@@ -432,7 +429,6 @@ private fun MainAppScaffold(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val motion = MaterialTheme.motionScheme
 
     val uiState by ledgerViewModel.uiState.collectAsStateWithLifecycle()
     val preferences by ledgerViewModel.preferences.collectAsStateWithLifecycle()
@@ -697,12 +693,10 @@ private fun MainAppScaffold(
                 }
 
                 Box(modifier = Modifier.weight(1f)) {
+                    // 主頁籤屬非階層平級切換，採用 M3 1.6 官方 FadeThroughNavigationTransitions 標準過場
                     AnimatedContent(
                         targetState = currentDestination,
-                        transitionSpec = {
-                            (fadeIn(motion.defaultEffectsSpec()) + slideInVertically(motion.defaultSpatialSpec()) { it / 24 }) togetherWith
-                                fadeOut(motion.fastEffectsSpec())
-                        },
+                        transitionSpec = { FadeThroughNavigationTransitions.transform() },
                         label = "main_tab_transition"
                     ) { destination ->
                         when (destination) {
