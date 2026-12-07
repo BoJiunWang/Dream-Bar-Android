@@ -41,7 +41,6 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,7 +112,7 @@ private fun AdaptiveFormContainer(
         val dirtyState = rememberUpdatedState(isDirty)
         ModalBottomSheet(
             onDismissRequest = onDismiss,
-            sheetState = rememberModalBottomSheetState(
+            sheetState = rememberCompatModalBottomSheetState(
                 skipPartiallyExpanded = true,
                 confirmValueChange = { it != SheetValue.Hidden || !dirtyState.value }
             )

@@ -179,9 +179,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // 必須在任何 Firebase / Crashlytics / ViewModel / setContent 之前完成 App Check 初始化
+        configureAppCheck(this, intent)
         configureMaterialYouSplashScreen()
         CrashReporter.initialize()
-        configureAppCheck(this, intent)
         enableEdgeToEdge()
 
         setContent {

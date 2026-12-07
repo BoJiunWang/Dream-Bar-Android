@@ -33,6 +33,12 @@ android {
     localeFilters += listOf("en", "zh-rTW")
   }
 
+  sourceSets {
+    getByName("main") {
+      kotlin.directories.add(if (useSdk37) "src/m3Sdk37/java" else "src/m3Legacy/java")
+    }
+  }
+
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {

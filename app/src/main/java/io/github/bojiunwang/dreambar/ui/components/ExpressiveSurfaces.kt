@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -32,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +47,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -356,27 +361,27 @@ fun ExpressiveListRow(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     shape: Shape = MaterialTheme.shapes.large
 ) {
-    ListItem(
-        headlineContent = headline,
+    M3CompatListItem(
+        headline = headline,
         modifier = modifier
             .fillMaxWidth()
             .clip(shape),
-        supportingContent = supporting,
-        leadingContent = leading,
-        trailingContent = trailing,
+        supporting = supporting,
+        leading = leading,
+        trailing = trailing,
         colors = ListItemDefaults.colors(containerColor = containerColor)
     )
 }
 
 /**
- * 官方 Material 3 Expressive 搜尋列：`SearchBar(state, inputField)` + `SearchBarDefaults.InputField`。
+ * 官方 Material 3 Expressive 搜尋列：`SearchBar(state, inputField)` + `SearchBarDefaults.InputField`（TextFieldState 版）。
  *
  * 為什麼只用收合態（Why）：此處只是「即時篩選下方清單」，結果就顯示在頁面本身的清單，
  * 不需要官方 `ExpandedDockedSearchBar` / `ExpandedFullScreenSearchBar` 的建議結果容器，
- * 所以 InputField 的 `expanded` 固定 false；也避開已 deprecated 的 query 版 `SearchBar`。
- * 清除按鈕沿用官方 Expressive 形變 IconButton。
+ * 所以僅保留收合態 `SearchBar`；並以 `TextFieldState` 雙向同步外部 `query` 狀態，
+ * 避免使用已 deprecated 的字串版 `InputField`。
  */
-// SearchBar(state) 系列在 alpha17 屬 ExperimentalMaterial3Api，需 OptIn
+// SearchBar(state) 系列屬 ExperimentalMaterial3Api，需 OptIn
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveSearchBar(
@@ -387,15 +392,31 @@ fun ExpressiveSearchBar(
     modifier: Modifier = Modifier
 ) {
     val searchBarState = rememberSearchBarState()
+    val textFieldState = rememberTextFieldState(initialText = query)
+    val currentQuery by rememberUpdatedState(query)
+    val currentOnQueryChange by rememberUpdatedState(onQueryChange)
+
+    LaunchedEffect(query) {
+        if (textFieldState.text.toString() != query) {
+            textFieldState.setTextAndPlaceCursorAtEnd(query)
+        }
+    }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }
+            .collect { latest ->
+                if (latest != currentQuery) {
+                    currentOnQueryChange(latest)
+                }
+            }
+    }
+
     SearchBar(
         state = searchBarState,
         inputField = {
             SearchBarDefaults.InputField(
-                query = query,
-                onQueryChange = onQueryChange,
+                textFieldState = textFieldState,
+                searchBarState = searchBarState,
                 onSearch = {},
-                expanded = false,
-                onExpandedChange = {},
                 placeholder = { Text(placeholder) },
                 leadingIcon = {
                     Icon(
@@ -404,9 +425,12 @@ fun ExpressiveSearchBar(
                     )
                 },
                 trailingIcon = {
-                    if (query.isNotEmpty()) {
+                    if (textFieldState.text.isNotEmpty()) {
                         IconButton(
-                            onClick = { onQueryChange("") },
+                            onClick = {
+                                textFieldState.clearText()
+                                currentOnQueryChange("")
+                            },
                             shapes = IconButtonDefaults.shapes()
                         ) {
                             Icon(

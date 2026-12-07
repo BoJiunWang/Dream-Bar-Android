@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontLoadingStrategy
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
@@ -125,7 +126,7 @@ private class BundledCompositeFont(
     val cjkResId: Int,
     override val weight: FontWeight,
     override val style: FontStyle = FontStyle.Normal
-) : AndroidFont(FontLoadingStrategy.Blocking, BundledCompositeTypefaceLoader) {
+) : AndroidFont(FontLoadingStrategy.Blocking, BundledCompositeTypefaceLoader, FontVariation.Settings()) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is BundledCompositeFont) return false

@@ -19,12 +19,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Radar
-import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material3.HorizontalDivider
@@ -188,7 +188,7 @@ fun MortgageDetailDialog(
                     item(key = "claim_curve_chart") {
                         ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                             ExpressiveSectionHeader(
-                                icon = Icons.Default.ShowChart,
+                                icon = Icons.AutoMirrored.Filled.ShowChart,
                                 title = stringResource(R.string.mortgage_detail_chart_title),
                                 subtitle = stringResource(R.string.mortgage_detail_chart_subtitle)
                             )
