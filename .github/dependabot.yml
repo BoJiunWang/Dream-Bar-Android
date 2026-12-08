@@ -18,6 +18,11 @@ updates:
     labels:
       - "dependencies"
       - "gradle"
+    # legacy 與 sdk37 兩組 catalog 項目座標相同，Dependabot 無法區分；
+    # 故整個忽略，sdk37 的 compose-bom / material3 由人工手動升版
+    ignore:
+      - dependency-name: "androidx.compose:compose-bom"
+      - dependency-name: "androidx.compose.material3:material3"
     # 將同性質套件的 minor / patch 更新合併為單一 PR，減少 PR 數量
     # major 更新刻意不列入群組，獨立開 PR 並由人工審查
     groups:
