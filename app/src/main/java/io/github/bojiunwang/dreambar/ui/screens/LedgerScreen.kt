@@ -484,8 +484,14 @@ private fun InstallmentItemCard(
                         horizontalPadding = 9.dp,
                         verticalPadding = 3.dp
                     )
+                    val categoryPreset = InstallmentCategory.findPresetOrNull(item.category)
+                    val categoryLabel = if (categoryPreset != null) {
+                        stringResource(categoryPreset.labelRes)
+                    } else {
+                        InstallmentCategory.displayLabel(item.category, isEnglish)
+                    }
                     ExpressiveBadge(
-                        text = InstallmentCategory.displayLabel(item.category, isEnglish),
+                        text = categoryLabel,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         horizontalPadding = 9.dp,

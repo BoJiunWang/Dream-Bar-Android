@@ -16,27 +16,72 @@ import io.github.bojiunwang.dreambar.R
 enum class InstallmentCategory(
     @StringRes val labelRes: Int,
     val zhLabel: String,
-    val enLabel: String
+    val enLabel: String,
+    val legacyAliases: List<String> = emptyList()
 ) {
-    ELECTRONICS(R.string.cat_electronics, "3C電子", "Electronics"),
-    APPLIANCES(R.string.cat_appliances, "家電家具", "Home & Appliances"),
-    TRAVEL(R.string.cat_travel, "交通旅遊", "Travel & Transit"),
-    INSURANCE_MEDICAL(R.string.cat_insurance_medical, "保險醫療", "Insurance & Medical"),
-    EDUCATION(R.string.cat_education, "教育進修", "Education"),
-    SHOPPING(R.string.cat_shopping, "購物消費", "Shopping"),
-    OTHER(R.string.cat_other, "其他", "Other");
+    ELECTRONICS(
+        labelRes = R.string.cat_electronics,
+        zhLabel = "3C 逸品",
+        enLabel = "Tech & Gear",
+        legacyAliases = listOf("3C電子", "Electronics")
+    ),
+    APPLIANCES(
+        labelRes = R.string.cat_appliances,
+        zhLabel = "居家電器",
+        enLabel = "Home & Appliances",
+        legacyAliases = listOf("家電家具")
+    ),
+    TRAVEL(
+        labelRes = R.string.cat_travel,
+        zhLabel = "旅行探險",
+        enLabel = "Travel",
+        legacyAliases = listOf("交通旅遊", "Travel & Transit")
+    ),
+    INSURANCE_MEDICAL(
+        labelRes = R.string.cat_insurance_medical,
+        zhLabel = "健康保障",
+        enLabel = "Health & Care",
+        legacyAliases = listOf("保險醫療", "Insurance & Medical")
+    ),
+    EDUCATION(
+        labelRes = R.string.cat_education,
+        zhLabel = "學習升級",
+        enLabel = "Learning",
+        legacyAliases = listOf("教育進修", "Education")
+    ),
+    SHOPPING(
+        labelRes = R.string.cat_shopping,
+        zhLabel = "生活好物",
+        enLabel = "Lifestyle",
+        legacyAliases = listOf("購物消費", "Shopping")
+    ),
+    OTHER(
+        labelRes = R.string.cat_other,
+        zhLabel = "其他夢想",
+        enLabel = "Other Dreams",
+        legacyAliases = listOf("其他", "Other")
+    );
 
     companion object {
+        private val WHITESPACE_REGEX = Regex("\\s+")
+
+        /** 移除所有空白並轉小寫，確保「3C 逸品」與「3C逸品」等空白差異不會重複建立內建分類。 */
+        private fun compactKey(value: String): String =
+            value.trim().replace(WHITESPACE_REGEX, "").lowercase()
+
         /**
-         * 嘗試精確比對內建分類（Enum 代碼、繁中標籤或英文標籤）；未命中代表為使用者自訂分類。
+         * 嘗試比對內建分類（Enum 代碼、現行繁中／英文標籤與舊版相容別名，忽略大小寫與空白差異）；
+         * 未命中代表為使用者自訂分類。
          */
         fun findPresetOrNull(raw: String?): InstallmentCategory? {
             if (raw.isNullOrBlank()) return null
             val trimmed = raw.trim()
-            return entries.firstOrNull {
-                it.name.equals(trimmed, ignoreCase = true) ||
-                    it.zhLabel.equals(trimmed, ignoreCase = true) ||
-                    it.enLabel.equals(trimmed, ignoreCase = true)
+            val compact = compactKey(trimmed)
+            return entries.firstOrNull { preset ->
+                preset.name.equals(trimmed, ignoreCase = true) ||
+                    compactKey(preset.zhLabel) == compact ||
+                    compactKey(preset.enLabel) == compact ||
+                    preset.legacyAliases.any { alias -> compactKey(alias) == compact }
             }
         }
 
@@ -71,7 +116,7 @@ enum class InstallmentCategory(
         }
 
         /**
-         * 判斷兩筆分類字串是否指向相同分類（例如 "ELECTRONICS" 與 "3C電子" 視為同一分類）。
+         * 判斷兩筆分類字串是否指向相同分類（例如 "ELECTRONICS"、"3C電子" 與 "3C 逸品" 視為同一分類）。
          */
         fun isSameCategory(a: String?, b: String?): Boolean =
             normalizeForStorage(a).equals(normalizeForStorage(b), ignoreCase = true)

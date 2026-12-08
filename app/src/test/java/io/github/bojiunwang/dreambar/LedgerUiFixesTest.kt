@@ -182,6 +182,115 @@ class LedgerUiFixesTest {
         composeRule.onNodeWithText("新生效年利率 (%)").assertIsDisplayed()
     }
 
+    @Test
+    fun categories_unifyPresetLabelsBetweenSettingsFormAndLedger_withLegacyAliasCompatibility() {
+        // 1. 內建分類與舊版別名皆正規化為同一 Enum，並統一顯示為現行設定名稱（如「3C 逸品」）
+        assertEquals(
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.ELECTRONICS,
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.findPresetOrNull("3C 逸品")
+        )
+        assertEquals(
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.ELECTRONICS,
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.findPresetOrNull("3C逸品")
+        )
+        assertEquals(
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.ELECTRONICS,
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.findPresetOrNull("3C電子")
+        )
+        assertEquals(
+            "3C 逸品",
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.displayLabel("3C電子", isEnglish = false)
+        )
+        assertEquals(
+            "Tech & Gear",
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.displayLabel("ELECTRONICS", isEnglish = true)
+        )
+        assertEquals(
+            "居家電器",
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.displayLabel("家電家具", isEnglish = false)
+        )
+        org.junit.Assert.assertFalse(
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.isCustom("3C 逸品")
+        )
+        org.junit.Assert.assertFalse(
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.isCustom("3C逸品")
+        )
+        assertTrue(
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.isCustom("毛小孩")
+        )
+
+        // 2. 新增夢想表單預設與快選列顯示「3C 逸品」與設定中的自訂分類，且不再出現舊稱「3C電子」
+        var savedCategory: String? = null
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                InstallmentFormDialog(
+                    initialItem = null,
+                    existingBanks = listOf("玉山銀行"),
+                    bankSettings = emptyList(),
+                    customCategories = listOf("毛小孩"),
+                    isEnglish = false,
+                    onDismiss = {},
+                    onSave = { item, _ -> savedCategory = item.category }
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("3C電子").assertCountEquals(0)
+        // 先捲動外層直向表單至分類快選列下方，再檢查橫向快選晶片與預設分類值
+        composeRule.onNodeWithText("夢想筆記（選填）").performScrollTo()
+        composeRule.onNodeWithTag("input_category").assertIsDisplayed()
+        composeRule.onNodeWithText("毛小孩").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("居家電器").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("input_item_name").performScrollTo().performTextInput("iPad Pro")
+        composeRule.onNodeWithTag("input_bank_name").performScrollTo().performTextInput("玉山銀行")
+        composeRule.onNodeWithTag("input_total_amount").performScrollTo().performTextInput("36000")
+        composeRule.onNodeWithTag("save_installment_button").performClick()
+
+        assertEquals("ELECTRONICS", savedCategory)
+    }
+
+    @Test
+    fun ledgerCard_rendersLegacyCategoryAsUnifiedPresetLabel() {
+        val legacyItem = InstallmentItem(
+            id = "inst-legacy-cat",
+            itemName = "AirPods Max",
+            bankName = "玉山銀行",
+            totalAmount = 18_000L,
+            totalPeriods = 6,
+            remainingPeriods = 3,
+            amountPerPeriod = 3_000L,
+            billingDay = 15,
+            purchaseDate = "2026-10-01",
+            category = "3C電子"
+        )
+
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                LedgerScreen(
+                    uiState = LedgerUiState(
+                        installments = listOf(legacyItem),
+                        filteredInstallments = listOf(legacyItem),
+                        availableBanks = listOf("玉山銀行")
+                    ),
+                    isEnglish = false,
+                    onSearchChange = {},
+                    onBankFilterChange = {},
+                    onStatusFilterChange = {},
+                    onSortChange = {},
+                    onManageBanksClick = {},
+                    onAdjustPeriod = { _, _ -> },
+                    onEditItem = {},
+                    onShareItemCard = {},
+                    onDeleteItem = {}
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("3C電子").assertCountEquals(0)
+        composeRule.onNodeWithText("3C 逸品").assertIsDisplayed()
+    }
+
     private fun assertTrue(condition: Boolean) {
         org.junit.Assert.assertTrue(condition)
     }

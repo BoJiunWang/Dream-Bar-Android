@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 於 `LedgerUiFixesTest` 補齊分類統一與相容性單元／Robolectric UI 測試，驗證內建分類別名正規化、新增表單快選列連動與夢想清單卡片顯示現行分類名稱。
+
+### Changed
+- 將新增／編輯夢想表單（`InstallmentFormDialog`）、夢想清單卡片（`LedgerScreen`）與總覽甜甜圈圖（`DashboardScreen`）的內建分類顯示全面改為透過 `stringResource(preset.labelRes)` 解析，與「工具箱 → 自訂夢想分類」共用 `strings.xml` 單一真相源。
+- 將 `LedgerViewModel.uiState.customCategories` 統一改以 `PreferencesRepository` 偏好清單為唯一來源，並於首次載入且尚未設定時一次性回填既有帳本自訂分類（`seedCustomCategoriesIfUnset`），確保設定頁新增或刪除自訂分類與新增表單即時連動且不覆寫已刪項目。
+
+### Fixed
+- 修正夢想清單、新增夢想表單與設定頁內建分類名稱不同步的問題（例如清單顯示「3C電子」、設定顯示「3C 逸品」）：將 `InstallmentCategory` 7 種內建分類標籤全面對齊 `strings.xml`（繁中／英文），並保留舊版別名（如「3C電子」、「家電家具」、「Electronics」等）與空白無感比對，確保既有資料無痛相容且不會重複建立內建分類。
+
 ## [1.0.4.5] - 2026-12-08
 
 ### Changed
