@@ -15,6 +15,15 @@
 .cxx
 local.properties
 .env
+keystore.properties
+secrets.properties
+*.jks
+*.keystore
+*.pem
+*.p12
+*.key
 debug.keystore
+my-upload-key.jks
+app/google-services.json
 *-debug.log
 

@@ -1,6 +1,5 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
-import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -59,6 +58,7 @@ import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
 import io.github.bojiunwang.dreambar.ui.components.CastleBackdropStyle
+import io.github.bojiunwang.dreambar.ui.components.CompatCapturedAnimatedVisibility
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
@@ -247,7 +247,7 @@ fun DashboardScreen(
                             }
 
                             // 併入築巢進度時，於主視覺卡右側精巧展示迷你城堡建築進度舞台
-                            CapturedAnimatedVisibility(
+                            CompatCapturedAnimatedVisibility(
                                 visible = uiState.mortgages.isNotEmpty() && uiState.includeMortgagesInDashboard,
                                 enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
                                 exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)

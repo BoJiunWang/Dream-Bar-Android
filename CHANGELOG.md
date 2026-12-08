@@ -18,16 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 夢想清單項目移除獨立手填的「剩餘期數」與「每月繳款／帳單日」欄位，改為即時跟隨所選銀行的結帳日／繳款日設定，並統一以「繳款日 (`paymentDueDay`)」作為期數完成與到期扣減基準（卡片仍保留 `-1 / +1` 手動微調）。
 - 夢想清單與築巢房貸表單（`InstallmentFormDialog`、`MortgageFormDialog`、`MortgagePrepaymentDialog`、`MortgageReconcileDialog`）加入預先產生的草稿 ID 與儲存中按鈕鎖定（`isSaving`），防止連點造成重複新增兩筆。
 - 強化 Firebase App Check / reCAPTCHA 前後端防禦：`configureAppCheck` 改為單次行程初始化、`verifyAppCheckBeforeAiCall` 移除失敗後立即 `getAppCheckToken(true)` 觸發 `Too many attempts.` 鎖死的邏輯，並加入 60 秒限流冷卻提示。
+- 升級 SDK 37.2 軌至 `androidx.compose.material3:material3` `1.6.0-alpha02` 與 Compose BOM `2026.12.00`，並同步 `navigation-compose` (`2.10.2`) 與 `camera-*` (`1.7.0`)；同時保留 SDK 36.1（AI Studio）軌使用 Compose BOM `2026.06.01` + Material 3 `1.5.0-alpha17`。
+- 透過 `m3Sdk37` / `m3Legacy` 雙 sourceSet 轉接層（`Material3VersionCompat.kt`），於 SDK 37.2 啟用跨視窗背景模糊（`rememberExpressiveDialogProperties`）、`CompatCapturedAnimatedVisibility`（`CapturedAnimatedVisibility`）與 `compatFadeThroughTransition`（`FadeThroughNavigationTransitions`），於 SDK 36.1 自動對等降級。
 
 ### Fixed
 - 修正更改分期或銀行結帳日後，下次重開 App 因 `lastAutoSettledCycle` 為空而從購買日整段倒扣，導致分期誤判為「已圓夢」的問題。
 - 修正新增分期計畫時初始進度未即時依購買日計算、需重開 App 才補扣進度的問題。
+- 修正本機未指定 `-PuseSdk37` 時預設回落至 `android-36.1` 導致的 AAR metadata 檢查失敗：改為優先吃 `-PuseSdk37`，未指定時自動偵測 `platforms/android-37.2`，確保本機／CI（SDK 37.2）與 AI Studio（SDK 36.1）皆可無錯編譯與測試。
 
-### Changed
-- 統一 `androidx.compose.material3:material3` 至 `1.6.0-alpha02`，搭配 Compose BOM `2026.12.00`（Compose `1.13.1`），並同步 `navigation-compose` (`2.10.2`) 與 `camera-*` (`1.7.0`)。
-- 浮動彈窗（`AppUpdateDialog`、`PayoffCelebrationModal`、`InstallmentModals`、`MortgageModals`）改用 `rememberExpressiveDialogProperties`，啟用 Compose 1.13 原生跨視窗背景模糊（`blurBehindRadius`）並透過 `LocalWindowInfo.current.isCrossWindowBlurEnabled` 在不支援或省電模式自動降級遮罩透明度。
-- 小精靈覆蓋層與條件展開區塊（`DreamSpriteOverlay`、`DashboardScreen`、`LedgerScreen`、`InstallmentModals`）改用 Compose 1.13 `CapturedAnimatedVisibility`，退場時立即釋放子樹並以最後一幀快照播完退場動畫。
-- 主頁籤切換動畫（`MainActivity`）改用 Material 3 `1.6.0-alpha01` 標準 `FadeThroughNavigationTransitions.transform()`。
-
-### Removed
-- 移除舊版 `m3Legacy` / `m3Sdk37` 雙 sourceSet 的 `Material3VersionCompat.kt` 相容轉接層與 `libs.versions.toml` 冗餘的 `androidx-compose-material3-sdk37` 項目，改為直接呼叫 M3 1.5+ `ListItem(..., content = ...)` 與 `rememberBottomSheetState(...)`。
+### Security
+- 強化根目錄 `.gitignore`，補齊 `app/google-services.json`、`keystore.properties`、`secrets.properties`、`*.jks`、`*.keystore`、`*.pem`、`*.p12`、`*.key` 忽略規則，避免金鑰與 Firebase 設定檔誤提交至版控。

@@ -1,6 +1,5 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
-import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
@@ -71,6 +70,7 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LedgerSortOption
 import io.github.bojiunwang.dreambar.domain.model.LedgerStatusFilter
+import io.github.bojiunwang.dreambar.ui.components.CompatCapturedAnimatedVisibility
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
@@ -170,7 +170,7 @@ fun LedgerScreen(
                             )
                         }
 
-                        CapturedAnimatedVisibility(
+                        CompatCapturedAnimatedVisibility(
                             visible = uiState.installments.isNotEmpty(),
                             enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
                                 expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
