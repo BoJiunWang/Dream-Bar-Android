@@ -422,7 +422,7 @@ fun MortgageDetailDialog(
                     ) { row ->
                         MortgagePeriodRowCard(
                             row = row,
-                            isCurrent = row.period == summary.currentPeriodIndex,
+                            isCurrent = !summary.isNotStarted && row.period == summary.currentPeriodIndex,
                             onClick = { onOpenReconcile(row.period) }
                         )
                     }

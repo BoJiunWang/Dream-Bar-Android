@@ -475,6 +475,13 @@ private fun MortgageLoanCard(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.onSurface
             )
+            if (summary.isNotStarted) {
+                ExpressiveBadge(
+                    text = stringResource(R.string.mortgage_not_started_badge, loan.startDate),
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
             if (summary.isInGracePeriod) {
                 ExpressiveBadge(
                     text = stringResource(R.string.mortgage_grace_badge),
@@ -594,11 +601,19 @@ private fun MortgageLoanCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = stringResource(
-                        R.string.mortgage_breakdown_line,
-                        formatMortgageCurrency(summary.currentMonthPrincipal),
-                        formatMortgageCurrency(summary.currentMonthInterest)
-                    ),
+                    text = if (summary.isNotStarted) {
+                        stringResource(
+                            R.string.mortgage_not_started_upcoming,
+                            loan.startDate,
+                            formatMortgageCurrency(summary.upcomingPeriodPayment)
+                        )
+                    } else {
+                        stringResource(
+                            R.string.mortgage_breakdown_line,
+                            formatMortgageCurrency(summary.currentMonthPrincipal),
+                            formatMortgageCurrency(summary.currentMonthInterest)
+                        )
+                    },
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

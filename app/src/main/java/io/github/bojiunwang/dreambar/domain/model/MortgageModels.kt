@@ -162,8 +162,18 @@ data class MortgageScheduleSummary(
     val currentAnnualRate: Double,
     val isInGracePeriod: Boolean,
     val isPaidOff: Boolean,
+    /**
+     * 是否尚未達撥款起始日（referenceDate < startDate）。
+     * 未撥款前本月應繳／本金／利息皆計為 0，避免提前列入本月夢想投入與近期扣款提醒。
+     */
+    val isNotStarted: Boolean = false,
     val formulaCurrentMonthPayment: Long,
     val effectiveCurrentMonthPayment: Long,
+    /**
+     * 下一期預計月付金（尚未撥款時為第 1 期預估月付；已撥款未清償時等於本期實繳／公式月付；已清償為 0）。
+     * 讓「尚未撥款」的築巢卡片與新增慶祝彈窗仍可清楚預告每期投入金額。
+     */
+    val upcomingPeriodPayment: Long = effectiveCurrentMonthPayment,
     val currentMonthPrincipal: Long,
     val currentMonthInterest: Long,
     val remainingPrincipal: Long,

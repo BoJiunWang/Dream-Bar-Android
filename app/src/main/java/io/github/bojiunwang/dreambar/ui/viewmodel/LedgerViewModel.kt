@@ -570,7 +570,8 @@ class LedgerViewModel(
                             bankName = normalized.bankName,
                             totalPeriods = normalized.totalMonths,
                             paidPeriods = schedule.paidPeriods,
-                            amountPerPeriod = schedule.effectiveCurrentMonthPayment,
+                            // 尚未撥款之計畫於慶祝卡仍顯示預計首期月付金，避免誤顯示 $0
+                            amountPerPeriod = schedule.upcomingPeriodPayment,
                             totalAmount = normalized.principalAmount
                         )
                     )

@@ -1,22 +1,28 @@
 package io.github.bojiunwang.dreambar
 
 import io.github.bojiunwang.dreambar.domain.engine.ExportImportCodec
+import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.model.BankDiffReasonType
+import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.MortgagePaymentOverride
 import io.github.bojiunwang.dreambar.domain.model.MortgagePrepayment
 import io.github.bojiunwang.dreambar.domain.model.MortgageRateSegment
 import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.PrepaymentStrategy
+import io.github.bojiunwang.dreambar.domain.model.TimelineRange
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlin.math.abs
 
 /**
@@ -218,5 +224,98 @@ class MortgageAmortizationEngineTest {
         assertEquals(1, restored.prepayments.size)
         assertEquals(1, restored.paymentOverrides.size)
         assertNotNull(restored.prepayments.firstOrNull { it.strategy == PrepaymentStrategy.SHORTEN_TERM })
+    }
+
+    @Test
+    fun `mortgage starting next month is excluded from current month payment until disbursement date`() {
+        val nextMonthLoan = sample40YearLoan(bankActualMonthlyPayment = 32_000L).copy(
+            startDate = "2027-01-15",
+            paymentDay = 15
+        )
+        val today = LocalDate.of(2026, 12, 8)
+        val portfolio = MortgageAmortizationEngine.calculatePortfolio(
+            loans = listOf(nextMonthLoan),
+            referenceDate = today
+        )
+        val summary = portfolio.loanSummaries.single()
+
+        // 尚未撥款：本月應繳／本金／利息皆為 0，且不顯示銀行對帳差異；但保留預估首期月付與剩餘總本金
+        assertTrue(summary.isNotStarted)
+        assertFalse(summary.isPaidOff)
+        assertFalse(summary.isInGracePeriod)
+        assertEquals(0, summary.paidPeriods)
+        assertEquals(0L, summary.formulaCurrentMonthPayment)
+        assertEquals(0L, summary.effectiveCurrentMonthPayment)
+        assertEquals(0L, summary.currentMonthPrincipal)
+        assertEquals(0L, summary.currentMonthInterest)
+        assertNull(summary.currentBankDiffDiagnostic)
+        assertEquals(32_000L, summary.upcomingPeriodPayment)
+        assertEquals(10_000_000L, summary.remainingPrincipal)
+
+        assertEquals(0L, portfolio.totalMonthlyPayment)
+        assertEquals(0L, portfolio.totalMonthlyPrincipal)
+        assertEquals(0L, portfolio.totalMonthlyInterest)
+        assertEquals(10_000_000L, portfolio.totalRemainingPrincipal)
+
+        // 總覽頁併入築巢時：本月夢想投入與銀行彙整本月應繳只算信用卡分期，不含尚未撥款之房貸
+        val installment = InstallmentItem(
+            id = "inst-1",
+            itemName = "筆電",
+            bankName = "臺灣銀行",
+            totalAmount = 24_000L,
+            totalPeriods = 12,
+            remainingPeriods = 6,
+            amountPerPeriod = 2_000L,
+            billingDay = 10,
+            purchaseDate = "2026-06-01",
+            category = "3C電子"
+        )
+        val dashboard = FinancialSummaryCalculator.calculateSummary(
+            items = listOf(installment),
+            bankSettings = emptyList(),
+            referenceMonth = YearMonth.of(2026, 12),
+            mortgagePortfolio = portfolio,
+            includeMortgages = true
+        )
+        assertEquals(2_000L, dashboard.monthlyDueTotal)
+        assertEquals(12_000L + 10_000_000L, dashboard.remainingDebtTotal)
+        assertEquals(2_000L, dashboard.bankSummaryRows.single().monthlyDue)
+
+        // 未來夢想投入曲線：本月 (offset=0) 不含該房貸，下個月 (offset=1) 起才列入
+        val timeline = FinancialSummaryCalculator.calculateBalanceTimeline(
+            items = listOf(installment),
+            range = TimelineRange.TWELVE_MONTHS,
+            referenceMonth = YearMonth.of(2026, 12),
+            mortgageSummaries = portfolio.loanSummaries,
+            includeMortgages = true
+        )
+        assertEquals(2_000L, timeline[0].monthlyPayment)
+        assertTrue(timeline[1].monthlyPayment > 30_000L)
+    }
+
+    @Test
+    fun `mortgage starting later in the same month activates only on or after disbursement date`() {
+        val midMonthLoan = sample40YearLoan().copy(
+            startDate = "2026-12-20",
+            paymentDay = 15
+        )
+
+        // 撥款前（12/08）：本月不計入投入
+        val beforeStart = MortgageAmortizationEngine.calculateSchedule(
+            loan = midMonthLoan,
+            referenceDate = LocalDate.of(2026, 12, 8)
+        )
+        assertTrue(beforeStart.isNotStarted)
+        assertEquals(0L, beforeStart.effectiveCurrentMonthPayment)
+        assertEquals(0, beforeStart.paidPeriods)
+
+        // 撥款當天（12/20）：開始計入投入，且因撥款日 (20) 晚於扣款日 (15)，當月不誤判已扣第 1 期
+        val onStart = MortgageAmortizationEngine.calculateSchedule(
+            loan = midMonthLoan,
+            referenceDate = LocalDate.of(2026, 12, 20)
+        )
+        assertFalse(onStart.isNotStarted)
+        assertTrue(onStart.effectiveCurrentMonthPayment in 31_000L..32_000L)
+        assertEquals(0, onStart.paidPeriods)
     }
 }
