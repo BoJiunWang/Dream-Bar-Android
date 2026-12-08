@@ -48,6 +48,7 @@ import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,7 +79,7 @@ import kotlinx.coroutines.flow.collectLatest
  */
 
 /**
- * 官方 Material 3 Card（繼承 MaterialExpressiveTheme 預設圓角與色階）。
+ * 官方 Material 3 Card（繼承 MaterialExpressiveTheme 預設圓角與色階；支援可選點擊互動）。
  */
 @Composable
 fun ExpressiveCard(
@@ -88,21 +89,39 @@ fun ExpressiveCard(
     shape: Shape? = null,
     border: BorderStroke? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = shape ?: CardDefaults.shape,
-        colors = CardDefaults.cardColors(
-            containerColor = containerColor,
-            contentColor = contentColor
-        ),
-        border = border
-    ) {
-        Column(
-            modifier = Modifier.padding(contentPadding),
-            content = content
-        )
+    val resolvedShape = shape ?: CardDefaults.shape
+    val colors = CardDefaults.cardColors(
+        containerColor = containerColor,
+        contentColor = contentColor
+    )
+    if (onClick != null) {
+        Card(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            shape = resolvedShape,
+            colors = colors,
+            border = border
+        ) {
+            Column(
+                modifier = Modifier.padding(contentPadding),
+                content = content
+            )
+        }
+    } else {
+        Card(
+            modifier = modifier.fillMaxWidth(),
+            shape = resolvedShape,
+            colors = colors,
+            border = border
+        ) {
+            Column(
+                modifier = Modifier.padding(contentPadding),
+                content = content
+            )
+        }
     }
 }
 
@@ -309,7 +328,7 @@ fun ExpressiveBadge(
 
 /**
  * 官方標準 Material 3 `OutlinedTextField(state)`（TextFieldState 版，取代已 deprecated 的字串版 overload）。
- * 保持官方透明底色與邊框，不產生標題背景色塊；驗證錯誤用官方 `isError` + `supportingText`。
+ * 預設採用 `TextFieldLabelPosition.Above()` 將標籤置於邊框上方外部，避免長標題或兩行以上標籤在並排欄位被截斷；
  * 維持外部 `value` / `onValueChange` 介面不變，內部以 `TextFieldState` 雙向同步，讓既有表單呼叫端無痛升級。
  */
 @Composable
@@ -319,6 +338,7 @@ fun ExpressiveTextField(
     modifier: Modifier = Modifier,
     label: String? = null,
     placeholder: String? = null,
+    labelPosition: TextFieldLabelPosition = TextFieldLabelPosition.Above(),
     singleLine: Boolean = true,
     readOnly: Boolean = false,
     minLines: Int = 1,
@@ -357,6 +377,7 @@ fun ExpressiveTextField(
 
     OutlinedTextField(
         state = textFieldState,
+        labelPosition = labelPosition,
         label = label?.let { { Text(it) } },
         placeholder = placeholder?.let { { Text(it) } },
         isError = isError,

@@ -69,7 +69,7 @@
     <string name="sort_remaining_asc">Closest to Unlock</string>
     <string name="sort_remaining_desc">Most Periods Left</string>
     <string name="sort_monthly_desc">Monthly Fuel: High to Low</string>
-    <string name="sort_billing_day">Billing Day</string>
+    <string name="sort_billing_day">Payment Due Day</string>
     <string name="sort_purchase_desc">Newest First</string>
     <string name="ledger_empty_title">No dreams on the bar yet</string>
     <string name="ledger_empty_desc">Tap the "+" button below to add your first appliance or loan dream, or batch-import in Tools.</string>
@@ -77,6 +77,10 @@
     <string name="ledger_per_month">NT$%1$s / mo</string>
     <string name="ledger_remaining_amount">NT$%1$s to go</string>
     <string name="ledger_billing_day_badge">Day %1$d</string>
+    <string name="ledger_closing_due_badge">Close %1$d · Due %2$d</string>
+    <string name="ledger_due_day_badge">Due Day %1$d</string>
+    <string name="ledger_notes_expand">Expand full notes</string>
+    <string name="ledger_notes_collapse">Collapse notes</string>
     <string name="ledger_first_period_badge">1st NT$%1$s</string>
     <string name="ledger_interest_badge">APR %1$s%%</string>
     <string name="ledger_delete_confirm">Confirm</string>
@@ -98,6 +102,10 @@
     <string name="field_amount_per_period">Amount Per Period (NT$)</string>
     <string name="field_billing_day">Monthly Billing Day (1–31)</string>
     <string name="field_purchase_date">Start / Purchase Date</string>
+    <string name="field_bank_schedule_synced">Bank schedule: Closes day %1$d · Due day %2$d (due day marks completion)</string>
+    <string name="field_bank_schedule_unconfigured">No bank schedule set yet — defaults to day %1$d due date (configure in Banks)</string>
+    <string name="calc_initial_progress_summary">Auto-calculated progress: %1$d / %2$d paid (%3$d left)</string>
+    <string name="calc_initial_progress_paid_off">Based on start &amp; due date: all %1$d periods complete 🎉</string>
     <string name="field_category">Category</string>
     <string name="field_category_hint">Pick below or type your own category</string>
     <string name="field_notes">Dream Notes (Optional)</string>
@@ -311,8 +319,9 @@
     <!-- Prepayment Modal -->
     <string name="mortgage_prepay_title">Power-Up Principal Prepayment ⚡</string>
     <string name="mortgage_prepay_subtitle">Drop extra principal and slice those bank interest tips right down!</string>
-    <string name="mortgage_prepay_amount">Extra Principal Amount (NT$)</string>
-    <string name="mortgage_prepay_period">Effective Period (Month #)</string>
+    <string name="mortgage_prepay_amount">Extra Principal (NT$)</string>
+    <string name="mortgage_prepay_period">Effective Period</string>
+    <string name="mortgage_prepay_period_hint">Month #</string>
     <string name="mortgage_prepay_strategy_label">Recalculation Strategy</string>
     <string name="mortgage_strategy_shorten">Fast-Forward Deed 🚀</string>
     <string name="mortgage_strategy_shorten_desc">Keep monthly payment steady, shave off months, max interest saved!</string>
@@ -328,7 +337,8 @@
     <!-- Rate Change Modal -->
     <string name="mortgage_rate_modal_title">Update Rate Wind 🌬️</string>
     <string name="mortgage_rate_modal_subtitle">Add multi-stage rates or rate hikes/cuts — remaining interest recalculates automatically!</string>
-    <string name="mortgage_rate_effective_period">Effective From Period (Month #, e.g., 37)</string>
+    <string name="mortgage_rate_effective_period">Effective Period</string>
+    <string name="mortgage_rate_effective_period_hint">From month # (e.g., 37)</string>
     <string name="mortgage_rate_new_value">New Annual Rate (%)</string>
     <string name="mortgage_rate_label_field">Stage Label (e.g., Rate Hike / Year 4 Rate)</string>
     <string name="mortgage_rate_add_btn">Add Rate &amp; Recalculate</string>
@@ -341,11 +351,12 @@
     <string name="mortgage_reconcile_subtitle">Enter your bank\'s actual bill amount to compare with formula math and uncover the difference!</string>
     <string name="mortgage_reconcile_loan_level_label">Current Bank Actual Monthly Payment (NT$)</string>
     <string name="mortgage_reconcile_period_section">Or override a specific month\'s bank statement</string>
-    <string name="mortgage_reconcile_period_num">Period Number (Month #)</string>
-    <string name="mortgage_reconcile_actual_total">Bank Actual Total Due (NT$)</string>
-    <string name="mortgage_reconcile_actual_principal">Bank Actual Principal (Optional)</string>
-    <string name="mortgage_reconcile_actual_interest">Bank Actual Interest (Optional)</string>
-    <string name="mortgage_reconcile_ending_principal">Calibrate Ending Principal (Optional, chains forward)</string>
+    <string name="mortgage_reconcile_period_num">Period #</string>
+    <string name="mortgage_reconcile_period_num_hint">Month #</string>
+    <string name="mortgage_reconcile_actual_total">Bank Actual Bill (NT$)</string>
+    <string name="mortgage_reconcile_actual_principal">Actual Principal (Opt.)</string>
+    <string name="mortgage_reconcile_actual_interest">Actual Interest (Opt.)</string>
+    <string name="mortgage_reconcile_ending_principal">Calibrated Remaining Principal (Optional)</string>
     <string name="mortgage_reconcile_note">Reconciliation Note (Optional)</string>
     <string name="mortgage_reconcile_save">Save &amp; Update Radar</string>
     <string name="mortgage_reconcile_clear_override">Remove Override</string>

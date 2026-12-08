@@ -3,6 +3,7 @@ package io.github.bojiunwang.dreambar.core
 import com.google.firebase.Firebase
 import com.google.firebase.crashlytics.crashlytics
 import io.github.bojiunwang.dreambar.BuildConfig
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 檔案層級：Core / Firebase Crashlytics 崩潰與非致命異常回報封裝層
@@ -15,7 +16,10 @@ import io.github.bojiunwang.dreambar.BuildConfig
  */
 object CrashReporter {
 
+    private val initialized = AtomicBoolean(false)
+
     fun initialize() {
+        if (!initialized.compareAndSet(false, true)) return
         try {
             val crashlytics = Firebase.crashlytics
             crashlytics.isCrashlyticsCollectionEnabled = true

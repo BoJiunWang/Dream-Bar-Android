@@ -69,7 +69,7 @@
     <string name="sort_remaining_asc">最接近圓夢優先</string>
     <string name="sort_remaining_desc">剩餘期數多到少</string>
     <string name="sort_monthly_desc">每期投入高到低</string>
-    <string name="sort_billing_day">帳單日先後</string>
+    <string name="sort_billing_day">繳款日先後</string>
     <string name="sort_purchase_desc">最新加入優先</string>
     <string name="ledger_empty_title">你的夢想進度條還是空的</string>
     <string name="ledger_empty_desc">輕觸右下角「+」按鈕加入第一個居家電器或分期夢想，或前往「工具箱」批次匯入！</string>
@@ -77,6 +77,10 @@
     <string name="ledger_per_month">NT$%1$s / 期</string>
     <string name="ledger_remaining_amount">還差 NT$%1$s</string>
     <string name="ledger_billing_day_badge">每月 %1$d 日</string>
+    <string name="ledger_closing_due_badge">結帳 %1$d 日 · 繳款 %2$d 日</string>
+    <string name="ledger_due_day_badge">繳款 %1$d 日</string>
+    <string name="ledger_notes_expand">展開完整註解</string>
+    <string name="ledger_notes_collapse">收合註解</string>
     <string name="ledger_first_period_badge">首期 NT$%1$s</string>
     <string name="ledger_interest_badge">利率 %1$s%%</string>
     <string name="ledger_delete_confirm">確認刪除</string>
@@ -98,6 +102,10 @@
     <string name="field_amount_per_period">每期金額 (NT$)</string>
     <string name="field_billing_day">每月繳款／帳單日 (1–31)</string>
     <string name="field_purchase_date">入手／起始日期</string>
+    <string name="field_bank_schedule_synced">跟隨銀行設定：每月 %1$d 日結帳 · %2$d 日繳款（以繳款日計為完成日）</string>
+    <string name="field_bank_schedule_unconfigured">尚未設定該銀行週期，預設每月 %1$d 日為繳款完成日（可至銀行設定調整）</string>
+    <string name="calc_initial_progress_summary">自動計算進度：已完成 %1$d / %2$d 期（剩 %3$d 期）</string>
+    <string name="calc_initial_progress_paid_off">依起始日與繳款日試算：已全數 %1$d 期圓夢完成 🎉</string>
     <string name="field_category">夢想分類</string>
     <string name="field_category_hint">點選下方分類，或直接輸入專屬名稱</string>
     <string name="field_notes">夢想筆記（選填）</string>
@@ -311,8 +319,9 @@
     <!-- Prepayment Modal (丟大招提前還本) -->
     <string name="mortgage_prepay_title">丟大招提前還本 ⚡</string>
     <string name="mortgage_prepay_subtitle">多還一點本金，直接把銀行的利息小費砍掉！</string>
-    <string name="mortgage_prepay_amount">提前清償本金金額 (NT$)</string>
-    <string name="mortgage_prepay_period">生效期數（第幾期）</string>
+    <string name="mortgage_prepay_amount">提前清償本金 (NT$)</string>
+    <string name="mortgage_prepay_period">生效期數</string>
+    <string name="mortgage_prepay_period_hint">第幾期</string>
     <string name="mortgage_prepay_strategy_label">重算策略</string>
     <string name="mortgage_strategy_shorten">暴擊縮期・提早拿權狀 🚀</string>
     <string name="mortgage_strategy_shorten_desc">月付金維持不變，直接砍掉後期期數、省息威力最大！</string>
@@ -328,7 +337,8 @@
     <!-- Rate Change Modal (利率風向) -->
     <string name="mortgage_rate_modal_title">更新利率風向 🌬️</string>
     <string name="mortgage_rate_modal_subtitle">新增多段利率（如新青安第 4 年起）或升息／降息紀錄，系統自動重算後續所有利息！</string>
-    <string name="mortgage_rate_effective_period">生效起始期數（第幾期起，例：37）</string>
+    <string name="mortgage_rate_effective_period">生效起始期數</string>
+    <string name="mortgage_rate_effective_period_hint">第幾期起（例：37）</string>
     <string name="mortgage_rate_new_value">新生效年利率 (%)</string>
     <string name="mortgage_rate_label_field">備註標籤（例：央行升息半碼 / 補貼結束）</string>
     <string name="mortgage_rate_add_btn">加入調息並重算</string>
@@ -341,11 +351,12 @@
     <string name="mortgage_reconcile_subtitle">填上銀行帳單真正的應繳金額，馬上比對公式差額並抓出銀行計息秘密！</string>
     <string name="mortgage_reconcile_loan_level_label">銀行目前每月實際扣款金額 (NT$)</string>
     <string name="mortgage_reconcile_period_section">或針對特定單期帳單精準覆寫校正</string>
-    <string name="mortgage_reconcile_period_num">對帳期數（第幾期）</string>
-    <string name="mortgage_reconcile_actual_total">該期銀行實際應繳總額 (NT$)</string>
-    <string name="mortgage_reconcile_actual_principal">該期銀行實繳本金（選填）</string>
-    <string name="mortgage_reconcile_actual_interest">該期銀行實繳利息（選填）</string>
-    <string name="mortgage_reconcile_ending_principal">校正該期後剩餘本金（選填，後續自動接軌重算）</string>
+    <string name="mortgage_reconcile_period_num">對帳期數</string>
+    <string name="mortgage_reconcile_period_num_hint">第幾期</string>
+    <string name="mortgage_reconcile_actual_total">銀行實繳總額 (NT$)</string>
+    <string name="mortgage_reconcile_actual_principal">實繳本金（選填）</string>
+    <string name="mortgage_reconcile_actual_interest">實繳利息（選填）</string>
+    <string name="mortgage_reconcile_ending_principal">校正後剩餘本金（選填，後續自動接軌重算）</string>
     <string name="mortgage_reconcile_note">對帳筆記（選填）</string>
     <string name="mortgage_reconcile_save">儲存並更新對帳</string>
     <string name="mortgage_reconcile_clear_override">移除此期覆寫</string>

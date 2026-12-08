@@ -12,6 +12,7 @@ import io.github.bojiunwang.dreambar.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -21,13 +22,12 @@ import kotlin.coroutines.resumeWithException
  * 原生 API：SharedPreferences（同步 commit）、Android Intent Extras、Firebase App Check（reCAPTCHA Enterprise）
  *
  * 為什麼這樣設計（Why）：
- * 1. Firebase AI Logic 在每一次 Gemini 請求前都會驗證 App Check 憑證。
- * 2. 在 AI Studio 模擬器／自動化測試環境（Debug + Intent 帶入 `FIREBASE_APPCHECK_DEBUG_TOKEN`）中，
- *    必須於 MainActivity.onCreate() 最前端以同步 commit() 寫入除錯金鑰並安裝 Debug Provider；
- *    在正式版 Release APK（以及實機未帶 Debug Token 的 Debug APK）中，一律安裝
- *    `RecaptchaAppCheckProviderFactory` 使用 Google reCAPTCHA Enterprise 進行裝置安全驗證。
- * 3. 每次呼叫 Gemini AI 前，透過 `verifyAppCheckBeforeAiCall()` 主動先完成 reCAPTCHA / App Check
- *    權杖驗證，未通過即中止呼叫，避免無效或未驗證請求打到模型端點。
+ * 1. Firebase AI Logic 在每一次 Gemini 請求前都會驗證 App Check 憑證（後端強制驗證）。
+ * 2. 前端 `configureAppCheck()` 透過 `AtomicBoolean` 確保每個 App 行程僅安裝一次 ProviderFactory，
+ *    避免 Activity 重建（切換主題、語系或旋轉）重複安裝重設內部狀態。
+ * 3. `verifyAppCheckBeforeAiCall()` 僅呼叫 `getAppCheckToken(false)` 信任 SDK 快取與自動續期，
+ *    不再於失敗時立刻強制 `getAppCheckToken(true)` 觸發 Google reCAPTCHA 退避鎖定（Too many attempts.），
+ *    並在遭遇限流錯誤時啟動前端冷卻防護，避免連點重試加深鎖定時間。
  */
 private const val TAG = "AppCheckInit"
 
@@ -37,9 +37,15 @@ private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_S
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 private const val TOKEN_EXPIRY_SAFETY_BUFFER_MS = 60_000L
 private const val FALLBACK_SESSION_TTL_MS = 30 * 60_000L
+private const val RATE_LIMIT_COOLDOWN_MS = 60_000L
+
+private val providerInstalled = AtomicBoolean(false)
 
 @Volatile
 private var verifiedSessionExpireAtMs: Long = 0L
+
+@Volatile
+private var rateLimitCooldownUntilMs: Long = 0L
 
 /**
  * 同一次開啟 App 期間若已通過 reCAPTCHA / App Check 驗證且權杖尚未接近過期，即不重複驗證。
@@ -54,12 +60,40 @@ fun invalidateSessionAppCheck() {
     verifiedSessionExpireAtMs = 0L
 }
 
+internal fun remainingRateLimitCooldownSeconds(nowMs: Long = System.currentTimeMillis()): Long {
+    val remainingMs = rateLimitCooldownUntilMs - nowMs
+    return if (remainingMs > 0L) ((remainingMs + 999L) / 1000L) else 0L
+}
+
+internal fun recordRateLimitCooldown(
+    nowMs: Long = System.currentTimeMillis(),
+    cooldownMs: Long = RATE_LIMIT_COOLDOWN_MS
+) {
+    rateLimitCooldownUntilMs = nowMs + cooldownMs.coerceAtLeast(1_000L)
+}
+
+internal fun clearRateLimitCooldown() {
+    rateLimitCooldownUntilMs = 0L
+}
+
+internal fun isAppCheckRateLimitError(throwable: Throwable?): Boolean {
+    return generateSequence(throwable) { it.cause }.any { err ->
+        val msg = err.message.orEmpty().lowercase()
+        "too many attempts" in msg ||
+            "too many requests" in msg ||
+            "rate limit" in msg ||
+            "quota" in msg ||
+            "429" in msg
+    }
+}
+
 /**
  * AI 呼叫前置 reCAPTCHA / Firebase App Check 安全驗證失敗時拋出的明確例外。
  */
 class AppCheckVerificationException(
     val detailMessage: String,
-    cause: Throwable? = null
+    cause: Throwable? = null,
+    val cooldownSeconds: Long = 0L
 ) : IllegalStateException(detailMessage, cause)
 
 /**
@@ -73,11 +107,16 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             FirebaseApp.initializeApp(context)
         }
 
+        val debugToken = if (BuildConfig.DEBUG) intent?.getStringExtra(DEBUG_TOKEN_EXTRA) else null
+        // 同一個 App 行程只安裝一次 ProviderFactory；僅在 Debug 模式收到新的 Intent Debug Token 時才允許覆寫
+        if (!providerInstalled.compareAndSet(false, true) && debugToken.isNullOrEmpty()) {
+            return
+        }
+
         val siteKey = resolveRecaptchaSiteKey(context)
 
         if (BuildConfig.DEBUG) {
             // 2. Debug 建置：優先檢查啟動 Intent 或既有偏好中的 AI Studio Debug Token
-            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
             val persistenceKey = FirebaseApp.getInstance().persistenceKey
             val prefs = context.getSharedPreferences(
                 "$DEBUG_STORE_PREFIX$persistenceKey",
@@ -129,67 +168,70 @@ fun configureAppCheck(context: Context, intent: Intent?) {
 }
 
 /**
- * 呼叫 Gemini AI 前強制執行 reCAPTCHA / Firebase App Check 權杖驗證。
+ * 呼叫 Gemini AI 前強制執行 reCAPTCHA / Firebase App Check 權杖驗證（前端安全閘門）。
+ * - 若仍處於限流冷卻期，立即快速失敗，避免連續重試延長 Google reCAPTCHA 退避鎖定。
  * - 同一次開啟 App 期間若權杖仍有效，直接放行不重複驗證。
- * - 若尚未驗證或快取失效，會向 reCAPTCHA Enterprise 取得新權杖並記錄有效期限；
- *   若仍失敗則拋出 [AppCheckVerificationException]，絕不放行未驗證請求呼叫 AI。
+ * - 只呼叫 `getAppCheckToken(false)` 尊重 SDK 快取與退避節流，絕不於失敗時強制 `getAppCheckToken(true)`。
  */
 suspend fun verifyAppCheckBeforeAiCall(timeoutMs: Long = 12_000L): String {
     if (hasValidSessionAppCheck()) {
         return "session-verified"
     }
 
+    val remainingCooldown = remainingRateLimitCooldownSeconds()
+    if (remainingCooldown > 0L) {
+        CrashReporter.log("[AppCheckCooldown] blocked retry (${remainingCooldown}s remaining)")
+        throw AppCheckVerificationException(
+            detailMessage = "Too many attempts",
+            cooldownSeconds = remainingCooldown
+        )
+    }
+
     val appCheck = try {
         FirebaseAppCheck.getInstance()
     } catch (e: Exception) {
         invalidateSessionAppCheck()
+        CrashReporter.recordNonFatal("AppCheckUnavailable", e)
         throw AppCheckVerificationException(
             detailMessage = e.localizedMessage ?: "Firebase App Check unavailable",
             cause = e
         )
     }
 
-    val firstAttempt = try {
+    val tokenResult = try {
         withTimeout(timeoutMs) { appCheck.getAppCheckToken(false).awaitResult() }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        try {
-            Log.w(TAG, "Cached App Check token fetch failed; forcing reCAPTCHA refresh", e)
-        } catch (_: Throwable) {
-        }
-        null
-    }
-    val firstToken = firstAttempt?.token
-    if (!firstToken.isNullOrBlank()) {
-        verifiedSessionExpireAtMs = firstAttempt.expireTimeMillis
-            .takeIf { it > System.currentTimeMillis() }
-            ?: (System.currentTimeMillis() + FALLBACK_SESSION_TTL_MS)
-        return firstToken
-    }
-
-    val refreshedAttempt = try {
-        withTimeout(timeoutMs) { appCheck.getAppCheckToken(true).awaitResult() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
         invalidateSessionAppCheck()
+        val rateLimited = isAppCheckRateLimitError(e)
+        if (rateLimited) {
+            recordRateLimitCooldown()
+        }
+        CrashReporter.recordNonFatal(
+            if (rateLimited) "AppCheckRateLimited" else "AppCheckTokenFetch",
+            e
+        )
         try {
-            Log.e(TAG, "reCAPTCHA App Check verification failed on force refresh", e)
+            Log.e(TAG, "reCAPTCHA App Check verification failed (rateLimited=$rateLimited)", e)
         } catch (_: Throwable) {
         }
         throw AppCheckVerificationException(
             detailMessage = e.localizedMessage ?: "reCAPTCHA verification failed",
-            cause = e
+            cause = e,
+            cooldownSeconds = if (rateLimited) RATE_LIMIT_COOLDOWN_MS / 1000L else 0L
         )
     }
 
-    val verifiedToken = refreshedAttempt.token
+    val verifiedToken = tokenResult.token
     if (verifiedToken.isBlank()) {
         invalidateSessionAppCheck()
-        throw AppCheckVerificationException("reCAPTCHA returned an empty App Check token")
+        val emptyErr = IllegalStateException("reCAPTCHA returned an empty App Check token")
+        CrashReporter.recordNonFatal("AppCheckEmptyToken", emptyErr)
+        throw AppCheckVerificationException("reCAPTCHA returned an empty App Check token", emptyErr)
     }
-    verifiedSessionExpireAtMs = refreshedAttempt.expireTimeMillis
+    clearRateLimitCooldown()
+    verifiedSessionExpireAtMs = tokenResult.expireTimeMillis
         .takeIf { it > System.currentTimeMillis() }
         ?: (System.currentTimeMillis() + FALLBACK_SESSION_TTL_MS)
     return verifiedToken
