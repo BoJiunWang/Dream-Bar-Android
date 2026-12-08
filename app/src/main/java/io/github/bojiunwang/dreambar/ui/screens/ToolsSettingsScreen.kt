@@ -6,6 +6,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.selection.toggleable
@@ -92,6 +97,7 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
@@ -105,6 +111,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveConnectedButtonGroup
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveMultiSelectButtonGroup
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitch
@@ -141,6 +148,7 @@ fun ToolsSettingsScreen(
     onCjkFontChange: (CjkFontOption) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onGlobalReminderToggle: (Boolean) -> Unit,
+    onReminderLeadDaysChange: (Set<ReminderLeadDay>) -> Unit = {},
     onManageBanksClick: () -> Unit,
     onDeleteBank: (String, String) -> Unit,
     onAddCustomCategory: (String) -> Unit,
@@ -359,6 +367,22 @@ fun ToolsSettingsScreen(
 
                 // 1-2. 繳款提醒（WorkManager 09:00）與 .ics 行事曆匯出
                 item(key = "reminders_card") {
+                    val activeLeadDays = preferences.reminderLeadDays.ifEmpty { ReminderLeadDay.DEFAULT_SET }
+                    val leadDayJoiner = stringResource(R.string.reminder_lead_joiner)
+                    val label3Days = stringResource(R.string.reminder_lead_3_days)
+                    val label1Day = stringResource(R.string.reminder_lead_1_day)
+                    val labelSameDay = stringResource(R.string.reminder_lead_same_day)
+                    val minOneLeadDayHint = stringResource(R.string.reminder_lead_min_one_hint)
+                    val selectedTimingSummary = ReminderLeadDay.ordered(activeLeadDays)
+                        .joinToString(leadDayJoiner) { lead ->
+                            when (lead) {
+                                ReminderLeadDay.THREE_DAYS_BEFORE -> label3Days
+                                ReminderLeadDay.ONE_DAY_BEFORE -> label1Day
+                                ReminderLeadDay.ON_DUE_DAY -> labelSameDay
+                            }
+                        }
+                    val motion = MaterialTheme.motionScheme
+
                     ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         ExpressiveSectionHeader(
                             icon = Icons.Default.Notifications,
@@ -370,11 +394,70 @@ fun ToolsSettingsScreen(
 
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.reminder_global_switch),
-                            subtitle = stringResource(R.string.reminder_global_desc),
+                            subtitle = stringResource(R.string.reminder_global_desc, selectedTimingSummary),
                             checked = preferences.globalReminderEnabled,
                             onCheckedChange = onGlobalReminderToggle,
                             switchModifier = Modifier.testTag("global_reminder_switch")
                         )
+
+                        // 工具箱統一多選提醒時機（前 3 天／前 1 天／當天），採用 M3 Expressive 彈簧展開與多選連接按鈕
+                        AnimatedVisibility(
+                            visible = preferences.globalReminderEnabled,
+                            enter = fadeIn(motion.fastEffectsSpec()) + expandVertically(motion.defaultSpatialSpec()),
+                            exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())
+                        ) {
+                            Column(modifier = Modifier.padding(top = 10.dp)) {
+                                ExpressiveSurfacePanel(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    contentPadding = PaddingValues(12.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.reminder_lead_days_label),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = stringResource(R.string.reminder_lead_days_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    ExpressiveMultiSelectButtonGroup(
+                                        items = ReminderLeadDay.entries,
+                                        selectedItems = activeLeadDays,
+                                        onItemToggle = { clicked ->
+                                            if (clicked in activeLeadDays && activeLeadDays.size <= 1) {
+                                                // 至少保留 1 項提醒時機，避免總開關開啟卻永遠無通知
+                                                onShowMessage(minOneLeadDayHint)
+                                            } else {
+                                                val updated = if (clicked in activeLeadDays) {
+                                                    activeLeadDays - clicked
+                                                } else {
+                                                    activeLeadDays + clicked
+                                                }
+                                                onReminderLeadDaysChange(updated)
+                                            }
+                                        },
+                                        labelProvider = { lead ->
+                                            when (lead) {
+                                                ReminderLeadDay.THREE_DAYS_BEFORE -> label3Days
+                                                ReminderLeadDay.ONE_DAY_BEFORE -> label1Day
+                                                ReminderLeadDay.ON_DUE_DAY -> labelSameDay
+                                            }
+                                        },
+                                        tagProvider = { lead ->
+                                            when (lead) {
+                                                ReminderLeadDay.THREE_DAYS_BEFORE -> "reminder_lead_3d"
+                                                ReminderLeadDay.ONE_DAY_BEFORE -> "reminder_lead_1d"
+                                                ReminderLeadDay.ON_DUE_DAY -> "reminder_lead_0d"
+                                            }
+                                        },
+                                        onElevatedSurface = true
+                                    )
+                                }
+                            }
+                        }
 
                         Spacer(modifier = Modifier.height(12.dp))
 
@@ -427,8 +510,9 @@ fun ToolsSettingsScreen(
                         ExpressiveButton(
                             onClick = {
                                 val ics = ExportImportCodec.toIcsCalendar(
-                                    uiState.installments,
-                                    uiState.bankSettings
+                                    items = uiState.installments,
+                                    bankSettings = uiState.bankSettings,
+                                    reminderLeadDays = activeLeadDays
                                 )
                                 ShareCardRenderer.shareTextFile(
                                     context = context,

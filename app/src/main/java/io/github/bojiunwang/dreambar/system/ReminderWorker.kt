@@ -22,6 +22,8 @@ import io.github.bojiunwang.dreambar.core.LocaleHelper
 import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.local.toDomain
+import io.github.bojiunwang.dreambar.domain.engine.ReminderScheduleEngine
+import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import kotlinx.coroutines.flow.first
 import java.text.NumberFormat
 import java.time.Duration
@@ -179,35 +181,32 @@ class PaymentReminderWorker(
                 .associateBy { it.bankName.trim().lowercase() }
 
             val today = LocalDate.now()
-            val tomorrow = today.plusDays(1)
-            val todayDay = today.dayOfMonth
-            val todayMax = today.lengthOfMonth()
-            val tomorrowDay = tomorrow.dayOfMonth
-            val tomorrowMax = tomorrow.lengthOfMonth()
             val dateKey = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
+            val enabledLeadDays = prefs.reminderLeadDays.ifEmpty { ReminderLeadDay.DEFAULT_SET }
 
             val localizedContext = LocaleHelper.wrapContext(applicationContext, prefs.language)
             val fmt = NumberFormat.getNumberInstance(Locale.US)
             items.forEachIndexed { idx, item ->
                 val configuredDue = bankMap[item.bankName.trim().lowercase()]?.paymentDueDay ?: item.billingDay
-                val effectiveTodayDue = configuredDue.coerceAtMost(todayMax)
-                val effectiveTomorrowDue = configuredDue.coerceAtMost(tomorrowMax)
+                // 委派純領域引擎計算跨月／月底收斂後的剩餘天數並比對工具箱多選時機
+                val matchedLead = ReminderScheduleEngine.matchLeadDay(
+                    today = today,
+                    configuredDueDay = configuredDue,
+                    enabledLeadDays = enabledLeadDays
+                ) ?: return@forEachIndexed
 
-                val dispatchTag = when {
-                    todayDay == effectiveTodayDue -> "due_today"
-                    tomorrowDay == effectiveTomorrowDue -> "due_tomorrow"
-                    else -> null
-                } ?: return@forEachIndexed
-
-                val dedupKey = "${dateKey}_${item.id}_$dispatchTag"
+                val dedupKey = "${dateKey}_${item.id}_${matchedLead.dispatchTag}"
                 if (NotificationHelper.wasDispatchedToday(applicationContext, dedupKey)) {
                     return@forEachIndexed
                 }
 
-                val title = if (dispatchTag == "due_today") {
-                    localizedContext.getString(R.string.reminder_due_today_title, item.bankName)
-                } else {
-                    localizedContext.getString(R.string.reminder_due_tomorrow_title, item.bankName)
+                val title = when (matchedLead) {
+                    ReminderLeadDay.ON_DUE_DAY ->
+                        localizedContext.getString(R.string.reminder_due_today_title, item.bankName)
+                    ReminderLeadDay.ONE_DAY_BEFORE ->
+                        localizedContext.getString(R.string.reminder_due_tomorrow_title, item.bankName)
+                    ReminderLeadDay.THREE_DAYS_BEFORE ->
+                        localizedContext.getString(R.string.reminder_due_in_3_days_title, item.bankName)
                 }
                 val body = localizedContext.getString(
                     R.string.reminder_due_body,

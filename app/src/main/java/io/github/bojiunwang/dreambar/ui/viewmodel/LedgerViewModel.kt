@@ -39,6 +39,7 @@ import io.github.bojiunwang.dreambar.domain.model.MortgagePaymentOverride
 import io.github.bojiunwang.dreambar.domain.model.MortgagePortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.MortgagePrepayment
 import io.github.bojiunwang.dreambar.domain.model.MortgageRateSegment
+import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
@@ -679,6 +680,14 @@ class LedgerViewModel(
 
     fun setGlobalReminderEnabled(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setGlobalReminderEnabled(enabled) }
+    }
+
+    /**
+     * 更新工具箱全域多選提醒時機（前 3 天／前 1 天／當天），交由 DataStore 持久化。
+     */
+    fun setReminderLeadDays(days: Set<ReminderLeadDay>) {
+        if (days.isEmpty()) return
+        viewModelScope.launch { preferencesRepository.setReminderLeadDays(days) }
     }
 
     fun addCustomCategory(name: String) {
