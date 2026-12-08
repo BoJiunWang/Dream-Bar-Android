@@ -921,7 +921,7 @@ private fun MainAppScaffold(
     val targetShareItem = shareCardItem
     if (targetShareItem != null) {
         val bankSetting = uiState.bankSettings.firstOrNull {
-            it.bankName.trim() == targetShareItem.bankName.trim()
+            it.bankName.trim().equals(targetShareItem.bankName.trim(), ignoreCase = true)
         }
         ShareCardDialog(
             item = targetShareItem,

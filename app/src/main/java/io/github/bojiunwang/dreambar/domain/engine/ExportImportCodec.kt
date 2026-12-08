@@ -412,7 +412,9 @@ object ExportImportCodec {
         bankSettings: List<BankSetting>,
         today: LocalDate = LocalDate.now()
     ): String {
-        val bankMap = bankSettings.associateBy { it.bankName.trim() }
+        val bankMap = bankSettings
+            .filter { it.bankName.isNotBlank() }
+            .associateBy { it.bankName.trim().lowercase() }
         val dtStamp = ICS_STAMP_FMT.format(Instant.now())
         val sb = StringBuilder()
         sb.appendLine("BEGIN:VCALENDAR")
@@ -421,7 +423,7 @@ object ExportImportCodec {
         sb.appendLine("CALSCALE:GREGORIAN")
 
         items.filter { !it.isPaidOff }.forEach { item ->
-            val dueDay = bankMap[item.bankName.trim()]?.paymentDueDay ?: item.billingDay
+            val dueDay = bankMap[item.bankName.trim().lowercase()]?.paymentDueDay ?: item.billingDay
             var startDate = today.withDayOfMonth(dueDay.coerceAtMost(today.lengthOfMonth()))
             if (startDate.isBefore(today)) {
                 val nextMonth = today.plusMonths(1)

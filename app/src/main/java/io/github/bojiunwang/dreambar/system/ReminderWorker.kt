@@ -175,7 +175,8 @@ class PaymentReminderWorker(
 
             val bankMap = dao.getAllBankSettingsForReminder()
                 .map { it.toDomain() }
-                .associateBy { it.bankName.trim() }
+                .filter { it.bankName.isNotBlank() }
+                .associateBy { it.bankName.trim().lowercase() }
 
             val today = LocalDate.now()
             val tomorrow = today.plusDays(1)
@@ -188,7 +189,7 @@ class PaymentReminderWorker(
             val localizedContext = LocaleHelper.wrapContext(applicationContext, prefs.language)
             val fmt = NumberFormat.getNumberInstance(Locale.US)
             items.forEachIndexed { idx, item ->
-                val configuredDue = bankMap[item.bankName.trim()]?.paymentDueDay ?: item.billingDay
+                val configuredDue = bankMap[item.bankName.trim().lowercase()]?.paymentDueDay ?: item.billingDay
                 val effectiveTodayDue = configuredDue.coerceAtMost(todayMax)
                 val effectiveTomorrowDue = configuredDue.coerceAtMost(tomorrowMax)
 

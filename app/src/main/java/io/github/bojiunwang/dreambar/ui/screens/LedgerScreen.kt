@@ -1,6 +1,7 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
 import androidx.compose.animation.CapturedAnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -50,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +65,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
+import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LedgerSortOption
@@ -368,8 +372,13 @@ fun LedgerScreen(
                     items = uiState.filteredInstallments,
                     key = { it.id }
                 ) { item ->
+                    val matchedBankSetting = AutoSettlementEngine.findBankSetting(
+                        item.bankName,
+                        uiState.bankSettings
+                    )
                     InstallmentItemCard(
                         item = item,
+                        bankSetting = matchedBankSetting,
                         isEnglish = isEnglish,
                         isConfirmingDelete = pendingDeleteId == item.id,
                         onAdjustPeriod = { delta -> onAdjustPeriod(item, delta) },
@@ -390,10 +399,11 @@ fun LedgerScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun InstallmentItemCard(
     item: InstallmentItem,
+    bankSetting: BankSetting?,
     isEnglish: Boolean,
     isConfirmingDelete: Boolean,
     onAdjustPeriod: (Int) -> Unit,
@@ -406,6 +416,8 @@ private fun InstallmentItemCard(
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val haptic = LocalHapticFeedback.current
+    var notesExpanded by rememberSaveable(item.id) { mutableStateOf(false) }
+    var hasNotesOverflow by remember(item.id, item.notes) { mutableStateOf(false) }
 
     val semanticColors = MaterialTheme.semanticColors
     val accentColor = when {
@@ -425,9 +437,12 @@ private fun InstallmentItemCard(
     }
 
     ExpressiveCard(
-        modifier = modifier.testTag("installment_card_${item.id}"),
+        modifier = modifier
+            .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+            .testTag("installment_card_${item.id}"),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentPadding = PaddingValues(18.dp)
+        contentPadding = PaddingValues(18.dp),
+        onClick = if (item.notes.isNotBlank()) ({ notesExpanded = !notesExpanded }) else null
     ) {
         // 第一列：名稱 + 銀行／分類／帳單日膠囊徽章 + 金額
         Row(
@@ -476,8 +491,17 @@ private fun InstallmentItemCard(
                         horizontalPadding = 9.dp,
                         verticalPadding = 3.dp
                     )
+                    val scheduleBadgeText = if (bankSetting != null) {
+                        stringResource(
+                            R.string.ledger_closing_due_badge,
+                            bankSetting.statementClosingDay,
+                            bankSetting.paymentDueDay
+                        )
+                    } else {
+                        stringResource(R.string.ledger_due_day_badge, item.billingDay)
+                    }
                     Text(
-                        text = stringResource(R.string.ledger_billing_day_badge, item.billingDay),
+                        text = scheduleBadgeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -574,13 +598,44 @@ private fun InstallmentItemCard(
 
         if (item.notes.isNotBlank()) {
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = item.notes,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = item.notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (notesExpanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { layoutResult ->
+                        if (!notesExpanded) {
+                            hasNotesOverflow = layoutResult.hasVisualOverflow
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("installment_notes_${item.id}")
+                )
+                if (hasNotesOverflow || notesExpanded) {
+                    val arrowRotation by animateFloatAsState(
+                        targetValue = if (notesExpanded) 180f else 0f,
+                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                        label = "notes_expand_arrow"
+                    )
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = stringResource(
+                            if (notesExpanded) R.string.ledger_notes_collapse else R.string.ledger_notes_expand
+                        ),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .graphicsLayer { rotationZ = arrowRotation }
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))

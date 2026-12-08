@@ -70,6 +70,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 
 /**
@@ -135,7 +136,12 @@ fun MortgageFormDialog(
     onSave: (MortgageLoan, Boolean) -> Unit
 ) {
     val isNew = initialLoan == null
+    val draftLoanId = remember(initialLoan) {
+        initialLoan?.id?.takeIf { it.isNotBlank() }
+            ?: "mort_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+    }
     val todayStr = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
+    var isSaving by remember(initialLoan) { mutableStateOf(false) }
 
     var loanName by remember { mutableStateOf(initialLoan?.loanName.orEmpty()) }
     var bankName by remember { mutableStateOf(initialLoan?.bankName.orEmpty()) }
@@ -264,7 +270,8 @@ fun MortgageFormDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     ExpressiveTextField(
                         value = principalText,
@@ -290,7 +297,8 @@ fun MortgageFormDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     ExpressiveTextField(
                         value = yearsText,
@@ -336,7 +344,8 @@ fun MortgageFormDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     val startDateLabel = stringResource(R.string.mortgage_field_start_date)
                     Box(modifier = Modifier.weight(1.3f)) {
@@ -443,6 +452,7 @@ fun MortgageFormDialog(
                 Spacer(modifier = Modifier.width(8.dp))
                 ExpressiveButton(
                     onClick = {
+                        if (isSaving) return@ExpressiveButton
                         val validPrincipal = parsedPrincipal != null && parsedPrincipal in 1L..MortgageAmortizationEngine.MAX_PRINCIPAL
                         val validYears = parsedYears != null && parsedYears in 1..40
                         val validGrace = validYears && parsedGraceYears in 0..10 && parsedGraceYears < parsedYears
@@ -452,10 +462,11 @@ fun MortgageFormDialog(
                             showValidationError = true
                             return@ExpressiveButton
                         }
+                        isSaving = true
                         val totalMonths = parsedYears * 12
                         val graceMonths = parsedGraceYears * 12
                         val result = MortgageLoan(
-                            id = initialLoan?.id.orEmpty(),
+                            id = draftLoanId,
                             loanName = loanName.trim(),
                             bankName = bankName.trim(),
                             principalAmount = parsedPrincipal,
@@ -476,6 +487,7 @@ fun MortgageFormDialog(
                         )
                         onSave(result, isNew)
                     },
+                    enabled = !isSaving,
                     variant = ExpressiveButtonVariant.FILLED,
                     modifier = Modifier.testTag("mortgage_save_btn")
                 ) {
@@ -546,11 +558,15 @@ fun MortgagePrepaymentDialog(
     onConfirm: (MortgagePrepayment) -> Unit
 ) {
     val defaultPeriod = summary.currentPeriodIndex.coerceIn(1, summary.loan.totalMonths)
+    val draftPrepayId = remember(summary.loan.id) {
+        "pre_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+    }
     var amountText by remember { mutableStateOf("500000") }
     var periodText by remember { mutableStateOf(defaultPeriod.toString()) }
     var strategy by remember { mutableStateOf(PrepaymentStrategy.SHORTEN_TERM) }
     var note by remember { mutableStateOf("") }
     var showError by remember { mutableStateOf(false) }
+    var isSaving by remember(summary.loan.id) { mutableStateOf(false) }
 
     val parsedAmount = amountText.replace(",", "").trim().toLongOrNull()
     val parsedPeriod = periodText.trim().toIntOrNull()
@@ -611,7 +627,8 @@ fun MortgagePrepaymentDialog(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     ExpressiveTextField(
                         value = amountText,
@@ -627,6 +644,7 @@ fun MortgagePrepaymentDialog(
                         value = periodText,
                         onValueChange = { periodText = it.filter { ch -> ch.isDigit() }.take(3) },
                         label = stringResource(R.string.mortgage_prepay_period),
+                        placeholder = stringResource(R.string.mortgage_prepay_period_hint),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = showError && (parsedPeriod == null || parsedPeriod !in 1..summary.loan.totalMonths),
                         modifier = Modifier.weight(1f)
@@ -730,13 +748,15 @@ fun MortgagePrepaymentDialog(
                 Spacer(modifier = Modifier.width(8.dp))
                 ExpressiveButton(
                     onClick = {
+                        if (isSaving) return@ExpressiveButton
                         if (parsedAmount == null || parsedAmount <= 0L || parsedPeriod == null || parsedPeriod !in 1..summary.loan.totalMonths) {
                             showError = true
                             return@ExpressiveButton
                         }
+                        isSaving = true
                         onConfirm(
                             MortgagePrepayment(
-                                id = "",
+                                id = draftPrepayId,
                                 targetPeriod = parsedPeriod,
                                 amount = parsedAmount,
                                 strategy = strategy,
@@ -744,6 +764,7 @@ fun MortgagePrepaymentDialog(
                             )
                         )
                     },
+                    enabled = !isSaving,
                     variant = ExpressiveButtonVariant.FILLED,
                     modifier = Modifier.testTag("prepay_confirm_btn")
                 ) {
@@ -809,12 +830,14 @@ fun MortgageRateChangeDialog(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     ExpressiveTextField(
                         value = periodText,
                         onValueChange = { periodText = it.filter { ch -> ch.isDigit() }.take(3) },
                         label = stringResource(R.string.mortgage_rate_effective_period),
+                        placeholder = stringResource(R.string.mortgage_rate_effective_period_hint),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = showError && (periodText.toIntOrNull() !in 1..loan.totalMonths),
                         modifier = Modifier.weight(1f)
@@ -957,6 +980,7 @@ fun MortgageReconcileDialog(
     var periodActualInterestText by remember { mutableStateOf(existingOverride?.actualInterest?.toString().orEmpty()) }
     var periodEndingPrincipalText by remember { mutableStateOf(existingOverride?.overrideEndingPrincipal?.toString().orEmpty()) }
     var periodNote by remember { mutableStateOf(existingOverride?.note.orEmpty()) }
+    var isSaving by remember(loan.id, defaultPeriod) { mutableStateOf(false) }
 
     val activePeriod = periodText.trim().toIntOrNull()?.coerceIn(1, summary.schedule.size.coerceAtLeast(1)) ?: defaultPeriod
     val targetRow = summary.schedule.getOrNull(activePeriod - 1)
@@ -1077,12 +1101,14 @@ fun MortgageReconcileDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     ExpressiveTextField(
                         value = periodText,
                         onValueChange = { periodText = it.filter { ch -> ch.isDigit() }.take(3) },
                         label = stringResource(R.string.mortgage_reconcile_period_num),
+                        placeholder = stringResource(R.string.mortgage_reconcile_period_num_hint),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(0.9f)
                     )
@@ -1097,7 +1123,8 @@ fun MortgageReconcileDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom
                 ) {
                     ExpressiveTextField(
                         value = periodActualPrincipalText,
@@ -1160,6 +1187,8 @@ fun MortgageReconcileDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     ExpressiveButton(
                         onClick = {
+                            if (isSaving) return@ExpressiveButton
+                            isSaving = true
                             val loanActual = loanLevelActualText.replace(",", "").trim().toLongOrNull()?.takeIf { it > 0L }
                             val overrideTotal = periodActualTotalText.replace(",", "").trim().toLongOrNull()?.takeIf { it >= 0L }
                             val periodOverride = if (overrideTotal != null) {
@@ -1176,6 +1205,7 @@ fun MortgageReconcileDialog(
                             }
                             onSave(loanActual, periodOverride, null)
                         },
+                        enabled = !isSaving,
                         variant = ExpressiveButtonVariant.FILLED,
                         modifier = Modifier.testTag("reconcile_save_btn")
                     ) {

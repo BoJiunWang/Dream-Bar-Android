@@ -447,6 +447,24 @@ class DreamSpriteContextBuilderTest {
         assertFalse(vm.uiState.value.isStreaming)
         assertTrue(vm.uiState.value.errorMessage.orEmpty().contains("reCAPTCHA"))
 
+        // 1b. 若觸發 Too many attempts 冷卻，應保留 reCAPTCHA 字樣並明確告知等待秒數
+        val cooldownVerifier = object : SpriteSecurityVerifier {
+            override fun isSessionVerified(): Boolean = false
+            override suspend fun verifyBeforeAi() {
+                throw AppCheckVerificationException("Too many attempts", cooldownSeconds = 45L)
+            }
+        }
+        val cooldownVm = DreamSpriteViewModel(
+            advisor = fakeAdvisor,
+            poolStore = InMemorySpriteDailyPoolStore(),
+            securityVerifier = cooldownVerifier,
+            todayProvider = { "2026-12-07" }
+        )
+        cooldownVm.analyzeSelectedLens(snap)
+        advanceUntilIdle()
+        assertTrue(cooldownVm.uiState.value.errorMessage.orEmpty().contains("reCAPTCHA"))
+        assertTrue(cooldownVm.uiState.value.errorMessage.orEmpty().contains("45"))
+
         // 2. 驗證通過後重試：正常呼叫 Gemini AI 並記錄本次 App 期間已驗證
         allowVerification = true
         vm.retryCurrentInsight(snap)

@@ -116,7 +116,11 @@ class FirebaseDreamSpriteAdvisor : DreamSpriteAdvisor {
         }
         if (e is ServerException) {
             val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+            if ("app check" in message ||
+                "appcheck" in message ||
+                "recaptcha" in message ||
+                NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)
+            ) {
                 return false
             }
             return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||

@@ -180,7 +180,7 @@ class LedgerViewModel(
                     }
                 }
         }
-        val filtered = applyFiltersAndSort(items, filters)
+        val filtered = applyFiltersAndSort(items, filters, banks)
 
         LedgerUiState(
             installments = items,
@@ -385,18 +385,38 @@ class LedgerViewModel(
             val safeTotalPeriods = item.totalPeriods.coerceIn(1, 360)
             val safePerPeriod = item.amountPerPeriod.coerceAtLeast(0L)
             val safeFirstPeriod = if (item.firstPeriodAmount > 0L) item.firstPeriodAmount else safePerPeriod
-            val normalized = item.copy(
+            val matchedBank = AutoSettlementEngine.findBankSetting(
+                item.bankName,
+                uiState.value.bankSettings
+            )
+            val effectiveDueDay = AutoSettlementEngine.effectiveDueDay(item.billingDay, matchedBank)
+            val initialProgress = if (isNew && item.lastAutoSettledCycle == null) {
+                AutoSettlementEngine.calculateInitialProgress(
+                    purchaseDateStr = item.purchaseDate,
+                    totalPeriods = safeTotalPeriods,
+                    bankSetting = matchedBank,
+                    fallbackBillingDay = effectiveDueDay
+                )
+            } else {
+                null
+            }
+            val safeRemaining = (initialProgress?.remainingPeriods ?: item.remainingPeriods)
+                .coerceIn(0, safeTotalPeriods)
+            val normalizedBase = item.copy(
                 id = item.id.ifBlank { "inst_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
                 totalPeriods = safeTotalPeriods,
-                remainingPeriods = item.remainingPeriods.coerceIn(0, safeTotalPeriods),
+                remainingPeriods = safeRemaining,
                 amountPerPeriod = safePerPeriod,
                 firstPeriodAmount = safeFirstPeriod,
                 interestRate = item.interestRate.coerceIn(0.0, 100.0),
-                billingDay = item.billingDay.coerceIn(1, 31),
+                billingDay = effectiveDueDay,
                 category = normalizedCategory,
                 updatedAt = now,
                 createdAt = if (isNew) now else item.createdAt
             )
+            val safeCycle = initialProgress?.lastAutoSettledCycle
+                ?: AutoSettlementEngine.safeCycleBaseline(normalizedBase, matchedBank)
+            val normalized = normalizedBase.copy(lastAutoSettledCycle = safeCycle)
             if (InstallmentCategory.isCustom(normalizedCategory)) {
                 preferencesRepository.addCustomCategory(normalizedCategory)
             }
@@ -444,10 +464,17 @@ class LedgerViewModel(
         val nextRemaining = (item.remainingPeriods + delta).coerceIn(0, item.totalPeriods)
         if (nextRemaining == item.remainingPeriods) return
         viewModelScope.launch {
-            val updated = item.copy(
+            val matchedBank = AutoSettlementEngine.findBankSetting(
+                item.bankName,
+                uiState.value.bankSettings
+            )
+            val updatedBase = item.copy(
                 remainingPeriods = nextRemaining,
+                billingDay = AutoSettlementEngine.effectiveDueDay(item.billingDay, matchedBank),
                 updatedAt = System.currentTimeMillis()
             )
+            val safeCycle = AutoSettlementEngine.safeCycleBaseline(updatedBase, matchedBank)
+            val updated = updatedBase.copy(lastAutoSettledCycle = safeCycle)
             val res = repository.upsertInstallment(currentUid, updated, isNew = false)
             res.onFailure { _syncError.value = it.localizedMessage }
             if (delta < 0) {
@@ -827,8 +854,12 @@ class LedgerViewModel(
 
     private fun applyFiltersAndSort(
         items: List<InstallmentItem>,
-        filters: LedgerFilterState
+        filters: LedgerFilterState,
+        bankSettings: List<BankSetting>
     ): List<InstallmentItem> {
+        val bankMap = bankSettings
+            .filter { it.bankName.isNotBlank() }
+            .associateBy { it.bankName.trim().lowercase() }
         val query = filters.searchQuery.trim().lowercase()
         val filtered = items.filter { item ->
             val matchesQuery = query.isEmpty() ||
@@ -855,7 +886,9 @@ class LedgerViewModel(
                 compareBy<InstallmentItem> { it.isPaidOff }.thenByDescending { it.remainingPeriods }
             )
             LedgerSortOption.MONTHLY_DESC -> filtered.sortedByDescending { it.currentPeriodAmount }
-            LedgerSortOption.BILLING_DAY_ASC -> filtered.sortedBy { it.billingDay }
+            LedgerSortOption.BILLING_DAY_ASC -> filtered.sortedBy {
+                AutoSettlementEngine.effectiveDueDay(it.billingDay, bankMap[it.bankName.trim().lowercase()])
+            }
             LedgerSortOption.PURCHASE_DATE_DESC -> filtered.sortedByDescending { it.purchaseDate }
         }
     }
