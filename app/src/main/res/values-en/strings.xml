@@ -100,8 +100,8 @@
     <string name="field_total_periods">Total Periods</string>
     <string name="field_remaining_periods">Remaining Periods</string>
     <string name="field_amount_per_period">Amount Per Period (NT$)</string>
-    <string name="field_billing_day">Monthly Billing Day (1–31)</string>
-    <string name="field_purchase_date">Start / Purchase Date</string>
+    <string name="field_billing_day">Payment Due Day (1–31)</string>
+    <string name="field_purchase_date">Purchase Date</string>
     <string name="field_bank_schedule_synced">Bank schedule: Closes day %1$d · Due day %2$d (due day marks completion)</string>
     <string name="field_bank_schedule_unconfigured">No bank schedule set yet — defaults to day %1$d due date (configure in Banks)</string>
     <string name="calc_initial_progress_summary">Auto-calculated progress: %1$d / %2$d paid (%3$d left)</string>
@@ -196,16 +196,24 @@
 
     <string name="section_reminders">Reminders &amp; Calendar</string>
     <string name="reminder_global_switch">Daily 09:00 Progress Reminders</string>
-    <string name="reminder_global_desc">Notify locally at 09:00 the day before and on each due date</string>
+    <string name="reminder_global_desc">Notify locally at 09:00 on selected timings (%1$s)</string>
+    <string name="reminder_lead_days_label">Reminder Timing (Multi-select)</string>
+    <string name="reminder_lead_days_hint">Applies to daily notifications and .ics export (keep at least one)</string>
+    <string name="reminder_lead_3_days">3d before</string>
+    <string name="reminder_lead_1_day">1d before</string>
+    <string name="reminder_lead_same_day">Due day</string>
+    <string name="reminder_lead_joiner">, </string>
+    <string name="reminder_lead_min_one_hint">Keep at least one timing selected, or turn off reminders above</string>
     <string name="reminder_permission_grant">Grant Notification Permission</string>
     <string name="reminder_permission_granted">Notifications Permitted</string>
     <string name="reminder_test_btn">Send Test Notification</string>
     <string name="reminder_test_sent">Test notification sent — check your status bar!</string>
     <string name="reminder_export_ics">Export All to Calendar (.ics)</string>
     <string name="notification_channel_name">Dream Bar Reminders</string>
-    <string name="notification_channel_desc">09:00 notifications on the day before and day of due dates</string>
+    <string name="notification_channel_desc">09:00 notifications based on your Toolbox reminder timing</string>
     <string name="test_notif_title">Dream Bar Test Notification ✨</string>
     <string name="test_notif_body">Your daily 09:00 dream reminder is up and running!</string>
+    <string name="reminder_due_in_3_days_title">Due in 3 Days: %1$s</string>
     <string name="reminder_due_today_title">Progress Day Today: %1$s ✨</string>
     <string name="reminder_due_tomorrow_title">Coming Up Tomorrow: %1$s</string>
     <string name="reminder_due_body">%1$s · NT$%2$s due (%3$d periods to go)</string>

@@ -17,6 +17,7 @@ import io.github.bojiunwang.dreambar.domain.model.DailySpriteWhisper
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import io.github.bojiunwang.dreambar.domain.model.MAX_DAILY_SPRITE_WHISPERS
+import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import io.github.bojiunwang.dreambar.domain.engine.SpriteStyleGuard
 import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
 import io.github.bojiunwang.dreambar.domain.model.SpriteDailyPoolStore
@@ -52,6 +53,7 @@ class PreferencesRepository(private val context: Context) : SpriteDailyPoolStore
         val CJK_FONT = stringPreferencesKey("cjk_font_option")
         val LANGUAGE_TAG = stringPreferencesKey("language_tag")
         val GLOBAL_REMINDER = booleanPreferencesKey("global_reminder_enabled")
+        val REMINDER_LEAD_DAYS = stringPreferencesKey("reminder_lead_days")
         val CUSTOM_CATEGORIES_JSON = stringPreferencesKey("custom_categories_json")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val INCLUDE_MORTGAGES_IN_DASHBOARD = booleanPreferencesKey("include_mortgages_in_dashboard")
@@ -75,6 +77,7 @@ class PreferencesRepository(private val context: Context) : SpriteDailyPoolStore
         val language = prefs[Keys.LANGUAGE_TAG]?.let { AppLanguage.fromTag(it) }
             ?: LocaleHelper.getSavedLanguage(context)
         val reminder = prefs[Keys.GLOBAL_REMINDER] ?: true
+        val reminderLeadDays = decodeReminderLeadDays(prefs[Keys.REMINDER_LEAD_DAYS])
         val customCategories = decodeCategories(prefs[Keys.CUSTOM_CATEGORIES_JSON])
         val autoCheck = prefs[Keys.AUTO_CHECK_UPDATES] ?: true
         val includeMortgages = prefs[Keys.INCLUDE_MORTGAGES_IN_DASHBOARD] ?: false
@@ -95,6 +98,7 @@ class PreferencesRepository(private val context: Context) : SpriteDailyPoolStore
             cjkFont = cjkFont,
             language = language,
             globalReminderEnabled = reminder,
+            reminderLeadDays = reminderLeadDays,
             customCategories = customCategories,
             autoCheckUpdates = autoCheck,
             includeMortgagesInDashboard = includeMortgages,
@@ -129,6 +133,16 @@ class PreferencesRepository(private val context: Context) : SpriteDailyPoolStore
 
     suspend fun setGlobalReminderEnabled(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[Keys.GLOBAL_REMINDER] = enabled }
+    }
+
+    /**
+     * 儲存使用者在工具箱多選的提醒時機集合。
+     * 保護不變量：至少須保留 1 項時機，避免總開關開啟卻永遠不觸發通知的假性啟用狀態。
+     */
+    suspend fun setReminderLeadDays(days: Set<ReminderLeadDay>) {
+        if (days.isEmpty()) return
+        val encoded = ReminderLeadDay.ordered(days).joinToString(",") { it.name }
+        context.appPreferencesDataStore.edit { it[Keys.REMINDER_LEAD_DAYS] = encoded }
     }
 
     suspend fun addCustomCategory(rawName: String) {
@@ -294,4 +308,15 @@ class PreferencesRepository(private val context: Context) : SpriteDailyPoolStore
         JSONArray().apply {
             categories.forEach { put(it) }
         }.toString()
+
+    /**
+     * 解析儲存在 DataStore 的提醒時機字串；若為首次使用或資料損毀則回落至預設「前 1 天 + 當天」。
+     */
+    private fun decodeReminderLeadDays(raw: String?): Set<ReminderLeadDay> {
+        if (raw.isNullOrBlank()) return ReminderLeadDay.DEFAULT_SET
+        val parsed = raw.split(",")
+            .mapNotNull { token -> ReminderLeadDay.entries.firstOrNull { it.name == token.trim() } }
+            .toSet()
+        return parsed.ifEmpty { ReminderLeadDay.DEFAULT_SET }
+    }
 }
