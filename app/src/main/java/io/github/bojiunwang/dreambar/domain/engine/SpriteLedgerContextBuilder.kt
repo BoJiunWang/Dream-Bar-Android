@@ -255,9 +255,14 @@ object SpriteLedgerContextBuilder {
             mp.loanSummaries.take(6).forEach { summary ->
                 val l = summary.loan
                 val pct = String.format(Locale.US, "%.1f", summary.ownershipProgress * 100f)
-                val graceTag = if (summary.isInGracePeriod) " [In Grace Period]" else ""
+                val statusTag = when {
+                    summary.isNotStarted ->
+                        " [Not Disbursed Yet; starts ${l.startDate}, upcomingMonthly=NT$${fmt.format(summary.upcomingPeriodPayment)}]"
+                    summary.isInGracePeriod -> " [In Grace Period]"
+                    else -> ""
+                }
                 sb.appendLine(
-                    "- ${l.loanName} (${l.bankName})$graceTag | paymentDay=${l.paymentDay} | owned=${pct}% | " +
+                    "- ${l.loanName} (${l.bankName})$statusTag | paymentDay=${l.paymentDay} | owned=${pct}% | " +
                         "monthly=NT$${fmt.format(summary.effectiveCurrentMonthPayment)} | " +
                         "rate=${String.format(Locale.US, "%.3f", summary.currentAnnualRate)}% | " +
                         "remaining=NT$${fmt.format(summary.remainingPrincipal)} | estPayoff=${summary.estimatedPayoffYearMonth ?: "Paid Off"}"
@@ -343,9 +348,9 @@ object SpriteLedgerContextBuilder {
                 }
             }
 
-        // 築巢房貸扣款日
+        // 築巢房貸扣款日（尚未達撥款起始日者本月不扣款，不列入近期扣款提醒）
         snapshot.mortgagePortfolio.loanSummaries
-            .filter { !it.isPaidOff }
+            .filter { !it.isPaidOff && !it.isNotStarted }
             .forEach { summary ->
                 val loan = summary.loan
                 val diff = daysUntilNextMonthlyDay(today, loan.paymentDay)

@@ -289,6 +289,8 @@
     <string name="mortgage_saved_banner">Kept %1$s from the bank · %2$s sooner! 🏆</string>
     <string name="mortgage_saved_interest_only">Kept %1$s in bank tips via power-ups! 🏆</string>
     <string name="mortgage_breakdown_line">Principal %1$s · Bank Tip (Int.) %2$s</string>
+    <string name="mortgage_not_started_badge">Not Disbursed · Starts %1$s 🗓️</string>
+    <string name="mortgage_not_started_upcoming">Starts on %1$s · Est. 1st payment %2$s</string>
     <string name="mortgage_grace_badge">Grace Warm-Up · Charging Up 🔋</string>
     <string name="mortgage_paidoff_badge">100% Deed Claimed! Castle is Yours 🏰🎉</string>
     <string name="mortgage_method_equal_total">Equal Payment</string>

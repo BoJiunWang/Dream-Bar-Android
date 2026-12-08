@@ -77,14 +77,21 @@ object MortgageAmortizationEngine {
         val actualPayoffPeriods = actualRows.size
         val monthsSaved = (baselinePayoffPeriods - actualPayoffPeriods).coerceAtLeast(0)
 
-        val startYm = parseStartYearMonth(normalizedLoan.startDate) ?: YearMonth.from(referenceDate)
+        val startDate = parseStartLocalDate(normalizedLoan.startDate) ?: referenceDate
+        val startYm = YearMonth.from(startDate)
         val refYm = YearMonth.from(referenceDate)
+        // 依精確撥款日判定：只要 referenceDate 仍早於撥款起始日，即視為尚未撥款（不列入本月投入）
+        val isNotStarted = referenceDate.isBefore(startDate)
         val elapsedMonths = ChronoUnit.MONTHS.between(startYm, refYm).toInt()
-        // 若今日已過本月扣款日，視為當期亦已扣款完成；否則當期為本月待繳期
+        val paymentDay = normalizedLoan.paymentDay.coerceIn(1, 31)
+        // 若今日已達撥款日且已過本月扣款日，視為當期已扣款完成；
+        // 若撥款當月的扣款日早於撥款日（例如 20 日撥款、每月 15 日扣款），當月不應提前計為已結清
         val settledCount = when {
-            elapsedMonths < 0 -> 0
-            elapsedMonths == 0 -> if (referenceDate.dayOfMonth >= normalizedLoan.paymentDay.coerceIn(1, 31)) 1 else 0
-            else -> elapsedMonths + if (referenceDate.dayOfMonth >= normalizedLoan.paymentDay.coerceIn(1, 31)) 1 else 0
+            isNotStarted || elapsedMonths < 0 -> 0
+            elapsedMonths == 0 -> {
+                if (startDate.dayOfMonth <= paymentDay && referenceDate.dayOfMonth >= paymentDay) 1 else 0
+            }
+            else -> elapsedMonths + if (referenceDate.dayOfMonth >= paymentDay) 1 else 0
         }.coerceIn(0, actualPayoffPeriods)
 
         val isPaidOff = actualRows.isEmpty() || settledCount >= actualPayoffPeriods
@@ -101,15 +108,22 @@ object MortgageAmortizationEngine {
         val ownershipProgress = (paidPrincipal.toFloat() / safePrincipal.toFloat()).coerceIn(0f, 1f)
         val totalExtraPrepaid = actualRows.sumOf { it.extraPrepayment }
 
-        val formulaCurrentPayment = if (isPaidOff) 0L else (currentRow?.scheduledPayment ?: 0L)
-        val effectiveBankPayment = if (isPaidOff) {
+        // 先計算下一期（未撥款時為第 1 期）預估月付金，供卡片預告與新增慶祝彈窗使用
+        val upcomingFormulaPayment = if (isPaidOff) 0L else (currentRow?.scheduledPayment ?: 0L)
+        val upcomingBankPayment = if (isPaidOff) {
             null
         } else {
             currentRow?.actualBankPayment ?: normalizedLoan.bankActualMonthlyPayment?.takeIf { it > 0L }
         }
-        val effectiveCurrentPayment = if (isPaidOff) 0L else (effectiveBankPayment ?: formulaCurrentPayment)
+        val upcomingPeriodPayment = if (isPaidOff) 0L else (upcomingBankPayment ?: upcomingFormulaPayment)
 
-        val currentDiagnostic = if (!isPaidOff && currentRow != null && effectiveBankPayment != null && effectiveBankPayment > 0L) {
+        // 尚未撥款或已清償時，本月實繳／公式月付與本月本息皆歸零，不計入本月夢想投入
+        val isDueThisMonth = !isPaidOff && !isNotStarted
+        val formulaCurrentPayment = if (isDueThisMonth) upcomingFormulaPayment else 0L
+        val effectiveBankPayment = if (isDueThisMonth) upcomingBankPayment else null
+        val effectiveCurrentPayment = if (isDueThisMonth) upcomingPeriodPayment else 0L
+
+        val currentDiagnostic = if (isDueThisMonth && currentRow != null && effectiveBankPayment != null && effectiveBankPayment > 0L) {
             diagnoseBankDifference(
                 row = currentRow,
                 bankActualPayment = effectiveBankPayment
@@ -134,12 +148,14 @@ object MortgageAmortizationEngine {
             paidPeriods = settledCount,
             remainingPeriods = remainingPeriods,
             currentAnnualRate = currentRow?.annualRatePercent ?: normalizedLoan.initialAnnualRate,
-            isInGracePeriod = !isPaidOff && (currentRow?.isGracePeriod == true),
+            isInGracePeriod = isDueThisMonth && (currentRow?.isGracePeriod == true),
             isPaidOff = isPaidOff,
+            isNotStarted = isNotStarted,
             formulaCurrentMonthPayment = formulaCurrentPayment,
             effectiveCurrentMonthPayment = effectiveCurrentPayment,
-            currentMonthPrincipal = if (isPaidOff) 0L else (currentRow?.scheduledPrincipal ?: 0L),
-            currentMonthInterest = if (isPaidOff) 0L else (currentRow?.scheduledInterest ?: 0L),
+            upcomingPeriodPayment = upcomingPeriodPayment,
+            currentMonthPrincipal = if (isDueThisMonth) (currentRow?.scheduledPrincipal ?: 0L) else 0L,
+            currentMonthInterest = if (isDueThisMonth) (currentRow?.scheduledInterest ?: 0L) else 0L,
             remainingPrincipal = remainingPrincipal,
             paidPrincipal = paidPrincipal,
             totalExtraPrepaid = totalExtraPrepaid,
@@ -229,7 +245,7 @@ object MortgageAmortizationEngine {
         val targetPeriodIdx = (candidate.targetPeriod - 1).coerceAtLeast(0)
         val nextPeriodIdx = (targetPeriodIdx + 1).coerceAtMost((after.schedule.size - 1).coerceAtLeast(0))
         val beforeMonthly = before.schedule.getOrNull(nextPeriodIdx)?.scheduledPayment
-            ?: before.formulaCurrentMonthPayment
+            ?: before.upcomingPeriodPayment
         val afterMonthly = after.schedule.getOrNull(nextPeriodIdx)?.scheduledPayment ?: 0L
 
         return PrepaymentImpactPreview(
@@ -524,6 +540,19 @@ object MortgageAmortizationEngine {
             result.add(lastEnding)
         }
         return result
+    }
+
+    /**
+     * 解析撥款起始日為精確 [LocalDate]：優先解析 `yyyy-MM-dd`，若僅填 `yyyy-MM` 則預設為該月 1 日。
+     */
+    fun parseStartLocalDate(rawDate: String): LocalDate? {
+        val trimmed = rawDate.trim()
+        if (trimmed.length >= 10) {
+            runCatching {
+                LocalDate.parse(trimmed.take(10), DateTimeFormatter.ISO_LOCAL_DATE)
+            }.getOrNull()?.let { return it }
+        }
+        return parseStartYearMonth(trimmed)?.atDay(1)
     }
 
     fun parseStartYearMonth(rawDate: String): YearMonth? {
