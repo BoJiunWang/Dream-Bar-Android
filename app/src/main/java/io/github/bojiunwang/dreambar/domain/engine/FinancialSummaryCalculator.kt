@@ -79,12 +79,12 @@ object FinancialSummaryCalculator {
         }
         val estimatedPayoffMonth = listOfNotNull(installmentPayoffMonth, mortgagePayoffMonth).maxOrNull()
 
-        // 下月釋放金額：目前僅剩最後 1 期（remainingPeriods == 1）的分期或房貸月繳總和
+        // 下月釋放金額：目前僅剩最後 1 期（且已開始扣款）的分期或房貸月繳總和
         val nextMonthFreedAmount = activeItems
             .filter { it.remainingPeriods == 1 }
             .sumOf { it.currentPeriodAmount } +
             activeMortgages
-                .filter { it.remainingPeriods == 1 }
+                .filter { !it.isNotStarted && it.remainingPeriods == 1 }
                 .sumOf { it.effectiveCurrentMonthPayment }
 
         // 銀行帳單彙整表
@@ -255,7 +255,16 @@ object FinancialSummaryCalculator {
             }
         }
         val instMaxEnd = spans.maxOfOrNull { it.startOffset + it.item.totalPeriods } ?: 0
-        val mortgageMaxEnd = activeMortgages.maxOfOrNull { it.remainingPeriods } ?: 0
+        val mortgageMaxEnd = activeMortgages.maxOfOrNull { summary ->
+            // 若房貸尚未撥款（起始日在未來），結束月偏移量需加上延後撥款的月數，避免曲線提前截斷
+            val lastYm = summary.schedule.lastOrNull()?.yearMonth?.let { parsePurchaseYearMonth(it) }
+            if (lastYm != null) {
+                (java.time.temporal.ChronoUnit.MONTHS.between(referenceMonth, lastYm).toInt() + 1)
+                    .coerceAtLeast(summary.remainingPeriods)
+            } else {
+                summary.remainingPeriods
+            }
+        } ?: 0
         val maxEndOffset = maxOf(instMaxEnd, mortgageMaxEnd)
         val maxOffset = when (range) {
             TimelineRange.TWELVE_MONTHS -> minOf(11, maxEndOffset).coerceAtLeast(1)

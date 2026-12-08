@@ -289,6 +289,8 @@
     <string name="mortgage_saved_banner">直接少送銀行 %1$s 小費・提早 %2$s 拿權狀！🏆</string>
     <string name="mortgage_saved_interest_only">已靠大招少送銀行 %1$s 小費！🏆</string>
     <string name="mortgage_breakdown_line">買回本金 %1$s · 銀行小費(息) %2$s</string>
+    <string name="mortgage_not_started_badge">尚未撥款・%1$s 開始 🗓️</string>
+    <string name="mortgage_not_started_upcoming">將於 %1$s 撥款起算・首期預估 %2$s</string>
     <string name="mortgage_grace_badge">暖身寬限期・先繳息蓄大招 🔋</string>
     <string name="mortgage_paidoff_badge">100% 拿回權狀！城堡完全歸你 🏰🎉</string>
     <string name="mortgage_method_equal_total">本息均攤</string>

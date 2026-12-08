@@ -494,5 +494,35 @@ class DreamSpriteContextBuilderTest {
         assertEquals(3, verifyCalls)
         assertNull(vm.uiState.value.errorMessage)
     }
+
+    @Test
+    fun `not-started mortgage is excluded from monthly outflow and upcoming payment day alerts`() {
+        val today = LocalDate.of(2026, 12, 8)
+        val futureLoan = MortgageLoan(
+            id = "mort-future",
+            loanName = "預售夢想城堡",
+            bankName = "中國信託",
+            principalAmount = 12_000_000L,
+            totalMonths = 360,
+            initialAnnualRate = 2.185,
+            startDate = "2027-01-10",
+            paymentDay = 10,
+            bankActualMonthlyPayment = 45_000L
+        )
+        val portfolio = MortgageAmortizationEngine.calculatePortfolio(
+            loans = listOf(futureLoan),
+            referenceDate = today
+        )
+        val base = sampleSnapshot(todayDate = today)
+        val snapshot = base.copy(mortgagePortfolio = portfolio)
+
+        // 本月總支出只含分期，不納入尚未撥款的房貸
+        assertEquals(snapshot.installmentMonthlyDue, snapshot.totalMonthlyOutflow)
+
+        val digest = SpriteLedgerContextBuilder.buildLedgerDigest(snapshot)
+        assertTrue(digest.contains("Not Disbursed Yet; starts 2027-01-10"))
+        assertTrue(digest.contains("upcomingMonthly=NT$45,000"))
+        assertFalse(digest.contains("Dream Nest Mortgage '預售夢想城堡'"))
+    }
 }
 
