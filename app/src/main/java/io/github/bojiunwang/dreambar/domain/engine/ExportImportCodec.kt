@@ -5,6 +5,7 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -405,16 +406,23 @@ object ExportImportCodec {
     }
 
     /**
-     * 產生標準 RFC 5545 `.ics` 行事曆事件檔（依各分期剩餘期數建立每月扣款日 09:00 提醒事件）。
+     * 產生標準 RFC 5545 `.ics` 行事曆事件檔（依各分期剩餘期數建立每月繳款日 09:00 提醒事件）。
+     *
+     * 同步依工具箱所選的 [reminderLeadDays] 輸出對應的 `VALARM`（`-P3D` / `-P1D` / `PT0S`），
+     * 確保行事曆提醒與 App 本機通知節奏完全一致。
      */
     fun toIcsCalendar(
         items: List<InstallmentItem>,
         bankSettings: List<BankSetting>,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        reminderLeadDays: Set<ReminderLeadDay> = ReminderLeadDay.DEFAULT_SET
     ): String {
         val bankMap = bankSettings
             .filter { it.bankName.isNotBlank() }
             .associateBy { it.bankName.trim().lowercase() }
+        val orderedLeadDays = ReminderLeadDay.ordered(
+            reminderLeadDays.ifEmpty { ReminderLeadDay.DEFAULT_SET }
+        )
         val dtStamp = ICS_STAMP_FMT.format(Instant.now())
         val sb = StringBuilder()
         sb.appendLine("BEGIN:VCALENDAR")
@@ -424,11 +432,7 @@ object ExportImportCodec {
 
         items.filter { !it.isPaidOff }.forEach { item ->
             val dueDay = bankMap[item.bankName.trim().lowercase()]?.paymentDueDay ?: item.billingDay
-            var startDate = today.withDayOfMonth(dueDay.coerceAtMost(today.lengthOfMonth()))
-            if (startDate.isBefore(today)) {
-                val nextMonth = today.plusMonths(1)
-                startDate = nextMonth.withDayOfMonth(dueDay.coerceAtMost(nextMonth.lengthOfMonth()))
-            }
+            val startDate = ReminderScheduleEngine.nextDueDate(today, dueDay)
             val dateStr = startDate.format(ICS_DATE_FMT)
             sb.appendLine("BEGIN:VEVENT")
             sb.appendLine("UID:${item.id}@dream-bar.app")
@@ -438,11 +442,18 @@ object ExportImportCodec {
             sb.appendLine("RRULE:FREQ=MONTHLY;COUNT=${item.remainingPeriods.coerceAtLeast(1)}")
             sb.appendLine("SUMMARY:[分期繳款] ${item.bankName} - ${item.itemName} (NT$${item.currentPeriodAmount})")
             sb.appendLine("DESCRIPTION:銀行：${item.bankName}\\n項目：${item.itemName}\\n本期金額：NT$${item.currentPeriodAmount}\\n剩餘期數：${item.remainingPeriods}/${item.totalPeriods}")
-            sb.appendLine("BEGIN:VALARM")
-            sb.appendLine("TRIGGER:-P1D")
-            sb.appendLine("ACTION:DISPLAY")
-            sb.appendLine("DESCRIPTION:明日為 ${item.bankName} 分期扣款日")
-            sb.appendLine("END:VALARM")
+            orderedLeadDays.forEach { leadDay ->
+                val alarmDescription = when (leadDay) {
+                    ReminderLeadDay.THREE_DAYS_BEFORE -> "3 天後為 ${item.bankName} 分期繳款日"
+                    ReminderLeadDay.ONE_DAY_BEFORE -> "明日為 ${item.bankName} 分期繳款日"
+                    ReminderLeadDay.ON_DUE_DAY -> "今日為 ${item.bankName} 分期繳款日"
+                }
+                sb.appendLine("BEGIN:VALARM")
+                sb.appendLine("TRIGGER:${leadDay.icsTrigger}")
+                sb.appendLine("ACTION:DISPLAY")
+                sb.appendLine("DESCRIPTION:$alarmDescription")
+                sb.appendLine("END:VALARM")
+            }
             sb.appendLine("END:VEVENT")
         }
 

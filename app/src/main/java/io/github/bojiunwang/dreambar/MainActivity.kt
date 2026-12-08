@@ -775,6 +775,7 @@ private fun MainAppScaffold(
                                 onCjkFontChange = ledgerViewModel::setCjkFont,
                                 onLanguageChange = onLanguageApplied,
                                 onGlobalReminderToggle = ledgerViewModel::setGlobalReminderEnabled,
+                                onReminderLeadDaysChange = ledgerViewModel::setReminderLeadDays,
                                 onManageBanksClick = { showBankSettings = true },
                                 onDeleteBank = handleDeleteBank,
                                 onAddCustomCategory = { catName ->

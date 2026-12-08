@@ -184,6 +184,32 @@ enum class AppLanguage(val tag: String) {
     }
 }
 
+/**
+ * 圓夢繳款提醒時機（工具箱全域多選設定）。
+ *
+ * 為什麼用 enum 封裝 `daysBefore`、`icsTrigger` 與 `dispatchTag`：
+ * 讓 WorkManager 每日提醒、去重鍵值、UI 顯示順序與 `.ics` 行事曆 `VALARM` 共享單一真相源，
+ * 避免不同層各自寫死天數常數導致行為不一致。
+ */
+enum class ReminderLeadDay(
+    val daysBefore: Int,
+    val icsTrigger: String,
+    val dispatchTag: String
+) {
+    THREE_DAYS_BEFORE(daysBefore = 3, icsTrigger = "-P3D", dispatchTag = "due_in_3_days"),
+    ONE_DAY_BEFORE(daysBefore = 1, icsTrigger = "-P1D", dispatchTag = "due_tomorrow"),
+    ON_DUE_DAY(daysBefore = 0, icsTrigger = "PT0S", dispatchTag = "due_today");
+
+    companion object {
+        /** 預設勾選「前 1 天 + 當天」，維持既有使用者體驗並保留提早 3 天可選。 */
+        val DEFAULT_SET: Set<ReminderLeadDay> = setOf(ONE_DAY_BEFORE, ON_DUE_DAY)
+
+        /** 依固定時間先後順序（前 3 天 → 前 1 天 → 當天）回傳已啟用的時機清單。 */
+        fun ordered(days: Set<ReminderLeadDay>): List<ReminderLeadDay> =
+            entries.filter { it in days }
+    }
+}
+
 @Immutable
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -192,6 +218,7 @@ data class AppPreferences(
     val cjkFont: CjkFontOption = CjkFontOption.NOTO_SANS_TC,
     val language: AppLanguage = AppLanguage.ZH_TW,
     val globalReminderEnabled: Boolean = true,
+    val reminderLeadDays: Set<ReminderLeadDay> = ReminderLeadDay.DEFAULT_SET,
     val customCategories: List<String> = emptyList(),
     val autoCheckUpdates: Boolean = true,
     val includeMortgagesInDashboard: Boolean = false,
