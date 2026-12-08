@@ -37,7 +37,6 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FadeThroughNavigationTransitions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
@@ -113,6 +112,7 @@ import io.github.bojiunwang.dreambar.ui.components.MortgageRateChangeDialog
 import io.github.bojiunwang.dreambar.ui.components.MortgageReconcileDialog
 import io.github.bojiunwang.dreambar.ui.components.PayoffCelebrationModal
 import io.github.bojiunwang.dreambar.ui.components.ShareCardDialog
+import io.github.bojiunwang.dreambar.ui.components.compatFadeThroughTransition
 import io.github.bojiunwang.dreambar.ui.screens.DashboardScreen
 import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreambar.ui.screens.MortgageScreen
@@ -693,10 +693,10 @@ private fun MainAppScaffold(
                 }
 
                 Box(modifier = Modifier.weight(1f)) {
-                    // 主頁籤屬非階層平級切換，採用 M3 1.6 官方 FadeThroughNavigationTransitions 標準過場
+                    // 主頁籤屬非階層平級切換，透過轉接層於 SDK 37.2 使用 M3 1.6 FadeThroughNavigationTransitions，SDK 36.1 自動對等降級
                     AnimatedContent(
                         targetState = currentDestination,
-                        transitionSpec = { FadeThroughNavigationTransitions.transform() },
+                        transitionSpec = { compatFadeThroughTransition() },
                         label = "main_tab_transition"
                     ) { destination ->
                         when (destination) {
