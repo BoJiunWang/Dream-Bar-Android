@@ -177,13 +177,19 @@ fun InstallmentFormDialog(
     var purchaseDate by remember(initialItem) {
         mutableStateOf(initialItem?.purchaseDate ?: todayStr)
     }
-    var categoryText by remember(initialItem, isEnglish) {
-        mutableStateOf(
-            InstallmentCategory.displayLabel(
-                initialItem?.category ?: InstallmentCategory.ELECTRONICS.name,
-                isEnglish = isEnglish
-            )
-        )
+    // 內建 7 種分類統一由 strings.xml（preset.labelRes）解析，與「工具箱 → 自訂夢想分類」完全一致
+    val builtinCategoryLabels = InstallmentCategory.entries.map { stringResource(it.labelRes) }
+    val initialCategoryLabel = remember(initialItem, builtinCategoryLabels) {
+        val raw = initialItem?.category ?: InstallmentCategory.ELECTRONICS.name
+        val preset = InstallmentCategory.findPresetOrNull(raw)
+        if (preset != null) {
+            builtinCategoryLabels[preset.ordinal]
+        } else {
+            raw.trim().ifEmpty { builtinCategoryLabels[InstallmentCategory.OTHER.ordinal] }
+        }
+    }
+    var categoryText by remember(initialItem, initialCategoryLabel) {
+        mutableStateOf(initialCategoryLabel)
     }
     var notes by remember(initialItem) { mutableStateOf(initialItem?.notes ?: "") }
     var reminderEnabled by remember(initialItem) {
@@ -241,11 +247,10 @@ fun InstallmentFormDialog(
     val quickBanks = remember(existingBanks) {
         (existingBanks + DEFAULT_TW_BANKS).distinct().take(8)
     }
-    val quickCategories = remember(customCategories, isEnglish) {
-        val builtins = InstallmentCategory.entries.map { if (isEnglish) it.enLabel else it.zhLabel }
+    val quickCategories = remember(customCategories, builtinCategoryLabels) {
         val seen = LinkedHashSet<String>()
         buildList {
-            (customCategories + builtins).forEach { label ->
+            (customCategories + builtinCategoryLabels).forEach { label ->
                 val clean = label.trim()
                 if (clean.isNotEmpty() && seen.add(clean.lowercase())) {
                     add(clean)

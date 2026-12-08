@@ -108,10 +108,13 @@ fun DashboardScreen(
     var pendingDeleteBankId by remember { mutableStateOf<String?>(null) }
     val mortgageCategoryLabel = stringResource(R.string.mortgage_category_label)
 
+    val builtinCategoryLabels = InstallmentCategory.entries.associateWith { stringResource(it.labelRes) }
+
     val donutSlices = remember(
         uiState.installments,
         uiState.filters.donutDimension,
         isEnglish,
+        builtinCategoryLabels,
         uiState.mortgagePortfolio.loanSummaries,
         uiState.includeMortgagesInDashboard,
         mortgageCategoryLabel
@@ -119,7 +122,11 @@ fun DashboardScreen(
         FinancialSummaryCalculator.calculateDonutSlices(
             items = uiState.installments,
             dimension = uiState.filters.donutDimension,
-            categoryLabelProvider = { InstallmentCategory.displayLabel(it.category, isEnglish) },
+            categoryLabelProvider = { item ->
+                InstallmentCategory.findPresetOrNull(item.category)
+                    ?.let { builtinCategoryLabels[it] }
+                    ?: InstallmentCategory.displayLabel(item.category, isEnglish)
+            },
             mortgageSummaries = uiState.mortgagePortfolio.loanSummaries,
             includeMortgages = uiState.includeMortgagesInDashboard,
             mortgageCategoryLabel = mortgageCategoryLabel

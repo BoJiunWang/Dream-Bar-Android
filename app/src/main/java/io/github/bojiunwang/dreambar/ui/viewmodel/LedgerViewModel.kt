@@ -170,9 +170,11 @@ class LedgerViewModel(
             .filter { it.isNotEmpty() }
             .distinct()
             .sorted()
+        // 統一以設定頁管理的偏好清單（prefs.customCategories）作為單一真相源，
+        // 確保在「工具箱 → 自訂夢想分類」新增或刪除時，與「新增／編輯夢想計畫」的快選列即時完全連動。
         val seenCategories = LinkedHashSet<String>()
         val customCategories = buildList {
-            (prefs.customCategories + items.map { it.category })
+            prefs.customCategories
                 .map { it.trim() }
                 .filter { InstallmentCategory.isCustom(it) }
                 .forEach { cat ->
@@ -288,6 +290,8 @@ class LedgerViewModel(
                 .collect { (items, banks) ->
                     if (!autoSettlementChecked && items.isNotEmpty()) {
                         autoSettlementChecked = true
+                        // 首次載入或新裝置同步時，若使用者尚未設定自訂分類，一次性回填既有帳本中的自訂分類
+                        preferencesRepository.seedCustomCategoriesIfUnset(items.map { it.category })
                         val result = AutoSettlementEngine.evaluate(items, banks)
                         if (result.updatedItems.isNotEmpty()) {
                             repository.upsertInstallments(currentUid, result.updatedItems)

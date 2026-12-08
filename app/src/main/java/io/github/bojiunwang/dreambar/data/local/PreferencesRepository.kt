@@ -171,6 +171,23 @@ class PreferencesRepository(private val context: Context) :
         }
     }
 
+    /**
+     * 僅在使用者尚未初始化自訂分類清單（首次升級或新裝置登入雲端同步）時，
+     * 將既有帳本中的自訂分類一次性回填至 DataStore；若使用者後續於設定頁刪除分類，絕不會被舊帳本覆寫回來。
+     */
+    suspend fun seedCustomCategoriesIfUnset(rawCategories: List<String>) {
+        val valid = rawCategories
+            .map { it.trim().take(40) }
+            .filter { it.isNotEmpty() && InstallmentCategory.isCustom(it) }
+            .distinctBy { it.lowercase() }
+        if (valid.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            if (prefs[Keys.CUSTOM_CATEGORIES_JSON] == null) {
+                prefs[Keys.CUSTOM_CATEGORIES_JSON] = encodeCategories(valid)
+            }
+        }
+    }
+
     suspend fun setAutoCheckUpdates(enabled: Boolean) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.AUTO_CHECK_UPDATES] = enabled
