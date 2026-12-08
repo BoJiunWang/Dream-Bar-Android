@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
  *
  * 為什麼這樣設計（Why）：
  * 驗證 UI 層修正：
- * 1. `InstallmentFormDialog` 不再顯示「剩餘期數」與「每月繳款／帳單日」輸入框，並防止連點儲存產生兩筆。
+ * 1. `InstallmentFormDialog` 不再顯示「剩餘期數」與「繳款日」輸入框，並防止連點儲存產生兩筆。
  * 2. `LedgerScreen` 卡片跟隨銀行設定顯示結帳／繳款日，且點擊卡片可展開完整多行註解。
  * 3. `MortgageRateChangeDialog` 搭配 `TextFieldLabelPosition.Above()` 能正常呈現兩行標題不崩潰。
  */
@@ -73,9 +73,9 @@ class LedgerUiFixesTest {
             }
         }
 
-        // 不應出現「剩餘期數」或「每月繳款／帳單日」輸入欄位
+        // 不應出現「剩餘期數」或「繳款日」輸入欄位
         composeRule.onAllNodesWithText("剩餘期數").assertCountEquals(0)
-        composeRule.onAllNodesWithText("每月繳款／帳單日 (1–31)").assertCountEquals(0)
+        composeRule.onAllNodesWithText("繳款日 (1–31)").assertCountEquals(0)
 
         composeRule.onNodeWithTag("input_item_name").performTextInput("無線耳機")
         composeRule.onNodeWithTag("input_bank_name").performTextInput("玉山銀行")

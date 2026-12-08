@@ -100,8 +100,8 @@
     <string name="field_total_periods">總期數</string>
     <string name="field_remaining_periods">剩餘期數</string>
     <string name="field_amount_per_period">每期金額 (NT$)</string>
-    <string name="field_billing_day">每月繳款／帳單日 (1–31)</string>
-    <string name="field_purchase_date">入手／起始日期</string>
+    <string name="field_billing_day">繳款日 (1–31)</string>
+    <string name="field_purchase_date">入手日期</string>
     <string name="field_bank_schedule_synced">跟隨銀行設定：每月 %1$d 日結帳 · %2$d 日繳款（以繳款日計為完成日）</string>
     <string name="field_bank_schedule_unconfigured">尚未設定該銀行週期，預設每月 %1$d 日為繳款完成日（可至銀行設定調整）</string>
     <string name="calc_initial_progress_summary">自動計算進度：已完成 %1$d / %2$d 期（剩 %3$d 期）</string>
@@ -196,16 +196,24 @@
 
     <string name="section_reminders">圓夢提醒與行事曆</string>
     <string name="reminder_global_switch">啟用每日 09:00 進度提醒</string>
-    <string name="reminder_global_desc">於各銀行扣款日前一天與當天早上 09:00 發送本機通知，不錯過每次推進</string>
+    <string name="reminder_global_desc">於各銀行繳款日「%1$s」早上 09:00 發送本機通知，不錯過每次推進</string>
+    <string name="reminder_lead_days_label">提醒時機（可多選）</string>
+    <string name="reminder_lead_days_hint">統一套用於每日通知與 .ics 行事曆匯出，至少保留一項</string>
+    <string name="reminder_lead_3_days">前 3 天</string>
+    <string name="reminder_lead_1_day">前 1 天</string>
+    <string name="reminder_lead_same_day">當天</string>
+    <string name="reminder_lead_joiner">、</string>
+    <string name="reminder_lead_min_one_hint">請至少保留一項提醒時機；若要停用請關閉上方開關</string>
     <string name="reminder_permission_grant">授權通知權限</string>
     <string name="reminder_permission_granted">通知權限已啟用</string>
     <string name="reminder_test_btn">發送測試通知</string>
     <string name="reminder_test_sent">測試通知已發送，請查看狀態列！</string>
     <string name="reminder_export_ics">匯出全部至行事曆 (.ics)</string>
     <string name="notification_channel_name">夢想進度提醒</string>
-    <string name="notification_channel_desc">分期與貸款扣款日前一天與當天 09:00 通知</string>
+    <string name="notification_channel_desc">依工具箱提醒設定於繳款日前 09:00 發送本機通知</string>
     <string name="test_notif_title">夢想進度條測試通知 ✨</string>
     <string name="test_notif_body">你的每日 09:00 圓夢提醒已準備就緒！</string>
+    <string name="reminder_due_in_3_days_title">3 天後繳款提醒：%1$s</string>
     <string name="reminder_due_today_title">今天推進進度：%1$s ✨</string>
     <string name="reminder_due_tomorrow_title">明天即將推進：%1$s</string>
     <string name="reminder_due_body">%1$s 本期投入 NT$%2$s（離圓夢剩 %3$d 期）</string>

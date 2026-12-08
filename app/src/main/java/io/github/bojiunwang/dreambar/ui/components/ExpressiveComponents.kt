@@ -487,6 +487,104 @@ fun <T> ExpressiveConnectedButtonGroup(
 }
 
 /**
+ * 官方 Material 3 Expressive 多選 Connected Button Group：
+ * 以官方 `ToggleButton` 搭配 `ButtonGroupDefaults.ConnectedSpaceBetween` 與
+ * `connectedLeading/Middle/TrailingButtonShapes()` 實作多選切換群組；
+ * 預設於選中時顯示勾選圖示（[showCheckmarkWhenSelected] = true）並宣告 `Role.Checkbox`，
+ * 兼顧無障礙朗讀與色弱友善（不單靠色彩傳達選中狀態）。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun <T> ExpressiveMultiSelectButtonGroup(
+    items: List<T>,
+    selectedItems: Set<T>,
+    onItemToggle: (T) -> Unit,
+    labelProvider: @Composable (T) -> String,
+    modifier: Modifier = Modifier,
+    tagProvider: ((T) -> String)? = null,
+    equalWeights: Boolean = true,
+    showCheckmarkWhenSelected: Boolean = true,
+    onElevatedSurface: Boolean = false,
+    size: ExpressiveButtonSize = ExpressiveButtonSize.SMALL
+) {
+    if (items.isEmpty()) return
+
+    val height = size.containerHeight()
+    val contentPadding = ButtonDefaults.contentPaddingFor(height)
+    val rowModifier = if (equalWeights) {
+        modifier.fillMaxWidth()
+    } else {
+        modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+    }
+
+    Row(
+        modifier = rowModifier,
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val colorScheme = MaterialTheme.colorScheme
+        val buttonColors = ToggleButtonColors(
+            containerColor = if (onElevatedSurface) {
+                colorScheme.surfaceContainerHighest
+            } else {
+                colorScheme.surfaceContainer
+            },
+            contentColor = colorScheme.onSurfaceVariant,
+            disabledContainerColor = colorScheme.onSurface.copy(alpha = 0.12f),
+            disabledContentColor = colorScheme.onSurface.copy(alpha = 0.38f),
+            checkedContainerColor = colorScheme.primary,
+            checkedContentColor = colorScheme.onPrimary
+        )
+
+        items.forEachIndexed { index, item ->
+            val isSelected = item in selectedItems
+            val baseModifier = Modifier
+                .heightIn(min = height)
+                .semantics { role = Role.Checkbox }
+                .let { mod -> if (equalWeights) mod.weight(1f) else mod }
+                .let { mod -> tagProvider?.invoke(item)?.let { mod.testTag(it) } ?: mod }
+
+            val buttonShapes = if (items.size == 1) {
+                ToggleButtonDefaults.shapesFor(height)
+            } else {
+                when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    items.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                }
+            }
+
+            ToggleButton(
+                checked = isSelected,
+                onCheckedChange = { onItemToggle(item) },
+                shapes = buttonShapes,
+                colors = buttonColors,
+                contentPadding = contentPadding,
+                modifier = baseModifier
+            ) {
+                if (isSelected && showCheckmarkWhenSelected) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(size.iconSize())
+                    )
+                    Spacer(modifier = Modifier.width(size.iconSpacing()))
+                }
+                Text(
+                    text = labelProvider(item),
+                    style = ButtonDefaults.textStyleFor(height),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+/**
  * 原地刪除確認元件，使用官方 Material 3 Expressive 按壓形變按鈕與 MotionScheme 過場。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
