@@ -1,6 +1,5 @@
 package io.github.bojiunwang.dreambar.ui.components
 
-import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,7 +39,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -114,9 +112,8 @@ private fun AdaptiveFormContainer(
         val dirtyState = rememberUpdatedState(isDirty)
         ModalBottomSheet(
             onDismissRequest = onDismiss,
-            sheetState = rememberBottomSheetState(
-                initialValue = SheetValue.Hidden,
-                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            sheetState = rememberCompatModalBottomSheetState(
+                skipPartiallyExpanded = true,
                 confirmValueChange = { it != SheetValue.Hidden || !dirtyState.value }
             )
         ) {
@@ -401,7 +398,7 @@ fun InstallmentFormDialog(
                         }
 
                         val motion = MaterialTheme.motionScheme
-                        CapturedAnimatedVisibility(
+                        CompatCapturedAnimatedVisibility(
                             visible = hasInterest,
                             enter = fadeIn(motion.fastEffectsSpec()) +
                                 expandVertically(motion.defaultSpatialSpec()),

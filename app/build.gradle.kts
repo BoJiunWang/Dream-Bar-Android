@@ -9,7 +9,23 @@ plugins {
   alias(libs.plugins.firebase.crashlytics)
 }
 
-val useSdk37 = providers.gradleProperty("useSdk37").orNull?.toBoolean() == true
+val useSdk37 = providers.gradleProperty("useSdk37").orNull?.toBooleanStrictOrNull()
+  ?: run {
+    val sdkDirFromProps = providers
+      .fileContents(rootProject.layout.projectDirectory.file("local.properties"))
+      .asText
+      .orNull
+      ?.lineSequence()
+      ?.firstOrNull { it.startsWith("sdk.dir=") }
+      ?.substringAfter("sdk.dir=")
+      ?.replace("\\:", ":")
+      ?.replace("\\\\", "\\")
+      ?.trim()
+    val sdkDir = sdkDirFromProps
+      ?: providers.environmentVariable("ANDROID_HOME").orNull
+      ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull
+    sdkDir != null && file("$sdkDir/platforms/android-37.2").isDirectory
+  }
 
 android {
   namespace = "io.github.bojiunwang.dreambar"
@@ -31,6 +47,12 @@ android {
 
   androidResources {
     localeFilters += listOf("en", "zh-rTW")
+  }
+
+  sourceSets {
+    getByName("main") {
+      kotlin.directories.add(if (useSdk37) "src/m3Sdk37/java" else "src/m3Legacy/java")
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -95,7 +117,9 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
-  implementation(platform(libs.androidx.compose.bom))
+  implementation(
+    if (useSdk37) platform(libs.androidx.compose.bom.sdk37) else platform(libs.androidx.compose.bom)
+  )
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
@@ -105,7 +129,9 @@ dependencies {
   // implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
-  implementation(libs.androidx.compose.material3)
+  implementation(
+    if (useSdk37) libs.androidx.compose.material3.sdk37 else libs.androidx.compose.material3
+  )
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
@@ -142,7 +168,9 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
-  androidTestImplementation(platform(libs.androidx.compose.bom))
+  androidTestImplementation(
+    if (useSdk37) platform(libs.androidx.compose.bom.sdk37) else platform(libs.androidx.compose.bom)
+  )
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
