@@ -64,6 +64,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
 import kotlinx.coroutines.launch
+import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreambar.domain.engine.InstallmentCalculator
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
@@ -75,6 +76,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 
 /**
  * 檔案層級：UI / 新增編輯分期與銀行設定表單彈窗（完全共用 M3 Expressive 元件庫）
@@ -151,6 +153,10 @@ fun InstallmentFormDialog(
     onSave: (InstallmentItem, Boolean) -> Unit
 ) {
     val isNew = initialItem == null
+    val formDraftId = remember(initialItem) {
+        initialItem?.id?.takeIf { it.isNotBlank() }
+            ?: "inst_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+    }
     val todayStr = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
 
@@ -162,9 +168,6 @@ fun InstallmentFormDialog(
     var totalPeriodsText by remember(initialItem) {
         mutableStateOf(initialItem?.totalPeriods?.toString() ?: "12")
     }
-    var remainingPeriodsText by remember(initialItem) {
-        mutableStateOf(initialItem?.remainingPeriods?.toString() ?: "12")
-    }
     var hasInterest by remember(initialItem) {
         mutableStateOf((initialItem?.interestRate ?: 0.0) > 0.0)
     }
@@ -173,9 +176,6 @@ fun InstallmentFormDialog(
         mutableStateOf(
             if (initialRate > 0.0) formatInterestRate(initialRate) else ""
         )
-    }
-    var billingDayText by remember(initialItem) {
-        mutableStateOf(initialItem?.billingDay?.toString() ?: "15")
     }
     var purchaseDate by remember(initialItem) {
         mutableStateOf(initialItem?.purchaseDate ?: todayStr)
@@ -194,9 +194,36 @@ fun InstallmentFormDialog(
     }
     var validationError by remember { mutableStateOf(false) }
     var showPurchaseDatePicker by remember { mutableStateOf(false) }
+    var isSaving by remember(initialItem) { mutableStateOf(false) }
 
     val parsedTotalAmount = totalAmountText.toLongOrNull() ?: 0L
     val parsedTotalPeriods = totalPeriodsText.toIntOrNull() ?: 0
+    val matchedBankSetting = remember(bankName, bankSettings) {
+        AutoSettlementEngine.findBankSetting(bankName, bankSettings)
+    }
+    val fallbackDueDay = initialItem?.billingDay ?: 15
+    val progressPreview = remember(purchaseDate, parsedTotalPeriods, matchedBankSetting, fallbackDueDay) {
+        if (parsedTotalPeriods in 1..360) {
+            AutoSettlementEngine.calculateInitialProgress(
+                purchaseDateStr = purchaseDate,
+                totalPeriods = parsedTotalPeriods,
+                bankSetting = matchedBankSetting,
+                fallbackBillingDay = fallbackDueDay
+            )
+        } else {
+            null
+        }
+    }
+    val shouldRecalculateProgress = initialItem == null ||
+        purchaseDate != initialItem.purchaseDate ||
+        parsedTotalPeriods != initialItem.totalPeriods ||
+        !bankName.trim().equals(initialItem.bankName.trim(), ignoreCase = true)
+    val effectiveRemainingPeriods = if (initialItem == null || shouldRecalculateProgress) {
+        progressPreview?.remainingPeriods ?: parsedTotalPeriods.coerceIn(0, 360)
+    } else {
+        initialItem.remainingPeriods.coerceIn(0, parsedTotalPeriods.coerceAtLeast(1))
+    }
+    val effectivePaidPeriods = (parsedTotalPeriods.coerceAtLeast(0) - effectiveRemainingPeriods).coerceAtLeast(0)
     val effectiveInterestRate = if (hasInterest) {
         (interestRateText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 100.0)
     } else {
@@ -282,13 +309,6 @@ fun InstallmentFormDialog(
                     onValueChange = { input ->
                         bankName = input
                         validationError = false
-                        if (isNew) {
-                            bankSettings.firstOrNull {
-                                it.bankName.trim().equals(input.trim(), ignoreCase = true)
-                            }?.let { matched ->
-                                billingDayText = matched.statementClosingDay.toString()
-                            }
-                        }
                     },
                     label = stringResource(R.string.field_bank_name),
                     isError = bankNameInvalid,
@@ -307,13 +327,6 @@ fun InstallmentFormDialog(
                     onItemClick = { bank ->
                         bankName = bank
                         validationError = false
-                        if (isNew) {
-                            bankSettings.firstOrNull {
-                                it.bankName.trim().equals(bank.trim(), ignoreCase = true)
-                            }?.let { matched ->
-                                billingDayText = matched.statementClosingDay.toString()
-                            }
-                        }
                     }
                 )
 
@@ -334,34 +347,22 @@ fun InstallmentFormDialog(
                         .testTag("input_total_amount")
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ExpressiveTextField(
-                        value = totalPeriodsText,
-                        onValueChange = { raw ->
-                            val clean = raw.filter { it.isDigit() }
-                            totalPeriodsText = clean
-                            if (isNew) remainingPeriodsText = clean
-                            validationError = false
-                        },
-                        label = stringResource(R.string.field_total_periods),
-                        isError = totalPeriodsInvalid,
-                        supportingText = fieldInvalidMsg.takeIf { totalPeriodsInvalid },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = MaterialTheme.typography.bodyLarge.tabular(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .bringIntoViewRequester(totalPeriodsBring)
-                            .testTag("input_total_periods")
-                    )
-                    ExpressiveTextField(
-                        value = remainingPeriodsText,
-                        onValueChange = { remainingPeriodsText = it.filter { c -> c.isDigit() } },
-                        label = stringResource(R.string.field_remaining_periods),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = MaterialTheme.typography.bodyLarge.tabular(),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                ExpressiveTextField(
+                    value = totalPeriodsText,
+                    onValueChange = { raw ->
+                        totalPeriodsText = raw.filter { it.isDigit() }
+                        validationError = false
+                    },
+                    label = stringResource(R.string.field_total_periods),
+                    isError = totalPeriodsInvalid,
+                    supportingText = fieldInvalidMsg.takeIf { totalPeriodsInvalid },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    textStyle = MaterialTheme.typography.bodyLarge.tabular(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bringIntoViewRequester(totalPeriodsBring)
+                        .testTag("input_total_periods")
+                )
 
                 // 勾選式分期利率開關（預設 0%，打勾才展開年利率設定欄）
                 ExpressiveSurfacePanel(
@@ -526,50 +527,84 @@ fun InstallmentFormDialog(
                                 color = previewOnContainerMuted
                             )
                         }
+
+                        if (parsedTotalPeriods in 1..360) {
+                            HorizontalDivider(
+                                color = previewOnContainer.copy(alpha = 0.22f)
+                            )
+                            val progressSummaryText = if (effectiveRemainingPeriods == 0) {
+                                stringResource(R.string.calc_initial_progress_paid_off, parsedTotalPeriods)
+                            } else {
+                                stringResource(
+                                    R.string.calc_initial_progress_summary,
+                                    effectivePaidPeriods,
+                                    parsedTotalPeriods,
+                                    effectiveRemainingPeriods
+                                )
+                            }
+                            Text(
+                                text = progressSummaryText,
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = previewOnContainer,
+                                modifier = Modifier.testTag("preview_initial_progress")
+                            )
+                        }
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(modifier = Modifier.fillMaxWidth()) {
                     ExpressiveTextField(
-                        value = billingDayText,
-                        onValueChange = { billingDayText = it.filter { c -> c.isDigit() }.take(2) },
-                        label = stringResource(R.string.field_billing_day),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        value = purchaseDate,
+                        onValueChange = {},
+                        label = stringResource(R.string.field_purchase_date),
+                        readOnly = true,
                         textStyle = MaterialTheme.typography.bodyLarge.tabular(),
-                        modifier = Modifier.weight(1f)
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = stringResource(R.string.field_purchase_date),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    Box(modifier = Modifier.weight(1.3f)) {
-                        ExpressiveTextField(
-                            value = purchaseDate,
-                            onValueChange = {},
-                            label = stringResource(R.string.field_purchase_date),
-                            readOnly = true,
-                            textStyle = MaterialTheme.typography.bodyLarge.tabular(),
-                            trailingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.CalendarMonth,
-                                    contentDescription = stringResource(R.string.field_purchase_date),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                    // 透明覆蓋層攔截整個欄位點擊，確保點選日期文字或圖示皆直接開啟 M3 DatePicker
+                    val purchaseDateLabel = stringResource(R.string.field_purchase_date)
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(androidx.compose.material3.OutlinedTextFieldDefaults.shape)
+                            .clickable(
+                                role = Role.Button,
+                                onClick = { showPurchaseDatePicker = true }
+                            )
+                            // 覆蓋層是唯一的點擊目標，補上標籤讓 TalkBack 讀得出是哪個欄位
+                            .semantics { contentDescription = purchaseDateLabel }
+                            .testTag("input_purchase_date")
+                    )
+                }
+
+                ExpressiveSurfacePanel(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shape = MaterialTheme.shapes.large,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    val scheduleHint = if (matchedBankSetting != null) {
+                        stringResource(
+                            R.string.field_bank_schedule_synced,
+                            matchedBankSetting.statementClosingDay,
+                            matchedBankSetting.paymentDueDay
                         )
-                        // 透明覆蓋層攔截整個欄位點擊，確保點選日期文字或圖示皆直接開啟 M3 DatePicker
-                        val purchaseDateLabel = stringResource(R.string.field_purchase_date)
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .clip(androidx.compose.material3.OutlinedTextFieldDefaults.shape)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClick = { showPurchaseDatePicker = true }
-                                )
-                                // 覆蓋層是唯一的點擊目標，補上標籤讓 TalkBack 讀得出是哪個欄位
-                                .semantics { contentDescription = purchaseDateLabel }
-                                .testTag("input_purchase_date")
-                        )
+                    } else {
+                        stringResource(R.string.field_bank_schedule_unconfigured, fallbackDueDay)
                     }
+                    Text(
+                        text = scheduleHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("bank_schedule_sync_hint")
+                    )
                 }
 
                 ExpressiveTextField(
@@ -594,7 +629,8 @@ fun InstallmentFormDialog(
                     onValueChange = { notes = it.take(500) },
                     label = stringResource(R.string.field_notes),
                     singleLine = false,
-                    maxLines = 2,
+                    minLines = 2,
+                    maxLines = 6,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -636,10 +672,9 @@ fun InstallmentFormDialog(
                 Spacer(modifier = Modifier.width(8.dp))
                 ExpressiveButton(
                     onClick = {
+                        if (isSaving) return@ExpressiveButton
                         val totalAmt = totalAmountText.toLongOrNull() ?: 0L
                         val totalP = totalPeriodsText.toIntOrNull() ?: 0
-                        val remP = (remainingPeriodsText.toIntOrNull() ?: totalP).coerceIn(0, totalP.coerceAtLeast(1))
-                        val billingD = (billingDayText.toIntOrNull() ?: 15).coerceIn(1, 31)
 
                         if (itemName.isBlank() || bankName.isBlank() || totalAmt <= 0L || totalP !in 1..360) {
                             validationError = true
@@ -652,32 +687,40 @@ fun InstallmentFormDialog(
                             scope.launch { firstInvalid.bringIntoView() }
                             return@ExpressiveButton
                         }
+                        isSaving = true
+                        val resolvedDueDay = AutoSettlementEngine.effectiveDueDay(fallbackDueDay, matchedBankSetting)
                         val schedule = InstallmentCalculator.calculate(
                             totalAmount = totalAmt,
                             totalPeriods = totalP,
                             annualInterestRatePercent = effectiveInterestRate
                         )
+                        val resolvedCycle = if (initialItem == null || shouldRecalculateProgress) {
+                            progressPreview?.lastAutoSettledCycle
+                        } else {
+                            initialItem.lastAutoSettledCycle ?: progressPreview?.lastAutoSettledCycle
+                        }
                         val result = InstallmentItem(
-                            id = initialItem?.id ?: "",
+                            id = formDraftId,
                             itemName = itemName.trim(),
                             bankName = bankName.trim(),
                             totalAmount = totalAmt,
                             totalPeriods = totalP,
-                            remainingPeriods = remP,
+                            remainingPeriods = effectiveRemainingPeriods.coerceIn(0, totalP),
                             amountPerPeriod = schedule.regularPeriodAmount,
                             firstPeriodAmount = schedule.firstPeriodAmount,
                             interestRate = schedule.annualInterestRatePercent,
-                            billingDay = billingD,
+                            billingDay = resolvedDueDay,
                             purchaseDate = purchaseDate.ifBlank { todayStr },
                             category = InstallmentCategory.normalizeForStorage(categoryText),
                             notes = notes.trim(),
                             reminderEnabled = reminderEnabled,
-                            lastAutoSettledCycle = initialItem?.lastAutoSettledCycle,
+                            lastAutoSettledCycle = resolvedCycle,
                             createdAt = initialItem?.createdAt ?: System.currentTimeMillis(),
                             updatedAt = System.currentTimeMillis()
                         )
                         onSave(result, isNew)
                     },
+                    enabled = !isSaving,
                     variant = ExpressiveButtonVariant.FILLED,
                     size = ExpressiveButtonSize.SMALL,
                     modifier = Modifier.testTag("save_installment_button")
@@ -880,7 +923,10 @@ fun BankSettingsDialog(
                         .testTag("bank_setting_name_input")
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
                     ExpressiveTextField(
                         value = closingDay,
                         onValueChange = {

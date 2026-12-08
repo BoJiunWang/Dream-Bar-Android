@@ -1,0 +1,188 @@
+package io.github.bojiunwang.dreambar
+
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.ui.components.InstallmentFormDialog
+import io.github.bojiunwang.dreambar.ui.components.MortgageRateChangeDialog
+import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
+import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * 檔案層級：Test / Robolectric Compose UI 驗證測試
+ * 套用模式：Compose Test Rule (`createComposeRule`) + State Hoisting Verification
+ *
+ * 為什麼這樣設計（Why）：
+ * 驗證 UI 層修正：
+ * 1. `InstallmentFormDialog` 不再顯示「剩餘期數」與「每月繳款／帳單日」輸入框，並防止連點儲存產生兩筆。
+ * 2. `LedgerScreen` 卡片跟隨銀行設定顯示結帳／繳款日，且點擊卡片可展開完整多行註解。
+ * 3. `MortgageRateChangeDialog` 搭配 `TextFieldLabelPosition.Above()` 能正常呈現兩行標題不崩潰。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "zh-rTW")
+class LedgerUiFixesTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun installmentForm_hidesManualRemainingAndBillingFields_andPreventsDoubleSave() {
+        var saveCount = 0
+        val savedIds = mutableListOf<String>()
+        val banks = listOf(
+            BankSetting(
+                id = "b1",
+                bankName = "玉山銀行",
+                statementClosingDay = 15,
+                paymentDueDay = 28
+            )
+        )
+
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                InstallmentFormDialog(
+                    initialItem = null,
+                    existingBanks = listOf("玉山銀行"),
+                    bankSettings = banks,
+                    customCategories = emptyList(),
+                    isEnglish = false,
+                    onDismiss = {},
+                    onSave = { item, _ ->
+                        saveCount++
+                        savedIds += item.id
+                    }
+                )
+            }
+        }
+
+        // 不應出現「剩餘期數」或「每月繳款／帳單日」輸入欄位
+        composeRule.onAllNodesWithText("剩餘期數").assertCountEquals(0)
+        composeRule.onAllNodesWithText("每月繳款／帳單日 (1–31)").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("input_item_name").performTextInput("無線耳機")
+        composeRule.onNodeWithTag("input_bank_name").performTextInput("玉山銀行")
+        composeRule.onNodeWithTag("input_total_amount").performTextInput("12000")
+
+        composeRule.onNodeWithTag("bank_schedule_sync_hint").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("preview_initial_progress").performScrollTo().assertIsDisplayed()
+
+        // 連點兩次儲存按鈕：應鎖定按鈕且僅觸發一次 onSave
+        composeRule.onNodeWithTag("save_installment_button").performClick()
+        composeRule.onNodeWithTag("save_installment_button").assertIsNotEnabled()
+        composeRule.onNodeWithTag("save_installment_button").performClick()
+
+        assertEquals(1, saveCount)
+        assertEquals(1, savedIds.size)
+        assertTrue(savedIds.first().startsWith("inst_"))
+    }
+
+    @Test
+    fun ledgerCard_displaysBankClosingAndDueDays_andExpandsNotesOnTap() {
+        val multiLineNotes = "1. 主機本體\n2. 原廠保護殼\n3. 延長保固兩年\n4. 螢幕保護貼"
+        val item = InstallmentItem(
+            id = "inst-notes-1",
+            itemName = "Switch 2",
+            bankName = "國泰世華",
+            totalAmount = 18_000L,
+            totalPeriods = 6,
+            remainingPeriods = 5,
+            amountPerPeriod = 3_000L,
+            billingDay = 15,
+            purchaseDate = "2026-11-01",
+            category = "ELECTRONICS",
+            notes = multiLineNotes
+        )
+        val bank = BankSetting(
+            id = "b-cathay",
+            bankName = "國泰世華",
+            statementClosingDay = 12,
+            paymentDueDay = 27
+        )
+
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                LedgerScreen(
+                    uiState = LedgerUiState(
+                        installments = listOf(item),
+                        filteredInstallments = listOf(item),
+                        bankSettings = listOf(bank),
+                        availableBanks = listOf("國泰世華")
+                    ),
+                    isEnglish = false,
+                    onSearchChange = {},
+                    onBankFilterChange = {},
+                    onStatusFilterChange = {},
+                    onSortChange = {},
+                    onManageBanksClick = {},
+                    onAdjustPeriod = { _, _ -> },
+                    onEditItem = {},
+                    onShareItemCard = {},
+                    onDeleteItem = {}
+                )
+            }
+        }
+
+        // 卡片標籤即時顯示銀行的結帳日與繳款日
+        composeRule.onNodeWithText("結帳 12 日 · 繳款 27 日").assertIsDisplayed()
+        // 點擊卡片前為收合狀態（註解超出 2 行顯示展開提示），點擊後展開完整註解清單並切換為收合提示
+        composeRule.onNodeWithTag("installment_notes_inst-notes-1", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("installment_card_inst-notes-1").performClick()
+        composeRule.onNodeWithTag("installment_notes_inst-notes-1", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(multiLineNotes, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("收合註解", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun mortgageRateDialog_rendersTwoColumnAboveLabelsCleanly() {
+        val loan = MortgageLoan(
+            id = "mort-1",
+            loanName = "夢想城堡",
+            bankName = "玉山銀行",
+            principalAmount = 10_000_000L,
+            totalMonths = 360,
+            startDate = "2025-01-01",
+            paymentDay = 15,
+            initialAnnualRate = 2.185
+        )
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                MortgageRateChangeDialog(
+                    loan = loan,
+                    currentPeriod = 12,
+                    onDismiss = {},
+                    onAddSegment = {},
+                    onRemoveSegment = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("生效起始期數").assertIsDisplayed()
+        composeRule.onNodeWithText("新生效年利率 (%)").assertIsDisplayed()
+    }
+
+    private fun assertTrue(condition: Boolean) {
+        org.junit.Assert.assertTrue(condition)
+    }
+}

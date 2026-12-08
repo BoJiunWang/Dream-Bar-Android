@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.bojiunwang.dreambar.core.AppCheckVerificationException
+import io.github.bojiunwang.dreambar.core.CrashReporter
 import io.github.bojiunwang.dreambar.core.hasValidSessionAppCheck
 import io.github.bojiunwang.dreambar.core.invalidateSessionAppCheck
 import io.github.bojiunwang.dreambar.core.verifyAppCheckBeforeAiCall
@@ -285,6 +286,7 @@ class DreamSpriteViewModel(
 
                 val cleaned = finalText.trim()
                 if (cleaned.isEmpty()) {
+                    CrashReporter.log("[DreamSprite] Empty Gemini response for lens=${chosenLens.name}")
                     handleFailure("小精靈剛剛分神沒說完話，再點一次試試看！")
                     return@launch
                 }
@@ -324,13 +326,19 @@ class DreamSpriteViewModel(
                     Log.e(TAG, "Pre-AI reCAPTCHA App Check verification failed", e)
                 } catch (_: Throwable) {
                 }
-                val message = if (snapshot.language == AppLanguage.EN) {
-                    "reCAPTCHA security verification failed before calling AI (${e.detailMessage}). Please try again."
-                } else {
-                    "呼叫 AI 前的 reCAPTCHA 安全驗證未通過（${e.detailMessage}），請確認網路連線後重試。"
+                val message = when {
+                    e.cooldownSeconds > 0L && snapshot.language == AppLanguage.EN ->
+                        "reCAPTCHA security verification was rate-limited (${e.detailMessage}). Please wait ~${e.cooldownSeconds}s before retrying."
+                    e.cooldownSeconds > 0L ->
+                        "呼叫 AI 前的 reCAPTCHA 安全驗證請求過於頻繁（${e.detailMessage}），請稍候約 ${e.cooldownSeconds} 秒後再重試。"
+                    snapshot.language == AppLanguage.EN ->
+                        "reCAPTCHA security verification failed before calling AI (${e.detailMessage}). Please try again."
+                    else ->
+                        "呼叫 AI 前的 reCAPTCHA 安全驗證未通過（${e.detailMessage}），請確認網路連線後重試。"
                 }
                 handleFailure(message)
             } catch (e: TimeoutCancellationException) {
+                CrashReporter.recordNonFatal("DreamSpriteTimeout", e)
                 try {
                     Log.e(TAG, "Dream Sprite Gemini request timed out after fallback", e)
                 } catch (_: Throwable) {
@@ -340,9 +348,14 @@ class DreamSpriteViewModel(
                 throw e
             } catch (e: Exception) {
                 val msgLower = e.message.orEmpty().lowercase()
-                if ("app check" in msgLower || "403" in msgLower) {
+                if ("app check" in msgLower ||
+                    "appcheck" in msgLower ||
+                    "recaptcha" in msgLower ||
+                    "403" in msgLower
+                ) {
                     securityVerifier.invalidateSession()
                 }
+                CrashReporter.recordNonFatal("DreamSpriteGeminiInference", e)
                 try {
                     Log.e(TAG, "Dream Sprite Gemini inference failed", e)
                 } catch (_: Throwable) {
