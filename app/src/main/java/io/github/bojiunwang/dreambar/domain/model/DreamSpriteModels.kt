@@ -84,7 +84,8 @@ data class DailySpritePool(
 )
 
 /**
- * 由 GitHub `prompts/dream_sprite_prompt.json` 經 Action 發布之動態 Prompt 設定檔。
+ * 由 GitHub `prompts/dream_sprite_prompt.json`（Schema v2）經 Action 發布之動態 Prompt 設定檔。
+ * 集中管理系統主提示詞、五種語氣風格提示詞與四大分析視角提示詞。
  */
 @Immutable
 data class SpritePromptConfig(
@@ -94,10 +95,18 @@ data class SpritePromptConfig(
     val maxDailyWhispers: Int = MAX_DAILY_SPRITE_WHISPERS,
     val systemPromptZh: String,
     val systemPromptEn: String,
+    val voiceStylePromptsZh: Map<SpriteVoiceStyle, String> = emptyMap(),
+    val voiceStylePromptsEn: Map<SpriteVoiceStyle, String> = emptyMap(),
     val lensPromptsZh: Map<SpriteInsightLens, String> = emptyMap(),
     val lensPromptsEn: Map<SpriteInsightLens, String> = emptyMap()
 ) {
     fun toJsonString(): String {
+        val zhStyleObj = JSONObject().apply {
+            voiceStylePromptsZh.forEach { (style, prompt) -> put(style.name, prompt) }
+        }
+        val enStyleObj = JSONObject().apply {
+            voiceStylePromptsEn.forEach { (style, prompt) -> put(style.name, prompt) }
+        }
         val zhLensObj = JSONObject().apply {
             lensPromptsZh.forEach { (lens, prompt) -> put(lens.name, prompt) }
         }
@@ -105,25 +114,37 @@ data class SpritePromptConfig(
             lensPromptsEn.forEach { (lens, prompt) -> put(lens.name, prompt) }
         }
         return JSONObject().apply {
+            put("schemaVersion", CURRENT_SCHEMA_VERSION)
             put("version", version)
             put("assetName", assetName)
             put("updatedAt", updatedAt)
             put("maxDailyWhispers", maxDailyWhispers)
             put("systemPromptZh", systemPromptZh)
             put("systemPromptEn", systemPromptEn)
+            put("voiceStylePromptsZh", zhStyleObj)
+            put("voiceStylePromptsEn", enStyleObj)
             put("lensPromptsZh", zhLensObj)
             put("lensPromptsEn", enLensObj)
         }.toString()
     }
 
     companion object {
+        const val CURRENT_SCHEMA_VERSION = 2
+
         fun fromJsonString(raw: String, fallbackAssetName: String = ""): SpritePromptConfig? {
             if (raw.isBlank()) return null
             return runCatching {
                 val obj = JSONObject(raw)
+                // Schema v2 起強制整合語氣風格 prompt，舊版快取直接淘汰待自動同步更新
+                if (obj.optInt("schemaVersion", 0) < CURRENT_SCHEMA_VERSION) return null
+
                 val sysZh = obj.optString("systemPromptZh", "").trim()
                 val sysEn = obj.optString("systemPromptEn", "").trim()
                 if (sysZh.isEmpty() && sysEn.isEmpty()) return null
+
+                val voiceZh = parseVoiceStyleMap(obj.optJSONObject("voiceStylePromptsZh"))
+                val voiceEn = parseVoiceStyleMap(obj.optJSONObject("voiceStylePromptsEn"))
+                if (voiceZh.isEmpty() && voiceEn.isEmpty()) return null
 
                 val publishedVersion = obj.optString("publishedVersion", "").trim()
                 val baseVersion = obj.optString("version", "").trim()
@@ -139,10 +160,24 @@ data class SpritePromptConfig(
                     maxDailyWhispers = maxDaily,
                     systemPromptZh = sysZh,
                     systemPromptEn = sysEn,
+                    voiceStylePromptsZh = voiceZh,
+                    voiceStylePromptsEn = voiceEn,
                     lensPromptsZh = parseLensMap(obj.optJSONObject("lensPromptsZh")),
                     lensPromptsEn = parseLensMap(obj.optJSONObject("lensPromptsEn"))
                 )
             }.getOrNull()
+        }
+
+        private fun parseVoiceStyleMap(obj: JSONObject?): Map<SpriteVoiceStyle, String> {
+            if (obj == null) return emptyMap()
+            return buildMap {
+                SpriteVoiceStyle.entries.forEach { style ->
+                    val text = obj.optString(style.name, "").trim()
+                    if (text.isNotEmpty()) {
+                        put(style, text)
+                    }
+                }
+            }
         }
 
         private fun parseLensMap(obj: JSONObject?): Map<SpriteInsightLens, String> {
@@ -176,7 +211,8 @@ data class SpriteLedgerSnapshot(
     val todayDate: LocalDate = LocalDate.now(),
     val promptConfig: SpritePromptConfig? = null,
     val voiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
-    val customStyleNote: String = ""
+    val customStyleNote: String = "",
+    val recentBibleRefs: List<String> = emptyList()
 ) {
     /** 分期＋築巢每月合計支出 */
     val totalMonthlyOutflow: Long
@@ -221,4 +257,13 @@ interface SpriteSecurityVerifier {
 interface SpriteDailyPoolStore {
     suspend fun loadPool(dateKey: String, languageTag: String): DailySpritePool
     suspend fun savePool(pool: DailySpritePool)
+}
+
+/**
+ * 聖經智慧模式「跨日已引用經文章節黑名單」儲存介面（由 Data 層 PreferencesRepository 實作）。
+ * 每次 Gemini 回覆後自動擷取剛引用過的章節並跨日保存（最多保留近期 10 則），讓 AI 自由選經文同時避開近期重複。
+ */
+interface BibleVerseHistoryStore {
+    suspend fun loadRecentBibleRefs(): List<String>
+    suspend fun saveRecentBibleRefs(refs: List<String>)
 }
