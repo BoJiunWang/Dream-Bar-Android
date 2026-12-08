@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4.5] - 2026-12-08
+
+### Changed
+- 將圓夢小精靈 5 種語氣風格提示詞（`voiceStylePromptsZh` / `voiceStylePromptsEn`，`BIBLE_WISDOM` 開放整本聖經 66 卷自由選用、採繁中當代譯本 CCB／英文 NIV，並支援 `{{RECENT_BIBLE_REFS}}` 黑名單佔位符）全面整合至 `prompts/dream_sprite_prompt.json`（Schema v2 / `2.0.0`）；同時將 `prompts/` 打包為 APK 內建 assets 成為單一真相源，移除 `SpriteStyleGuard` 內重複硬編碼之語氣文案，並同步更新 `.github/workflows/publish-sprite-prompt.yml` 驗證規則（不保留舊版 v1 相容）。
+
 ### Fixed
 - 修正築巢房貸撥款起始日尚未到達（例如設定在下個月或同月較晚日期）時，本月夢想投入、銀行帳單彙整、築巢本月添磚金及圓夢小精靈月繳負擔與近期扣款提醒仍提前計入首期金額的問題；改為達撥款起始日當天起才開始列入本月投入，並於築巢卡片顯示「尚未撥款」狀態徽章與首期預估月付提示。
+- 修正圓夢小精靈「聖經智慧」語氣長期重複輸出少數經文的問題：改採全自動無寫死清單設計（`BibleWisdomCatalog` + `BibleVerseHistoryStore`），每次開放整本聖經 66 卷由 Gemini 自由挑選經文，並於回覆後自動擷取引用章節跨日寫入 DataStore 黑名單（滾動保留近期 10 則）避免重複。
+- 修正 `DreamSpriteViewModel` 避重上下文原本只截每則前 60 字導致後半段經文與建議漏送給 AI 的問題，改由 `SpriteLedgerContextBuilder.buildPreviousSpeechSummary` 保留最近 5 則的頭尾重點摘要。
 
 ## [1.0.4.4] - 2026-12-08
 

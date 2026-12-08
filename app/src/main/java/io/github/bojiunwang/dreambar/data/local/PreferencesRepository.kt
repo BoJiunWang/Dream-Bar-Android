@@ -20,6 +20,7 @@ import io.github.bojiunwang.dreambar.domain.model.MAX_DAILY_SPRITE_WHISPERS
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import io.github.bojiunwang.dreambar.domain.engine.SpriteStyleGuard
 import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
+import io.github.bojiunwang.dreambar.domain.model.BibleVerseHistoryStore
 import io.github.bojiunwang.dreambar.domain.model.SpriteDailyPoolStore
 import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
@@ -44,7 +45,9 @@ private val Context.appPreferencesDataStore: DataStore<Preferences> by preferenc
     name = "installment_ledger_prefs"
 )
 
-class PreferencesRepository(private val context: Context) : SpriteDailyPoolStore {
+class PreferencesRepository(private val context: Context) :
+    SpriteDailyPoolStore,
+    BibleVerseHistoryStore {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -64,6 +67,7 @@ class PreferencesRepository(private val context: Context) : SpriteDailyPoolStore
         val SPRITE_VOICE_STYLE = stringPreferencesKey("sprite_voice_style")
         val CUSTOM_SPRITE_STYLE_NOTE = stringPreferencesKey("custom_sprite_style_note")
         val SPRITE_DAILY_POOL_JSON = stringPreferencesKey("sprite_daily_pool_json")
+        val SPRITE_USED_BIBLE_VERSES_JSON = stringPreferencesKey("sprite_used_bible_verses_json")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -286,6 +290,37 @@ class PreferencesRepository(private val context: Context) : SpriteDailyPoolStore
         }.toString()
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.SPRITE_DAILY_POOL_JSON] = payload
+        }
+    }
+
+    /**
+     * 讀取「聖經智慧」跨日已引用過的經文章節黑名單，避免隔天重置語錄池後 AI 重複引用近期經文。
+     */
+    override suspend fun loadRecentBibleRefs(): List<String> {
+        val raw = runCatching {
+            context.appPreferencesDataStore.data.first()[Keys.SPRITE_USED_BIBLE_VERSES_JSON]
+        }.getOrNull()
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val ref = arr.optString(i, "").trim()
+                    if (ref.isNotEmpty()) add(ref)
+                }
+            }.distinct()
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * 儲存「聖經智慧」最新的跨日已引用經文章節黑名單（由引擎維護近期上限）。
+     */
+    override suspend fun saveRecentBibleRefs(refs: List<String>) {
+        val encoded = JSONArray().apply {
+            refs.distinct().forEach { put(it) }
+        }.toString()
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.SPRITE_USED_BIBLE_VERSES_JSON] = encoded
         }
     }
 

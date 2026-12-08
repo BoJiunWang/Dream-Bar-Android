@@ -1,6 +1,7 @@
 package io.github.bojiunwang.dreambar.domain.engine
 
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.domain.model.DailySpriteWhisper
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
@@ -32,7 +33,9 @@ object SpriteLedgerContextBuilder {
         val styleDirective = SpriteStyleGuard.buildStyleDirective(
             preset = snapshot.voiceStyle,
             rawCustomNote = snapshot.customStyleNote,
-            language = snapshot.language
+            language = snapshot.language,
+            promptConfig = snapshot.promptConfig,
+            recentBibleRefs = snapshot.recentBibleRefs
         )
         val securityFence = SpriteStyleGuard.buildImmutableSecurityFence(snapshot.language)
 
@@ -137,14 +140,42 @@ object SpriteLedgerContextBuilder {
         }
         }
 
-        val prev = previousSpeech?.trim()?.take(220)
+        val prev = previousSpeech?.trim()?.take(520)
         return if (prev.isNullOrEmpty()) {
             core
         } else if (isEn) {
-            "$core\n(Note: Avoid repeating remarks already said today: \"$prev...\". Share a fresh angle and different concrete observations!)"
+            "$core\n(Note: Avoid repeating remarks, verses, or takeaways already said today: \"$prev\". Share a fresh angle and different concrete observations!)"
         } else {
-            "$core\n（提醒：今天已經說過類似內容「$prev…」，這次請換一個全新的切入角度與不同的具體觀察，避免重複同樣的句子！）"
+            "$core\n（提醒：今天已經說過以下內容重點「$prev」，這次請換一個全新的切入角度與不同的具體觀察，避免重複同樣的句子或已引用的金句！）"
         }
+    }
+
+    /**
+     * 從今日已產生的語錄清單整理「頭尾保留型」避重摘要。
+     *
+     * 為什麼這樣設計（Why）：
+     * 舊版只擷取每則前 60 字，但小精靈回覆開頭通常是溫暖同理，核心財務建議與引用經文往往落在中後段，
+     * 導致 Gemini 根本看不到前面已經引過哪些金句與建議。此函式改為取最近 5 則，並對較長語錄同時保留
+     * 「開頭 45 字 + 後半段 65 字」，讓模型能精準避開已講過的開頭、觀點與結尾金句。
+     */
+    fun buildPreviousSpeechSummary(whispers: List<DailySpriteWhisper>): String? {
+        if (whispers.isEmpty()) return null
+        return whispers
+            .takeLast(5)
+            .mapNotNull { whisper ->
+                val normalized = whisper.text
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                if (normalized.isEmpty()) {
+                    null
+                } else if (normalized.length <= 110) {
+                    normalized
+                } else {
+                    "${normalized.take(45)}…${normalized.takeLast(65)}"
+                }
+            }
+            .joinToString(" / ")
+            .takeIf { it.isNotBlank() }
     }
 
     fun buildLedgerDigest(snapshot: SpriteLedgerSnapshot): String {

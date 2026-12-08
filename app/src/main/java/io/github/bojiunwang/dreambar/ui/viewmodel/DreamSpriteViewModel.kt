@@ -10,7 +10,10 @@ import io.github.bojiunwang.dreambar.core.hasValidSessionAppCheck
 import io.github.bojiunwang.dreambar.core.invalidateSessionAppCheck
 import io.github.bojiunwang.dreambar.core.verifyAppCheckBeforeAiCall
 import io.github.bojiunwang.dreambar.data.remote.FirebaseDreamSpriteAdvisor
+import io.github.bojiunwang.dreambar.domain.engine.BibleWisdomCatalog
+import io.github.bojiunwang.dreambar.domain.engine.SpriteLedgerContextBuilder
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.domain.model.BibleVerseHistoryStore
 import io.github.bojiunwang.dreambar.domain.model.DailySpritePool
 import io.github.bojiunwang.dreambar.domain.model.DailySpriteWhisper
 import io.github.bojiunwang.dreambar.domain.model.DreamSpriteAdvisor
@@ -20,6 +23,7 @@ import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
 import io.github.bojiunwang.dreambar.domain.model.SpriteMood
 import io.github.bojiunwang.dreambar.domain.model.SpriteSecurityVerifier
+import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -57,6 +61,19 @@ class InMemorySpriteDailyPoolStore : SpriteDailyPoolStore {
 
     override suspend fun savePool(pool: DailySpritePool) {
         cached = pool.copy(whispers = pool.whispers.take(MAX_DAILY_SPRITE_WHISPERS))
+    }
+}
+
+/**
+ * 記憶體內預設聖經經文章節黑名單儲存（供單元測試或無持久層情境使用）。
+ */
+class InMemoryBibleVerseHistoryStore : BibleVerseHistoryStore {
+    private var recentRefs: List<String> = emptyList()
+
+    override suspend fun loadRecentBibleRefs(): List<String> = recentRefs
+
+    override suspend fun saveRecentBibleRefs(refs: List<String>) {
+        recentRefs = refs.distinct()
     }
 }
 
@@ -101,6 +118,7 @@ class DreamSpriteViewModel(
     private val advisor: DreamSpriteAdvisor = FirebaseDreamSpriteAdvisor(),
     private val poolStore: SpriteDailyPoolStore = InMemorySpriteDailyPoolStore(),
     private val securityVerifier: SpriteSecurityVerifier = FirebaseRecaptchaAppCheckVerifier(),
+    private val bibleVerseHistoryStore: BibleVerseHistoryStore = InMemoryBibleVerseHistoryStore(),
     private val todayProvider: () -> String = { LocalDate.now().toString() }
 ) : ViewModel() {
 
@@ -243,10 +261,7 @@ class DreamSpriteViewModel(
             // 未達今日上限：選取下一個深度分析視角向 Gemini 生成全新一段話
             val lenses = SpriteInsightLens.entries
             val chosenLens = preferredLens ?: lenses[existing.size % lenses.size]
-            val previousSummary = existing
-                .takeLast(3)
-                .joinToString(" / ") { it.text.take(60) }
-                .takeIf { it.isNotBlank() }
+            val previousSummary = SpriteLedgerContextBuilder.buildPreviousSpeechSummary(existing)
 
             val needsSecurityCheck = !securityVerifier.isSessionVerified()
             _uiState.update {
@@ -273,8 +288,24 @@ class DreamSpriteViewModel(
                     }
                 }
 
+                // 若選擇「聖經智慧」語氣且尚未帶入黑名單，載入跨日最近 10 則已引用章節，交由 AI 從整本聖經 66 卷自由挑選
+                val existingBibleRefs = if (snapshot.voiceStyle == SpriteVoiceStyle.BIBLE_WISDOM) {
+                    snapshot.recentBibleRefs.ifEmpty { bibleVerseHistoryStore.loadRecentBibleRefs() }
+                } else {
+                    emptyList()
+                }
+                val effectiveSnapshot = if (
+                    snapshot.voiceStyle == SpriteVoiceStyle.BIBLE_WISDOM &&
+                    snapshot.recentBibleRefs.isEmpty() &&
+                    existingBibleRefs.isNotEmpty()
+                ) {
+                    snapshot.copy(recentBibleRefs = existingBibleRefs)
+                } else {
+                    snapshot
+                }
+
                 val finalText = advisor.streamInsight(
-                    snapshot = snapshot,
+                    snapshot = effectiveSnapshot,
                     lens = chosenLens,
                     previousSpeech = previousSummary,
                     onChunk = { accumulated ->
@@ -303,6 +334,17 @@ class DreamSpriteViewModel(
                         whispers = updatedList
                     )
                 )
+                // AI 成功回覆後自動擷取本次引用到的聖經章節，滾動寫入跨日黑名單（最多 10 則）
+                if (snapshot.voiceStyle == SpriteVoiceStyle.BIBLE_WISDOM) {
+                    val extractedRefs = BibleWisdomCatalog.extractBibleReferences(cleaned)
+                    if (extractedRefs.isNotEmpty()) {
+                        val merged = BibleWisdomCatalog.mergeRecentReferences(
+                            existing = existingBibleRefs,
+                            newlyExtracted = extractedRefs
+                        )
+                        bibleVerseHistoryStore.saveRecentBibleRefs(merged)
+                    }
+                }
                 val newIndex = updatedList.lastIndex
                 lastShownPoolIndex = newIndex
 
