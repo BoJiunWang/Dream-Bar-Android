@@ -40,6 +40,11 @@ jobs:
               if not isinstance(val, str) or not val.strip():
                   raise SystemExit(f"Missing or empty required key: {required_key}")
 
+          for required_map_key in ("voiceStylePromptsZh", "voiceStylePromptsEn"):
+              val = data.get(required_map_key)
+              if not isinstance(val, dict) or not val:
+                  raise SystemExit(f"Missing or empty required map key: {required_map_key}")
+
           digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
           base_version = str(data.get("version", "1.0.0")).strip() or "1.0.0"
           now_utc = datetime.datetime.now(datetime.timezone.utc)

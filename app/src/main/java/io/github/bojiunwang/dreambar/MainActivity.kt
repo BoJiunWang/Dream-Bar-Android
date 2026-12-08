@@ -364,7 +364,12 @@ private fun InstallmentLedgerRoot(
             val dreamSpriteViewModel: DreamSpriteViewModel = viewModel(
                 key = "dream_sprite_${uid ?: "guest"}",
                 factory = viewModelFactory {
-                    initializer { DreamSpriteViewModel(poolStore = preferencesRepository) }
+                    initializer {
+                        DreamSpriteViewModel(
+                            poolStore = preferencesRepository,
+                            bibleVerseHistoryStore = preferencesRepository
+                        )
+                    }
                 }
             )
             MainAppScaffold(
@@ -438,8 +443,18 @@ private fun MainAppScaffold(
     val spritePromptSyncState by ledgerViewModel.spritePromptSyncState.collectAsStateWithLifecycle()
     val spriteUiState by dreamSpriteViewModel.uiState.collectAsStateWithLifecycle()
 
-    val activePromptConfig = remember(preferences.spritePromptConfigJson) {
+    // 直接讀取打包進 APK assets 的 prompts/dream_sprite_prompt.json 作為出廠預設，與 GitHub 熱更新共用單一真相源
+    val bundledPromptConfig = remember(context) {
+        runCatching {
+            context.assets.open("dream_sprite_prompt.json")
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+                .let { SpritePromptConfig.fromJsonString(it, fallbackAssetName = "bundled-dream_sprite_prompt.json") }
+        }.getOrNull()
+    }
+    val activePromptConfig = remember(preferences.spritePromptConfigJson, bundledPromptConfig) {
         preferences.spritePromptConfigJson?.let { SpritePromptConfig.fromJsonString(it) }
+            ?: bundledPromptConfig
     }
 
     // 獨立計算純分期摘要，並帶入銀行設定、自訂語氣風格與遠端 Prompt，避免重複加總房貸同時讓小精靈掌握結帳／繳款日與逐銀行欠款

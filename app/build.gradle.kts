@@ -39,8 +39,8 @@ android {
     applicationId = "io.github.bojiunwang.dreambar"
     minSdk = if (useSdk37) 36 else 35
     targetSdk = if (useSdk37) 37 else 36
-    versionCode = 8
-    versionName = "1.0.4.4"
+    versionCode = 9
+    versionName = "1.0.4.5"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -52,6 +52,8 @@ android {
   sourceSets {
     getByName("main") {
       kotlin.directories.add(if (useSdk37) "src/m3Sdk37/java" else "src/m3Legacy/java")
+      // 將專案根目錄 prompts/ 打包為 APK 內建 assets，讓 dream_sprite_prompt.json 成為出廠預設與遠端熱更新的單一真相源
+      assets.directories.add("../prompts")
     }
   }
 
