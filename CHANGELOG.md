@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4.3] - 2026-12-08
+
 ### Added
 - 工具箱「圓夢提醒與行事曆」新增統一多選提醒時機設定（`前 3 天`／`前 1 天`／`當天`，預設勾選「前 1 天 + 當天」並至少保留一項），同步套用於 WorkManager 每日 09:00 本機通知與 `.ics` 行事曆 `VALARM` 匯出；同時抽出 `ReminderScheduleEngine` 精準處理跨月、閏年、跨年與月底收斂並補齊單元與 UI 測試。
 - 新增 `DreamBarApplication` 並於 `Application.onCreate()` 初始化 `CrashReporter`（搭配單次執行保護），確保背景 `PaymentReminderWorker` 冷啟動時亦帶齊版本與建置診斷欄位；同時於 `AppCheckConfig` 與 `DreamSpriteViewModel` 補齊 reCAPTCHA / Gemini 非致命異常上報（`recordNonFatal`）。
