@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 強化 Firebase App Check / reCAPTCHA 前後端防禦：`configureAppCheck` 改為單次行程初始化、`verifyAppCheckBeforeAiCall` 移除失敗後立即 `getAppCheckToken(true)` 觸發 `Too many attempts.` 鎖死的邏輯，並加入 60 秒限流冷卻提示。
 - 升級 SDK 37.2 軌至 `androidx.compose.material3:material3` `1.6.0-alpha02` 與 Compose BOM `2026.12.00`，並同步 `navigation-compose` (`2.10.2`) 與 `camera-*` (`1.7.0`)；同時保留 SDK 36.1（AI Studio）軌使用 Compose BOM `2026.06.01` + Material 3 `1.5.0-alpha17`。
 - 透過 `m3Sdk37` / `m3Legacy` 雙 sourceSet 轉接層（`Material3VersionCompat.kt`），於 SDK 37.2 啟用跨視窗背景模糊（`rememberExpressiveDialogProperties`）、`CompatCapturedAnimatedVisibility`（`CapturedAnimatedVisibility`）與 `compatFadeThroughTransition`（`FadeThroughNavigationTransitions`），於 SDK 36.1 自動對等降級。
+- 啟用 Gradle 平行同步（`org.gradle.tooling.parallel=true`）並新增 `gradle/gradle-daemon-jvm.properties`，鎖定 Gradle Daemon JVM Toolchain 版本為 21。
 
 ### Fixed
 - 修正更改分期或銀行結帳日後，下次重開 App 因 `lastAutoSettledCycle` 為空而從購買日整段倒扣，導致分期誤判為「已圓夢」的問題。
@@ -28,3 +29,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 - 強化根目錄 `.gitignore`，補齊 `app/google-services.json`、`keystore.properties`、`secrets.properties`、`*.jks`、`*.keystore`、`*.pem`、`*.p12`、`*.key` 忽略規則，避免金鑰與 Firebase 設定檔誤提交至版控。
+- 將 `/.idea/` 納入根目錄 `.gitignore`，避免本機 Android Studio IDE 設定檔（含 Firebase App Insights 連線設定）誤提交至版控。
