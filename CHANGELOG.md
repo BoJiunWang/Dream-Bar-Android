@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4.4] - 2026-12-08
+
+### Fixed
+- 更換 `firebase_applet_config.xml` 的 Android reCAPTCHA Enterprise Site Key 為支援非 Google Play 商店發佈（側載 APK）的新金鑰，修正 GitHub Actions 產出之 APK 呼叫 AI 時發生 `403 App attestation failed.` 的問題。
+
 ## [1.0.4.3] - 2026-12-08
 
 ### Added
