@@ -97,11 +97,23 @@ data class MortgageLoan(
     val bankActualMonthlyPayment: Long? = null,
     val notes: String = "",
     val reminderEnabled: Boolean = true,
+    /** 選填：綁約期月數（例如 24 或 36；0 代表無綁約；null 代表尚未填寫） */
+    val lockInPeriodMonths: Int? = null,
+    /** 選填：綁約期內提前清償違約金比例（%），預設 0.0 */
+    val earlyPrepaymentPenaltyRate: Double = 0.0,
+    /** 是否已由使用者確認過綁約狀態（未確認時 AI 會以單選 Chip 主動協助補齊） */
+    val lockInConfirmed: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {
     val totalYears: Int
         get() = (totalMonths / 12).coerceAtLeast(1)
+
+    /** 依已繳期數判斷目前是否仍處於綁約期內 */
+    fun isCurrentlyInLockIn(paidPeriods: Int): Boolean {
+        val months = lockInPeriodMonths ?: return false
+        return months > 0 && paidPeriods < months
+    }
 }
 
 @Immutable

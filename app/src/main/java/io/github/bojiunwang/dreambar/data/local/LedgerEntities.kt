@@ -4,11 +4,18 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageJsonCodec
+import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
+import io.github.bojiunwang.dreambar.domain.model.AiInteractionType
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.DebtTriggerType
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
+import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
+import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
+import org.json.JSONArray
 
 /**
  * 檔案層級：Data / Room SQLite 本地實體與映射層
@@ -30,6 +37,8 @@ data class InstallmentEntity(
     val amountPerPeriod: Long,
     val firstPeriodAmount: Long = 0L,
     val interestRate: Double = 0.0,
+    val trueZeroAprConfirmed: Boolean? = null,
+    val handlingFeeAmount: Long = 0L,
     val billingDay: Int,
     val purchaseDate: String,
     val category: String,
@@ -68,11 +77,45 @@ data class MortgageEntity(
     val prepaymentsJson: String,
     val paymentOverridesJson: String,
     val bankActualMonthlyPayment: Long?,
+    val lockInPeriodMonths: Int? = null,
+    val earlyPrepaymentPenaltyRate: Double = 0.0,
+    val lockInConfirmed: Boolean = false,
     val notes: String,
     val reminderEnabled: Boolean,
     val createdAt: Long,
     val updatedAt: Long,
     val ownerScope: String
+)
+
+@Entity(tableName = "ai_interaction_logs")
+data class AiInteractionLogEntity(
+    @PrimaryKey val id: String,
+    val type: String,
+    val triggerType: String?,
+    val targetRecordType: String,
+    val targetRecordId: String?,
+    val questionKey: String,
+    val selectedOptionKey: String,
+    val selectedOptionLabel: String,
+    val contextMetricsJson: String,
+    val createdAt: Long,
+    val ownerScope: String
+)
+
+@Entity(tableName = "ai_coach_profiles")
+data class AiCoachProfileEntity(
+    @PrimaryKey val ownerScope: String,
+    val totalInteractions: Int,
+    val preferEmergencyFundCount: Int,
+    val preferPrepayMortgageCount: Int,
+    val preferClearInstallmentCount: Int,
+    val preferTreatSelfCount: Int,
+    val preferShortenTermCount: Int,
+    val preferReducePaymentCount: Int,
+    val preferredVoiceStyle: String,
+    val recentDecisionBulletsJson: String,
+    val learningVersion: Int,
+    val updatedAt: Long
 )
 
 fun InstallmentEntity.toDomain(): InstallmentItem = InstallmentItem(
@@ -85,6 +128,8 @@ fun InstallmentEntity.toDomain(): InstallmentItem = InstallmentItem(
     amountPerPeriod = amountPerPeriod,
     firstPeriodAmount = if (firstPeriodAmount > 0L) firstPeriodAmount else amountPerPeriod,
     interestRate = interestRate.coerceIn(0.0, 100.0),
+    trueZeroAprConfirmed = trueZeroAprConfirmed,
+    handlingFeeAmount = handlingFeeAmount.coerceAtLeast(0L),
     billingDay = billingDay,
     purchaseDate = purchaseDate,
     category = InstallmentCategory.normalizeForStorage(category),
@@ -105,6 +150,8 @@ fun InstallmentItem.toEntity(ownerScope: String): InstallmentEntity = Installmen
     amountPerPeriod = amountPerPeriod,
     firstPeriodAmount = effectiveFirstPeriodAmount,
     interestRate = interestRate.coerceIn(0.0, 100.0),
+    trueZeroAprConfirmed = trueZeroAprConfirmed,
+    handlingFeeAmount = handlingFeeAmount.coerceAtLeast(0L),
     billingDay = billingDay,
     purchaseDate = purchaseDate,
     category = InstallmentCategory.normalizeForStorage(category),
@@ -155,6 +202,9 @@ fun MortgageEntity.toDomain(): MortgageLoan {
         prepayments = MortgageJsonCodec.decodePrepayments(prepaymentsJson),
         paymentOverrides = MortgageJsonCodec.decodePaymentOverrides(paymentOverridesJson),
         bankActualMonthlyPayment = bankActualMonthlyPayment?.takeIf { it > 0L },
+        lockInPeriodMonths = lockInPeriodMonths?.coerceIn(0, 120),
+        earlyPrepaymentPenaltyRate = earlyPrepaymentPenaltyRate.coerceIn(0.0, 10.0),
+        lockInConfirmed = lockInConfirmed,
         notes = notes,
         reminderEnabled = reminderEnabled,
         createdAt = createdAt,
@@ -180,10 +230,88 @@ fun MortgageLoan.toEntity(ownerScope: String): MortgageEntity {
         prepaymentsJson = MortgageJsonCodec.encodePrepayments(prepayments),
         paymentOverridesJson = MortgageJsonCodec.encodePaymentOverrides(paymentOverrides),
         bankActualMonthlyPayment = bankActualMonthlyPayment?.takeIf { it > 0L },
+        lockInPeriodMonths = lockInPeriodMonths?.coerceIn(0, 120),
+        earlyPrepaymentPenaltyRate = earlyPrepaymentPenaltyRate.coerceIn(0.0, 10.0),
+        lockInConfirmed = lockInConfirmed,
         notes = notes,
         reminderEnabled = reminderEnabled,
         createdAt = createdAt,
         updatedAt = updatedAt,
         ownerScope = ownerScope
+    )
+}
+
+fun AiInteractionLogEntity.toDomain(): AiInteractionLog = AiInteractionLog(
+    id = id,
+    type = AiInteractionType.entries.firstOrNull { it.name == type } ?: AiInteractionType.MICRO_DECISION,
+    triggerType = triggerType?.let { raw -> DebtTriggerType.entries.firstOrNull { it.name == raw } },
+    targetRecordType = TargetRecordType.entries.firstOrNull { it.name == targetRecordType }
+        ?: TargetRecordType.NONE,
+    targetRecordId = targetRecordId?.takeIf { it.isNotBlank() },
+    questionKey = questionKey,
+    selectedOptionKey = selectedOptionKey,
+    selectedOptionLabel = selectedOptionLabel,
+    contextMetricsJson = contextMetricsJson.ifBlank { "{}" },
+    createdAt = createdAt
+)
+
+fun AiInteractionLog.toEntity(ownerScope: String): AiInteractionLogEntity = AiInteractionLogEntity(
+    id = id,
+    type = type.name,
+    triggerType = triggerType?.name,
+    targetRecordType = targetRecordType.name,
+    targetRecordId = targetRecordId?.takeIf { it.isNotBlank() },
+    questionKey = questionKey.take(80),
+    selectedOptionKey = selectedOptionKey.take(80),
+    selectedOptionLabel = selectedOptionLabel.take(120),
+    contextMetricsJson = contextMetricsJson.take(1024),
+    createdAt = createdAt,
+    ownerScope = ownerScope
+)
+
+fun AiCoachProfileEntity.toDomain(): UserFinancialCoachProfile {
+    val bullets = runCatching {
+        val arr = JSONArray(recentDecisionBulletsJson)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val item = arr.optString(i, "").trim()
+                if (item.isNotEmpty()) add(item)
+            }
+        }
+    }.getOrDefault(emptyList())
+    val style = SpriteVoiceStyle.entries.firstOrNull { it.name == preferredVoiceStyle }
+        ?: SpriteVoiceStyle.WARM_HUMOR
+    return UserFinancialCoachProfile(
+        totalInteractions = totalInteractions.coerceAtLeast(0),
+        preferEmergencyFundCount = preferEmergencyFundCount.coerceAtLeast(0),
+        preferPrepayMortgageCount = preferPrepayMortgageCount.coerceAtLeast(0),
+        preferClearInstallmentCount = preferClearInstallmentCount.coerceAtLeast(0),
+        preferTreatSelfCount = preferTreatSelfCount.coerceAtLeast(0),
+        preferShortenTermCount = preferShortenTermCount.coerceAtLeast(0),
+        preferReducePaymentCount = preferReducePaymentCount.coerceAtLeast(0),
+        preferredVoiceStyle = style,
+        recentDecisionBullets = bullets,
+        learningVersion = learningVersion.coerceAtLeast(0),
+        updatedAt = updatedAt
+    )
+}
+
+fun UserFinancialCoachProfile.toEntity(ownerScope: String): AiCoachProfileEntity {
+    val encodedBullets = JSONArray().apply {
+        recentDecisionBullets.take(8).forEach { put(it.take(80)) }
+    }.toString()
+    return AiCoachProfileEntity(
+        ownerScope = ownerScope,
+        totalInteractions = totalInteractions.coerceAtLeast(0),
+        preferEmergencyFundCount = preferEmergencyFundCount.coerceAtLeast(0),
+        preferPrepayMortgageCount = preferPrepayMortgageCount.coerceAtLeast(0),
+        preferClearInstallmentCount = preferClearInstallmentCount.coerceAtLeast(0),
+        preferTreatSelfCount = preferTreatSelfCount.coerceAtLeast(0),
+        preferShortenTermCount = preferShortenTermCount.coerceAtLeast(0),
+        preferReducePaymentCount = preferReducePaymentCount.coerceAtLeast(0),
+        preferredVoiceStyle = preferredVoiceStyle.name,
+        recentDecisionBulletsJson = encodedBullets,
+        learningVersion = learningVersion.coerceAtLeast(0),
+        updatedAt = updatedAt
     )
 }

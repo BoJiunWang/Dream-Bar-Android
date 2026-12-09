@@ -51,6 +51,8 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.OfflinePin
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,10 +62,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -76,29 +80,39 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.model.FollowUpActionType
+import io.github.bojiunwang.dreambar.domain.model.PrepaymentStrategy
+import io.github.bojiunwang.dreambar.domain.model.SpriteFollowUpChip
+import io.github.bojiunwang.dreambar.domain.model.SpriteGapFillPrompt
 import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
-import io.github.bojiunwang.dreambar.domain.model.SpriteMood
+import io.github.bojiunwang.dreambar.domain.model.SpriteMicroDecision
+import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
+import io.github.bojiunwang.dreambar.domain.model.StructuredSpriteInsight
+import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.viewmodel.DreamSpriteUiState
+import io.github.bojiunwang.dreambar.ui.viewmodel.SpriteWhatIfMode
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * 檔案層級：UI / 圓夢小精靈可拖曳懸浮層與「一點即說深度財務泡泡框」（DreamSpriteOverlay）
- * 套用模式：Floating Edge-Snapping Overlay + Single-Whisper Speech Bubble
+ * 檔案層級：UI / 圓夢小精靈 2.0 可拖曳懸浮層與「結構化互動財務陪跑面板」（DreamSpriteOverlay）
+ * 套用模式：Floating Edge-Snapping Overlay + Interactive Structured Companion Panel
  *
  * 為什麼這樣設計（Why）：
- * 1. 保留自由拖曳與 Spring 貼邊懸浮手感，並自動避開頂部系統列、底部導覽列與新增 FAB。
- * 2. 依使用者期待完全移除聊天輸入框，點擊城堡小精靈即以可愛泡泡框呈現「一段深度財務解析悄悄話」；
- *    支援每日最多 10 句深度語錄收集與輪播（含上一句／下一句翻閱、1 鍵切換分析視角與選填月預算快設）。
+ * 1. 保留自由拖曳與 Spring 貼邊懸浮手感，並將既有泡泡框原地升級為可點擊、可聯動帳本卡片、
+ *    可一鍵切換 6 種教練人設、支援二選一微決策、原生 Slider What-If 即時試算與缺口補齊的財務陪跑面板。
+ * 2. 離線或 AI 失敗時仍可呈現本地確定性觸發摘要與互動試算沙盒，確保絕無空洞畫面。
  */
 @Composable
 fun DreamSpriteOverlay(
@@ -113,12 +127,26 @@ fun DreamSpriteOverlay(
     onNextCachedWhisper: () -> Unit,
     onRetryInsight: () -> Unit,
     onSaveMonthlyBudget: (Long?) -> Unit,
+    onSelectVoiceStyle: (SpriteVoiceStyle) -> Unit = {},
+    onFollowUpChipClick: (SpriteFollowUpChip) -> Unit = {},
+    onFocusRecord: (TargetRecordType, String) -> Unit = { _, _ -> },
+    onMicroDecisionSelect: (SpriteMicroDecision, Boolean) -> Unit = { _, _ -> },
+    onGapFillAnswer: (SpriteGapFillPrompt, Int) -> Unit = { _, _ -> },
+    onWhatIfMortgagePrepayChange: (Long, PrepaymentStrategy) -> Unit = { _, _ -> },
+    onWhatIfNewInstallmentChange: (Long, Int) -> Unit = { _, _ -> },
+    onWhatIfConfirmAskAi: () -> Unit = {},
+    onCloseWhatIfSandbox: () -> Unit = {},
+    onResetAiLearning: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (!enabled) return
 
     BackHandler(enabled = uiState.isExpanded) {
-        onCloseBubble()
+        if (uiState.activeWhatIfMode != SpriteWhatIfMode.NONE) {
+            onCloseWhatIfSandbox()
+        } else {
+            onCloseBubble()
+        }
     }
 
     val density = LocalDensity.current
@@ -158,7 +186,7 @@ fun DreamSpriteOverlay(
             }
         }
 
-        // 展開時的柔焦背景遮罩（輕觸空白處即收合泡泡框；透過轉接層於 SDK 37.2 使用 CapturedAnimatedVisibility 播快照淡出）
+        // 展開時的柔焦背景遮罩（輕觸空白處即收合面板）
         CompatCapturedAnimatedVisibility(
             visible = uiState.isExpanded,
             enter = fadeIn(animationSpec = tween(180)),
@@ -176,7 +204,7 @@ fun DreamSpriteOverlay(
             )
         }
 
-        // 展開的小精靈深度財務解析「說話泡泡框」（無聊天輸入框，專注呈現一段有溫度的深度悄悄話）
+        // 展開的小精靈 2.0 互動財務陪跑面板
         CompatCapturedAnimatedVisibility(
             visible = uiState.isExpanded,
             enter = fadeIn(tween(180)) + scaleIn(
@@ -191,7 +219,7 @@ fun DreamSpriteOverlay(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 16.dp, vertical = 18.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             DreamSpriteWhisperBubble(
                 uiState = uiState,
@@ -202,11 +230,21 @@ fun DreamSpriteOverlay(
                 onPreviousWhisper = onPreviousWhisper,
                 onNextCachedWhisper = onNextCachedWhisper,
                 onRetry = onRetryInsight,
-                onSaveMonthlyBudget = onSaveMonthlyBudget
+                onSaveMonthlyBudget = onSaveMonthlyBudget,
+                onSelectVoiceStyle = onSelectVoiceStyle,
+                onFollowUpChipClick = onFollowUpChipClick,
+                onFocusRecord = onFocusRecord,
+                onMicroDecisionSelect = onMicroDecisionSelect,
+                onGapFillAnswer = onGapFillAnswer,
+                onWhatIfMortgagePrepayChange = onWhatIfMortgagePrepayChange,
+                onWhatIfNewInstallmentChange = onWhatIfNewInstallmentChange,
+                onWhatIfConfirmAskAi = onWhatIfConfirmAskAi,
+                onCloseWhatIfSandbox = onCloseWhatIfSandbox,
+                onResetAiLearning = onResetAiLearning
             )
         }
 
-        // 可自由拖曳並貼齊邊緣的童話城堡小精靈（泡泡展開時暫時淡出讓版面更清爽）
+        // 可自由拖曳並貼齊邊緣的童話城堡小精靈
         CompatCapturedAnimatedVisibility(
             visible = !uiState.isExpanded,
             enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.82f),
@@ -286,20 +324,67 @@ private fun DreamSpriteWhisperBubble(
     onPreviousWhisper: () -> Unit,
     onNextCachedWhisper: () -> Unit,
     onRetry: () -> Unit,
-    onSaveMonthlyBudget: (Long?) -> Unit
+    onSaveMonthlyBudget: (Long?) -> Unit,
+    onSelectVoiceStyle: (SpriteVoiceStyle) -> Unit,
+    onFollowUpChipClick: (SpriteFollowUpChip) -> Unit,
+    onFocusRecord: (TargetRecordType, String) -> Unit,
+    onMicroDecisionSelect: (SpriteMicroDecision, Boolean) -> Unit,
+    onGapFillAnswer: (SpriteGapFillPrompt, Int) -> Unit,
+    onWhatIfMortgagePrepayChange: (Long, PrepaymentStrategy) -> Unit,
+    onWhatIfNewInstallmentChange: (Long, Int) -> Unit,
+    onWhatIfConfirmAskAi: () -> Unit,
+    onCloseWhatIfSandbox: () -> Unit,
+    onResetAiLearning: () -> Unit
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val scrollState = rememberScrollState()
     var showBudgetEditor by remember { mutableStateOf(false) }
+    var showLearningDialog by remember { mutableStateOf(false) }
+    var whatIfRevealNonce by remember { mutableIntStateOf(0) }
     var budgetDraft by remember(snapshot.monthlyIncomeBudget) {
         mutableStateOf(snapshot.monthlyIncomeBudget?.toString().orEmpty())
     }
 
-    // 新語錄開始或切換時自動捲回頂端好閱讀
+    val bubbleScope = rememberCoroutineScope()
+
     LaunchedEffect(uiState.currentWhisperIndex, uiState.isStreaming) {
-        if (!uiState.isStreaming) {
+        if (uiState.isStreaming) {
+            scrollState.animateScrollTo(0)
+        } else {
             scrollState.scrollTo(0)
         }
+    }
+
+    // 點擊「模擬新增分期壓力／房貸提前還本試算／預覽繳完後月支出」展開試算沙盒時，
+    // 自動平滑上拉捲動內容，讓整個 What-If 試算沙盒與確認按鈕完整呈現。
+    LaunchedEffect(uiState.activeWhatIfMode, whatIfRevealNonce) {
+        if (uiState.activeWhatIfMode != SpriteWhatIfMode.NONE) {
+            withFrameNanos { }
+            withFrameNanos { }
+            scrollState.animateScrollTo(scrollState.maxValue)
+            delay(120)
+            if (scrollState.value < scrollState.maxValue) {
+                scrollState.animateScrollTo(scrollState.maxValue)
+            }
+        }
+    }
+
+    val handleFollowUpChipClick: (SpriteFollowUpChip) -> Unit = { chip ->
+        if (chip.actionType == FollowUpActionType.OPEN_WHAT_IF_NEW_ITEM ||
+            chip.actionType == FollowUpActionType.OPEN_WHAT_IF_PREPAY ||
+            chip.actionType == FollowUpActionType.PREVIEW_PAYOFF_CASHFLOW
+        ) {
+            whatIfRevealNonce++
+        }
+        onFollowUpChipClick(chip)
+    }
+
+    val handleWhatIfConfirmAskAi: () -> Unit = {
+        // 點擊「請小精靈解讀這組試算」時立即平滑下拉回到頂部，露出思考動畫與對話回覆區
+        bubbleScope.launch {
+            scrollState.animateScrollTo(0)
+        }
+        onWhatIfConfirmAskAi()
     }
 
     val bubbleShape = RoundedCornerShape(
@@ -320,22 +405,22 @@ private fun DreamSpriteWhisperBubble(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .widthIn(max = 500.dp)
+            .widthIn(max = 520.dp)
             .testTag("dream_sprite_bubble_dialog")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            // 1. 頂部標題列：可愛城堡小精靈頭像 + 視角標籤 + 今日 10 句進度 + 關閉鍵
+            // 1. 頂部標題列：可愛城堡小精靈頭像 + 配額徽章 + 學習歷程按鈕 + 關閉鍵
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 DreamSpriteMascot(
                     mood = uiState.mood,
-                    size = 52.dp
+                    size = 48.dp
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -348,7 +433,6 @@ private fun DreamSpriteWhisperBubble(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        // 今日 10 句語錄配額／輪播徽章
                         val displayIndex = if (uiState.isStreaming) {
                             (uiState.dailyGeneratedCount + 1).coerceAtMost(uiState.maxDailyCount)
                         } else if (uiState.dailyGeneratedCount == 0) {
@@ -381,6 +465,23 @@ private fun DreamSpriteWhisperBubble(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
+
+                // 學習記憶歷程檢視／重設入口按鈕
+                IconButton(
+                    onClick = { showLearningDialog = true },
+                    modifier = Modifier.testTag("sprite_learning_memory_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Psychology,
+                        contentDescription = stringResource(R.string.sprite_learning_memory_cd),
+                        tint = if (uiState.coachProfile.hasLearnedHistory) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+
                 IconButton(
                     onClick = onClose,
                     modifier = Modifier.testTag("sprite_close_btn")
@@ -393,9 +494,19 @@ private fun DreamSpriteWhisperBubble(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // 2. 泡泡框核心：小精靈的一段深度財務分析悄悄話
+            // 1B. 一鍵切換 6 種 AI 教練人設（含「毒舌醒腦」，今日已快取零 Token 秒切）
+            CoachPersonaSwitcherRow(
+                activeStyle = uiState.activeVoiceStyle,
+                cachedStylesToday = uiState.cachedStylesToday,
+                enabled = !uiState.isStreaming,
+                onSelectStyle = onSelectVoiceStyle
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 2. 互動內容核心區：結構化金句＋鼓勵＋聯動卡片＋追問 Chips＋微決策＋缺口反問＋What-If 試算沙盒
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -404,16 +515,16 @@ private fun DreamSpriteWhisperBubble(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 112.dp, max = 280.dp)
+                        .heightIn(min = 120.dp, max = 380.dp)
                         .verticalScroll(scrollState)
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
                 ) {
-                    when {
-                        uiState.errorMessage != null -> {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        when {
+                            uiState.errorMessage != null -> {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -438,61 +549,98 @@ private fun DreamSpriteWhisperBubble(
                                 ) {
                                     Text(stringResource(R.string.sprite_retry))
                                 }
-                            }
-                        }
 
-                        uiState.isStreaming && uiState.speechText.isBlank() -> {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(vertical = 8.dp)
-                            ) {
-                                SpriteThinkingDots()
-                                Text(
-                                    text = if (uiState.isVerifyingSecurity) {
-                                        stringResource(R.string.sprite_verifying_recaptcha_hint)
-                                    } else {
-                                        stringResource(R.string.sprite_thinking_deep_hint)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                // 若離線降級精算結果可用，仍於下方提供零幻覺本地精算卡片與互動試算
+                                val offlineInsight = uiState.structuredInsight
+                                if (uiState.isUsingOfflineFallback && offlineInsight != null) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                    ExpressiveBadge(
+                                        text = stringResource(R.string.sprite_offline_local_badge),
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        leadingIcon = Icons.Default.OfflinePin
+                                    )
+                                    StructuredInsightBody(
+                                        insight = offlineInsight,
+                                        fallbackPlainText = offlineInsight.combinedPlainText,
+                                        uiState = uiState,
+                                        onFocusRecord = onFocusRecord,
+                                        onFollowUpChipClick = handleFollowUpChipClick,
+                                        onMicroDecisionSelect = onMicroDecisionSelect,
+                                        onGapFillAnswer = onGapFillAnswer
+                                    )
+                                }
+                            }
+
+                            uiState.isStreaming && uiState.speechText.isBlank() -> {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                ) {
+                                    SpriteThinkingDots()
+                                    Text(
+                                        text = if (uiState.isVerifyingSecurity) {
+                                            stringResource(R.string.sprite_verifying_recaptcha_hint)
+                                        } else {
+                                            stringResource(R.string.sprite_thinking_deep_hint)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            uiState.speechText.isBlank() && uiState.structuredInsight == null -> {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.sprite_ready_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.sprite_ready_desc),
+                                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.testTag("sprite_ready_hint")
+                                    )
+                                }
+                            }
+
+                            else -> {
+                                StructuredInsightBody(
+                                    insight = uiState.structuredInsight,
+                                    fallbackPlainText = uiState.speechText,
+                                    uiState = uiState,
+                                    onFocusRecord = onFocusRecord,
+                                    onFollowUpChipClick = handleFollowUpChipClick,
+                                    onMicroDecisionSelect = onMicroDecisionSelect,
+                                    onGapFillAnswer = onGapFillAnswer
                                 )
                             }
                         }
 
-                        uiState.speechText.isBlank() -> {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.sprite_ready_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = stringResource(R.string.sprite_ready_desc),
-                                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.testTag("sprite_ready_hint")
-                                )
-                            }
-                        }
-
-                        else -> {
-                            Text(
-                                text = uiState.speechText,
-                                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.testTag("sprite_whisper_text")
+                        // 原生 Slider What-If 即時試算沙盒（點選追問晶片即展開，純本地即時精算）
+                        val activeScenario = uiState.whatIfScenario
+                        if (activeScenario != null && uiState.activeWhatIfMode != SpriteWhatIfMode.NONE) {
+                            DreamSpriteWhatIfSandbox(
+                                scenario = activeScenario,
+                                isStreaming = uiState.isStreaming,
+                                onMortgagePrepayChange = onWhatIfMortgagePrepayChange,
+                                onNewInstallmentChange = onWhatIfNewInstallmentChange,
+                                onConfirmAskAi = handleWhatIfConfirmAskAi,
+                                onClose = onCloseWhatIfSandbox
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // 3. 四大深度剖析維度選項（先選好角度，按下「開始分析」才套用分析）
+            // 3. 四大深度剖析維度選項
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -527,7 +675,7 @@ private fun DreamSpriteWhisperBubble(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 4. 底部操作列：選填月預算徽章 + 已收藏上一句／下一句 + 再聽一段／輪播按鈕
+            // 4. 底部操作列：選填月預算徽章 + 已收藏上一句／下一句 + 開始分析／輪播按鈕
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -627,7 +775,7 @@ private fun DreamSpriteWhisperBubble(
                 }
             }
 
-            // 5. 選填月收入／預算快設折疊區（僅點擊預算徽章時展開）
+            // 5. 選填月收入／預算快設折疊區
             CompatCapturedAnimatedVisibility(visible = showBudgetEditor) {
                 Row(
                     modifier = Modifier
@@ -657,6 +805,90 @@ private fun DreamSpriteWhisperBubble(
                         Text(stringResource(R.string.action_save))
                     }
                 }
+            }
+        }
+    }
+
+    if (showLearningDialog) {
+        CoachLearningDialog(
+            profile = uiState.coachProfile,
+            onResetLearning = onResetAiLearning,
+            onDismiss = { showLearningDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun StructuredInsightBody(
+    insight: StructuredSpriteInsight?,
+    fallbackPlainText: String,
+    uiState: DreamSpriteUiState,
+    onFocusRecord: (TargetRecordType, String) -> Unit,
+    onFollowUpChipClick: (SpriteFollowUpChip) -> Unit,
+    onMicroDecisionSelect: (SpriteMicroDecision, Boolean) -> Unit,
+    onGapFillAnswer: (SpriteGapFillPrompt, Int) -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        if (insight != null && insight.headline.isNotBlank()) {
+            Text(
+                text = insight.headline,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("sprite_headline_text")
+            )
+            Text(
+                text = insight.body,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("sprite_whisper_text")
+            )
+        } else {
+            Text(
+                text = fallbackPlainText,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("sprite_whisper_text")
+            )
+        }
+
+        if (insight != null) {
+            val highlightId = insight.highlightRecordId
+            val highlightName = insight.highlightRecordName
+            if (!highlightId.isNullOrBlank() && !highlightName.isNullOrBlank()) {
+                HighlightedRecordLinkCard(
+                    recordName = highlightName,
+                    recordType = insight.highlightRecordType,
+                    ctaLabel = insight.highlightCtaLabel,
+                    onFocusClick = { onFocusRecord(insight.highlightRecordType, highlightId) }
+                )
+            }
+
+            if (insight.followUpChips.isNotEmpty()) {
+                FollowUpChipsSection(
+                    chips = insight.followUpChips,
+                    enabled = !uiState.isStreaming,
+                    onChipClick = onFollowUpChipClick
+                )
+            }
+
+            insight.microDecision?.let { decision ->
+                MicroDecisionCard(
+                    decision = decision,
+                    selectedOptionKey = uiState.selectedDecisionOptionKey,
+                    feedbackText = uiState.selectedDecisionFeedback,
+                    onSelectOption = { isOptionA -> onMicroDecisionSelect(decision, isOptionA) }
+                )
+            }
+
+            insight.gapFillPrompt?.let { gapPrompt ->
+                GapFillQuickCard(
+                    gapPrompt = gapPrompt,
+                    onQuickChoiceClick = { idx -> onGapFillAnswer(gapPrompt, idx) }
+                )
             }
         }
     }

@@ -8,9 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- 升級圓夢小精靈為「圓夢小精靈 2.0」雙向互動財務陪跑面板：新增本地確定性觸發偵測與精算引擎（`DebtInsightTriggerEngine`），零幻覺計算分期畢業倒數與現金流解放日、房貸本金里程碑、寬限期跳升懸崖預警與帳本指紋，並於離線／AI 失敗時自動降級提供本地互動精算卡片。
+- 新增 5 大互動體驗模組（搭配平滑自動捲動焦點切換）：AI 建議卡片聯動（點擊直達並高亮對應分期／房貸卡片）、零打字上下文追問 Chips、原生 M3 Slider What-If 即時試算沙盒（房貸提前還本省息與綁約違約金淨效益、分期結清現金流預覽、模擬新增分期壓力測試）、由 Gemini 依當下帳本動態生成之二選一財務微決策問答（等寬單行 A／B 選項，完成當日自動記錄並從快取移除以免重複顯示），以及主動反問補齊資料缺口（房貸綁約期與 0% 分期確認並即時寫回 Room + Firestore）。
+- 擴充 AI 教練人設為 6 種風格，新增「毒舌醒腦（`SHARP_REALIST`）」並支援於小精靈面板頂部一鍵快切，搭配同帳本指紋之當日人設快取實現零額外 Token 秒切。
+- 新增詳細 AI 互動學習歷程（`AiInteractionLog` 與本地蒸餾 `UserFinancialCoachProfile`），支援 Room v3→v4 無損遷移、Firestore 雲端同步、`firebase-blueprint.json` Schema 定義與零信任安全規則，並於小精靈面板與工具箱設定頁提供「檢視與一鍵重設 AI 學習歷程」功能。
+- 新增 `InteractiveAiEnginesTest` 並擴充 `firestore.test.js` 規則測試，完整驗證本地精算、白名單別名校驗、PII 脫敏、人設快取、微決策蒸餾、缺口回寫、重設學習流程及 Firestore 安全規則。
 - 於 `LedgerUiFixesTest` 補齊分類統一與相容性單元／Robolectric UI 測試，驗證內建分類別名正規化、新增表單快選列連動與夢想清單卡片顯示現行分類名稱。
 
 ### Changed
+- 將 `FirebaseDreamSpriteAdvisor` 與 `prompts/dream_sprite_prompt.json`（升級至 Schema v3 / `3.0.0`）改用 Firebase AI Logic **Structured Output（JSON Schema）**，結合單次會話短別名白名單（`I1`、`M1`）與上雲前備註 PII 脫敏，直接驅動 Compose 互動卡片且杜絕數學與 ID 幻覺。
+- 擴充 `InstallmentItem`（`trueZeroAprConfirmed`、`handlingFeeAmount`）與 `MortgageLoan`（`lockInPeriodMonths`、`earlyPrepaymentPenaltyRate`、`lockInConfirmed`）選填欄位，向下相容既有本地與雲端資料。
+- 調整工具箱「圓夢小精靈 AI 顧問」設定群組排序，將「GitHub Prompt 自動熱更新」移至該設定組最下方（位於「AI 陪跑學習歷程」區塊之後）。
 - 將新增／編輯夢想表單（`InstallmentFormDialog`）、夢想清單卡片（`LedgerScreen`）與總覽甜甜圈圖（`DashboardScreen`）的內建分類顯示全面改為透過 `stringResource(preset.labelRes)` 解析，與「工具箱 → 自訂夢想分類」共用 `strings.xml` 單一真相源。
 - 將 `LedgerViewModel.uiState.customCategories` 統一改以 `PreferencesRepository` 偏好清單為唯一來源，並於首次載入且尚未設定時一次性回填既有帳本自訂分類（`seedCustomCategoriesIfUnset`），確保設定頁新增或刪除自訂分類與新增表單即時連動且不覆寫已刪項目。
 

@@ -70,6 +70,8 @@ service cloud.firestore {
              data.amountPerPeriod <= 100000000 &&
              (!('firstPeriodAmount' in data) || (data.firstPeriodAmount is int && data.firstPeriodAmount >= 0 && data.firstPeriodAmount <= 100000000)) &&
              (!('interestRate' in data) || (data.interestRate is number && data.interestRate >= 0 && data.interestRate <= 100)) &&
+             (!('trueZeroAprConfirmed' in data) || data.trueZeroAprConfirmed is bool) &&
+             (!('handlingFeeAmount' in data) || (data.handlingFeeAmount is int && data.handlingFeeAmount >= 0 && data.handlingFeeAmount <= 100000000)) &&
              data.billingDay is int &&
              data.billingDay >= 1 &&
              data.billingDay <= 31 &&
@@ -149,9 +151,77 @@ service cloud.firestore {
              data.bankActualMonthlyPayment is int &&
              data.bankActualMonthlyPayment >= 0 &&
              data.bankActualMonthlyPayment <= 1000000000 &&
+             (!('lockInPeriodMonths' in data) || (data.lockInPeriodMonths is int && data.lockInPeriodMonths >= 0 && data.lockInPeriodMonths <= 120)) &&
+             (!('earlyPrepaymentPenaltyRate' in data) || (data.earlyPrepaymentPenaltyRate is number && data.earlyPrepaymentPenaltyRate >= 0 && data.earlyPrepaymentPenaltyRate <= 10)) &&
+             (!('lockInConfirmed' in data) || data.lockInConfirmed is bool) &&
              data.notes is string &&
              data.notes.size() <= 500 &&
              data.reminderEnabled is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidAiInteractionLog(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.type is string &&
+             data.type in ['MICRO_DECISION', 'WHAT_IF_CONFIRMED', 'GAP_FILLED', 'FOLLOW_UP_CHIP_TAPPED', 'PERSONA_SELECTED'] &&
+             (!('triggerType' in data) || (data.triggerType is string && data.triggerType.size() >= 1 && data.triggerType.size() <= 60)) &&
+             data.targetRecordType is string &&
+             data.targetRecordType in ['NONE', 'INSTALLMENT', 'MORTGAGE', 'BANK'] &&
+             (!('targetRecordId' in data) || (data.targetRecordId is string && data.targetRecordId.size() >= 1 && data.targetRecordId.size() <= 128)) &&
+             data.questionKey is string &&
+             data.questionKey.size() >= 1 &&
+             data.questionKey.size() <= 80 &&
+             data.selectedOptionKey is string &&
+             data.selectedOptionKey.size() >= 1 &&
+             data.selectedOptionKey.size() <= 80 &&
+             data.selectedOptionLabel is string &&
+             data.selectedOptionLabel.size() >= 1 &&
+             data.selectedOptionLabel.size() <= 120 &&
+             data.contextMetricsJson is string &&
+             data.contextMetricsJson.size() <= 1024 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    function isValidAiCoachProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.totalInteractions is int &&
+             data.totalInteractions >= 0 &&
+             data.totalInteractions <= 100000 &&
+             data.preferEmergencyFundCount is int &&
+             data.preferEmergencyFundCount >= 0 &&
+             data.preferEmergencyFundCount <= 100000 &&
+             data.preferPrepayMortgageCount is int &&
+             data.preferPrepayMortgageCount >= 0 &&
+             data.preferPrepayMortgageCount <= 100000 &&
+             data.preferClearInstallmentCount is int &&
+             data.preferClearInstallmentCount >= 0 &&
+             data.preferClearInstallmentCount <= 100000 &&
+             data.preferTreatSelfCount is int &&
+             data.preferTreatSelfCount >= 0 &&
+             data.preferTreatSelfCount <= 100000 &&
+             data.preferShortenTermCount is int &&
+             data.preferShortenTermCount >= 0 &&
+             data.preferShortenTermCount <= 100000 &&
+             data.preferReducePaymentCount is int &&
+             data.preferReducePaymentCount >= 0 &&
+             data.preferReducePaymentCount <= 100000 &&
+             data.preferredVoiceStyle is string &&
+             data.preferredVoiceStyle in ['WARM_HUMOR', 'SHARP_REALIST', 'FORMAL_ADVISOR', 'BIBLE_WISDOM', 'GENTLE_POETIC', 'CRISP_COACH'] &&
+             data.recentDecisionBulletsJson is string &&
+             data.recentDecisionBulletsJson.size() <= 2048 &&
+             data.learningVersion is int &&
+             data.learningVersion >= 0 &&
+             data.learningVersion <= 1000000 &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -221,6 +291,8 @@ service cloud.firestore {
                            'amountPerPeriod',
                            'firstPeriodAmount',
                            'interestRate',
+                           'trueZeroAprConfirmed',
+                           'handlingFeeAmount',
                            'billingDay',
                            'purchaseDate',
                            'category',
@@ -246,6 +318,8 @@ service cloud.firestore {
                            'amountPerPeriod',
                            'firstPeriodAmount',
                            'interestRate',
+                           'trueZeroAprConfirmed',
+                           'handlingFeeAmount',
                            'billingDay',
                            'purchaseDate',
                            'category',
@@ -338,6 +412,9 @@ service cloud.firestore {
                            'prepaymentsJson',
                            'paymentOverridesJson',
                            'bankActualMonthlyPayment',
+                           'lockInPeriodMonths',
+                           'earlyPrepaymentPenaltyRate',
+                           'lockInConfirmed',
                            'notes',
                            'reminderEnabled',
                            'createdAt',
@@ -364,12 +441,109 @@ service cloud.firestore {
                            'prepaymentsJson',
                            'paymentOverridesJson',
                            'bankActualMonthlyPayment',
+                           'lockInPeriodMonths',
+                           'earlyPrepaymentPenaltyRate',
+                           'lockInConfirmed',
                            'notes',
                            'reminderEnabled',
                            'updatedAt'
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(mortgageId);
+      }
+
+      match /aiInteractionLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'type',
+                           'targetRecordType',
+                           'questionKey',
+                           'selectedOptionKey',
+                           'selectedOptionLabel',
+                           'contextMetricsJson',
+                           'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'type',
+                           'triggerType',
+                           'targetRecordType',
+                           'targetRecordId',
+                           'questionKey',
+                           'selectedOptionKey',
+                           'selectedOptionLabel',
+                           'contextMetricsJson',
+                           'createdAt'
+                         ]) &&
+                         isValidAiInteractionLog(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /aiCoachProfile/{profileId} {
+        allow get: if isOwner(userId) && isValidId(profileId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         profileId == 'default' &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'totalInteractions',
+                           'preferEmergencyFundCount',
+                           'preferPrepayMortgageCount',
+                           'preferClearInstallmentCount',
+                           'preferTreatSelfCount',
+                           'preferShortenTermCount',
+                           'preferReducePaymentCount',
+                           'preferredVoiceStyle',
+                           'recentDecisionBulletsJson',
+                           'learningVersion',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'totalInteractions',
+                           'preferEmergencyFundCount',
+                           'preferPrepayMortgageCount',
+                           'preferClearInstallmentCount',
+                           'preferTreatSelfCount',
+                           'preferShortenTermCount',
+                           'preferReducePaymentCount',
+                           'preferredVoiceStyle',
+                           'recentDecisionBulletsJson',
+                           'learningVersion',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidAiCoachProfile(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         profileId == 'default' &&
+                         isValidAiCoachProfile(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'totalInteractions',
+                           'preferEmergencyFundCount',
+                           'preferPrepayMortgageCount',
+                           'preferClearInstallmentCount',
+                           'preferTreatSelfCount',
+                           'preferShortenTermCount',
+                           'preferReducePaymentCount',
+                           'preferredVoiceStyle',
+                           'recentDecisionBulletsJson',
+                           'learningVersion',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && profileId == 'default';
       }
     }
   }

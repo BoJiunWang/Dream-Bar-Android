@@ -77,6 +77,14 @@
           "type": "number",
           "description": "Optional annual interest rate percentage (0.0 to 100.0, defaults to 0.0)."
         },
+        "trueZeroAprConfirmed": {
+          "type": "boolean",
+          "description": "Optional confirmation whether 0% installment has zero hidden handling fee."
+        },
+        "handlingFeeAmount": {
+          "type": "integer",
+          "description": "Optional upfront handling fee in TWD (defaults to 0)."
+        },
         "billingDay": {
           "type": "integer",
           "description": "Monthly billing day (1 to 31)."
@@ -232,6 +240,18 @@
           "type": "integer",
           "description": "Optional bank reference actual monthly payment (0 if unset)."
         },
+        "lockInPeriodMonths": {
+          "type": "integer",
+          "description": "Optional prepayment lock-in period in months (0 to 120)."
+        },
+        "earlyPrepaymentPenaltyRate": {
+          "type": "number",
+          "description": "Optional early prepayment penalty rate percentage (0.0 to 10.0)."
+        },
+        "lockInConfirmed": {
+          "type": "boolean",
+          "description": "Whether the user has confirmed the mortgage lock-in status."
+        },
         "notes": {
           "type": "string",
           "description": "Optional user notes."
@@ -271,6 +291,77 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AiInteractionLog": {
+      "title": "AI Coach Interaction Log",
+      "description": "An immutable user interaction or micro-decision event used to learn financial preferences over time.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["MICRO_DECISION", "WHAT_IF_CONFIRMED", "GAP_FILLED", "FOLLOW_UP_CHIP_TAPPED", "PERSONA_SELECTED"]
+        },
+        "triggerType": { "type": "string" },
+        "targetRecordType": {
+          "type": "string",
+          "enum": ["NONE", "INSTALLMENT", "MORTGAGE", "BANK"]
+        },
+        "targetRecordId": { "type": "string" },
+        "questionKey": { "type": "string" },
+        "selectedOptionKey": { "type": "string" },
+        "selectedOptionLabel": { "type": "string" },
+        "contextMetricsJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "type",
+        "targetRecordType",
+        "questionKey",
+        "selectedOptionKey",
+        "selectedOptionLabel",
+        "contextMetricsJson",
+        "createdAt"
+      ]
+    },
+    "AiCoachProfile": {
+      "title": "Distilled AI Coach Profile",
+      "description": "Compact user financial decision profile distilled locally from interaction history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "totalInteractions": { "type": "integer" },
+        "preferEmergencyFundCount": { "type": "integer" },
+        "preferPrepayMortgageCount": { "type": "integer" },
+        "preferClearInstallmentCount": { "type": "integer" },
+        "preferTreatSelfCount": { "type": "integer" },
+        "preferShortenTermCount": { "type": "integer" },
+        "preferReducePaymentCount": { "type": "integer" },
+        "preferredVoiceStyle": {
+          "type": "string",
+          "enum": ["WARM_HUMOR", "SHARP_REALIST", "FORMAL_ADVISOR", "BIBLE_WISDOM", "GENTLE_POETIC", "CRISP_COACH"]
+        },
+        "recentDecisionBulletsJson": { "type": "string" },
+        "learningVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "totalInteractions",
+        "preferEmergencyFundCount",
+        "preferPrepayMortgageCount",
+        "preferClearInstallmentCount",
+        "preferTreatSelfCount",
+        "preferShortenTermCount",
+        "preferReducePaymentCount",
+        "preferredVoiceStyle",
+        "recentDecisionBulletsJson",
+        "learningVersion",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -289,6 +380,14 @@
     "/users/{userId}/mortgages/{mortgageId}": {
       "schema": { "$ref": "#/entities/MortgageLoan" },
       "description": "Per-user Dream Nest mortgage loans up to 40 years."
+    },
+    "/users/{userId}/aiInteractionLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AiInteractionLog" },
+      "description": "Per-user Dream Sprite interactive AI decision and telemetry history."
+    },
+    "/users/{userId}/aiCoachProfile/{profileId}": {
+      "schema": { "$ref": "#/entities/AiCoachProfile" },
+      "description": "Per-user distilled financial coaching preference profile."
     }
   }
 }

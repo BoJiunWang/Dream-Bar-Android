@@ -17,8 +17,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * 版本升級皆透過明確的 Migration SQL 腳本保留既有帳本資料，絕不破壞性重建。
  */
 @Database(
-    entities = [InstallmentEntity::class, BankSettingEntity::class, MortgageEntity::class],
-    version = 3,
+    entities = [
+        InstallmentEntity::class,
+        BankSettingEntity::class,
+        MortgageEntity::class,
+        AiInteractionLogEntity::class,
+        AiCoachProfileEntity::class
+    ],
+    version = 4,
     exportSchema = false
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -72,6 +78,53 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE installments ADD COLUMN trueZeroAprConfirmed INTEGER")
+                db.execSQL("ALTER TABLE installments ADD COLUMN handlingFeeAmount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE mortgages ADD COLUMN lockInPeriodMonths INTEGER")
+                db.execSQL("ALTER TABLE mortgages ADD COLUMN earlyPrepaymentPenaltyRate REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE mortgages ADD COLUMN lockInConfirmed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_interaction_logs` (
+                        `id` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `triggerType` TEXT,
+                        `targetRecordType` TEXT NOT NULL,
+                        `targetRecordId` TEXT,
+                        `questionKey` TEXT NOT NULL,
+                        `selectedOptionKey` TEXT NOT NULL,
+                        `selectedOptionLabel` TEXT NOT NULL,
+                        `contextMetricsJson` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `ownerScope` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_coach_profiles` (
+                        `ownerScope` TEXT NOT NULL,
+                        `totalInteractions` INTEGER NOT NULL,
+                        `preferEmergencyFundCount` INTEGER NOT NULL,
+                        `preferPrepayMortgageCount` INTEGER NOT NULL,
+                        `preferClearInstallmentCount` INTEGER NOT NULL,
+                        `preferTreatSelfCount` INTEGER NOT NULL,
+                        `preferShortenTermCount` INTEGER NOT NULL,
+                        `preferReducePaymentCount` INTEGER NOT NULL,
+                        `preferredVoiceStyle` TEXT NOT NULL,
+                        `recentDecisionBulletsJson` TEXT NOT NULL,
+                        `learningVersion` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`ownerScope`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: LedgerDatabase? = null
 
@@ -82,7 +135,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                     LedgerDatabase::class.java,
                     "installment_ledger.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

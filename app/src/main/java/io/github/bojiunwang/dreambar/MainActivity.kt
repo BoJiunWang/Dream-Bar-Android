@@ -92,6 +92,7 @@ import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
 import io.github.bojiunwang.dreambar.data.remote.FirestoreLedgerDataSource
 import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.repository.HybridLedgerRepository
+import io.github.bojiunwang.dreambar.data.repository.RepositoryCoachLearningStore
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
@@ -99,6 +100,7 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
+import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
 import io.github.bojiunwang.dreambar.system.ReminderScheduler
 import io.github.bojiunwang.dreambar.ui.components.AppUpdateDialog
 import io.github.bojiunwang.dreambar.ui.components.BankSettingsDialog
@@ -367,7 +369,11 @@ private fun InstallmentLedgerRoot(
                     initializer {
                         DreamSpriteViewModel(
                             poolStore = preferencesRepository,
-                            bibleVerseHistoryStore = preferencesRepository
+                            bibleVerseHistoryStore = preferencesRepository,
+                            learningStore = RepositoryCoachLearningStore(
+                                repository = hybridRepository,
+                                uidProvider = { uid }
+                            )
                         )
                     }
                 }
@@ -441,6 +447,7 @@ private fun MainAppScaffold(
     val showUpdateDialog by ledgerViewModel.showUpdateDialog.collectAsStateWithLifecycle()
     val inAppUpdateState by ledgerViewModel.inAppUpdateState.collectAsStateWithLifecycle()
     val spritePromptSyncState by ledgerViewModel.spritePromptSyncState.collectAsStateWithLifecycle()
+    val coachProfile by ledgerViewModel.coachProfile.collectAsStateWithLifecycle()
     val spriteUiState by dreamSpriteViewModel.uiState.collectAsStateWithLifecycle()
 
     // 直接讀取打包進 APK assets 的 prompts/dream_sprite_prompt.json 作為出廠預設，與 GitHub 熱更新共用單一真相源
@@ -457,7 +464,7 @@ private fun MainAppScaffold(
             ?: bundledPromptConfig
     }
 
-    // 獨立計算純分期摘要，並帶入銀行設定、自訂語氣風格與遠端 Prompt，避免重複加總房貸同時讓小精靈掌握結帳／繳款日與逐銀行欠款
+    // 獨立計算純分期摘要，並帶入銀行設定、自訂語氣風格、學習畫像與遠端 Prompt
     val spriteSnapshot = remember(
         uiState.installments,
         uiState.bankSettings,
@@ -466,7 +473,8 @@ private fun MainAppScaffold(
         preferences.language,
         activePromptConfig,
         preferences.spriteVoiceStyle,
-        preferences.customSpriteStyleNote
+        preferences.customSpriteStyleNote,
+        coachProfile
     ) {
         val installmentOnlySummary = FinancialSummaryCalculator.calculateSummary(
             items = uiState.installments,
@@ -488,7 +496,8 @@ private fun MainAppScaffold(
             language = preferences.language,
             promptConfig = activePromptConfig,
             voiceStyle = preferences.spriteVoiceStyle,
-            customStyleNote = preferences.customSpriteStyleNote
+            customStyleNote = preferences.customSpriteStyleNote,
+            coachProfile = coachProfile
         )
     }
 
@@ -521,8 +530,36 @@ private fun MainAppScaffold(
     var prepayMortgageId by remember { mutableStateOf<String?>(null) }
     var rateMortgageId by remember { mutableStateOf<String?>(null) }
     var reconcileMortgageTarget by remember { mutableStateOf<Pair<String, Int?>?>(null) }
+    var highlightedInstallmentId by remember { mutableStateOf<String?>(null) }
+    var highlightedMortgageId by remember { mutableStateOf<String?>(null) }
     // 新增築巢計劃或提前還款會觸發慶祝動畫彈窗（獨立 Dialog Window），先暫存 Toast 訊息並待動畫關閉後再顯示
     var pendingPostCelebrationToast by remember { mutableStateOf<String?>(null) }
+
+    val handleFocusRecord: (TargetRecordType, String) -> Unit = { recordType, recordId ->
+        when (recordType) {
+            TargetRecordType.INSTALLMENT -> {
+                ledgerViewModel.clearLedgerFiltersForFocus()
+                currentDestination = AppDestination.LEDGER
+                highlightedInstallmentId = recordId
+            }
+            TargetRecordType.MORTGAGE -> {
+                currentDestination = AppDestination.MORTGAGE
+                highlightedMortgageId = recordId
+            }
+            else -> Unit
+        }
+    }
+
+    val handleResetAiLearning: () -> Unit = {
+        ledgerViewModel.resetAiLearning()
+        dreamSpriteViewModel.resetAiLearning {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.sprite_learning_reset_toast)
+                )
+            }
+        }
+    }
 
     val handleDeleteBank: (String, String) -> Unit = { bankId, bankName ->
         ledgerViewModel.deleteBankSetting(bankId)
@@ -739,7 +776,9 @@ private fun MainAppScaffold(
                                     showInstallmentForm = true
                                 },
                                 onShareItemCard = { item -> shareCardItem = item },
-                                onDeleteItem = ledgerViewModel::deleteInstallment
+                                onDeleteItem = ledgerViewModel::deleteInstallment,
+                                highlightedItemId = highlightedInstallmentId,
+                                onHighlightConsumed = { highlightedInstallmentId = null }
                             )
 
                             AppDestination.MORTGAGE -> MortgageScreen(
@@ -764,7 +803,9 @@ private fun MainAppScaffold(
                                 },
                                 onOpenPrepayment = { summary -> prepayMortgageId = summary.loan.id },
                                 onOpenRateChange = { summary -> rateMortgageId = summary.loan.id },
-                                onOpenReconcile = { summary -> reconcileMortgageTarget = summary.loan.id to null }
+                                onOpenReconcile = { summary -> reconcileMortgageTarget = summary.loan.id to null },
+                                highlightedLoanId = highlightedMortgageId,
+                                onHighlightConsumed = { highlightedMortgageId = null }
                             )
 
                             AppDestination.TOOLS -> ToolsSettingsScreen(
@@ -861,6 +902,8 @@ private fun MainAppScaffold(
                                 },
                                 onSpriteVoiceStyleChange = ledgerViewModel::setSpriteVoiceStyle,
                                 onSaveCustomSpriteStyleNote = ledgerViewModel::saveCustomSpriteStyleNote,
+                                coachProfile = coachProfile,
+                                onResetAiLearningClick = handleResetAiLearning,
                                 onShowMessage = { msg ->
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
                                 }
@@ -871,7 +914,7 @@ private fun MainAppScaffold(
             }
         }
 
-        // 圓夢小精靈可拖曳懸浮層與「一點即說深度財務解析泡泡框」（每日最多 10 句輪播）
+        // 圓夢小精靈 2.0 可拖曳懸浮層與「結構化互動財務陪跑面板」
         DreamSpriteOverlay(
             uiState = spriteUiState,
             snapshot = spriteSnapshot,
@@ -890,7 +933,49 @@ private fun MainAppScaffold(
                         context.getString(R.string.sprite_settings_budget_saved)
                     )
                 }
-            }
+            },
+            onSelectVoiceStyle = { style ->
+                ledgerViewModel.setSpriteVoiceStyle(style)
+                dreamSpriteViewModel.selectVoiceStyle(style, spriteSnapshot)
+            },
+            onFollowUpChipClick = { chip ->
+                dreamSpriteViewModel.onFollowUpChipClicked(
+                    chip = chip,
+                    snapshot = spriteSnapshot,
+                    onFocusRecord = handleFocusRecord
+                )
+            },
+            onFocusRecord = { type, id ->
+                dreamSpriteViewModel.closeBubble()
+                handleFocusRecord(type, id)
+            },
+            onMicroDecisionSelect = { decision, isOptionA ->
+                dreamSpriteViewModel.onMicroDecisionSelected(decision, isOptionA)
+            },
+            onGapFillAnswer = { gapPrompt, choiceIdx ->
+                dreamSpriteViewModel.onGapFillAnswered(
+                    gapPrompt = gapPrompt,
+                    choiceIndex = choiceIdx,
+                    onPersistMortgageLockIn = ledgerViewModel::updateMortgageLockIn,
+                    onPersistInstallmentZeroApr = ledgerViewModel::updateInstallmentZeroAprConfirmation
+                )
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.sprite_gap_saved_toast)
+                    )
+                }
+            },
+            onWhatIfMortgagePrepayChange = { extra, strategy ->
+                dreamSpriteViewModel.updateWhatIfMortgagePrepay(extra, strategy, spriteSnapshot)
+            },
+            onWhatIfNewInstallmentChange = { total, periods ->
+                dreamSpriteViewModel.updateWhatIfNewInstallment(total, periods, spriteSnapshot)
+            },
+            onWhatIfConfirmAskAi = {
+                dreamSpriteViewModel.confirmWhatIfForAi(spriteSnapshot)
+            },
+            onCloseWhatIfSandbox = dreamSpriteViewModel::closeWhatIfSandbox,
+            onResetAiLearning = handleResetAiLearning
         )
     }
 

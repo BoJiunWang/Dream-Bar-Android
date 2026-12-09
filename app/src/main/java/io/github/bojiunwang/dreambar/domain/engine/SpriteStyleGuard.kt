@@ -97,10 +97,12 @@ object SpriteStyleGuard {
         recentBibleRefs: List<String> = emptyList()
     ): String {
         val isEn = language == AppLanguage.EN
-        val rawTemplate = if (isEn) {
+        val rawTemplate = (if (isEn) {
             promptConfig?.voiceStylePromptsEn?.get(preset)?.trim().orEmpty()
         } else {
             promptConfig?.voiceStylePromptsZh?.get(preset)?.trim().orEmpty()
+        }).ifEmpty {
+            fallbackVoiceStylePrompt(preset, isEn)
         }
 
         val presetDirective = if (preset == SpriteVoiceStyle.BIBLE_WISDOM) {
@@ -159,6 +161,18 @@ object SpriteStyleGuard {
         return listOf(resolvedBase, suffix)
             .filter { it.isNotBlank() }
             .joinToString("\n")
+    }
+
+    private fun fallbackVoiceStylePrompt(
+        preset: SpriteVoiceStyle,
+        isEn: Boolean
+    ): String = when (preset) {
+        SpriteVoiceStyle.SHARP_REALIST -> if (isEn) {
+            "Style Preset: Sharp Realist Wake-Up Coach — witty, blunt reality checks on impulse buys, interest drag, and grace-period cliffs (never cruel), paired with a crisp practical fix."
+        } else {
+            "指定語氣風格：毒舌醒腦型財務陪跑教練——直球戳破手滑衝動、利息黑洞與寬限期幻覺，語氣機智犀利帶點黑色幽默但不人身攻擊，點醒後必給具體務實的解方。"
+        }
+        else -> ""
     }
 
     /**

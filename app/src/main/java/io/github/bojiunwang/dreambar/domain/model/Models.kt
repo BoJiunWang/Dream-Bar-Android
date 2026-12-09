@@ -140,6 +140,10 @@ data class InstallmentItem(
     val notes: String = "",
     val reminderEnabled: Boolean = true,
     val lastAutoSettledCycle: String? = null,
+    /** 是否已由使用者確認為真 0 利率（無帳外手續費）；null 表示尚未確認（供 AI 缺口補齊） */
+    val trueZeroAprConfirmed: Boolean? = null,
+    /** 若有帳外分期手續費，記錄總手續費金額（預設 0） */
+    val handlingFeeAmount: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {

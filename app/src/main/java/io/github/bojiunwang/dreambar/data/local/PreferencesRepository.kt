@@ -278,8 +278,25 @@ class PreferencesRepository(private val context: Context) :
                         val lensName = obj.optString("lens", SpriteInsightLens.HOLISTIC_DEEP.name)
                         val lens = SpriteInsightLens.entries.firstOrNull { it.name == lensName }
                             ?: SpriteInsightLens.HOLISTIC_DEEP
+                        val voiceStyleName = obj.optString("voiceStyle", SpriteVoiceStyle.WARM_HUMOR.name)
+                        val voiceStyle = SpriteVoiceStyle.entries.firstOrNull { it.name == voiceStyleName }
+                            ?: SpriteVoiceStyle.WARM_HUMOR
+                        val structured = io.github.bojiunwang.dreambar.domain.model.StructuredSpriteInsight
+                            .fromJsonObject(obj.optJSONObject("structuredInsight") ?: JSONObject())
                         val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
-                        add(DailySpriteWhisper(lens = lens, text = text, createdAt = createdAt))
+                        val ledgerFingerprint = obj.optString("ledgerFingerprint", "")
+                        val learningVersion = obj.optInt("learningVersion", 0)
+                        add(
+                            DailySpriteWhisper(
+                                lens = lens,
+                                text = text,
+                                createdAt = createdAt,
+                                voiceStyle = voiceStyle,
+                                structuredInsight = structured,
+                                ledgerFingerprint = ledgerFingerprint,
+                                learningVersion = learningVersion
+                            )
+                        )
                     }
                 }.take(MAX_DAILY_SPRITE_WHISPERS)
                 DailySpritePool(dateKey = dateKey, languageTag = languageTag, whispers = items)
@@ -296,6 +313,14 @@ class PreferencesRepository(private val context: Context) :
                         put("lens", w.lens.name)
                         put("text", w.text)
                         put("createdAt", w.createdAt)
+                        put("voiceStyle", w.voiceStyle.name)
+                        if (w.structuredInsight != null) {
+                            put("structuredInsight", w.structuredInsight.toJsonObject())
+                        }
+                        if (w.ledgerFingerprint.isNotEmpty()) {
+                            put("ledgerFingerprint", w.ledgerFingerprint)
+                        }
+                        put("learningVersion", w.learningVersion)
                     }
                 )
             }
@@ -307,6 +332,12 @@ class PreferencesRepository(private val context: Context) :
         }.toString()
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.SPRITE_DAILY_POOL_JSON] = payload
+        }
+    }
+
+    override suspend fun clearPool() {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs.remove(Keys.SPRITE_DAILY_POOL_JSON)
         }
     }
 

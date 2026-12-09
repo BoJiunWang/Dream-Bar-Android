@@ -1,5 +1,7 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
@@ -31,10 +34,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -83,15 +88,29 @@ fun MortgageScreen(
     onOpenPrepayment: (MortgageScheduleSummary) -> Unit,
     onOpenRateChange: (MortgageScheduleSummary) -> Unit,
     onOpenReconcile: (MortgageScheduleSummary) -> Unit,
+    highlightedLoanId: String? = null,
+    onHighlightConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var pendingDeleteLoanId by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(highlightedLoanId, portfolio.loanSummaries) {
+        if (highlightedLoanId.isNullOrBlank()) return@LaunchedEffect
+        val targetIdx = portfolio.loanSummaries.indexOfFirst { it.loan.id == highlightedLoanId }
+        if (targetIdx >= 0) {
+            listState.animateScrollToItem(targetIdx + 1)
+        }
+        delay(2600L)
+        onHighlightConsumed()
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 840.dp),
@@ -116,6 +135,7 @@ fun MortgageScreen(
                     MortgageLoanCard(
                         summary = summary,
                         isPendingDelete = pendingDeleteLoanId == summary.loan.id,
+                        isHighlighted = highlightedLoanId == summary.loan.id,
                         onRequestDelete = { pendingDeleteLoanId = summary.loan.id },
                         onCancelDelete = { pendingDeleteLoanId = null },
                         onConfirmDelete = {
@@ -385,6 +405,7 @@ private fun MortgagePortfolioHeroCard(
 private fun MortgageLoanCard(
     summary: MortgageScheduleSummary,
     isPendingDelete: Boolean,
+    isHighlighted: Boolean = false,
     onRequestDelete: () -> Unit,
     onCancelDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
@@ -396,10 +417,23 @@ private fun MortgageLoanCard(
 ) {
     val loan = summary.loan
     val pctText = String.format(Locale.US, "%.1f", summary.ownershipProgress * 100f)
+    val cardContainerColor by animateColorAsState(
+        targetValue = if (isHighlighted) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        label = "mortgage_highlight_bg"
+    )
+    val highlightModifier = if (isHighlighted) {
+        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraLarge)
+    } else {
+        Modifier
+    }
 
     ExpressiveCard(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.testTag("mortgage_card_${loan.id}")
+        containerColor = cardContainerColor,
+        modifier = highlightModifier.testTag("mortgage_card_${loan.id}")
     ) {
         // 卡片標題列與編輯／刪除
         Row(
