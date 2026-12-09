@@ -181,3 +181,11 @@ jobs:
           body: ${{ github.event.inputs.release_notes }}
           generate_release_notes: true
           files: ${{ steps.build.outputs.apk_path }}
+
+      - name: Upload Gradle Problems Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gradle-problems-report
+          path: build/reports/problems/problems-report.html
+          if-no-files-found: ignore
