@@ -8,11 +8,18 @@ import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageJsonCodec
+import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
+import io.github.bojiunwang.dreambar.domain.model.AiInteractionType
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.DebtTriggerType
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
+import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
+import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
+import org.json.JSONArray
 
 /**
  * 檔案層級：Data / Cloud Firestore DTO 與序列化映射層
@@ -36,6 +43,8 @@ data class FirestoreInstallment(
     val amountPerPeriod: Long = 0L,
     val firstPeriodAmount: Long = 0L,
     val interestRate: Double = 0.0,
+    val trueZeroAprConfirmed: Boolean? = null,
+    val handlingFeeAmount: Long = 0L,
     val billingDay: Int = 15,
     val purchaseDate: String = "",
     val category: String = InstallmentCategory.OTHER.name,
@@ -59,6 +68,8 @@ data class FirestoreInstallment(
             amountPerPeriod = safePerPeriod,
             firstPeriodAmount = safeFirstPeriod,
             interestRate = interestRate.coerceIn(0.0, 100.0),
+            trueZeroAprConfirmed = trueZeroAprConfirmed,
+            handlingFeeAmount = handlingFeeAmount.coerceAtLeast(0L),
             billingDay = billingDay.coerceIn(1, 31),
             purchaseDate = purchaseDate,
             category = InstallmentCategory.normalizeForStorage(category),
@@ -108,6 +119,8 @@ fun InstallmentItem.toFirestoreCreateMap(userId: String): Map<String, Any> {
         "amountPerPeriod" to amountPerPeriod.coerceIn(0L, 100_000_000L),
         "firstPeriodAmount" to effectiveFirstPeriodAmount.coerceIn(0L, 100_000_000L),
         "interestRate" to interestRate.coerceIn(0.0, 100.0),
+        "trueZeroAprConfirmed" to trueZeroAprConfirmed,
+        "handlingFeeAmount" to handlingFeeAmount.coerceIn(0L, 100_000_000L),
         "billingDay" to billingDay.coerceIn(1, 31),
         "purchaseDate" to purchaseDate.trim().take(20).ifEmpty { "2026-01-01" },
         "category" to InstallmentCategory.normalizeForStorage(category),
@@ -134,6 +147,8 @@ fun InstallmentItem.toFirestoreUpdateMap(): Map<String, Any> {
         "amountPerPeriod" to amountPerPeriod.coerceIn(0L, 100_000_000L),
         "firstPeriodAmount" to effectiveFirstPeriodAmount.coerceIn(0L, 100_000_000L),
         "interestRate" to interestRate.coerceIn(0.0, 100.0),
+        "trueZeroAprConfirmed" to trueZeroAprConfirmed,
+        "handlingFeeAmount" to handlingFeeAmount.coerceIn(0L, 100_000_000L),
         "billingDay" to billingDay.coerceIn(1, 31),
         "purchaseDate" to purchaseDate.trim().take(20).ifEmpty { "2026-01-01" },
         "category" to InstallmentCategory.normalizeForStorage(category),
@@ -178,6 +193,9 @@ data class FirestoreMortgage(
     val prepaymentsJson: String = "[]",
     val paymentOverridesJson: String = "[]",
     val bankActualMonthlyPayment: Long = 0L,
+    val lockInPeriodMonths: Int? = null,
+    val earlyPrepaymentPenaltyRate: Double = 0.0,
+    val lockInConfirmed: Boolean = false,
     val notes: String = "",
     val reminderEnabled: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -203,6 +221,9 @@ data class FirestoreMortgage(
             prepayments = MortgageJsonCodec.decodePrepayments(prepaymentsJson),
             paymentOverrides = MortgageJsonCodec.decodePaymentOverrides(paymentOverridesJson),
             bankActualMonthlyPayment = bankActualMonthlyPayment.takeIf { it > 0L },
+            lockInPeriodMonths = lockInPeriodMonths?.coerceIn(0, 120),
+            earlyPrepaymentPenaltyRate = earlyPrepaymentPenaltyRate.coerceIn(0.0, 10.0),
+            lockInConfirmed = lockInConfirmed,
             notes = notes,
             reminderEnabled = reminderEnabled,
             createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
@@ -214,7 +235,7 @@ data class FirestoreMortgage(
 fun MortgageLoan.toFirestoreCreateMap(userId: String): Map<String, Any> {
     val safeMonths = totalMonths.coerceIn(MortgageAmortizationEngine.MIN_MONTHS, MortgageAmortizationEngine.MAX_MONTHS)
     val safeGrace = gracePeriodMonths.coerceIn(0, (safeMonths - 1).coerceAtLeast(0))
-    return mapOf(
+    return mapOf<String, Any?>(
         "userId" to userId,
         "loanName" to loanName.trim().take(120).ifEmpty { "Dream Nest" },
         "bankName" to bankName.trim().take(60).ifEmpty { "Bank" },
@@ -229,17 +250,20 @@ fun MortgageLoan.toFirestoreCreateMap(userId: String): Map<String, Any> {
         "prepaymentsJson" to MortgageJsonCodec.encodePrepayments(prepayments).take(32768),
         "paymentOverridesJson" to MortgageJsonCodec.encodePaymentOverrides(paymentOverrides).take(32768),
         "bankActualMonthlyPayment" to (bankActualMonthlyPayment ?: 0L).coerceIn(0L, MortgageAmortizationEngine.MAX_PRINCIPAL),
+        "lockInPeriodMonths" to lockInPeriodMonths?.coerceIn(0, 120),
+        "earlyPrepaymentPenaltyRate" to earlyPrepaymentPenaltyRate.coerceIn(0.0, 10.0),
+        "lockInConfirmed" to lockInConfirmed,
         "notes" to notes.trim().take(500),
         "reminderEnabled" to reminderEnabled,
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
-    )
+    ).filterValues { it != null }.mapValues { it.value!! }
 }
 
 fun MortgageLoan.toFirestoreUpdateMap(): Map<String, Any> {
     val safeMonths = totalMonths.coerceIn(MortgageAmortizationEngine.MIN_MONTHS, MortgageAmortizationEngine.MAX_MONTHS)
     val safeGrace = gracePeriodMonths.coerceIn(0, (safeMonths - 1).coerceAtLeast(0))
-    return mapOf(
+    return mapOf<String, Any?>(
         "loanName" to loanName.trim().take(120).ifEmpty { "Dream Nest" },
         "bankName" to bankName.trim().take(60).ifEmpty { "Bank" },
         "principalAmount" to principalAmount.coerceIn(1L, MortgageAmortizationEngine.MAX_PRINCIPAL),
@@ -253,8 +277,140 @@ fun MortgageLoan.toFirestoreUpdateMap(): Map<String, Any> {
         "prepaymentsJson" to MortgageJsonCodec.encodePrepayments(prepayments).take(32768),
         "paymentOverridesJson" to MortgageJsonCodec.encodePaymentOverrides(paymentOverrides).take(32768),
         "bankActualMonthlyPayment" to (bankActualMonthlyPayment ?: 0L).coerceIn(0L, MortgageAmortizationEngine.MAX_PRINCIPAL),
+        "lockInPeriodMonths" to lockInPeriodMonths?.coerceIn(0, 120),
+        "earlyPrepaymentPenaltyRate" to earlyPrepaymentPenaltyRate.coerceIn(0.0, 10.0),
+        "lockInConfirmed" to lockInConfirmed,
         "notes" to notes.trim().take(500),
         "reminderEnabled" to reminderEnabled,
+        "updatedAt" to FieldValue.serverTimestamp()
+    ).filterValues { it != null }.mapValues { it.value!! }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreAiInteractionLog(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val type: String = AiInteractionType.MICRO_DECISION.name,
+    val triggerType: String? = null,
+    val targetRecordType: String = TargetRecordType.NONE.name,
+    val targetRecordId: String? = null,
+    val questionKey: String = "",
+    val selectedOptionKey: String = "",
+    val selectedOptionLabel: String = "",
+    val contextMetricsJson: String = "{}",
+    @ServerTimestamp val createdAt: Timestamp? = null
+) {
+    fun toDomain(): AiInteractionLog = AiInteractionLog(
+        id = id,
+        type = AiInteractionType.entries.firstOrNull { it.name == type } ?: AiInteractionType.MICRO_DECISION,
+        triggerType = triggerType?.let { raw -> DebtTriggerType.entries.firstOrNull { it.name == raw } },
+        targetRecordType = TargetRecordType.entries.firstOrNull { it.name == targetRecordType }
+            ?: TargetRecordType.NONE,
+        targetRecordId = targetRecordId?.takeIf { it.isNotBlank() },
+        questionKey = questionKey,
+        selectedOptionKey = selectedOptionKey,
+        selectedOptionLabel = selectedOptionLabel,
+        contextMetricsJson = contextMetricsJson.ifBlank { "{}" },
+        createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis()
+    )
+}
+
+fun AiInteractionLog.toFirestoreCreateMap(userId: String): Map<String, Any> = mapOf<String, Any?>(
+    "userId" to userId,
+    "type" to type.name,
+    "triggerType" to triggerType?.name,
+    "targetRecordType" to targetRecordType.name,
+    "targetRecordId" to targetRecordId?.trim()?.take(128)?.ifEmpty { null },
+    "questionKey" to questionKey.trim().take(80).ifEmpty { "general" },
+    "selectedOptionKey" to selectedOptionKey.trim().take(80).ifEmpty { "selected" },
+    "selectedOptionLabel" to selectedOptionLabel.trim().take(120).ifEmpty { "Selected" },
+    "contextMetricsJson" to contextMetricsJson.take(1024).ifBlank { "{}" },
+    "createdAt" to FieldValue.serverTimestamp()
+).filterValues { it != null }.mapValues { it.value!! }
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreAiCoachProfile(
+    @DocumentId val id: String = "default",
+    val userId: String = "",
+    val totalInteractions: Int = 0,
+    val preferEmergencyFundCount: Int = 0,
+    val preferPrepayMortgageCount: Int = 0,
+    val preferClearInstallmentCount: Int = 0,
+    val preferTreatSelfCount: Int = 0,
+    val preferShortenTermCount: Int = 0,
+    val preferReducePaymentCount: Int = 0,
+    val preferredVoiceStyle: String = SpriteVoiceStyle.WARM_HUMOR.name,
+    val recentDecisionBulletsJson: String = "[]",
+    val learningVersion: Int = 0,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): UserFinancialCoachProfile {
+        val bullets = runCatching {
+            val arr = JSONArray(recentDecisionBulletsJson)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i, "").trim()
+                    if (item.isNotEmpty()) add(item)
+                }
+            }
+        }.getOrDefault(emptyList())
+        val style = SpriteVoiceStyle.entries.firstOrNull { it.name == preferredVoiceStyle }
+            ?: SpriteVoiceStyle.WARM_HUMOR
+        return UserFinancialCoachProfile(
+            totalInteractions = totalInteractions.coerceAtLeast(0),
+            preferEmergencyFundCount = preferEmergencyFundCount.coerceAtLeast(0),
+            preferPrepayMortgageCount = preferPrepayMortgageCount.coerceAtLeast(0),
+            preferClearInstallmentCount = preferClearInstallmentCount.coerceAtLeast(0),
+            preferTreatSelfCount = preferTreatSelfCount.coerceAtLeast(0),
+            preferShortenTermCount = preferShortenTermCount.coerceAtLeast(0),
+            preferReducePaymentCount = preferReducePaymentCount.coerceAtLeast(0),
+            preferredVoiceStyle = style,
+            recentDecisionBullets = bullets,
+            learningVersion = learningVersion.coerceAtLeast(0),
+            updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
+        )
+    }
+}
+
+fun UserFinancialCoachProfile.toFirestoreCreateMap(userId: String): Map<String, Any> {
+    val encodedBullets = JSONArray().apply {
+        recentDecisionBullets.take(8).forEach { put(it.take(80)) }
+    }.toString().take(2048)
+    return mapOf(
+        "userId" to userId,
+        "totalInteractions" to totalInteractions.coerceIn(0, 100_000),
+        "preferEmergencyFundCount" to preferEmergencyFundCount.coerceIn(0, 100_000),
+        "preferPrepayMortgageCount" to preferPrepayMortgageCount.coerceIn(0, 100_000),
+        "preferClearInstallmentCount" to preferClearInstallmentCount.coerceIn(0, 100_000),
+        "preferTreatSelfCount" to preferTreatSelfCount.coerceIn(0, 100_000),
+        "preferShortenTermCount" to preferShortenTermCount.coerceIn(0, 100_000),
+        "preferReducePaymentCount" to preferReducePaymentCount.coerceIn(0, 100_000),
+        "preferredVoiceStyle" to preferredVoiceStyle.name,
+        "recentDecisionBulletsJson" to encodedBullets,
+        "learningVersion" to learningVersion.coerceIn(0, 1_000_000),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}
+
+fun UserFinancialCoachProfile.toFirestoreUpdateMap(): Map<String, Any> {
+    val encodedBullets = JSONArray().apply {
+        recentDecisionBullets.take(8).forEach { put(it.take(80)) }
+    }.toString().take(2048)
+    return mapOf(
+        "totalInteractions" to totalInteractions.coerceIn(0, 100_000),
+        "preferEmergencyFundCount" to preferEmergencyFundCount.coerceIn(0, 100_000),
+        "preferPrepayMortgageCount" to preferPrepayMortgageCount.coerceIn(0, 100_000),
+        "preferClearInstallmentCount" to preferClearInstallmentCount.coerceIn(0, 100_000),
+        "preferTreatSelfCount" to preferTreatSelfCount.coerceIn(0, 100_000),
+        "preferShortenTermCount" to preferShortenTermCount.coerceIn(0, 100_000),
+        "preferReducePaymentCount" to preferReducePaymentCount.coerceIn(0, 100_000),
+        "preferredVoiceStyle" to preferredVoiceStyle.name,
+        "recentDecisionBulletsJson" to encodedBullets,
+        "learningVersion" to learningVersion.coerceIn(0, 1_000_000),
         "updatedAt" to FieldValue.serverTimestamp()
     )
 }

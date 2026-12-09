@@ -349,3 +349,123 @@ test("Owner can CRUD 40-year mortgages while enforcing bounds and cross-user iso
 
   await assertSucceeds(mortgageCol.doc("mort_1").delete());
 });
+
+test("Optional Phase 3 fields on installments and mortgages validate properly", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const instCol = aliceDb.collection("users").doc(ALICE_UID).collection("installments");
+  const mortCol = aliceDb.collection("users").doc(ALICE_UID).collection("mortgages");
+
+  await assertSucceeds(
+    instCol.doc("inst_zero_apr").set(
+      validInstallmentPayload(ALICE_UID, {
+        trueZeroAprConfirmed: true,
+        handlingFeeAmount: 0,
+      })
+    )
+  );
+  await assertSucceeds(
+    instCol.doc("inst_zero_apr").update({
+      trueZeroAprConfirmed: false,
+      handlingFeeAmount: 1200,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    instCol.doc("inst_bad_fee").set(
+      validInstallmentPayload(ALICE_UID, { handlingFeeAmount: -50 })
+    )
+  );
+
+  await assertSucceeds(
+    mortCol.doc("mort_lock").set(
+      validMortgagePayload(ALICE_UID, {
+        lockInPeriodMonths: 36,
+        earlyPrepaymentPenaltyRate: 1.0,
+        lockInConfirmed: true,
+      })
+    )
+  );
+  await assertFails(
+    mortCol.doc("mort_bad_penalty").set(
+      validMortgagePayload(ALICE_UID, { earlyPrepaymentPenaltyRate: 15.0 })
+    )
+  );
+});
+
+test("Owner can CRUD AI interaction logs & coach profile and reset them, while blocking cross-user access", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const logsCol = aliceDb.collection("users").doc(ALICE_UID).collection("aiInteractionLogs");
+  const profileDoc = aliceDb
+    .collection("users")
+    .doc(ALICE_UID)
+    .collection("aiCoachProfile")
+    .doc("default");
+  const now = new Date(Date.now() - 5000);
+
+  // Create immutable AI interaction log
+  await assertSucceeds(
+    logsCol.doc("log_1").set({
+      userId: ALICE_UID,
+      type: "MICRO_DECISION",
+      triggerType: "INSTALLMENT_GRADUATING_SOON",
+      targetRecordType: "INSTALLMENT",
+      targetRecordId: "inst_1",
+      questionKey: "freed_cashflow_choice",
+      selectedOptionKey: "emergency_fund",
+      selectedOptionLabel: "先存緊急預備金",
+      contextMetricsJson: "{\"freedMonthly\":4992}",
+      createdAt: now,
+    })
+  );
+
+  // Log updates are forbidden (immutable append-only history)
+  await assertFails(logsCol.doc("log_1").update({ selectedOptionKey: "tampered" }));
+
+  // Create & update distilled coach profile
+  await assertSucceeds(
+    profileDoc.set({
+      userId: ALICE_UID,
+      totalInteractions: 1,
+      preferEmergencyFundCount: 1,
+      preferPrepayMortgageCount: 0,
+      preferClearInstallmentCount: 0,
+      preferTreatSelfCount: 0,
+      preferShortenTermCount: 0,
+      preferReducePaymentCount: 0,
+      preferredVoiceStyle: "SHARP_REALIST",
+      recentDecisionBulletsJson: JSON.stringify(["優先存預備金"]),
+      learningVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    profileDoc.update({
+      totalInteractions: 2,
+      preferPrepayMortgageCount: 1,
+      learningVersion: 2,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject invalid voice style
+  await assertFails(
+    profileDoc.update({
+      preferredVoiceStyle: "UNKNOWN_STYLE",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Cross-user isolation
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("aiInteractionLogs").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("aiCoachProfile").doc("default").get()
+  );
+
+  // Reset AI learning deletes logs and profile cleanly
+  await assertSucceeds(logsCol.doc("log_1").delete());
+  await assertSucceeds(profileDoc.delete());
+});

@@ -102,4 +102,42 @@ interface LedgerDao {
             upsertMortgages(entities)
         }
     }
+
+    @Query("SELECT * FROM ai_interaction_logs WHERE ownerScope = :ownerScope ORDER BY createdAt DESC LIMIT 120")
+    fun observeAiInteractionLogs(ownerScope: String): Flow<List<AiInteractionLogEntity>>
+
+    @Query("SELECT * FROM ai_interaction_logs WHERE ownerScope = :ownerScope ORDER BY createdAt DESC LIMIT 120")
+    suspend fun getAiInteractionLogsOnce(ownerScope: String): List<AiInteractionLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAiInteractionLog(entity: AiInteractionLogEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAiInteractionLogs(entities: List<AiInteractionLogEntity>)
+
+    @Query("DELETE FROM ai_interaction_logs WHERE ownerScope = :ownerScope")
+    suspend fun deleteAllAiInteractionLogsForScope(ownerScope: String)
+
+    @Transaction
+    suspend fun replaceAiInteractionLogsForScope(
+        ownerScope: String,
+        entities: List<AiInteractionLogEntity>
+    ) {
+        deleteAllAiInteractionLogsForScope(ownerScope)
+        if (entities.isNotEmpty()) {
+            upsertAiInteractionLogs(entities)
+        }
+    }
+
+    @Query("SELECT * FROM ai_coach_profiles WHERE ownerScope = :ownerScope LIMIT 1")
+    fun observeAiCoachProfile(ownerScope: String): Flow<AiCoachProfileEntity?>
+
+    @Query("SELECT * FROM ai_coach_profiles WHERE ownerScope = :ownerScope LIMIT 1")
+    suspend fun getAiCoachProfileOnce(ownerScope: String): AiCoachProfileEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAiCoachProfile(entity: AiCoachProfileEntity)
+
+    @Query("DELETE FROM ai_coach_profiles WHERE ownerScope = :ownerScope")
+    suspend fun deleteAiCoachProfileForScope(ownerScope: String)
 }

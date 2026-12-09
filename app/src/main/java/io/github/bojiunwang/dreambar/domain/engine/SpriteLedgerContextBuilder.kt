@@ -2,10 +2,13 @@ package io.github.bojiunwang.dreambar.domain.engine
 
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.DailySpriteWhisper
+import io.github.bojiunwang.dreambar.domain.model.DebtAnalysisBundle
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
+import io.github.bojiunwang.dreambar.domain.model.PrepaymentStrategy
 import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
+import io.github.bojiunwang.dreambar.domain.model.WhatIfScenario
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
@@ -27,6 +30,7 @@ object SpriteLedgerContextBuilder {
 
     const val LEDGER_DIGEST_PLACEHOLDER = "{{LEDGER_DIGEST}}"
     const val STYLE_DIRECTIVE_PLACEHOLDER = "{{STYLE_DIRECTIVE}}"
+    const val COACH_MEMORY_PLACEHOLDER = "{{COACH_MEMORY}}"
 
     fun buildSystemInstruction(snapshot: SpriteLedgerSnapshot): String {
         val ledgerDigest = buildLedgerDigest(snapshot)
@@ -96,6 +100,253 @@ object SpriteLedgerContextBuilder {
 
         // 無論採用內建或遠端 Prompt，最後一律附加不可覆寫的應用程式安全圍欄
         return "$coreInstruction\n\n$securityFence"
+    }
+
+    /**
+     * 建構結構化互動輸出的系統提示詞：融合本地精算觸發器、短別名白名單、語氣人設與蒸餾後的使用者學習偏好。
+     */
+    fun buildStructuredSystemInstruction(
+        snapshot: SpriteLedgerSnapshot,
+        analysisBundle: DebtAnalysisBundle
+    ): String {
+        val enrichedDigest = buildString {
+            appendLine(buildLedgerDigest(snapshot))
+            appendLine()
+            append(buildTriggersAndAliasesDigest(analysisBundle))
+        }.trim()
+        val styleDirective = SpriteStyleGuard.buildStyleDirective(
+            preset = snapshot.voiceStyle,
+            rawCustomNote = snapshot.customStyleNote,
+            language = snapshot.language,
+            promptConfig = snapshot.promptConfig,
+            recentBibleRefs = snapshot.recentBibleRefs
+        )
+        val coachMemory = CoachLearningProfileEngine.buildPromptMemorySummary(
+            profile = snapshot.coachProfile,
+            language = snapshot.language
+        )
+        val securityFence = SpriteStyleGuard.buildImmutableSecurityFence(snapshot.language)
+
+        val remote = snapshot.promptConfig
+        val remoteTemplate = if (snapshot.language == AppLanguage.EN) {
+            remote?.structuredSystemPromptEn?.trim().orEmpty()
+        } else {
+            remote?.structuredSystemPromptZh?.trim().orEmpty()
+        }
+
+        val coreInstruction = if (remoteTemplate.isNotEmpty()) {
+            var resolved = if (remoteTemplate.contains(LEDGER_DIGEST_PLACEHOLDER)) {
+                remoteTemplate.replace(LEDGER_DIGEST_PLACEHOLDER, enrichedDigest)
+            } else {
+                "$remoteTemplate\n\n$enrichedDigest"
+            }
+            resolved = if (resolved.contains(STYLE_DIRECTIVE_PLACEHOLDER)) {
+                resolved.replace(STYLE_DIRECTIVE_PLACEHOLDER, styleDirective)
+            } else {
+                "$resolved\n\n$styleDirective"
+            }
+            resolved = if (resolved.contains(COACH_MEMORY_PLACEHOLDER)) {
+                resolved.replace(COACH_MEMORY_PLACEHOLDER, coachMemory)
+            } else if (coachMemory.isNotBlank()) {
+                "$resolved\n\n$coachMemory"
+            } else {
+                resolved
+            }
+            resolved
+        } else if (snapshot.language == AppLanguage.EN) {
+            """
+            You are "Dream Sprite 2.0" inside the Dream Bar app — an interactive, perceptive fairytale-castle financial companion.
+            Strict Rules:
+            1. Zero Math Hallucination: Quote ONLY the exact pre-calculated figures below; NEVER invent or recalculate numbers.
+            2. Alias Allowlist Only: Use ONLY short aliases from [Record Alias Allowlist] (e.g. I1, M1) for highlightRecordId / targetRecordId.
+            3. Return ONLY valid JSON matching the responseSchema: concise headline, 65-115 word body matching the persona and user's learned preferences, 2-3 tap-to-explore followUpChips, a freshly AI-crafted 2-choice microDecision with crisp balanced single-line optionALabel/optionBLabel (2-5 words) and instant optionAFeedback/optionBFeedback (omit microDecision if today's decision is already answered), and optional gapFillPrompt only if a DATA_GAP trigger exists.
+
+            $styleDirective
+
+            $coachMemory
+
+            [Deterministic On-Device Ledger Digest & Triggers]
+            $enrichedDigest
+            """.trimIndent()
+        } else {
+            """
+            你是「夢想進度條」App 裡的「圓夢小精靈 2.0」，一位兼具精準財務洞察與互動陪跑能力的童話城堡財務顧問。
+            核心鐵律：
+            1. 零數學幻覺：所有金額、期數、寬限期跳升與省息皆已由本地引擎精算，只能直接引用下方數字，嚴禁自行心算編造。
+            2. 白名單別名關聯：`highlightRecordId` 與 `targetRecordId` 只能填寫下方【可關聯項目別名白名單】的短代碼（如 I1、M1），不可捏造。
+            3. 嚴格輸出符合 responseSchema 的純 JSON：10～20 字 headline、110～190 字貼合人設與學習記憶的繁體中文 body、2～3 個簡短 followUpChips、由你依帳本動態出題的二選一 microDecision（兩選項文字各 4～12 字以內、字數相近可單行完整顯示，含即時回饋；若提示今日已完成決策則直接省略），以及僅在出現 DATA_GAP 觸發器時才附帶 gapFillPrompt。
+
+            $styleDirective
+
+            $coachMemory
+
+            【本地確定性精算摘要與觸發器】
+            $enrichedDigest
+            """.trimIndent()
+        }
+
+        return "$coreInstruction\n\n$securityFence"
+    }
+
+    /**
+     * 建構結構化互動洞察的使用者提示詞（支援一般視角切換，以及原生 Slider What-If 試算確認後的深度解讀）。
+     */
+    fun buildStructuredUserPrompt(
+        lens: SpriteInsightLens,
+        language: AppLanguage,
+        analysisBundle: DebtAnalysisBundle,
+        previousSpeech: String? = null,
+        whatIfScenario: WhatIfScenario? = null,
+        promptConfig: SpritePromptConfig? = null,
+        microDecisionAnsweredToday: Boolean = false,
+        recentAnsweredDecisionKeys: List<String> = emptyList()
+    ): String {
+        val isEn = language == AppLanguage.EN
+        val fmt = NumberFormat.getNumberInstance(Locale.US)
+        val base = if (whatIfScenario != null) {
+            buildWhatIfUserPrompt(whatIfScenario, isEn, fmt)
+        } else {
+            buildInsightPrompt(
+                lens = lens,
+                language = language,
+                previousSpeech = previousSpeech,
+                promptConfig = promptConfig
+            )
+        }
+
+        val topTriggersHint = analysisBundle.triggers
+            .take(3)
+            .joinToString("\n") { "- [${it.type.name} | alias=${it.recordAlias ?: "NONE"}] ${it.summaryForPrompt}" }
+
+        return buildString {
+            appendLine(base)
+            if (topTriggersHint.isNotBlank()) {
+                appendLine()
+                appendLine(
+                    if (isEn) {
+                        "Priority deterministic triggers to weave into your structured JSON response:"
+                    } else {
+                        "請優先將以下本地確定性觸發器融入本次結構化 JSON 回覆與互動按鈕中："
+                    }
+                )
+                appendLine(topTriggersHint)
+            }
+            appendLine()
+            if (microDecisionAnsweredToday) {
+                append(
+                    if (isEn) {
+                        "Micro-Decision Status: The user has ALREADY answered today's micro-decision. OMIT `microDecision` in this JSON response."
+                    } else {
+                        "微決策狀態：使用者今日已完成財務微決策，本次 JSON 回覆請直接省略 `microDecision` 欄位，不要重複出題。"
+                    }
+                )
+            } else {
+                val avoidPart = recentAnsweredDecisionKeys
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .take(8)
+                    .joinToString(", ")
+                append(
+                    if (isEn) {
+                        buildString {
+                            append("Micro-Decision Status: Dynamically craft ONE fresh, ledger-specific 2-choice `microDecision` with concise, balanced single-line option labels (2-5 words each).")
+                            if (avoidPart.isNotEmpty()) append(" Avoid repeating past questionKeys: [$avoidPart].")
+                        }
+                    } else {
+                        buildString {
+                            append("微決策狀態：請依使用者目前真實帳本動態設計 1 題全新的二選一 `microDecision`，兩個選項標籤務必簡潔工整、字數相近（各 4～12 字以內，確保單行顯示不換行）。")
+                            if (avoidPart.isNotEmpty()) append("請避開先前已作答過的主題鍵：[$avoidPart]。")
+                        }
+                    }
+                )
+            }
+        }.trim()
+    }
+
+    private fun buildWhatIfUserPrompt(
+        scenario: WhatIfScenario,
+        isEn: Boolean,
+        fmt: NumberFormat
+    ): String = when (scenario) {
+        is WhatIfScenario.MortgageExtraPrepayment -> {
+            val strategyLabel = if (scenario.strategy == PrepaymentStrategy.SHORTEN_TERM) {
+                if (isEn) "Shorten Loan Term" else "縮短期數"
+            } else {
+                if (isEn) "Reduce Monthly Payment" else "降低月付金"
+            }
+            if (isEn) {
+                "The user just simulated a What-If mortgage extra prepayment using the local slider for '${scenario.loanName}': " +
+                    "extraAmount=NT$${fmt.format(scenario.extraAmount)}, strategy=$strategyLabel, " +
+                    "interestSaved=NT$${fmt.format(scenario.interestSavedDelta)}, monthsSaved=${scenario.monthsSavedDelta}, " +
+                    "monthlyPaymentBefore=NT$${fmt.format(scenario.beforeMonthlyPayment)}, after=NT$${fmt.format(scenario.afterMonthlyPayment)}, " +
+                    "inLockIn=${scenario.isInLockIn}, estimatedPenalty=NT$${fmt.format(scenario.estimatedPenalty)}, " +
+                    "netBenefit=NT$${fmt.format(scenario.netBenefit)}, newPayoff=${scenario.newPayoffYearMonth ?: "N/A"}. " +
+                    "Interpret this exact simulation, highlight any lock-in/liquidity risk, and suggest a smart next step."
+            } else {
+                "使用者剛透過本地滑桿完成了「${scenario.loanName}」房貸提前還本 What-If 試算：" +
+                    "額外投入 NT$${fmt.format(scenario.extraAmount)}、策略=${strategyLabel}、" +
+                    "預估省息 NT$${fmt.format(scenario.interestSavedDelta)}、縮短期數 ${scenario.monthsSavedDelta} 個月、" +
+                    "月付變化 NT$${fmt.format(scenario.beforeMonthlyPayment)} → NT$${fmt.format(scenario.afterMonthlyPayment)}、" +
+                    "是否在綁約期=${scenario.isInLockIn}、預估違約金 NT$${fmt.format(scenario.estimatedPenalty)}、" +
+                    "淨效益 NT$${fmt.format(scenario.netBenefit)}、新清償日=${scenario.newPayoffYearMonth ?: "未變"}。" +
+                    "請直接依據這組精算結果給予解讀、提醒流動性或綁約風險，並提供具體建議與微決策。"
+            }
+        }
+
+        is WhatIfScenario.InstallmentPayoffPreview -> if (isEn) {
+            "The user just previewed paying off installment '${scenario.itemName}': " +
+                "remainingAmount=NT$${fmt.format(scenario.remainingAmount)}, freedMonthly=NT$${fmt.format(scenario.freedMonthlyAmount)}, " +
+                "totalMonthlyOutflow NT$${fmt.format(scenario.beforeTotalMonthlyOutflow)} -> NT$${fmt.format(scenario.afterTotalMonthlyOutflow)}. " +
+                "Interpret this payoff preview and recommend how to allocate the freed monthly cashflow."
+        } else {
+            "使用者剛預覽結清「${scenario.itemName}」分期的現金流變化：" +
+                "剩餘金額 NT$${fmt.format(scenario.remainingAmount)}、每月釋放 NT$${fmt.format(scenario.freedMonthlyAmount)}、" +
+                "總月支出 NT$${fmt.format(scenario.beforeTotalMonthlyOutflow)} → NT$${fmt.format(scenario.afterTotalMonthlyOutflow)}。" +
+                "請針對這筆現金流釋放給予解讀與分配建議。"
+        }
+
+        is WhatIfScenario.NewInstallmentStressTest -> if (isEn) {
+            val beforeRatio = scenario.beforeBurdenRatioPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "N/A"
+            val afterRatio = scenario.afterBurdenRatioPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "N/A"
+            "The user just ran a What-If stress test for adding a NEW installment: " +
+                "totalAmount=NT$${fmt.format(scenario.simulatedTotalAmount)}, periods=${scenario.simulatedPeriods}, " +
+                "monthlyDelta=+NT$${fmt.format(scenario.monthlyDelta)}, combinedMonthlyOutflow " +
+                "NT$${fmt.format(scenario.beforeCombinedMonthlyOutflow)} -> NT$${fmt.format(scenario.afterCombinedMonthlyOutflow)}, " +
+                "burdenRatio $beforeRatio -> $afterRatio, estPayoff=${scenario.payoffMonthLabel}. " +
+                "Give a clear risk assessment and practical go/wait recommendation in the chosen persona."
+        } else {
+            val beforeRatio = scenario.beforeBurdenRatioPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "未設定月收入"
+            val afterRatio = scenario.afterBurdenRatioPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "未設定月收入"
+            "使用者剛執行了「模擬新增一筆分期」壓力測試：" +
+                "總額 NT$${fmt.format(scenario.simulatedTotalAmount)}、分 ${scenario.simulatedPeriods} 期、" +
+                "每月新增負擔 +NT$${fmt.format(scenario.monthlyDelta)}、" +
+                "總月支出 NT$${fmt.format(scenario.beforeCombinedMonthlyOutflow)} → NT$${fmt.format(scenario.afterCombinedMonthlyOutflow)}、" +
+                "月負擔比 $beforeRatio → $afterRatio、預計繳至 ${scenario.payoffMonthLabel}。" +
+                "請依所選語氣人設直接評估這筆消費會不會造成現金流擠壓，並給出買或不買／等幾個月再買的明確建議。"
+        }
+    }
+
+    private fun buildTriggersAndAliasesDigest(bundle: DebtAnalysisBundle): String {
+        val sb = StringBuilder()
+        sb.appendLine("[Record Alias Allowlist]")
+        if (bundle.aliases.isEmpty()) {
+            sb.appendLine("- NONE (ledger is empty)")
+        } else {
+            bundle.aliases.forEach { entry ->
+                sb.appendLine("- ${entry.alias} (${entry.recordType.name}): ${entry.displayName} — ${entry.subtitle}")
+            }
+        }
+        sb.appendLine()
+        sb.appendLine("[Deterministic On-Device Triggers]")
+        if (bundle.triggers.isEmpty()) {
+            sb.appendLine("- None")
+        } else {
+            bundle.triggers.forEach { t ->
+                sb.appendLine("- severity=${t.severity} | type=${t.type.name} | alias=${t.recordAlias ?: "NONE"} | ${t.summaryForPrompt}")
+            }
+        }
+        return sb.toString().trim()
     }
 
     fun buildInsightPrompt(
@@ -255,7 +506,8 @@ object SpriteLedgerContextBuilder {
                 .forEach { item ->
                     val cat = InstallmentCategory.displayLabel(item.category, isEnglish = isEn)
                     val ratePart = if (item.hasInterest) ", APR=${String.format(Locale.US, "%.2f", item.interestRate)}%" else ", 0%"
-                    val notePart = item.notes.trim().takeIf { it.isNotEmpty() }?.let { ", note=$it" }.orEmpty()
+                    val sanitizedNote = DebtInsightTriggerEngine.sanitizeNoteForCloud(item.notes)
+                    val notePart = sanitizedNote.takeIf { it.isNotEmpty() }?.let { ", note=$it" }.orEmpty()
                     sb.appendLine(
                         "- ${item.itemName} | category=$cat | bank=${item.bankName} | " +
                             "monthly=NT$${fmt.format(item.currentPeriodAmount)} | " +

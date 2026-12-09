@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -101,8 +102,10 @@ import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
+import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
 import io.github.bojiunwang.dreambar.system.NotificationHelper
 import io.github.bojiunwang.dreambar.system.ShareCardRenderer
+import io.github.bojiunwang.dreambar.ui.components.CoachLearningDialog
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
@@ -117,6 +120,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitch
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveTextField
+import io.github.bojiunwang.dreambar.ui.components.spriteVoiceStyleLabelRes
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
 import kotlinx.coroutines.Dispatchers
@@ -169,6 +173,8 @@ fun ToolsSettingsScreen(
     onResetSpritePromptClick: () -> Unit = {},
     onSpriteVoiceStyleChange: (SpriteVoiceStyle) -> Unit = {},
     onSaveCustomSpriteStyleNote: (String, (StyleValidationResult) -> Unit) -> Unit = { _, cb -> cb(StyleValidationResult.Valid("")) },
+    coachProfile: UserFinancialCoachProfile = UserFinancialCoachProfile(),
+    onResetAiLearningClick: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -840,7 +846,58 @@ fun ToolsSettingsScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // GitHub Prompt 自動偵測與手動熱更新區
+                    // AI 財務陪跑學習歷程檢視與一鍵重設區
+                    var showCoachLearningDialog by remember { mutableStateOf(false) }
+                    Text(
+                        text = stringResource(R.string.sprite_learning_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.sprite_learning_section_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressiveBadge(
+                            text = stringResource(R.string.sprite_learning_count_badge, coachProfile.totalInteractions),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            leadingIcon = Icons.Default.Psychology
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        ExpressiveButton(
+                            onClick = { showCoachLearningDialog = true },
+                            variant = ExpressiveButtonVariant.OUTLINED,
+                            size = ExpressiveButtonSize.SMALL,
+                            modifier = Modifier.testTag("tools_manage_ai_learning_btn")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sprite_learning_manage_btn),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                    if (showCoachLearningDialog) {
+                        CoachLearningDialog(
+                            profile = coachProfile,
+                            onResetLearning = onResetAiLearningClick,
+                            onDismiss = { showCoachLearningDialog = false }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // GitHub Prompt 自動偵測與手動熱更新區（置於圓夢小精靈設定組最下方）
                     val activePromptConfig = remember(preferences.spritePromptConfigJson) {
                         preferences.spritePromptConfigJson?.let { SpritePromptConfig.fromJsonString(it) }
                     }
@@ -1707,11 +1764,5 @@ private fun ToolboxGroupHeader(
     }
 }
 
-private fun spriteStyleLabelRes(style: SpriteVoiceStyle): Int = when (style) {
-    SpriteVoiceStyle.WARM_HUMOR -> R.string.sprite_style_warm_humor
-    SpriteVoiceStyle.FORMAL_ADVISOR -> R.string.sprite_style_formal
-    SpriteVoiceStyle.BIBLE_WISDOM -> R.string.sprite_style_bible
-    SpriteVoiceStyle.GENTLE_POETIC -> R.string.sprite_style_poetic
-    SpriteVoiceStyle.CRISP_COACH -> R.string.sprite_style_coach
-}
+private fun spriteStyleLabelRes(style: SpriteVoiceStyle): Int = spriteVoiceStyleLabelRes(style)
 

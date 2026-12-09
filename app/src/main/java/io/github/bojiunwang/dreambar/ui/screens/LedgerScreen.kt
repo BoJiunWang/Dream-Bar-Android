@@ -1,5 +1,6 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
@@ -7,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -47,11 +50,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -114,10 +119,23 @@ fun LedgerScreen(
     onEditItem: (InstallmentItem) -> Unit,
     onShareItemCard: (InstallmentItem) -> Unit,
     onDeleteItem: (String) -> Unit,
+    highlightedItemId: String? = null,
+    onHighlightConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(highlightedItemId, uiState.filteredInstallments) {
+        if (highlightedItemId.isNullOrBlank()) return@LaunchedEffect
+        val targetIdx = uiState.filteredInstallments.indexOfFirst { it.id == highlightedItemId }
+        if (targetIdx >= 0) {
+            listState.animateScrollToItem(targetIdx + 1)
+        }
+        delay(2600L)
+        onHighlightConsumed()
+    }
 
     val allBanksLabel = stringResource(R.string.ledger_all_banks)
     val bankFilterOptions = remember(uiState.availableBanks, allBanksLabel) {
@@ -129,6 +147,7 @@ fun LedgerScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 840.dp),
@@ -381,6 +400,7 @@ fun LedgerScreen(
                         bankSetting = matchedBankSetting,
                         isEnglish = isEnglish,
                         isConfirmingDelete = pendingDeleteId == item.id,
+                        isHighlighted = highlightedItemId == item.id,
                         onAdjustPeriod = { delta -> onAdjustPeriod(item, delta) },
                         onEdit = { onEditItem(item) },
                         onShareCard = { onShareItemCard(item) },
@@ -406,6 +426,7 @@ private fun InstallmentItemCard(
     bankSetting: BankSetting?,
     isEnglish: Boolean,
     isConfirmingDelete: Boolean,
+    isHighlighted: Boolean = false,
     onAdjustPeriod: (Int) -> Unit,
     onEdit: () -> Unit,
     onShareCard: () -> Unit,
@@ -435,12 +456,26 @@ private fun InstallmentItemCard(
         item.isAlmostDone -> semanticColors.onAlmostDoneContainer
         else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
+    val cardContainerColor by animateColorAsState(
+        targetValue = if (isHighlighted) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        label = "installment_highlight_bg"
+    )
+    val highlightModifier = if (isHighlighted) {
+        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraLarge)
+    } else {
+        Modifier
+    }
 
     ExpressiveCard(
         modifier = modifier
+            .then(highlightModifier)
             .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
             .testTag("installment_card_${item.id}"),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = cardContainerColor,
         contentPadding = PaddingValues(18.dp),
         onClick = if (item.notes.isNotBlank()) ({ notesExpanded = !notesExpanded }) else null
     ) {
