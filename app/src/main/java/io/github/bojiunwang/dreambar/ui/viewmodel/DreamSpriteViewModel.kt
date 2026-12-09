@@ -834,7 +834,8 @@ class DreamSpriteViewModel(
     }
 
     /**
-     * 一鍵重設 AI 學習歷程：同時清除本地與雲端的互動紀錄、偏好畫像與今日語錄池，讓小精靈回歸純淨狀態。
+     * 一鍵重設 AI 學習歷程：清除本地與雲端的互動紀錄與偏好畫像，讓後續新分析回歸初始偏好；
+     * 同時完整保留今日語錄池與當日已使用次數（`X/10`），不因重設學習而歸零配額或清空歷史分析。
      */
     fun resetAiLearning(onComplete: () -> Unit = {}) {
         activeJob?.cancel()
@@ -845,34 +846,19 @@ class DreamSpriteViewModel(
                         learningStore.resetAllLearning()
                     } catch (_: Throwable) {
                     }
-                    try {
-                        poolStore.clearPool()
-                    } catch (_: Throwable) {
-                    }
-                    loadedPoolDateKey = null
-                    loadedPoolLangTag = null
                     answeredDecisionDatesInSession.clear()
                     answeredDecisionKeysInSession.clear()
-                    answeredGapKeysInSession.clear()
                 }
             }
-            lastShownPoolIndex = -1
             _uiState.update { state ->
+                val currentWhisper = state.dailyWhispers.getOrNull(state.currentWhisperIndex)
                 state.copy(
-                    speechText = "",
-                    structuredInsight = null,
-                    dailyWhispers = emptyList(),
-                    cachedStylesToday = emptySet(),
-                    currentWhisperIndex = 0,
+                    structuredInsight = currentWhisper?.structuredInsight ?: state.structuredInsight,
                     selectedDecisionOptionKey = null,
                     selectedDecisionFeedback = null,
-                    activeWhatIfMode = SpriteWhatIfMode.NONE,
-                    whatIfScenario = null,
                     coachProfile = UserFinancialCoachProfile(),
                     recentLogs = emptyList(),
-                    errorMessage = null,
-                    isUsingOfflineFallback = false,
-                    mood = SpriteMood.IDLE
+                    errorMessage = null
                 )
             }
             onComplete()

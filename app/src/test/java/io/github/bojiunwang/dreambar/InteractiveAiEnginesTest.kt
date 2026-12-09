@@ -405,13 +405,21 @@ class InteractiveAiEnginesTest {
         assertNull(vm.uiState.value.structuredInsight?.microDecision)
         assertNull(vm.uiState.value.structuredInsight?.gapFillPrompt)
 
-        // 7. 一鍵重設 AI 學習歷程 → 清空所有紀錄與畫像
+        // 7. 一鍵重設 AI 學習歷程 → 僅清空學習紀錄與畫像，當日使用次數（2/10）與歷史分析須完整保留
         var resetDone = false
         vm.resetAiLearning { resetDone = true }
         advanceUntilIdle()
         assertTrue(resetDone)
-        assertEquals(0, vm.uiState.value.dailyGeneratedCount)
+        assertEquals(2, vm.uiState.value.dailyGeneratedCount)
         assertEquals(0, vm.uiState.value.coachProfile.totalInteractions)
         assertTrue(learningStore.loadLogs().isEmpty())
+
+        // 重設學習後關閉重開小精靈，仍須保留今日 2/10 次數與先前分析，不歸零為 0/10
+        vm.closeBubble()
+        vm.onSpriteTapped(snap)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.dailyGeneratedCount)
+        assertEquals(expectedHeadlineBeforeReopen, vm.uiState.value.structuredInsight?.headline)
+        assertNull(vm.uiState.value.structuredInsight?.microDecision)
     }
 }

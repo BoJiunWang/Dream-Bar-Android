@@ -240,5 +240,28 @@ class DreamSpriteDailyPoolPersistenceTest {
         assertEquals("MacBook Air 再繳 2 期就圓夢！", vm3.uiState.value.structuredInsight?.headline)
         assertNull(vm3.uiState.value.structuredInsight?.microDecision)
         assertNull(vm3.uiState.value.structuredInsight?.gapFillPrompt)
+
+        // 5. 重設 AI 學習歷程 → 僅清除學習紀錄與畫像，絕不可清空 DataStore 內的今日使用次數（1/10）與歷史分析
+        var resetDone = false
+        vm3.resetAiLearning { resetDone = true }
+        awaitCondition { resetDone }
+        assertEquals(1, vm3.uiState.value.dailyGeneratedCount)
+        assertEquals(0, vm3.uiState.value.coachProfile.totalInteractions)
+        assertTrue(learningStore.loadLogs().isEmpty())
+
+        val vm4 = DreamSpriteViewModel(
+            advisor = fakeAdvisor(),
+            poolStore = preferencesRepository,
+            securityVerifier = passVerifier,
+            bibleVerseHistoryStore = preferencesRepository,
+            learningStore = learningStore,
+            todayProvider = { todayKey }
+        )
+        vm4.onSpriteTapped(snap)
+        awaitCondition { vm4.uiState.value.isExpanded && vm4.uiState.value.dailyGeneratedCount == 1 }
+        assertEquals(1, vm4.uiState.value.dailyGeneratedCount)
+        assertEquals("MacBook Air 再繳 2 期就圓夢！", vm4.uiState.value.structuredInsight?.headline)
+        assertNull(vm4.uiState.value.structuredInsight?.microDecision)
+        assertNull(vm4.uiState.value.structuredInsight?.gapFillPrompt)
     }
 }
