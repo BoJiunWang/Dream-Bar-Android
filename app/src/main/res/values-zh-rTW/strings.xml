@@ -103,7 +103,7 @@
     <string name="field_billing_day">繳款日 (1–31)</string>
     <string name="field_purchase_date">入手日期</string>
     <string name="field_bank_schedule_synced">跟隨銀行設定：每月 %1$d 日結帳 · %2$d 日繳款（以繳款日計為完成日）</string>
-    <string name="field_bank_schedule_unconfigured">尚未設定該銀行週期，預設每月 %1$d 日為繳款完成日（可至銀行設定調整）</string>
+    <string name="field_bank_schedule_unconfigured">尚未設定該銀行週期，預設每月 %1$d 日為繳款完成日（可至工具箱的銀行設定調整）</string>
     <string name="calc_initial_progress_summary">自動計算進度：已完成 %1$d / %2$d 期（剩 %3$d 期）</string>
     <string name="calc_initial_progress_paid_off">依起始日與繳款日試算：已全數 %1$d 期圓夢完成 🎉</string>
     <string name="field_category">夢想分類</string>
