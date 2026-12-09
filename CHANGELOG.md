@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- 修正執行「重設 AI 學習歷程」時一併清空當日語錄快取池與使用次數（歸零為 `0/10`）的問題：移除 `LedgerViewModel.resetAiLearning` 與 `DreamSpriteViewModel.resetAiLearning` 的清池呼叫，改為僅清除本地與雲端的 AI 互動學習紀錄及偏好畫像，完整保留當日已使用次數與歷史分析。
+
 ## [1.0.4.7] - 2026-12-09
 
 ### Fixed
