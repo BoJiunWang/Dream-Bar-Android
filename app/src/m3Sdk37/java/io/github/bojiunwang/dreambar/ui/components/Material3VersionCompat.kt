@@ -14,8 +14,11 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Slider
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -141,3 +144,36 @@ internal fun CompatCapturedAnimatedVisibility(
  */
 internal fun compatFadeThroughTransition(): ContentTransform =
     FadeThroughNavigationTransitions.transform()
+
+/**
+ * 滑桿轉接函式（採用 Material 3 1.6 官方無棄用警告之 `rememberSliderState` + `Slider(state, onValueChange)` 簽章）。
+ */
+@Composable
+internal fun M3CompatSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0
+) {
+    val sliderState = rememberSliderState(
+        value = value,
+        steps = steps,
+        trackRange = valueRange
+    )
+    LaunchedEffect(value) {
+        if (sliderState.value != value) {
+            sliderState.value = value
+        }
+    }
+    Slider(
+        state = sliderState,
+        onValueChange = { updated ->
+            sliderState.value = updated
+            onValueChange(updated)
+        },
+        modifier = modifier,
+        enabled = enabled
+    )
+}

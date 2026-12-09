@@ -275,10 +275,10 @@ class PreferencesRepository(private val context: Context) :
                 val items = buildList {
                     for (i in 0 until arr.length()) {
                         // 單筆隔離解析，避免單一異常項目讓整天已累積的分析與配額全部遺失
-                        runCatching {
-                            val obj = arr.optJSONObject(i) ?: return@runCatching
+                        try {
+                            val obj = arr.optJSONObject(i) ?: continue
                             val text = obj.optString("text", "").trim()
-                            if (text.isEmpty()) return@runCatching
+                            if (text.isEmpty()) continue
                             val lensName = obj.optString("lens", SpriteInsightLens.HOLISTIC_DEEP.name)
                             val lens = SpriteInsightLens.entries.firstOrNull { it.name == lensName }
                                 ?: SpriteInsightLens.HOLISTIC_DEEP
@@ -306,6 +306,8 @@ class PreferencesRepository(private val context: Context) :
                                     learningVersion = learningVersion
                                 )
                             )
+                        } catch (_: Throwable) {
+                            // 單筆損毀略過，保留其餘有效分析
                         }
                     }
                 }.take(MAX_PERSISTED_DAILY_WHISPERS)
