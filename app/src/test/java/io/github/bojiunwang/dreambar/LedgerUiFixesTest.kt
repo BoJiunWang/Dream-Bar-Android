@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -131,7 +132,6 @@ class LedgerUiFixesTest {
                     onBankFilterChange = {},
                     onStatusFilterChange = {},
                     onSortChange = {},
-                    onManageBanksClick = {},
                     onAdjustPeriod = { _, _ -> },
                     onEditItem = {},
                     onShareItemCard = {},
@@ -140,6 +140,8 @@ class LedgerUiFixesTest {
             }
         }
 
+        // 銀行設定已集中移至工具箱，夢想清單不再顯示銀行設定按鈕
+        composeRule.onAllNodesWithTag("ledger_banks_button").assertCountEquals(0)
         // 卡片標籤即時顯示銀行的結帳日與繳款日
         composeRule.onNodeWithText("結帳 12 日 · 繳款 27 日").assertIsDisplayed()
         // 點擊卡片前為收合狀態（註解超出 2 行顯示展開提示），點擊後展開完整註解清單並切換為收合提示
@@ -278,7 +280,6 @@ class LedgerUiFixesTest {
                     onBankFilterChange = {},
                     onStatusFilterChange = {},
                     onSortChange = {},
-                    onManageBanksClick = {},
                     onAdjustPeriod = { _, _ -> },
                     onEditItem = {},
                     onShareItemCard = {},

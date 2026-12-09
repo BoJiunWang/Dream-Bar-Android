@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 新增 `FirebaseStartupGuard` 與 `FirebaseStartupGuardTest`，於缺少 `google-services.json` 或 `FirebaseApp` 未就緒時提供統一啟動防呆檢查。
 
 ### Changed
+- 將「銀行設定」操作從夢想清單頁（`LedgerScreen`）移除並集中整合至工具箱（`ToolsSettingsScreen`）的「銀行與帳單日設定」卡片（支援點擊銀行列直接開啟管理表單並提示尚未設定結帳日的清單銀行），同步更新未設定銀行提示文案。
 - 將 `FirebaseDreamSpriteAdvisor` 與 `prompts/dream_sprite_prompt.json`（升級至 Schema v3 / `3.0.0`）改用 Firebase AI Logic **Structured Output（JSON Schema）**，結合單次會話短別名白名單（`I1`、`M1`）與上雲前備註 PII 脫敏，直接驅動 Compose 互動卡片且杜絕數學與 ID 幻覺。
 - 擴充 `InstallmentItem`（`trueZeroAprConfirmed`、`handlingFeeAmount`）與 `MortgageLoan`（`lockInPeriodMonths`、`earlyPrepaymentPenaltyRate`、`lockInConfirmed`）選填欄位，向下相容既有本地與雲端資料。
 - 調整工具箱「圓夢小精靈 AI 顧問」設定群組排序，將「GitHub Prompt 自動熱更新」移至該設定組最下方（位於「AI 陪跑學習歷程」區塊之後）。
@@ -25,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 精簡 `InstallmentModals` 預設快速選擇銀行清單（`DEFAULT_TW_BANKS`），移除「國泰世華」、「聯邦銀行」與「星展銀行」（保留「玉山銀行」、「中國信託」、「台新銀行」、「台北富邦」、「永豐銀行」）。
 
 ### Fixed
-- 修正缺少 `google-services.json` 或 `FirebaseApp` 尚未初始化時的冷啟動閃退風險：調整 `DreamBarApplication`、`CrashReporter`、`AppCheckConfig`、`AuthManager`、`FirestoreLedgerDataSource.createOrNull`、`HybridLedgerRepository`（`remote` 可選）與 `MainActivity`，在 Firebase 未就緒時安全降級為純本機 Room SQLite 訪客模式而不拋出 `IllegalStateException`。
+- 修正缺少 `google-services.json` 或 `FirebaseApp` 尚未初始化時的編譯期與冷啟動閃退風險：調整 `DreamBarApplication`、`CrashReporter`、`AppCheckConfig`、`AuthManager`（改以 `resolveWebClientId` 動態解析 `default_web_client_id`，避免缺檔時編譯期找不到符號）、`FirestoreLedgerDataSource.createOrNull`、`HybridLedgerRepository`（`remote` 可選）與 `MainActivity`，在 Firebase 未就緒時安全降級為純本機 Room SQLite 訪客模式而不拋出 `IllegalStateException`。
 - 修正夢想清單、新增夢想表單與設定頁內建分類名稱不同步的問題（例如清單顯示「3C電子」、設定顯示「3C 逸品」）：將 `InstallmentCategory` 7 種內建分類標籤全面對齊 `strings.xml`（繁中／英文），並保留舊版別名（如「3C電子」、「家電家具」、「Electronics」等）與空白無感比對，確保既有資料無痛相容且不會重複建立內建分類。
 
 ## [1.0.4.5] - 2026-12-08

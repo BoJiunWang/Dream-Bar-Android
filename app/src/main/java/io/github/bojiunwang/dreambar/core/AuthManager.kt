@@ -14,7 +14,6 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.auth.GoogleAuthProvider
-import io.github.bojiunwang.dreambar.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -46,6 +45,22 @@ object AuthManager {
     }
 
     /**
+     * 動態解析 Google Services 外掛產生之 `default_web_client_id` 字串資源，
+     * 避免在缺少 `google-services.json` 的本機建置或測試環境發生編譯期 `R.string` 找不到符號錯誤。
+     */
+    private fun resolveWebClientId(context: Context): String? {
+        val resId = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName
+        )
+        if (resId == 0) return null
+        return runCatching { context.getString(resId) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    /**
      * 啟動時嘗試靜默自動登入（僅過濾已授權帳號，單一 Credential Option）。
      */
     fun attemptAutoSignIn(
@@ -63,9 +78,8 @@ object AuthManager {
             onAuthSuccess()
             return
         }
-        val clientId = try {
-            context.getString(R.string.default_web_client_id)
-        } catch (_: Exception) {
+        val clientId = resolveWebClientId(context)
+        if (clientId == null) {
             onUnauthenticated()
             return
         }
@@ -114,9 +128,8 @@ object AuthManager {
             onAuthError("Firebase is not initialized; Google Sign-In is unavailable.")
             return
         }
-        val clientId = try {
-            context.getString(R.string.default_web_client_id)
-        } catch (_: Exception) {
+        val clientId = resolveWebClientId(context)
+        if (clientId == null) {
             onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
             return
         }
