@@ -260,7 +260,7 @@ class DreamSpriteViewModel(
                     // 防呆：同一天、同語系若記憶體已有今日分析但暫時讀空，立即回補持久化而不歸零為 0/10
                     val preserved = _uiState.value.dailyWhispers
                     withContext(NonCancellable) {
-                        runCatching {
+                        try {
                             poolStore.savePool(
                                 DailySpritePool(
                                     dateKey = today,
@@ -268,6 +268,8 @@ class DreamSpriteViewModel(
                                     whispers = preserved
                                 )
                             )
+                        } catch (_: Throwable) {
+                            // 持久化回補失敗不阻斷目前記憶體語錄顯示
                         }
                     }
                     preserved
@@ -839,8 +841,14 @@ class DreamSpriteViewModel(
         activeJob = viewModelScope.launch {
             withContext(NonCancellable) {
                 poolMutex.withLock {
-                    runCatching { learningStore.resetAllLearning() }
-                    runCatching { poolStore.clearPool() }
+                    try {
+                        learningStore.resetAllLearning()
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        poolStore.clearPool()
+                    } catch (_: Throwable) {
+                    }
                     loadedPoolDateKey = null
                     loadedPoolLangTag = null
                     answeredDecisionDatesInSession.clear()
@@ -1296,7 +1304,7 @@ class DreamSpriteViewModel(
         if (sourceWhispers.isEmpty()) return@withLock emptyList()
 
         val cleaned = transform(sourceWhispers)
-        runCatching {
+        try {
             poolStore.savePool(
                 DailySpritePool(
                     dateKey = today,
@@ -1306,6 +1314,8 @@ class DreamSpriteViewModel(
             )
             loadedPoolDateKey = today
             loadedPoolLangTag = targetLangTag
+        } catch (_: Throwable) {
+            // 持久化失敗時仍回傳清理後清單，維持記憶體狀態一致
         }
         cleaned
     }

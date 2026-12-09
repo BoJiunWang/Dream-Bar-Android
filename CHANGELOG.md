@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4.7] - 2026-12-09
+
 ### Fixed
 - 修正圓夢小精靈關閉後重新開啟（或作答資料缺口補齊卡片後）配額歸零回 `0/10` 且先前分析紀錄被清空的問題：移除 `DreamSpriteViewModel.onGapFillAnswered` 誤清空整份每日語錄池的呼叫，並以 `Mutex + NonCancellable` 保護語錄池讀寫與強化 `PreferencesRepository` 容錯解析；作答微決策或缺口補齊時僅精準移除對應互動按鈕區並鎖定重複點選，完整保留當日所有歷史分析與 `X/10` 進度。
+- 清理 Kotlin 2.5 與 Material 3 1.6 編譯警告：改用 `Icons.AutoMirrored.Filled.HelpOutline`、於 `m3Sdk37` / `m3Legacy` 新增 `M3CompatSlider` 轉接 `rememberSliderState` + `Slider(state, onValueChange)`，並將 `PreferencesRepository` 與 `DreamSpriteViewModel` 中未使用回傳值的 `runCatching` 改為 `try/catch`。
 
 ## [1.0.4.6] - 2026-12-09
 

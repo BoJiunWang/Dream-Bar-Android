@@ -18,6 +18,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Slider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -138,3 +139,25 @@ internal fun compatFadeThroughTransition(): ContentTransform =
                 easing = LinearEasing
             )
         ) + scaleOut(targetScale = 0.92f))
+
+/**
+ * 滑桿轉接函式（相容 Material 3 `1.5.0-alpha17` 的 `Slider(value, onValueChange, ...)` 簽章）。
+ */
+@Composable
+internal fun M3CompatSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0
+) {
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        valueRange = valueRange,
+        steps = steps
+    )
+}

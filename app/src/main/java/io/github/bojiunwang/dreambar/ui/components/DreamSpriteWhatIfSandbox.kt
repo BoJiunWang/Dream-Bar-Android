@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -189,7 +188,7 @@ private fun MortgagePrepaySandboxContent(
             )
         }
 
-        Slider(
+        M3CompatSlider(
             value = scenario.extraAmount.coerceIn(50_000L, 2_000_000L).toFloat(),
             onValueChange = { raw ->
                 val stepped = ((raw / 50_000f).roundToLong() * 50_000L).coerceIn(50_000L, 2_000_000L)
@@ -355,7 +354,7 @@ private fun NewInstallmentSandboxContent(
             )
         }
 
-        Slider(
+        M3CompatSlider(
             value = scenario.simulatedTotalAmount.coerceIn(6_000L, 180_000L).toFloat(),
             onValueChange = { raw ->
                 val stepped = ((raw / 6_000f).roundToLong() * 6_000L).coerceIn(6_000L, 180_000L)
