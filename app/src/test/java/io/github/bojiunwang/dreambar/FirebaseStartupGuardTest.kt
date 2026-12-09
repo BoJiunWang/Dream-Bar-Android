@@ -5,7 +5,6 @@ import android.content.res.Resources
 import androidx.credentials.CredentialManager
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.google.firebase.FirebaseApp
 import io.github.bojiunwang.dreambar.core.AppCheckVerificationException
 import io.github.bojiunwang.dreambar.core.AuthManager
 import io.github.bojiunwang.dreambar.core.CrashReporter
@@ -25,7 +24,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -55,21 +53,6 @@ class FirebaseStartupGuardTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        clearAllFirebaseApps()
-    }
-
-    @After
-    fun tearDown() {
-        clearAllFirebaseApps()
-    }
-
-    private fun clearAllFirebaseApps() {
-        FirebaseApp.getApps(context).toList().forEach { app ->
-            try {
-                app.delete()
-            } catch (_: Throwable) {
-            }
-        }
     }
 
     /**
