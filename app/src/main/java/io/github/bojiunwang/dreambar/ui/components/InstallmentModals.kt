@@ -87,8 +87,8 @@ import java.util.UUID
  * `ExpressiveInlineDeleteAction`，徹底消除重複樣式定義。
  */
 private val DEFAULT_TW_BANKS = listOf(
-    "玉山銀行", "國泰世華", "中國信託", "台新銀行",
-    "台北富邦", "永豐銀行", "聯邦銀行", "星展銀行"
+    "玉山銀行", "中國信託", "台新銀行",
+    "台北富邦", "永豐銀行"
 )
 
 /**

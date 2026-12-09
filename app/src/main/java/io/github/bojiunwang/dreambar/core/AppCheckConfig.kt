@@ -102,9 +102,13 @@ class AppCheckVerificationException(
  */
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
-        // 1. 確保 FirebaseApp 已初始化
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+        // 1. 確保 FirebaseApp 已初始化（缺 google-services.json 時安全略過，不觸發後續崩潰）
+        if (!FirebaseStartupGuard.ensureFirebaseInitialized(context)) {
+            try {
+                Log.w(TAG, "Skipping Firebase App Check setup: FirebaseApp is not initialized.")
+            } catch (_: Throwable) {
+            }
+            return
         }
 
         val debugToken = if (BuildConfig.DEBUG) intent?.getStringExtra(DEBUG_TOKEN_EXTRA) else null
@@ -174,6 +178,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
  * - 只呼叫 `getAppCheckToken(false)` 尊重 SDK 快取與退避節流，絕不於失敗時強制 `getAppCheckToken(true)`。
  */
 suspend fun verifyAppCheckBeforeAiCall(timeoutMs: Long = 12_000L): String {
+    if (!FirebaseStartupGuard.isFirebaseInitialized()) {
+        invalidateSessionAppCheck()
+        throw AppCheckVerificationException("Firebase is not initialized; AI App Check unavailable")
+    }
     if (hasValidSessionAppCheck()) {
         return "session-verified"
     }
