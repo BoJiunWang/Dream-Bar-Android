@@ -56,6 +56,9 @@ enum class SpriteVoiceStyle {
     /** 溫暖正向＋輕盈幽默（預設） */
     WARM_HUMOR,
 
+    /** 毒舌醒腦（犀利點破手滑與利息黑洞，但立足真實數字並給解方） */
+    SHARP_REALIST,
+
     /** 正式專業理財顧問語氣 */
     FORMAL_ADVISOR,
 
@@ -73,7 +76,11 @@ enum class SpriteVoiceStyle {
 data class DailySpriteWhisper(
     val lens: SpriteInsightLens,
     val text: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val voiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
+    val structuredInsight: StructuredSpriteInsight? = null,
+    val ledgerFingerprint: String = "",
+    val learningVersion: Int = 0
 )
 
 @Immutable
@@ -84,8 +91,8 @@ data class DailySpritePool(
 )
 
 /**
- * 由 GitHub `prompts/dream_sprite_prompt.json`（Schema v2）經 Action 發布之動態 Prompt 設定檔。
- * 集中管理系統主提示詞、五種語氣風格提示詞與四大分析視角提示詞。
+ * 由 GitHub `prompts/dream_sprite_prompt.json`（Schema v2 / v3）經 Action 發布之動態 Prompt 設定檔。
+ * 集中管理系統主提示詞、六種語氣風格提示詞與四大分析視角提示詞，並支援結構化互動指引。
  */
 @Immutable
 data class SpritePromptConfig(
@@ -95,6 +102,8 @@ data class SpritePromptConfig(
     val maxDailyWhispers: Int = MAX_DAILY_SPRITE_WHISPERS,
     val systemPromptZh: String,
     val systemPromptEn: String,
+    val structuredSystemPromptZh: String = "",
+    val structuredSystemPromptEn: String = "",
     val voiceStylePromptsZh: Map<SpriteVoiceStyle, String> = emptyMap(),
     val voiceStylePromptsEn: Map<SpriteVoiceStyle, String> = emptyMap(),
     val lensPromptsZh: Map<SpriteInsightLens, String> = emptyMap(),
@@ -121,6 +130,8 @@ data class SpritePromptConfig(
             put("maxDailyWhispers", maxDailyWhispers)
             put("systemPromptZh", systemPromptZh)
             put("systemPromptEn", systemPromptEn)
+            if (structuredSystemPromptZh.isNotBlank()) put("structuredSystemPromptZh", structuredSystemPromptZh)
+            if (structuredSystemPromptEn.isNotBlank()) put("structuredSystemPromptEn", structuredSystemPromptEn)
             put("voiceStylePromptsZh", zhStyleObj)
             put("voiceStylePromptsEn", enStyleObj)
             put("lensPromptsZh", zhLensObj)
@@ -129,14 +140,15 @@ data class SpritePromptConfig(
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val MIN_SUPPORTED_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 3
 
         fun fromJsonString(raw: String, fallbackAssetName: String = ""): SpritePromptConfig? {
             if (raw.isBlank()) return null
             return runCatching {
                 val obj = JSONObject(raw)
-                // Schema v2 起強制整合語氣風格 prompt，舊版快取直接淘汰待自動同步更新
-                if (obj.optInt("schemaVersion", 0) < CURRENT_SCHEMA_VERSION) return null
+                // Schema v2 起強制整合語氣風格 prompt，v1 舊版快取直接淘汰待自動同步更新
+                if (obj.optInt("schemaVersion", 0) < MIN_SUPPORTED_SCHEMA_VERSION) return null
 
                 val sysZh = obj.optString("systemPromptZh", "").trim()
                 val sysEn = obj.optString("systemPromptEn", "").trim()
@@ -160,6 +172,8 @@ data class SpritePromptConfig(
                     maxDailyWhispers = maxDaily,
                     systemPromptZh = sysZh,
                     systemPromptEn = sysEn,
+                    structuredSystemPromptZh = obj.optString("structuredSystemPromptZh", "").trim(),
+                    structuredSystemPromptEn = obj.optString("structuredSystemPromptEn", "").trim(),
                     voiceStylePromptsZh = voiceZh,
                     voiceStylePromptsEn = voiceEn,
                     lensPromptsZh = parseLensMap(obj.optJSONObject("lensPromptsZh")),
@@ -212,7 +226,10 @@ data class SpriteLedgerSnapshot(
     val promptConfig: SpritePromptConfig? = null,
     val voiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
     val customStyleNote: String = "",
-    val recentBibleRefs: List<String> = emptyList()
+    val recentBibleRefs: List<String> = emptyList(),
+    val coachProfile: UserFinancialCoachProfile = UserFinancialCoachProfile(),
+    val microDecisionAnsweredToday: Boolean = false,
+    val recentAnsweredDecisionKeys: List<String> = emptyList()
 ) {
     /** 分期＋築巢每月合計支出 */
     val totalMonthlyOutflow: Long
@@ -231,7 +248,8 @@ data class SpriteLedgerSnapshot(
 }
 
 /**
- * 圓夢小精靈單次深度分析顧問介面（由 Data 層 FirebaseDreamSpriteAdvisor 實作）。
+ * 圓夢小精靈深度分析顧問介面（由 Data 層 FirebaseDreamSpriteAdvisor 實作）。
+ * 同時保留純文字串流介面（向下相容）與結構化互動輸出介面（Structured Output）。
  */
 interface DreamSpriteAdvisor {
     suspend fun streamInsight(
@@ -240,6 +258,37 @@ interface DreamSpriteAdvisor {
         previousSpeech: String?,
         onChunk: (String) -> Unit
     ): String
+
+    /**
+     * 產生可驅動互動 UI 的結構化財務洞察。
+     * 預設委派至 `streamInsight` 並平滑封裝，確保既有測試假物件零破壞相容。
+     */
+    suspend fun generateStructuredInsight(
+        snapshot: SpriteLedgerSnapshot,
+        lens: SpriteInsightLens,
+        analysisBundle: DebtAnalysisBundle,
+        previousSpeech: String?,
+        whatIfScenario: WhatIfScenario? = null,
+        onStatusChunk: (String) -> Unit = {}
+    ): StructuredSpriteInsight {
+        val raw = streamInsight(
+            snapshot = snapshot,
+            lens = lens,
+            previousSpeech = previousSpeech,
+            onChunk = onStatusChunk
+        ).trim()
+        val parsed = StructuredSpriteInsight.fromJsonString(raw, analysisBundle)
+        if (parsed != null) return parsed
+        val topTrigger = analysisBundle.triggers.firstOrNull()
+        return StructuredSpriteInsight(
+            headline = "",
+            body = raw,
+            mood = if ((snapshot.monthlyBurdenRatioPercent ?: 0.0) >= 50.0) SpriteMood.GENTLE_CARE else SpriteMood.HAPPY,
+            highlightRecordType = topTrigger?.recordType ?: TargetRecordType.NONE,
+            highlightRecordId = topTrigger?.recordId,
+            highlightRecordName = topTrigger?.recordDisplayName
+        )
+    }
 }
 
 /**
@@ -257,6 +306,7 @@ interface SpriteSecurityVerifier {
 interface SpriteDailyPoolStore {
     suspend fun loadPool(dateKey: String, languageTag: String): DailySpritePool
     suspend fun savePool(pool: DailySpritePool)
+    suspend fun clearPool() = Unit
 }
 
 /**

@@ -5,9 +5,12 @@ import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.toDomain
 import io.github.bojiunwang.dreambar.data.local.toEntity
 import io.github.bojiunwang.dreambar.data.remote.FirestoreLedgerDataSource
+import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.CoachLearningStore
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -26,9 +29,13 @@ interface LedgerRepository {
     fun observeLocalInstallments(uid: String?): Flow<List<InstallmentItem>>
     fun observeLocalBankSettings(uid: String?): Flow<List<BankSetting>>
     fun observeLocalMortgages(uid: String?): Flow<List<MortgageLoan>>
+    fun observeLocalAiInteractionLogs(uid: String?): Flow<List<AiInteractionLog>>
+    fun observeLocalAiCoachProfile(uid: String?): Flow<UserFinancialCoachProfile>
     fun observeRemoteInstallmentsAndCache(uid: String): Flow<List<InstallmentItem>>
     fun observeRemoteBankSettingsAndCache(uid: String): Flow<List<BankSetting>>
     fun observeRemoteMortgagesAndCache(uid: String): Flow<List<MortgageLoan>>
+    fun observeRemoteAiInteractionLogsAndCache(uid: String): Flow<List<AiInteractionLog>>
+    fun observeRemoteAiCoachProfileAndCache(uid: String): Flow<UserFinancialCoachProfile?>
     suspend fun getGuestInstallmentCount(): Int
     suspend fun upsertInstallment(uid: String?, item: InstallmentItem, isNew: Boolean = false): Result<Unit>
     suspend fun upsertInstallments(uid: String?, items: List<InstallmentItem>): Result<Unit>
@@ -38,6 +45,14 @@ interface LedgerRepository {
     suspend fun upsertMortgage(uid: String?, loan: MortgageLoan, isNew: Boolean = false): Result<Unit>
     suspend fun upsertMortgages(uid: String?, loans: List<MortgageLoan>): Result<Unit>
     suspend fun deleteMortgage(uid: String?, loanId: String): Result<Unit>
+    suspend fun getAiInteractionLogsOnce(uid: String?): List<AiInteractionLog>
+    suspend fun getAiCoachProfileOnce(uid: String?): UserFinancialCoachProfile
+    suspend fun recordAiInteraction(
+        uid: String?,
+        log: AiInteractionLog,
+        updatedProfile: UserFinancialCoachProfile
+    ): Result<Unit>
+    suspend fun resetAiLearning(uid: String?): Result<Unit>
     suspend fun migrateGuestDataToCloud(uid: String): Result<Int>
 }
 
@@ -57,6 +72,12 @@ class HybridLedgerRepository(
     override fun observeLocalMortgages(uid: String?): Flow<List<MortgageLoan>> =
         dao.observeMortgages(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
 
+    override fun observeLocalAiInteractionLogs(uid: String?): Flow<List<AiInteractionLog>> =
+        dao.observeAiInteractionLogs(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
+
+    override fun observeLocalAiCoachProfile(uid: String?): Flow<UserFinancialCoachProfile> =
+        dao.observeAiCoachProfile(scopeFor(uid)).map { it?.toDomain() ?: UserFinancialCoachProfile() }
+
     override fun observeRemoteInstallmentsAndCache(uid: String): Flow<List<InstallmentItem>> =
         remote.observeInstallments(uid).onEach { cloudItems ->
             dao.replaceInstallmentsForScope(uid, cloudItems.map { it.toEntity(uid) })
@@ -70,6 +91,20 @@ class HybridLedgerRepository(
     override fun observeRemoteMortgagesAndCache(uid: String): Flow<List<MortgageLoan>> =
         remote.observeMortgages(uid).onEach { cloudLoans ->
             dao.replaceMortgagesForScope(uid, cloudLoans.map { it.toEntity(uid) })
+        }
+
+    override fun observeRemoteAiInteractionLogsAndCache(uid: String): Flow<List<AiInteractionLog>> =
+        remote.observeAiInteractionLogs(uid).onEach { cloudLogs ->
+            dao.replaceAiInteractionLogsForScope(uid, cloudLogs.map { it.toEntity(uid) })
+        }
+
+    override fun observeRemoteAiCoachProfileAndCache(uid: String): Flow<UserFinancialCoachProfile?> =
+        remote.observeAiCoachProfile(uid).onEach { cloudProfile ->
+            if (cloudProfile == null) {
+                dao.deleteAiCoachProfileForScope(uid)
+            } else {
+                dao.upsertAiCoachProfile(cloudProfile.toEntity(uid))
+            }
         }
 
     override suspend fun getGuestInstallmentCount(): Int {
@@ -183,14 +218,49 @@ class HybridLedgerRepository(
         return Result.success(Unit)
     }
 
+    override suspend fun getAiInteractionLogsOnce(uid: String?): List<AiInteractionLog> =
+        dao.getAiInteractionLogsOnce(scopeFor(uid)).map { it.toDomain() }
+
+    override suspend fun getAiCoachProfileOnce(uid: String?): UserFinancialCoachProfile =
+        dao.getAiCoachProfileOnce(scopeFor(uid))?.toDomain() ?: UserFinancialCoachProfile()
+
+    override suspend fun recordAiInteraction(
+        uid: String?,
+        log: AiInteractionLog,
+        updatedProfile: UserFinancialCoachProfile
+    ): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.upsertAiInteractionLog(log.toEntity(scope))
+        dao.upsertAiCoachProfile(updatedProfile.toEntity(scope))
+        if (!uid.isNullOrBlank()) {
+            val logRes = remote.upsertAiInteractionLog(log)
+            val profileRes = remote.upsertAiCoachProfile(updatedProfile)
+            if (logRes.isFailure) return logRes
+            if (profileRes.isFailure) return profileRes
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun resetAiLearning(uid: String?): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.deleteAllAiInteractionLogsForScope(scope)
+        dao.deleteAiCoachProfileForScope(scope)
+        if (!uid.isNullOrBlank()) {
+            return remote.resetAiLearningData()
+        }
+        return Result.success(Unit)
+    }
+
     /**
-     * 一鍵將本地訪客模式的分期、房貸與銀行設定遷移至已登入使用者的雲端 Firestore，並清除訪客待遷移清單。
+     * 一鍵將本地訪客模式的分期、房貸、銀行設定與 AI 學習歷程遷移至已登入使用者的雲端 Firestore，並清除訪客待遷移清單。
      */
     override suspend fun migrateGuestDataToCloud(uid: String): Result<Int> {
         return try {
             val guestInstallments = dao.getInstallmentsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestBanks = dao.getBankSettingsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestMortgages = dao.getMortgagesOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
+            val guestAiLogs = dao.getAiInteractionLogsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
+            val guestCoachProfile = dao.getAiCoachProfileOnce(LedgerDatabase.GUEST_SCOPE)?.toDomain()
 
             var migratedCount = 0
             for (bank in guestBanks) {
@@ -215,9 +285,23 @@ class HybridLedgerRepository(
                 dao.upsertMortgage(loan.toEntity(uid))
                 migratedCount++
             }
+            for (log in guestAiLogs) {
+                val res = remote.upsertAiInteractionLog(log)
+                if (res.isSuccess) {
+                    dao.upsertAiInteractionLog(log.toEntity(uid))
+                }
+            }
+            if (guestCoachProfile != null && guestCoachProfile.hasLearnedHistory) {
+                val res = remote.upsertAiCoachProfile(guestCoachProfile)
+                if (res.isSuccess) {
+                    dao.upsertAiCoachProfile(guestCoachProfile.toEntity(uid))
+                }
+            }
             dao.deleteAllInstallmentsForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAllBankSettingsForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAllMortgagesForScope(LedgerDatabase.GUEST_SCOPE)
+            dao.deleteAllAiInteractionLogsForScope(LedgerDatabase.GUEST_SCOPE)
+            dao.deleteAiCoachProfileForScope(LedgerDatabase.GUEST_SCOPE)
             Result.success(migratedCount)
         } catch (e: CancellationException) {
             throw e
@@ -225,4 +309,27 @@ class HybridLedgerRepository(
             Result.failure(e)
         }
     }
+}
+
+/**
+ * Adapter Pattern：將混合式帳本 Repository 適配為純 Domain 層的 CoachLearningStore 介面，
+ * 讓 DreamSpriteViewModel 無須依賴 Room/Firestore 即可完成完整學習歷程記錄與一鍵重設。
+ */
+class RepositoryCoachLearningStore(
+    private val repository: LedgerRepository,
+    private val uidProvider: () -> String?
+) : CoachLearningStore {
+    override suspend fun loadLogs(): List<AiInteractionLog> =
+        repository.getAiInteractionLogsOnce(uidProvider())
+
+    override suspend fun loadProfile(): UserFinancialCoachProfile =
+        repository.getAiCoachProfileOnce(uidProvider())
+
+    override suspend fun recordInteraction(
+        log: AiInteractionLog,
+        updatedProfile: UserFinancialCoachProfile
+    ): Result<Unit> = repository.recordAiInteraction(uidProvider(), log, updatedProfile)
+
+    override suspend fun resetAllLearning(): Result<Unit> =
+        repository.resetAiLearning(uidProvider())
 }

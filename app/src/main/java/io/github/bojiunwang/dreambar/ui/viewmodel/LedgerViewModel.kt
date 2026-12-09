@@ -21,6 +21,7 @@ import io.github.bojiunwang.dreambar.system.ApkInstallLaunchResult
 import io.github.bojiunwang.dreambar.system.InAppUpdateDownloadState
 import io.github.bojiunwang.dreambar.system.InAppUpdateManager
 import java.io.File
+import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
@@ -44,6 +45,7 @@ import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
+import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,6 +134,22 @@ class LedgerViewModel(
     private val localInstallmentsFlow = repository.observeLocalInstallments(currentUid)
     private val localBankSettingsFlow = repository.observeLocalBankSettings(currentUid)
     private val localMortgagesFlow = repository.observeLocalMortgages(currentUid)
+
+    val coachProfile: StateFlow<UserFinancialCoachProfile> = repository
+        .observeLocalAiCoachProfile(currentUid)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UserFinancialCoachProfile()
+        )
+
+    val aiInteractionLogs: StateFlow<List<AiInteractionLog>> = repository
+        .observeLocalAiInteractionLogs(currentUid)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
 
     private data class CoreDataBundle(
         val items: List<InstallmentItem>,
@@ -270,6 +288,28 @@ class LedgerViewModel(
                     }
                     .collect { /* synced into Room cache */ }
             }
+            launch {
+                repository.observeRemoteAiInteractionLogsAndCache(uid)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        CrashReporter.recordNonFatal("FirestoreAiLogsSync", firestoreError ?: error)
+                    }
+                    .collect { /* synced into Room cache */ }
+            }
+            launch {
+                repository.observeRemoteAiCoachProfileAndCache(uid)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        CrashReporter.recordNonFatal("FirestoreAiCoachProfileSync", firestoreError ?: error)
+                    }
+                    .collect { /* synced into Room cache */ }
+            }
         }
     }
 
@@ -341,6 +381,19 @@ class LedgerViewModel(
 
     fun updateTimelineRange(range: TimelineRange) {
         _filters.update { it.copy(timelineRange = range) }
+    }
+
+    /**
+     * 當使用者從 AI 小精靈點擊聯動分期卡片時，清除可能遮蔽該筆項目的搜尋與銀行／狀態篩選條件。
+     */
+    fun clearLedgerFiltersForFocus() {
+        _filters.update {
+            it.copy(
+                searchQuery = "",
+                selectedBank = null,
+                statusFilter = LedgerStatusFilter.ALL
+            )
+        }
     }
 
     fun dismissSyncError() {
@@ -661,6 +714,54 @@ class LedgerViewModel(
             paymentOverrides = nextOverrides
         )
         saveMortgage(updated, isNew = false, onSaved = onSaved)
+    }
+
+    /**
+     * Phase 3 缺口補齊回寫：記錄房貸綁約月數與違約金比率（同步 Room + Firestore）。
+     */
+    fun updateMortgageLockIn(
+        loanId: String,
+        lockInPeriodMonths: Int?,
+        earlyPrepaymentPenaltyRate: Double
+    ) {
+        val target = uiState.value.mortgages.firstOrNull { it.id == loanId } ?: return
+        val updated = target.copy(
+            lockInPeriodMonths = lockInPeriodMonths?.coerceIn(0, 240),
+            earlyPrepaymentPenaltyRate = earlyPrepaymentPenaltyRate.coerceIn(0.0, 20.0),
+            lockInConfirmed = true
+        )
+        saveMortgage(updated, isNew = false)
+    }
+
+    /**
+     * Phase 3 缺口補齊回寫：記錄分期項目是否確認為真 0 利率（同步 Room + Firestore）。
+     */
+    fun updateInstallmentZeroAprConfirmation(
+        itemId: String,
+        isTrueZeroApr: Boolean,
+        handlingFeeAmount: Long = 0L
+    ) {
+        val target = uiState.value.installments.firstOrNull { it.id == itemId } ?: return
+        val updated = target.copy(
+            trueZeroAprConfirmed = isTrueZeroApr,
+            handlingFeeAmount = handlingFeeAmount.coerceAtLeast(0L)
+        )
+        saveInstallment(updated, isNew = false)
+    }
+
+    /**
+     * 一鍵重設 AI 陪跑學習歷程：清除本地 Room 與雲端 Firestore 互動紀錄／畫像，並重置今日語錄快取。
+     */
+    fun resetAiLearning(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            val res = repository.resetAiLearning(currentUid)
+            res.onFailure {
+                CrashReporter.recordNonFatal("ResetAiLearning", it)
+                _syncError.value = it.localizedMessage
+            }
+            preferencesRepository.clearPool()
+            onComplete()
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) {

@@ -10,9 +10,11 @@ import com.google.firebase.firestore.snapshots
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.core.OperationType
 import io.github.bojiunwang.dreambar.core.handleFirestoreError
+import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -276,6 +278,138 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
                 .collection("mortgages").document(safeId)
             docPath = docRef.path
             docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 即時觀察已登入使用者的 AI 互動決策歷程。
+     */
+    fun observeAiInteractionLogs(expectedUid: String): Flow<List<AiInteractionLog>> = flow {
+        val uid = requireUserId()
+        require(uid == expectedUid) { "Mismatched authenticated UID" }
+        val path = "users/$uid/aiInteractionLogs"
+        emitAll(
+            db.collection("users").document(uid).collection("aiInteractionLogs")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        FirestoreAiInteractionLog::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).map { it.toDomain() }.sortedByDescending { it.createdAt }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    /**
+     * 即時觀察已登入使用者的 AI 財務陪跑學習畫像。
+     */
+    fun observeAiCoachProfile(expectedUid: String): Flow<UserFinancialCoachProfile?> = flow {
+        val uid = requireUserId()
+        require(uid == expectedUid) { "Mismatched authenticated UID" }
+        val path = "users/$uid/aiCoachProfile/default"
+        emitAll(
+            db.collection("users").document(uid).collection("aiCoachProfile").document("default")
+                .snapshots()
+                .map { snapshot ->
+                    if (!snapshot.exists()) {
+                        null
+                    } else {
+                        snapshot.toObject(
+                            FirestoreAiCoachProfile::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )?.toDomain()
+                    }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.GET, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertAiInteractionLog(log: AiInteractionLog): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/aiInteractionLogs/${log.id}"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(log.id)
+            val docRef = db.collection("users").document(uid)
+                .collection("aiInteractionLogs").document(safeId)
+            docPath = docRef.path
+            docRef.set(log.toFirestoreCreateMap(uid)).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun upsertAiCoachProfile(profile: UserFinancialCoachProfile): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/aiCoachProfile/default"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+                .collection("aiCoachProfile").document("default")
+            docPath = docRef.path
+            val exists = docRef.get().await().exists()
+            if (exists) {
+                docRef.update(profile.toFirestoreUpdateMap()).await()
+            } else {
+                docRef.set(profile.toFirestoreCreateMap(uid)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 一鍵清除雲端所有 AI 互動學習日誌與蒸餾畫像（對應「重設 AI 學習歷程」功能）。
+     */
+    suspend fun resetAiLearningData(): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/aiInteractionLogs"
+        return try {
+            val uid = requireUserId()
+            val logsCol = db.collection("users").document(uid).collection("aiInteractionLogs")
+            val snapshot = logsCol.get().await()
+            for (doc in snapshot.documents) {
+                docPath = doc.reference.path
+                doc.reference.delete().await()
+            }
+            val profileDoc = db.collection("users").document(uid)
+                .collection("aiCoachProfile").document("default")
+            docPath = profileDoc.path
+            if (profileDoc.get().await().exists()) {
+                profileDoc.delete().await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
