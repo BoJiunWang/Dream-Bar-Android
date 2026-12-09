@@ -39,8 +39,8 @@ android {
     applicationId = "io.github.bojiunwang.dreambar"
     minSdk = if (useSdk37) 36 else 35
     targetSdk = if (useSdk37) 37 else 36
-    versionCode = 10
-    versionName = "1.0.4.6"
+    versionCode = 11
+    versionName = "1.0.4.7"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
