@@ -337,7 +337,7 @@ class InteractiveAiEnginesTest {
         assertEquals(2, apiCalls)
         assertEquals(SpriteVoiceStyle.WARM_HUMOR, vm.uiState.value.activeVoiceStyle)
 
-        // 4. 點擊二選一微決策 → 立即顯示回饋並蒸餾學習畫像
+        // 4. 點擊二選一微決策 → 立即顯示回饋並蒸餾學習畫像，且鎖定防重複點擊另一選項
         val decision = vm.uiState.value.structuredInsight!!.microDecision!!
         vm.onMicroDecisionSelected(decision, isOptionA = true)
         advanceUntilIdle()
@@ -345,10 +345,24 @@ class InteractiveAiEnginesTest {
         assertEquals("太穩健了，安全網越來越厚！", vm.uiState.value.selectedDecisionFeedback)
         assertEquals(1, vm.uiState.value.coachProfile.preferEmergencyFundCount)
 
-        // 4B. 關閉泡泡後下次重新開啟 → 已完成的微決策不應再顯示
+        // 重複點擊選項 B 應直接被忽略，不可覆寫回饋或重複計入學習歷程
+        vm.onMicroDecisionSelected(decision, isOptionA = false)
+        advanceUntilIdle()
+        assertEquals("emergency_fund", vm.uiState.value.selectedDecisionOptionKey)
+        assertEquals(1, vm.uiState.value.coachProfile.preferEmergencyFundCount)
+        assertEquals(0, vm.uiState.value.coachProfile.preferPrepayMortgageCount)
+
+        // 4B. 關閉泡泡後下次重新開啟 → 必須保留 2/10 配額與先前的分析全文，僅清除已作答的微決策按鈕區
+        val expectedHeadlineBeforeReopen = vm.uiState.value.structuredInsight!!.headline
+        val expectedBodyBeforeReopen = vm.uiState.value.structuredInsight!!.body
         vm.closeBubble()
         vm.onSpriteTapped(snap)
         advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.dailyGeneratedCount)
+        assertEquals(expectedHeadlineBeforeReopen, vm.uiState.value.structuredInsight?.headline)
+        assertEquals(expectedBodyBeforeReopen, vm.uiState.value.structuredInsight?.body)
+        assertTrue(vm.uiState.value.speechText.isNotBlank())
+        assertEquals(1, vm.uiState.value.structuredInsight?.followUpChips?.size)
         assertNull(vm.uiState.value.structuredInsight?.microDecision)
 
         // 5. 點擊追問晶片展開 What-If 房貸提前還本沙盒
@@ -358,7 +372,7 @@ class InteractiveAiEnginesTest {
         assertEquals(SpriteWhatIfMode.MORTGAGE_PREPAY, vm.uiState.value.activeWhatIfMode)
         assertTrue(vm.uiState.value.whatIfScenario is WhatIfScenario.MortgageExtraPrepayment)
 
-        // 6. Phase 3 缺口補齊回寫
+        // 6. Phase 3 缺口補齊回寫 → 絕不可清空今日語錄池，關閉重開後仍須保留 2/10 與分析全文，僅移除已作答的缺口提示
         var persistedLockInLoanId: String? = null
         var persistedLockInMonths: Int? = null
         val gap = SpriteGapFillPrompt(
@@ -380,12 +394,23 @@ class InteractiveAiEnginesTest {
         advanceUntilIdle()
         assertEquals("mort-castle", persistedLockInLoanId)
         assertEquals(24, persistedLockInMonths)
+        assertEquals(2, vm.uiState.value.dailyGeneratedCount)
+
+        vm.closeBubble()
+        vm.onSpriteTapped(snap)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.dailyGeneratedCount)
+        assertEquals(expectedHeadlineBeforeReopen, vm.uiState.value.structuredInsight?.headline)
+        assertEquals(expectedBodyBeforeReopen, vm.uiState.value.structuredInsight?.body)
+        assertNull(vm.uiState.value.structuredInsight?.microDecision)
+        assertNull(vm.uiState.value.structuredInsight?.gapFillPrompt)
 
         // 7. 一鍵重設 AI 學習歷程 → 清空所有紀錄與畫像
         var resetDone = false
         vm.resetAiLearning { resetDone = true }
         advanceUntilIdle()
         assertTrue(resetDone)
+        assertEquals(0, vm.uiState.value.dailyGeneratedCount)
         assertEquals(0, vm.uiState.value.coachProfile.totalInteractions)
         assertTrue(learningStore.loadLogs().isEmpty())
     }

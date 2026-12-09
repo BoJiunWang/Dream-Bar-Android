@@ -308,20 +308,23 @@ fun MicroDecisionCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val isDecisionLocked = selectedOptionKey != null
                 val selectedA = selectedOptionKey == decision.optionAKey
                 val selectedB = selectedOptionKey == decision.optionBKey
                 MicroDecisionOptionButton(
                     badgeText = "A",
                     label = decision.optionALabel,
                     selected = selectedA,
-                    onClick = { onSelectOption(true) },
+                    enabled = !isDecisionLocked || selectedA,
+                    onClick = { if (!isDecisionLocked) onSelectOption(true) },
                     testTag = "sprite_decision_option_a"
                 )
                 MicroDecisionOptionButton(
                     badgeText = "B",
                     label = decision.optionBLabel,
                     selected = selectedB,
-                    onClick = { onSelectOption(false) },
+                    enabled = !isDecisionLocked || selectedB,
+                    onClick = { if (!isDecisionLocked) onSelectOption(false) },
                     testTag = "sprite_decision_option_b"
                 )
             }
@@ -392,11 +395,13 @@ private fun MicroDecisionOptionButton(
     badgeText: String,
     label: String,
     selected: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     testTag: String
 ) {
     ExpressiveButton(
         onClick = onClick,
+        enabled = enabled,
         variant = if (selected) ExpressiveButtonVariant.FILLED else ExpressiveButtonVariant.TONAL,
         size = ExpressiveButtonSize.SMALL,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
