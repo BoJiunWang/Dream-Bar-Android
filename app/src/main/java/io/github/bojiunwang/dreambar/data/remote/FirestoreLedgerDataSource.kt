@@ -1,13 +1,13 @@
 package io.github.bojiunwang.dreambar.data.remote
 
 import android.content.Context
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.core.FirebaseStartupGuard
 import io.github.bojiunwang.dreambar.core.OperationType
 import io.github.bojiunwang.dreambar.core.handleFirestoreError
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
@@ -41,14 +41,27 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
         )
     )
 
-    private val auth = Firebase.auth
+    private val auth: FirebaseAuth?
+        get() = FirebaseStartupGuard.safeFirebaseAuth()
 
     private fun requireUserId(): String {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
         if (uid.isNullOrBlank()) {
             throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
         }
         return uid
+    }
+
+    companion object {
+        /**
+         * 啟動防呆工廠方法：若未配置 `google-services.json` 或 `FirebaseApp` 未就緒時回傳 `null`，
+         * 讓上層 `HybridLedgerRepository` 安全降級為純本機 Room 模式。
+         */
+        fun createOrNull(context: Context): FirestoreLedgerDataSource? {
+            val db = FirebaseStartupGuard.safeFirebaseFirestore(context, R.string.firestore_database_id)
+                ?: return null
+            return FirestoreLedgerDataSource(db)
+        }
     }
 
     private fun sanitizeDocId(rawId: String): String {
@@ -78,7 +91,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
@@ -108,7 +121,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
@@ -120,7 +133,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
      * 新增或局部更新分期文件（先確認文件存在與否，避免覆寫不可變的 createdAt）。
      */
     suspend fun upsertInstallment(item: InstallmentItem, isNewHint: Boolean = false): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/installments/${item.id}"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/installments/${item.id}"
         return try {
             val uid = requireUserId()
             val safeId = sanitizeDocId(item.id)
@@ -148,7 +161,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
     }
 
     suspend fun deleteInstallment(itemId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/installments/$itemId"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/installments/$itemId"
         return try {
             val uid = requireUserId()
             val safeId = sanitizeDocId(itemId)
@@ -166,7 +179,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
     }
 
     suspend fun upsertBankSetting(setting: BankSetting, isNewHint: Boolean = false): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/bankSettings/${setting.id}"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/bankSettings/${setting.id}"
         return try {
             val uid = requireUserId()
             val safeId = sanitizeDocId(setting.id)
@@ -194,7 +207,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
     }
 
     suspend fun deleteBankSetting(settingId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/bankSettings/$settingId"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/bankSettings/$settingId"
         return try {
             val uid = requireUserId()
             val safeId = sanitizeDocId(settingId)
@@ -233,7 +246,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
@@ -242,7 +255,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
     }
 
     suspend fun upsertMortgage(loan: MortgageLoan, isNewHint: Boolean = false): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/mortgages/${loan.id}"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/mortgages/${loan.id}"
         return try {
             val uid = requireUserId()
             val safeId = sanitizeDocId(loan.id)
@@ -270,7 +283,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
     }
 
     suspend fun deleteMortgage(loanId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/mortgages/$loanId"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/mortgages/$loanId"
         return try {
             val uid = requireUserId()
             val safeId = sanitizeDocId(loanId)
@@ -309,7 +322,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
                     throw error
@@ -343,7 +356,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
                         .firstOrNull()
                     if (firestoreError == null && error is CancellationException) throw error
                     val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.GET, path)
                     }
                     throw error
@@ -352,7 +365,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
     }
 
     suspend fun upsertAiInteractionLog(log: AiInteractionLog): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/aiInteractionLogs/${log.id}"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/aiInteractionLogs/${log.id}"
         return try {
             val uid = requireUserId()
             val safeId = sanitizeDocId(log.id)
@@ -370,7 +383,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
     }
 
     suspend fun upsertAiCoachProfile(profile: UserFinancialCoachProfile): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/aiCoachProfile/default"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/aiCoachProfile/default"
         return try {
             val uid = requireUserId()
             val docRef = db.collection("users").document(uid)
@@ -395,7 +408,7 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
      * 一鍵清除雲端所有 AI 互動學習日誌與蒸餾畫像（對應「重設 AI 學習歷程」功能）。
      */
     suspend fun resetAiLearningData(): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/aiInteractionLogs"
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/aiInteractionLogs"
         return try {
             val uid = requireUserId()
             val logsCol = db.collection("users").document(uid).collection("aiInteractionLogs")

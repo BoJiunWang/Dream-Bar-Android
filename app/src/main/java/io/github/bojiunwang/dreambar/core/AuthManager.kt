@@ -13,15 +13,14 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.auth
 import io.github.bojiunwang.dreambar.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 檔案層級：Core / 身分驗證適配層
@@ -56,7 +55,11 @@ object AuthManager {
         onAuthSuccess: () -> Unit,
         onUnauthenticated: () -> Unit
     ) {
-        if (Firebase.auth.currentUser != null) {
+        val auth = FirebaseStartupGuard.safeFirebaseAuth() ?: run {
+            onUnauthenticated()
+            return
+        }
+        if (auth.currentUser != null) {
             onAuthSuccess()
             return
         }
@@ -83,7 +86,7 @@ object AuthManager {
                     credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
                 ) {
                     val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                    Firebase.auth.signInWithCredential(
+                    auth.signInWithCredential(
                         GoogleAuthProvider.getCredential(token, null)
                     ).await()
                     onAuthSuccess()
@@ -107,6 +110,10 @@ object AuthManager {
         onAuthError: (String) -> Unit,
         onAuthCancelled: () -> Unit = {}
     ) {
+        val auth = FirebaseStartupGuard.safeFirebaseAuth() ?: run {
+            onAuthError("Firebase is not initialized; Google Sign-In is unavailable.")
+            return
+        }
         val clientId = try {
             context.getString(R.string.default_web_client_id)
         } catch (_: Exception) {
@@ -131,7 +138,7 @@ object AuthManager {
                     credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
                 ) {
                     val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                    Firebase.auth.signInWithCredential(
+                    auth.signInWithCredential(
                         GoogleAuthProvider.getCredential(token, null)
                     ).await()
                     onAuthSuccess()
@@ -160,13 +167,18 @@ object AuthManager {
     ) {
         scope.launch {
             withContext(NonCancellable) {
+                val auth = FirebaseStartupGuard.safeFirebaseAuth()
                 try {
                     beforeFirebaseSignOut()
-                    credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                    if (auth != null) {
+                        withTimeoutOrNull(3_000L) {
+                            credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                        }
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to clear credential state: ${e.message}")
                 } finally {
-                    Firebase.auth.signOut()
+                    auth?.signOut()
                     onSignOutComplete()
                 }
             }

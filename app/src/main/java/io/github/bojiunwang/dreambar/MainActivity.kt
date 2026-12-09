@@ -78,11 +78,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import io.github.bojiunwang.dreambar.core.AuthManager
 import io.github.bojiunwang.dreambar.core.CrashReporter
+import io.github.bojiunwang.dreambar.core.FirebaseStartupGuard
 import io.github.bojiunwang.dreambar.core.LocaleHelper
 import io.github.bojiunwang.dreambar.core.ThemeModeHelper
 import io.github.bojiunwang.dreambar.core.configureAppCheck
@@ -184,7 +183,7 @@ class MainActivity : ComponentActivity() {
         // 必須在任何 Firebase / Crashlytics / ViewModel / setContent 之前完成 App Check 初始化
         configureAppCheck(this, intent)
         configureMaterialYouSplashScreen()
-        CrashReporter.initialize()
+        CrashReporter.initialize(this)
         enableEdgeToEdge()
 
         setContent {
@@ -274,7 +273,7 @@ private fun InstallmentLedgerRoot(
     val preferencesRepository = remember(appContext) { PreferencesRepository(appContext) }
     val hybridRepository = remember(appContext) {
         val dao = LedgerDatabase.getInstance(appContext).ledgerDao()
-        val remote = FirestoreLedgerDataSource(appContext)
+        val remote = FirestoreLedgerDataSource.createOrNull(appContext)
         HybridLedgerRepository(dao = dao, remote = remote)
     }
 
@@ -303,15 +302,20 @@ private fun InstallmentLedgerRoot(
             .collect { ThemeModeHelper.applyThemeMode(appContext, it) }
     }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val firebaseAuth = remember(appContext) {
+        FirebaseStartupGuard.ensureFirebaseInitialized(appContext)
+        FirebaseStartupGuard.safeFirebaseAuth()
+    }
+    var currentUser by remember { mutableStateOf(firebaseAuth?.currentUser) }
     var isSigningIn by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    DisposableEffect(firebaseAuth) {
+        val auth = firebaseAuth ?: return@DisposableEffect onDispose {}
+        val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
+            currentUser = updatedAuth.currentUser
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        auth.addAuthStateListener(listener)
+        onDispose { auth.removeAuthStateListener(listener) }
     }
 
     LaunchedEffect(Unit) {
@@ -319,7 +323,7 @@ private fun InstallmentLedgerRoot(
             context = baseContext,
             credentialManager = credentialManager,
             scope = scope,
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+            onAuthSuccess = { currentUser = FirebaseStartupGuard.safeFirebaseAuth()?.currentUser },
             onUnauthenticated = { /* 保持訪客本地 SQLite 模式 */ }
         )
     }
@@ -392,7 +396,7 @@ private fun InstallmentLedgerRoot(
                         scope = scope,
                         onAuthSuccess = {
                             isSigningIn = false
-                            currentUser = Firebase.auth.currentUser
+                            currentUser = FirebaseStartupGuard.safeFirebaseAuth()?.currentUser
                         },
                         onAuthError = {
                             isSigningIn = false

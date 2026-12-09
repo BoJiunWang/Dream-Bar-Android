@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 新增詳細 AI 互動學習歷程（`AiInteractionLog` 與本地蒸餾 `UserFinancialCoachProfile`），支援 Room v3→v4 無損遷移、Firestore 雲端同步、`firebase-blueprint.json` Schema 定義與零信任安全規則，並於小精靈面板與工具箱設定頁提供「檢視與一鍵重設 AI 學習歷程」功能。
 - 新增 `InteractiveAiEnginesTest` 並擴充 `firestore.test.js` 規則測試，完整驗證本地精算、白名單別名校驗、PII 脫敏、人設快取、微決策蒸餾、缺口回寫、重設學習流程及 Firestore 安全規則。
 - 於 `LedgerUiFixesTest` 補齊分類統一與相容性單元／Robolectric UI 測試，驗證內建分類別名正規化、新增表單快選列連動與夢想清單卡片顯示現行分類名稱。
+- 新增 `FirebaseStartupGuard` 與 `FirebaseStartupGuardTest`，於缺少 `google-services.json` 或 `FirebaseApp` 未就緒時提供統一啟動防呆檢查。
 
 ### Changed
 - 將 `FirebaseDreamSpriteAdvisor` 與 `prompts/dream_sprite_prompt.json`（升級至 Schema v3 / `3.0.0`）改用 Firebase AI Logic **Structured Output（JSON Schema）**，結合單次會話短別名白名單（`I1`、`M1`）與上雲前備註 PII 脫敏，直接驅動 Compose 互動卡片且杜絕數學與 ID 幻覺。
@@ -21,8 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 調整工具箱「圓夢小精靈 AI 顧問」設定群組排序，將「GitHub Prompt 自動熱更新」移至該設定組最下方（位於「AI 陪跑學習歷程」區塊之後）。
 - 將新增／編輯夢想表單（`InstallmentFormDialog`）、夢想清單卡片（`LedgerScreen`）與總覽甜甜圈圖（`DashboardScreen`）的內建分類顯示全面改為透過 `stringResource(preset.labelRes)` 解析，與「工具箱 → 自訂夢想分類」共用 `strings.xml` 單一真相源。
 - 將 `LedgerViewModel.uiState.customCategories` 統一改以 `PreferencesRepository` 偏好清單為唯一來源，並於首次載入且尚未設定時一次性回填既有帳本自訂分類（`seedCustomCategoriesIfUnset`），確保設定頁新增或刪除自訂分類與新增表單即時連動且不覆寫已刪項目。
+- 精簡 `InstallmentModals` 預設快速選擇銀行清單（`DEFAULT_TW_BANKS`），移除「國泰世華」、「聯邦銀行」與「星展銀行」（保留「玉山銀行」、「中國信託」、「台新銀行」、「台北富邦」、「永豐銀行」）。
 
 ### Fixed
+- 修正缺少 `google-services.json` 或 `FirebaseApp` 尚未初始化時的冷啟動閃退風險：調整 `DreamBarApplication`、`CrashReporter`、`AppCheckConfig`、`AuthManager`、`FirestoreLedgerDataSource.createOrNull`、`HybridLedgerRepository`（`remote` 可選）與 `MainActivity`，在 Firebase 未就緒時安全降級為純本機 Room SQLite 訪客模式而不拋出 `IllegalStateException`。
 - 修正夢想清單、新增夢想表單與設定頁內建分類名稱不同步的問題（例如清單顯示「3C電子」、設定顯示「3C 逸品」）：將 `InstallmentCategory` 7 種內建分類標籤全面對齊 `strings.xml`（繁中／英文），並保留舊版別名（如「3C電子」、「家電家具」、「Electronics」等）與空白無感比對，確保既有資料無痛相容且不會重複建立內建分類。
 
 ## [1.0.4.5] - 2026-12-08
