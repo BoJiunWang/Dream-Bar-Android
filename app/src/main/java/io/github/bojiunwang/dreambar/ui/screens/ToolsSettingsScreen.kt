@@ -11,6 +11,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.selection.toggleable
@@ -298,77 +299,104 @@ fun ToolsSettingsScreen(
                     )
                 }
 
-                // 1-1. 銀行資訊與結帳／扣款日專屬設定卡片
+                // 1-1. 銀行資訊與結帳／扣款日專屬設定卡片（由夢想清單集中整合至工具箱管理）
                 item(key = "bank_settings_card") {
-                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ExpressiveSectionHeader(
-                        icon = Icons.Default.AccountBalance,
-                        title = stringResource(R.string.section_bank_settings),
-                        subtitle = stringResource(R.string.section_bank_settings_desc),
-                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    if (uiState.bankSettings.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.bank_empty_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    val configuredNames = remember(uiState.bankSettings) {
+                        uiState.bankSettings.map { it.bankName.trim().lowercase() }.toSet()
+                    }
+                    val unconfiguredBanks = remember(uiState.availableBanks, configuredNames) {
+                        uiState.availableBanks.filter { it.trim().lowercase() !in configuredNames }
+                    }
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.AccountBalance,
+                            title = stringResource(R.string.section_bank_settings),
+                            subtitle = stringResource(R.string.section_bank_settings_desc),
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer
                         )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            uiState.bankSettings.forEach { bank ->
-                                ExpressiveListRow(
-                                    headline = {
-                                        Text(
-                                            text = bank.bankName,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    },
-                                    supporting = {
-                                        Text(
-                                            text = stringResource(
-                                                R.string.bank_col_closing_due,
-                                                bank.statementClosingDay.toString(),
-                                                bank.paymentDueDay.toString()
-                                            ),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    },
-                                    trailing = {
-                                        ExpressiveInlineDeleteAction(
-                                            isConfirming = pendingDeleteBankId == bank.id,
-                                            onRequestDelete = { pendingDeleteBankId = bank.id },
-                                            onCancelDelete = { pendingDeleteBankId = null },
-                                            onConfirmDelete = {
-                                                pendingDeleteBankId = null
-                                                onDeleteBank(bank.id, bank.bankName)
-                                            },
-                                            deleteButtonTag = "tools_delete_bank_${bank.id}",
-                                            confirmButtonTag = "tools_confirm_delete_bank_${bank.id}"
-                                        )
-                                    }
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        if (uiState.bankSettings.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.bank_empty_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                uiState.bankSettings.forEach { bank ->
+                                    ExpressiveListRow(
+                                        modifier = Modifier.clickable(onClick = onManageBanksClick),
+                                        headline = {
+                                            Text(
+                                                text = bank.bankName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        supporting = {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.bank_col_closing_due,
+                                                    bank.statementClosingDay.toString(),
+                                                    bank.paymentDueDay.toString()
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        },
+                                        trailing = {
+                                            ExpressiveInlineDeleteAction(
+                                                isConfirming = pendingDeleteBankId == bank.id,
+                                                onRequestDelete = { pendingDeleteBankId = bank.id },
+                                                onCancelDelete = { pendingDeleteBankId = null },
+                                                onConfirmDelete = {
+                                                    pendingDeleteBankId = null
+                                                    onDeleteBank(bank.id, bank.bankName)
+                                                },
+                                                deleteButtonTag = "tools_delete_bank_${bank.id}",
+                                                confirmButtonTag = "tools_confirm_delete_bank_${bank.id}"
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (unconfiguredBanks.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ExpressiveSurfacePanel(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.bank_unconfigured_hint),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = unconfiguredBanks.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-                    ExpressiveButton(
-                        onClick = onManageBanksClick,
-                        variant = ExpressiveButtonVariant.TONAL,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("tools_manage_banks_btn")
-                    ) {
-                        Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.bank_manage_action))
+                        Spacer(modifier = Modifier.height(14.dp))
+                        ExpressiveButton(
+                            onClick = onManageBanksClick,
+                            variant = ExpressiveButtonVariant.TONAL,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tools_manage_banks_btn")
+                        ) {
+                            Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.bank_manage_action))
+                        }
                     }
-                }
                 }
 
                 // 1-2. 繳款提醒（WorkManager 09:00）與 .ics 行事曆匯出

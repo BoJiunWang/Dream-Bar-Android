@@ -773,7 +773,6 @@ private fun MainAppScaffold(
                                 onBankFilterChange = ledgerViewModel::updateSelectedBank,
                                 onStatusFilterChange = ledgerViewModel::updateStatusFilter,
                                 onSortChange = ledgerViewModel::updateSortOption,
-                                onManageBanksClick = { showBankSettings = true },
                                 onAdjustPeriod = ledgerViewModel::adjustRemainingPeriods,
                                 onEditItem = { item ->
                                     editingInstallment = item

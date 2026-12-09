@@ -3,13 +3,12 @@ package io.github.bojiunwang.dreambar.ui.screens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,10 +27,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreditCard
@@ -101,7 +98,7 @@ import java.util.Locale
  * 套用模式：Stateless List Screen + M3 Expressive Action Row & Connected Button Group
  *
  * 為什麼這樣設計（Why）：
- * - 頂部操作列提供「銀行設定」與附帶旋轉箭頭的「排序」選單，兼顧帳單日管理與清單檢視。
+ * - 頂部操作列聚焦於附帶旋轉箭頭的「排序」選單，銀行與帳單日設定已統一收斂至「工具箱（ToolsSettingsScreen）」管理，讓清單頁更專注於搜尋、篩選與檢視分期進度。
  * - 狀態篩選（4 個固定選項）用 Connected Button Group；銀行篩選數量不定，改用 FilterChip + FlowRow。
  * - 每筆分期卡片採 Tonal Surface 分層、端點停駐進度條、圓形形變微調按鈕與固定寬度原地確認刪除。
  */
@@ -114,7 +111,6 @@ fun LedgerScreen(
     onBankFilterChange: (String?) -> Unit,
     onStatusFilterChange: (LedgerStatusFilter) -> Unit,
     onSortChange: (LedgerSortOption) -> Unit,
-    onManageBanksClick: () -> Unit,
     onAdjustPeriod: (InstallmentItem, Int) -> Unit,
     onEditItem: (InstallmentItem) -> Unit,
     onShareItemCard: (InstallmentItem) -> Unit,
@@ -154,7 +150,7 @@ fun LedgerScreen(
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 64.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 獨立頁面標題 + 寬敞單行 M3 Expressive 操作列（銀行設定、排序）
+            // 獨立頁面操作列（排序選單；無分期項目時自動收合不留空白，銀行設定統一收納於工具箱）
             item(key = "ledger_header") {
                 val sortArrowRotation by animateFloatAsState(
                     targetValue = if (sortMenuExpanded) 180f else 0f,
@@ -162,39 +158,17 @@ fun LedgerScreen(
                     label = "ledger_sort_arrow"
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    CompatCapturedAnimatedVisibility(
+                        visible = uiState.installments.isNotEmpty(),
+                        enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                            expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                            shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec())
                     ) {
-                        ExpressiveButton(
-                            onClick = onManageBanksClick,
-                            variant = ExpressiveButtonVariant.OUTLINED,
-                            size = ExpressiveButtonSize.SMALL,
-                            hasStartIcon = true,
-                            modifier = Modifier.testTag("ledger_banks_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AccountBalance,
-                                contentDescription = null,
-                                modifier = Modifier.size(ExpressiveButtonSize.SMALL.iconSize())
-                            )
-                            Spacer(modifier = Modifier.width(ExpressiveButtonSize.SMALL.iconSpacing()))
-                            Text(
-                                text = stringResource(R.string.bank_settings_short),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-
-                        CompatCapturedAnimatedVisibility(
-                            visible = uiState.installments.isNotEmpty(),
-                            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                                expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()),
-                            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                                shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec())
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box {
                                 ExpressiveButton(

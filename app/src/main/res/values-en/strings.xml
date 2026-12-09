@@ -103,7 +103,7 @@
     <string name="field_billing_day">Payment Due Day (1–31)</string>
     <string name="field_purchase_date">Purchase Date</string>
     <string name="field_bank_schedule_synced">Bank schedule: Closes day %1$d · Due day %2$d (due day marks completion)</string>
-    <string name="field_bank_schedule_unconfigured">No bank schedule set yet — defaults to day %1$d due date (configure in Banks)</string>
+    <string name="field_bank_schedule_unconfigured">No bank schedule set yet — defaults to day %1$d due date (configure in Toolbox → Banks)</string>
     <string name="calc_initial_progress_summary">Auto-calculated progress: %1$d / %2$d paid (%3$d left)</string>
     <string name="calc_initial_progress_paid_off">Based on start &amp; due date: all %1$d periods complete 🎉</string>
     <string name="field_category">Category</string>
