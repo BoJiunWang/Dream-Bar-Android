@@ -43,12 +43,16 @@ import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
 import io.github.bojiunwang.dreambar.domain.model.WhatIfScenario
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -212,6 +216,16 @@ class DreamSpriteViewModel(
     private var lastShownPoolIndex: Int = -1
 
     /**
+     * 串列化所有「今日語錄池」的讀寫鎖，避免快速關閉／重開小精靈或作答微決策、缺口補齊時發生競態覆寫。
+     */
+    private val poolMutex = Mutex()
+    private var loadedPoolDateKey: String? = null
+    private var loadedPoolLangTag: String? = null
+    private val answeredDecisionDatesInSession = mutableSetOf<String>()
+    private val answeredDecisionKeysInSession = mutableSetOf<String>()
+    private val answeredGapKeysInSession = mutableSetOf<Pair<GapFillType, String>>()
+
+    /**
      * 點擊懸浮城堡小精靈：
      * - 泡泡已開啟 → 收合回待命。
      * - 泡泡關閉 → 展開互動面板、在本地即時掃描觸發點與學習畫像，並載入今日已保存語錄（不自動消耗 AI 次數）。
@@ -229,8 +243,40 @@ class DreamSpriteViewModel(
             val analysisBundle = DebtInsightTriggerEngine.analyze(snapshot)
             val coachProfile = runCatching { learningStore.loadProfile() }.getOrDefault(UserFinancialCoachProfile())
             val recentLogs = runCatching { learningStore.loadLogs().take(30) }.getOrDefault(emptyList())
-            val pool = poolStore.loadPool(dateKey = today, languageTag = langTag)
-            val existing = pool.whispers
+
+            val existing = poolMutex.withLock {
+                val loaded = runCatching {
+                    poolStore.loadPool(dateKey = today, languageTag = langTag).whispers
+                }.getOrDefault(emptyList())
+                if (loaded.isNotEmpty()) {
+                    loadedPoolDateKey = today
+                    loadedPoolLangTag = langTag
+                    loaded
+                } else if (
+                    loadedPoolDateKey == today &&
+                    loadedPoolLangTag.equals(langTag, ignoreCase = true) &&
+                    _uiState.value.dailyWhispers.isNotEmpty()
+                ) {
+                    // 防呆：同一天、同語系若記憶體已有今日分析但暫時讀空，立即回補持久化而不歸零為 0/10
+                    val preserved = _uiState.value.dailyWhispers
+                    withContext(NonCancellable) {
+                        runCatching {
+                            poolStore.savePool(
+                                DailySpritePool(
+                                    dateKey = today,
+                                    languageTag = langTag,
+                                    whispers = preserved
+                                )
+                            )
+                        }
+                    }
+                    preserved
+                } else {
+                    loadedPoolDateKey = today
+                    loadedPoolLangTag = langTag
+                    emptyList()
+                }
+            }
             val cachedStyles = existing.map { it.voiceStyle }.toSet()
 
             if (existing.isNotEmpty()) {
@@ -317,8 +363,14 @@ class DreamSpriteViewModel(
                 fallbackVoiceStyle = style
             )
 
-            val pool = poolStore.loadPool(dateKey = today, languageTag = langTag)
-            val existing = pool.whispers
+            val existing = poolMutex.withLock {
+                val loaded = runCatching {
+                    poolStore.loadPool(dateKey = today, languageTag = langTag).whispers
+                }.getOrDefault(emptyList())
+                loadedPoolDateKey = today
+                loadedPoolLangTag = langTag
+                loaded
+            }
             val cachedStyles = existing.map { it.voiceStyle }.toSet()
 
             // 優先尋找同人設＋同帳本指紋的今日快取（零重複 Token 消耗）
@@ -524,72 +576,71 @@ class DreamSpriteViewModel(
 
     /**
      * 點擊二選一微決策選項：
-     * 1. 當次展開期間立即顯示專屬回饋與學習提示，讓使用者完整閱讀；
-     * 2. 將本次決策（含今日日期標記）寫入學習歷程並重新蒸餾偏好畫像；
-     * 3. 同步將今日語錄快取池中的微決策標記為已完成（移除 `microDecision`），確保下次開啟小精靈時不再重複出現。
+     * 1. 若本次對話已做過決策，直接忽略重複點擊，避免同一題目被重複計入學習歷程；
+     * 2. 當次展開期間保留選中回饋讓使用者完整閱讀，同時只把快取池中的「微決策按鈕區塊（`microDecision`）」清空，
+     *    完整保留當日所有分析內容與 `X/10` 配額進度；
+     * 3. 使用 `NonCancellable + poolMutex` 優先將清理後的語錄池寫入持久化儲存，確保立刻關閉重開也能生效，
+     *    再同步將決策記錄寫入學習歷程並蒸餾偏好畫像。
      */
     fun onMicroDecisionSelected(
         decision: SpriteMicroDecision,
         isOptionA: Boolean
     ) {
+        // 防止同一次開啟泡泡內重複點擊 A/B 造成重複決策記錄
+        if (_uiState.value.selectedDecisionOptionKey != null) return
+
         val choiceKey = if (isOptionA) decision.optionAKey else decision.optionBKey
         val choiceLabel = if (isOptionA) decision.optionALabel else decision.optionBLabel
         val feedback = if (isOptionA) decision.optionAFeedback else decision.optionBFeedback
         val today = todayProvider()
+        val normalizedQuestionKey = decision.questionKey.trim()
 
+        answeredDecisionDatesInSession += today
+        if (normalizedQuestionKey.isNotEmpty()) {
+            answeredDecisionKeysInSession += normalizedQuestionKey
+        }
+
+        // 先於記憶體內同步移除今日快取清單中的 microDecision（保留目前畫面中的 structuredInsight 以顯示剛選中的回饋）
+        val cleanedInMemory = stripMicroDecisions(_uiState.value.dailyWhispers)
         _uiState.update {
             it.copy(
                 selectedDecisionOptionKey = choiceKey,
-                selectedDecisionFeedback = feedback
+                selectedDecisionFeedback = feedback,
+                dailyWhispers = cleanedInMemory
             )
         }
 
         viewModelScope.launch {
-            val (profile, logs) = appendInteractionAndDistill(
-                log = AiInteractionLog(
-                    id = newLogId(),
-                    type = AiInteractionType.MICRO_DECISION,
-                    triggerType = _uiState.value.analysisBundle?.triggers?.firstOrNull()?.type,
-                    questionKey = decision.questionKey,
-                    selectedOptionKey = choiceKey,
-                    selectedOptionLabel = choiceLabel,
-                    contextMetricsJson = """{"date":"$today"}"""
-                ),
-                fallbackVoiceStyle = _uiState.value.activeVoiceStyle
-            )
-
-            // 將今日快取語錄中已完成之微決策清除，確保關閉後下次開啟不再顯示微決策卡片（但不影響當前開啟畫面中的回饋閱讀）
-            val currentWhispers = _uiState.value.dailyWhispers
-            val cleanedWhispers = currentWhispers.map { whisper ->
-                val insight = whisper.structuredInsight
-                if (insight?.microDecision != null) {
-                    whisper.copy(structuredInsight = insight.copy(microDecision = null))
-                } else {
-                    whisper
-                }
+            // 第一時間以 NonCancellable + Mutex 寫回僅移除 microDecision 的語錄池，不等慢速雲端 I/O，
+            // 確保使用者馬上關閉再重開小精靈時，先前的分析與 X/10 進度完整保留，僅不再顯示微決策按鈕區。
+            val persistedCleaned = withContext(NonCancellable) {
+                updatePersistedDailyPoolLocked(
+                    today = today,
+                    fallbackWhispers = cleanedInMemory,
+                    transform = ::stripMicroDecisions
+                )
             }
-            if (cleanedWhispers != currentWhispers && cleanedWhispers.isNotEmpty()) {
-                val activeLangTag = listOf(AppLanguage.ZH_TW.tag, AppLanguage.EN.tag).firstOrNull { tag ->
-                    runCatching { poolStore.loadPool(today, tag).whispers.isNotEmpty() }.getOrDefault(false)
-                }
-                if (activeLangTag != null) {
-                    runCatching {
-                        poolStore.savePool(
-                            DailySpritePool(
-                                dateKey = today,
-                                languageTag = activeLangTag,
-                                whispers = cleanedWhispers
-                            )
-                        )
-                    }
-                }
+
+            val (profile, logs) = withContext(NonCancellable) {
+                appendInteractionAndDistill(
+                    log = AiInteractionLog(
+                        id = newLogId(),
+                        type = AiInteractionType.MICRO_DECISION,
+                        triggerType = _uiState.value.analysisBundle?.triggers?.firstOrNull()?.type,
+                        questionKey = decision.questionKey,
+                        selectedOptionKey = choiceKey,
+                        selectedOptionLabel = choiceLabel,
+                        contextMetricsJson = """{"date":"$today"}"""
+                    ),
+                    fallbackVoiceStyle = _uiState.value.activeVoiceStyle
+                )
             }
 
             _uiState.update {
                 it.copy(
                     coachProfile = profile,
                     recentLogs = logs,
-                    dailyWhispers = if (cleanedWhispers.isNotEmpty()) cleanedWhispers else it.dailyWhispers
+                    dailyWhispers = if (persistedCleaned.isNotEmpty()) persistedCleaned else it.dailyWhispers
                 )
             }
         }
@@ -705,8 +756,9 @@ class DreamSpriteViewModel(
 
     /**
      * Phase 3 主動反問補齊資料缺口：
-     * 使用者點選快速單選 Chip（例如房貸綁約期 0/3/5 年、或分期是否真 0 利率）後，
-     * 立刻透過回呼寫回 Room + Firestore，清除過期快取並記錄學習歷程。
+     * 使用者點選快速單選 Chip（例如房貸綁約期 0/2/3 年、或分期是否真 0 利率）後，
+     * 立刻透過回呼寫回 Room + Firestore，僅移除今日快取語錄中已補齊的該缺口提示卡片，
+     * 絕不清空今日已生成的分析內容與 `X/10` 配額進度。
      */
     fun onGapFillAnswered(
         gapPrompt: SpriteGapFillPrompt,
@@ -715,6 +767,7 @@ class DreamSpriteViewModel(
         onPersistInstallmentZeroApr: (itemId: String, isTrueZeroApr: Boolean, handlingFee: Long) -> Unit
     ) {
         val choiceLabel = gapPrompt.quickChoices.getOrNull(choiceIndex).orEmpty()
+        val today = todayProvider()
         val targetType = when (gapPrompt.gapType) {
             GapFillType.MORTGAGE_LOCK_IN -> {
                 val (months, penalty) = when (choiceIndex) {
@@ -733,28 +786,48 @@ class DreamSpriteViewModel(
             }
         }
 
-        // 立即從目前顯示的卡片隱藏已補齊的缺口卡片
+        val gapKey = gapPrompt.gapType to gapPrompt.targetRecordId
+        answeredGapKeysInSession += gapKey
+
+        // 立即從目前顯示的卡片與今日語錄清單隱藏已補齊的該筆缺口提示，完整保留所有歷史分析與配額計數
+        val cleanedInMemory = stripMatchingGapFill(_uiState.value.dailyWhispers, gapPrompt)
         _uiState.update { state ->
             state.copy(
-                structuredInsight = state.structuredInsight?.copy(gapFillPrompt = null)
+                structuredInsight = state.structuredInsight?.copy(gapFillPrompt = null),
+                dailyWhispers = cleanedInMemory
             )
         }
 
         viewModelScope.launch {
-            val (profile, logs) = appendInteractionAndDistill(
-                log = AiInteractionLog(
-                    id = newLogId(),
-                    type = AiInteractionType.GAP_FILLED,
-                    targetRecordType = targetType,
-                    targetRecordId = gapPrompt.targetRecordId,
-                    questionKey = gapPrompt.gapType.name,
-                    selectedOptionKey = "${gapPrompt.gapType.name}_$choiceIndex",
-                    selectedOptionLabel = choiceLabel.ifEmpty { "$choiceIndex" }
-                ),
-                fallbackVoiceStyle = _uiState.value.activeVoiceStyle
-            )
-            runCatching { poolStore.clearPool() }
-            _uiState.update { it.copy(coachProfile = profile, recentLogs = logs) }
+            // 僅更新已保存語錄池中的該筆 gapFillPrompt，絕不呼叫 clearPool() 導致重開變回 0/10
+            val persistedCleaned = withContext(NonCancellable) {
+                updatePersistedDailyPoolLocked(
+                    today = today,
+                    fallbackWhispers = cleanedInMemory
+                ) { whispers -> stripMatchingGapFill(whispers, gapPrompt) }
+            }
+
+            val (profile, logs) = withContext(NonCancellable) {
+                appendInteractionAndDistill(
+                    log = AiInteractionLog(
+                        id = newLogId(),
+                        type = AiInteractionType.GAP_FILLED,
+                        targetRecordType = targetType,
+                        targetRecordId = gapPrompt.targetRecordId,
+                        questionKey = gapPrompt.gapType.name,
+                        selectedOptionKey = "${gapPrompt.gapType.name}_$choiceIndex",
+                        selectedOptionLabel = choiceLabel.ifEmpty { "$choiceIndex" }
+                    ),
+                    fallbackVoiceStyle = _uiState.value.activeVoiceStyle
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    coachProfile = profile,
+                    recentLogs = logs,
+                    dailyWhispers = if (persistedCleaned.isNotEmpty()) persistedCleaned else it.dailyWhispers
+                )
+            }
         }
     }
 
@@ -764,8 +837,17 @@ class DreamSpriteViewModel(
     fun resetAiLearning(onComplete: () -> Unit = {}) {
         activeJob?.cancel()
         activeJob = viewModelScope.launch {
-            runCatching { learningStore.resetAllLearning() }
-            runCatching { poolStore.clearPool() }
+            withContext(NonCancellable) {
+                poolMutex.withLock {
+                    runCatching { learningStore.resetAllLearning() }
+                    runCatching { poolStore.clearPool() }
+                    loadedPoolDateKey = null
+                    loadedPoolLangTag = null
+                    answeredDecisionDatesInSession.clear()
+                    answeredDecisionKeysInSession.clear()
+                    answeredGapKeysInSession.clear()
+                }
+            }
             lastShownPoolIndex = -1
             _uiState.update { state ->
                 state.copy(
@@ -846,8 +928,14 @@ class DreamSpriteViewModel(
         val analysisBundle = DebtInsightTriggerEngine.analyze(snapshot)
         val coachProfile = runCatching { learningStore.loadProfile() }.getOrDefault(_uiState.value.coachProfile)
         val recentLogs = runCatching { learningStore.loadLogs().take(30) }.getOrDefault(_uiState.value.recentLogs)
-        val pool = poolStore.loadPool(dateKey = today, languageTag = langTag)
-        val existing = pool.whispers
+        val existing = poolMutex.withLock {
+            val loaded = runCatching {
+                poolStore.loadPool(dateKey = today, languageTag = langTag).whispers
+            }.getOrDefault(emptyList())
+            loadedPoolDateKey = today
+            loadedPoolLangTag = langTag
+            loaded
+        }
         val cachedStyles = existing.map { it.voiceStyle }.toSet()
 
         // 已達今日上限（預設 10 句，可由遠端 Prompt 檔調整）：直接從今日深度語錄池內輪播
@@ -911,8 +999,9 @@ class DreamSpriteViewModel(
             } else {
                 emptyList()
             }
-            val answeredToday = hasAnsweredMicroDecisionToday(recentLogs, today)
-            val answeredKeys = answeredDecisionKeys(recentLogs)
+            val answeredToday = hasAnsweredMicroDecisionToday(recentLogs, today) ||
+                today in answeredDecisionDatesInSession
+            val answeredKeys = answeredDecisionKeys(recentLogs) + answeredDecisionKeysInSession
             val effectiveSnapshot = snapshot.copy(
                 recentBibleRefs = if (snapshot.voiceStyle == SpriteVoiceStyle.BIBLE_WISDOM) {
                     existingBibleRefs
@@ -973,8 +1062,10 @@ class DreamSpriteViewModel(
             } else {
                 rawInsight
             }
-            val suppressDecision = answeredToday ||
-                (gapEnriched.microDecision?.questionKey?.trim() in answeredKeys)
+            val latestAnsweredToday = answeredToday || today in answeredDecisionDatesInSession
+            val latestAnsweredKeys = answeredKeys + answeredDecisionKeysInSession
+            val suppressDecision = latestAnsweredToday ||
+                (gapEnriched.microDecision?.questionKey?.trim() in latestAnsweredKeys)
             val enrichedInsight = if (suppressDecision && gapEnriched.microDecision != null) {
                 gapEnriched.copy(microDecision = null)
             } else {
@@ -989,14 +1080,26 @@ class DreamSpriteViewModel(
                 ledgerFingerprint = analysisBundle.ledgerFingerprint,
                 learningVersion = coachProfile.learningVersion
             )
-            val updatedList = (existing + newWhisper).take(dailyCap)
-            poolStore.savePool(
-                DailySpritePool(
-                    dateKey = today,
-                    languageTag = langTag,
-                    whispers = updatedList
-                )
-            )
+
+            // 使用 NonCancellable + Mutex 讀取最新語錄池再附加保存，避免在分析剛完成時關閉泡泡導致寫入中斷或覆蓋微決策清理結果
+            val updatedList = withContext(NonCancellable) {
+                poolMutex.withLock {
+                    val latestExisting = runCatching {
+                        poolStore.loadPool(dateKey = today, languageTag = langTag).whispers
+                    }.getOrDefault(existing).ifEmpty { existing }
+                    val mergedList = (latestExisting + newWhisper).take(dailyCap)
+                    poolStore.savePool(
+                        DailySpritePool(
+                            dateKey = today,
+                            languageTag = langTag,
+                            whispers = mergedList
+                        )
+                    )
+                    loadedPoolDateKey = today
+                    loadedPoolLangTag = langTag
+                    mergedList
+                }
+            }
 
             // AI 成功回覆後自動擷取本次引用到的聖經章節，滾動寫入跨日黑名單（最多 10 則）
             if (effectiveSnapshot.voiceStyle == SpriteVoiceStyle.BIBLE_WISDOM) {
@@ -1006,7 +1109,9 @@ class DreamSpriteViewModel(
                         existing = existingBibleRefs,
                         newlyExtracted = extractedRefs
                     )
-                    bibleVerseHistoryStore.saveRecentBibleRefs(merged)
+                    withContext(NonCancellable) {
+                        bibleVerseHistoryStore.saveRecentBibleRefs(merged)
+                    }
                 }
             }
             val newIndex = updatedList.lastIndex
@@ -1117,16 +1222,25 @@ class DreamSpriteViewModel(
         val safeIdx = index.coerceIn(0, whispers.lastIndex)
         val whisper = whispers[safeIdx]
         val today = todayProvider()
-        val answeredToday = hasAnsweredMicroDecisionToday(recentLogs, today)
-        val answeredKeys = answeredDecisionKeys(recentLogs)
+        val answeredToday = hasAnsweredMicroDecisionToday(recentLogs, today) ||
+            today in answeredDecisionDatesInSession
+        val answeredKeys = answeredDecisionKeys(recentLogs) + answeredDecisionKeysInSession
         val rawStructured = whisper.structuredInsight
-        val displayedStructured = if (
+        val decisionStripped = if (
             rawStructured?.microDecision != null &&
             (answeredToday || rawStructured.microDecision.questionKey.trim() in answeredKeys)
         ) {
             rawStructured.copy(microDecision = null)
         } else {
             rawStructured
+        }
+        val displayedStructured = if (
+            decisionStripped?.gapFillPrompt != null &&
+            (decisionStripped.gapFillPrompt.gapType to decisionStripped.gapFillPrompt.targetRecordId) in answeredGapKeysInSession
+        ) {
+            decisionStripped.copy(gapFillPrompt = null)
+        } else {
+            decisionStripped
         }
         lastShownPoolIndex = safeIdx
         _uiState.update {
@@ -1154,6 +1268,75 @@ class DreamSpriteViewModel(
             )
         }
     }
+
+    /**
+     * 在 `poolMutex` 鎖保護下，針對今日已保存的語錄池進行局部欄位清理（例如僅移除 `microDecision` 或已作答的 `gapFillPrompt`），
+     * 確保歷史分析全文、追問 Chips 與 `X/10` 每日配額完全保留而不被覆寫或歸零。
+     */
+    private suspend fun updatePersistedDailyPoolLocked(
+        today: String,
+        fallbackWhispers: List<DailySpriteWhisper>,
+        transform: (List<DailySpriteWhisper>) -> List<DailySpriteWhisper>
+    ): List<DailySpriteWhisper> = poolMutex.withLock {
+        val candidateTags = buildList {
+            loadedPoolLangTag?.let { add(it) }
+            AppLanguage.entries.forEach { lang ->
+                if (none { it.equals(lang.tag, ignoreCase = true) }) {
+                    add(lang.tag)
+                }
+            }
+        }
+        val persistedEntry = candidateTags.firstNotNullOfOrNull { tag ->
+            val pool = runCatching { poolStore.loadPool(today, tag) }.getOrNull()
+            if (pool != null && pool.whispers.isNotEmpty()) tag to pool.whispers else null
+        }
+
+        val targetLangTag = persistedEntry?.first ?: loadedPoolLangTag ?: AppLanguage.ZH_TW.tag
+        val sourceWhispers = persistedEntry?.second ?: fallbackWhispers
+        if (sourceWhispers.isEmpty()) return@withLock emptyList()
+
+        val cleaned = transform(sourceWhispers)
+        runCatching {
+            poolStore.savePool(
+                DailySpritePool(
+                    dateKey = today,
+                    languageTag = targetLangTag,
+                    whispers = cleaned
+                )
+            )
+            loadedPoolDateKey = today
+            loadedPoolLangTag = targetLangTag
+        }
+        cleaned
+    }
+
+    private fun stripMicroDecisions(whispers: List<DailySpriteWhisper>): List<DailySpriteWhisper> =
+        whispers.map { whisper ->
+            val insight = whisper.structuredInsight
+            if (insight?.microDecision != null) {
+                whisper.copy(structuredInsight = insight.copy(microDecision = null))
+            } else {
+                whisper
+            }
+        }
+
+    private fun stripMatchingGapFill(
+        whispers: List<DailySpriteWhisper>,
+        answeredPrompt: SpriteGapFillPrompt
+    ): List<DailySpriteWhisper> =
+        whispers.map { whisper ->
+            val insight = whisper.structuredInsight
+            val existingGap = insight?.gapFillPrompt
+            if (
+                existingGap != null &&
+                existingGap.gapType == answeredPrompt.gapType &&
+                existingGap.targetRecordId == answeredPrompt.targetRecordId
+            ) {
+                whisper.copy(structuredInsight = insight.copy(gapFillPrompt = null))
+            } else {
+                whisper
+            }
+        }
 
     private fun handleFailure(
         errorMsg: String,
