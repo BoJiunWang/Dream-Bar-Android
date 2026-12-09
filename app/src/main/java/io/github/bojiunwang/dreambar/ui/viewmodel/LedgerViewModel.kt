@@ -750,7 +750,8 @@ class LedgerViewModel(
     }
 
     /**
-     * 一鍵重設 AI 陪跑學習歷程：清除本地 Room 與雲端 Firestore 互動紀錄／畫像，並重置今日語錄快取。
+     * 一鍵重設 AI 陪跑學習歷程：清除本地 Room 與雲端 Firestore 互動紀錄／畫像，
+     * 同時完整保留今日已使用的分析次數與語錄池，避免重設學習導致當日配額歸零。
      */
     fun resetAiLearning(onComplete: () -> Unit = {}) {
         viewModelScope.launch {
@@ -759,7 +760,6 @@ class LedgerViewModel(
                 CrashReporter.recordNonFatal("ResetAiLearning", it)
                 _syncError.value = it.localizedMessage
             }
-            preferencesRepository.clearPool()
             onComplete()
         }
     }
