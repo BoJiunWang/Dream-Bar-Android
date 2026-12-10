@@ -6,6 +6,7 @@ import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -121,12 +122,17 @@ import io.github.bojiunwang.dreambar.ui.screens.ToolsSettingsScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.viewmodel.DreamSpriteViewModel
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerViewModel
+import io.github.bojiunwang.dreambar.widget.DreamDashboardWidgetUpdater
+import io.github.bojiunwang.dreambar.widget.DreamWidgetIntentContract
+import io.github.bojiunwang.dreambar.widget.DreamWidgetLaunchAction
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 檔案層級：Presentation / 應用程式主入口（MainActivity - M3 Expressive 版本）
@@ -172,6 +178,8 @@ class MainActivity : ComponentActivity() {
     @Volatile
     private var isInitialPreferencesReady = false
 
+    private val pendingWidgetActionState = mutableStateOf<Pair<Long, DreamWidgetLaunchAction>?>(null)
+
     override fun attachBaseContext(newBase: Context) {
         val savedLanguage = LocaleHelper.getSavedLanguage(newBase)
         super.attachBaseContext(LocaleHelper.wrapContext(newBase, savedLanguage))
@@ -185,12 +193,26 @@ class MainActivity : ComponentActivity() {
         configureMaterialYouSplashScreen()
         CrashReporter.initialize(this)
         enableEdgeToEdge()
+        captureWidgetIntentAction(intent)
 
         setContent {
             InstallmentLedgerRoot(
+                pendingWidgetAction = pendingWidgetActionState.value,
+                onWidgetActionConsumed = { pendingWidgetActionState.value = null },
                 onInitialPreferencesReady = { isInitialPreferencesReady = true }
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureWidgetIntentAction(intent)
+    }
+
+    private fun captureWidgetIntentAction(intent: Intent?) {
+        val action = DreamWidgetIntentContract.parseAction(intent) ?: return
+        pendingWidgetActionState.value = SystemClock.elapsedRealtimeNanos() to action
     }
 
     /**
@@ -263,6 +285,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun InstallmentLedgerRoot(
+    pendingWidgetAction: Pair<Long, DreamWidgetLaunchAction>? = null,
+    onWidgetActionConsumed: () -> Unit = {},
     onInitialPreferencesReady: () -> Unit = {}
 ) {
     val baseContext = LocalContext.current
@@ -388,6 +412,8 @@ private fun InstallmentLedgerRoot(
                 userEmail = currentUser?.email,
                 userName = currentUser?.displayName,
                 isSigningIn = isSigningIn,
+                pendingWidgetAction = pendingWidgetAction,
+                onWidgetActionConsumed = onWidgetActionConsumed,
                 onGoogleSignInClick = {
                     isSigningIn = true
                     AuthManager.onGoogleSignInClicked(
@@ -437,6 +463,8 @@ private fun MainAppScaffold(
     userEmail: String?,
     userName: String?,
     isSigningIn: Boolean,
+    pendingWidgetAction: Pair<Long, DreamWidgetLaunchAction>?,
+    onWidgetActionConsumed: () -> Unit,
     onGoogleSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     onLanguageApplied: (AppLanguage) -> Unit
@@ -585,6 +613,35 @@ private fun MainAppScaffold(
         delay(250L)
         pendingPostCelebrationToast = null
         snackbarHostState.showSnackbar(pendingMsg)
+    }
+
+    LaunchedEffect(pendingWidgetAction) {
+        val action = pendingWidgetAction?.second ?: return@LaunchedEffect
+        when (action) {
+            DreamWidgetLaunchAction.OPEN_DASHBOARD -> {
+                currentDestination = AppDestination.DASHBOARD
+            }
+            DreamWidgetLaunchAction.QUICK_ADD_INSTALLMENT -> {
+                currentDestination = AppDestination.DASHBOARD
+                editingInstallment = null
+                showInstallmentForm = true
+            }
+        }
+        onWidgetActionConsumed()
+    }
+
+    // 帳本、銀行設定、房貸、語言或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
+    LaunchedEffect(
+        uiState.installments,
+        uiState.bankSettings,
+        uiState.mortgages,
+        preferences.language,
+        userEmail
+    ) {
+        delay(250L)
+        withContext(Dispatchers.IO) {
+            DreamDashboardWidgetUpdater.updateAll(context.applicationContext)
+        }
     }
 
     LaunchedEffect(uiState.syncError) {

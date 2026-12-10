@@ -26,6 +26,7 @@ import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
+import io.github.bojiunwang.dreambar.widget.DreamWidgetDisplayConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -70,6 +71,7 @@ class PreferencesRepository(private val context: Context) :
         val CUSTOM_SPRITE_STYLE_NOTE = stringPreferencesKey("custom_sprite_style_note")
         val SPRITE_DAILY_POOL_JSON = stringPreferencesKey("sprite_daily_pool_json")
         val SPRITE_USED_BIBLE_VERSES_JSON = stringPreferencesKey("sprite_used_bible_verses_json")
+        val WIDGET_DEFAULT_CONFIG_JSON = stringPreferencesKey("widget_default_config_json")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -386,6 +388,27 @@ class PreferencesRepository(private val context: Context) :
         }.toString()
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.SPRITE_USED_BIBLE_VERSES_JSON] = encoded
+        }
+    }
+
+    /**
+     * 讀取桌面小工具的預設顯示設定模板（供新增小工具繼承與工具箱設定頁使用）。
+     */
+    suspend fun loadDefaultWidgetConfig(): DreamWidgetDisplayConfig {
+        val raw = try {
+            context.appPreferencesDataStore.data.first()[Keys.WIDGET_DEFAULT_CONFIG_JSON]
+        } catch (_: Throwable) {
+            null
+        }
+        return DreamWidgetDisplayConfig.fromJsonString(raw)
+    }
+
+    /**
+     * 儲存桌面小工具的預設顯示設定模板。
+     */
+    suspend fun saveDefaultWidgetConfig(config: DreamWidgetDisplayConfig) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.WIDGET_DEFAULT_CONFIG_JSON] = config.ensureAtLeastOneSectionEnabled().toJsonString()
         }
     }
 

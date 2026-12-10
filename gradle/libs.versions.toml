@@ -101,6 +101,8 @@ androidx-credentials = { group = "androidx.credentials", name = "credentials", v
 androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workRuntimeKtx" }
+androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version = "1.2.0" }
+androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version = "1.2.0" }
 
 
 [plugins]

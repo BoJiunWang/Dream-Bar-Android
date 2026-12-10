@@ -1,0 +1,205 @@
+package io.github.bojiunwang.dreambar.widget
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.Immutable
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import io.github.bojiunwang.dreambar.MainActivity
+import org.json.JSONObject
+
+/**
+ * 檔案層級：Widget / 桌面小工具領域狀態與 Deep Link 契約層
+ * 套用模式：Value Object + Command Intent Contract + Per-Widget Preferences Adapter
+ * 原生 API：Jetpack DataStore Preferences、Android Intent Deep Link
+ *
+ * 為什麼這樣設計（Why）：
+ * 1. `DreamWidgetDisplayConfig` 將每張桌面小工具可自訂的顯示模組封裝成不可變資料物件，
+ *    並內建 `ensureAtLeastOneSectionEnabled()` 防呆，避免使用者關光所有區塊造成空白卡片。
+ * 2. 同時提供 JSON 序列化（供工具箱預設模板持久化）與 Glance Preferences 轉換（供每張小工具依 GlanceId 獨立設定），
+ *    讓使用者可在桌面擺放多張不同用途的夢想儀表板小工具而互不干擾。
+ */
+@Immutable
+data class DreamWidgetDisplayConfig(
+    val showMonthlyDue: Boolean = true,
+    val showRemainingDebt: Boolean = true,
+    val showProgressBar: Boolean = true,
+    val showEstimatedPayoff: Boolean = true,
+    val showNextMonthFreed: Boolean = false,
+    val showBankSummary: Boolean = true,
+    val includeMortgages: Boolean = false,
+    val showQuickActions: Boolean = true
+) {
+    /**
+     * 計算目前已啟用的主要內容區塊數（不含口徑開關與頂部快捷鈕），
+     * 用於設定畫面防止使用者關閉最後一個顯示項目。
+     */
+    val enabledContentSectionCount: Int
+        get() = listOf(
+            showMonthlyDue,
+            showRemainingDebt,
+            showProgressBar,
+            showEstimatedPayoff,
+            showNextMonthFreed,
+            showBankSummary
+        ).count { it }
+
+    /**
+     * 確保至少保留一個主要內容區塊開啟；若全部關閉則自動回啟「本月應繳」。
+     */
+    fun ensureAtLeastOneSectionEnabled(): DreamWidgetDisplayConfig =
+        if (enabledContentSectionCount == 0) copy(showMonthlyDue = true) else this
+
+    fun toJsonString(): String = JSONObject().apply {
+        put("showMonthlyDue", showMonthlyDue)
+        put("showRemainingDebt", showRemainingDebt)
+        put("showProgressBar", showProgressBar)
+        put("showEstimatedPayoff", showEstimatedPayoff)
+        put("showNextMonthFreed", showNextMonthFreed)
+        put("showBankSummary", showBankSummary)
+        put("includeMortgages", includeMortgages)
+        put("showQuickActions", showQuickActions)
+    }.toString()
+
+    companion object {
+        val DEFAULT = DreamWidgetDisplayConfig()
+
+        fun fromJsonString(raw: String?): DreamWidgetDisplayConfig {
+            if (raw.isNullOrBlank()) return DEFAULT
+            return try {
+                val obj = JSONObject(raw)
+                DreamWidgetDisplayConfig(
+                    showMonthlyDue = obj.optBoolean("showMonthlyDue", true),
+                    showRemainingDebt = obj.optBoolean("showRemainingDebt", true),
+                    showProgressBar = obj.optBoolean("showProgressBar", true),
+                    showEstimatedPayoff = obj.optBoolean("showEstimatedPayoff", true),
+                    showNextMonthFreed = obj.optBoolean("showNextMonthFreed", false),
+                    showBankSummary = obj.optBoolean("showBankSummary", true),
+                    includeMortgages = obj.optBoolean("includeMortgages", false),
+                    showQuickActions = obj.optBoolean("showQuickActions", true)
+                ).ensureAtLeastOneSectionEnabled()
+            } catch (_: Throwable) {
+                DEFAULT
+            }
+        }
+    }
+}
+
+/**
+ * 儲存於各別 GlanceId 的 Preferences Key 定義：
+ * 額外保存 `CONFIG_INITIALIZED` 以分辨「剛新增尚未自訂（繼承工具箱預設模板）」與「已由使用者獨立客製」的小工具。
+ */
+object DreamWidgetStateKeys {
+    val CONFIG_INITIALIZED = booleanPreferencesKey("dream_widget_config_initialized")
+    val SHOW_MONTHLY_DUE = booleanPreferencesKey("dream_widget_show_monthly_due")
+    val SHOW_REMAINING_DEBT = booleanPreferencesKey("dream_widget_show_remaining_debt")
+    val SHOW_PROGRESS_BAR = booleanPreferencesKey("dream_widget_show_progress_bar")
+    val SHOW_ESTIMATED_PAYOFF = booleanPreferencesKey("dream_widget_show_estimated_payoff")
+    val SHOW_NEXT_MONTH_FREED = booleanPreferencesKey("dream_widget_show_next_month_freed")
+    val SHOW_BANK_SUMMARY = booleanPreferencesKey("dream_widget_show_bank_summary")
+    val INCLUDE_MORTGAGES = booleanPreferencesKey("dream_widget_include_mortgages")
+    val SHOW_QUICK_ACTIONS = booleanPreferencesKey("dream_widget_show_quick_actions")
+    val REFRESH_REVISION = longPreferencesKey("dream_widget_refresh_revision")
+
+    fun readDisplayConfig(
+        prefs: Preferences,
+        fallbackDefault: DreamWidgetDisplayConfig
+    ): DreamWidgetDisplayConfig {
+        if (prefs[CONFIG_INITIALIZED] != true) {
+            return fallbackDefault.ensureAtLeastOneSectionEnabled()
+        }
+        return DreamWidgetDisplayConfig(
+            showMonthlyDue = prefs[SHOW_MONTHLY_DUE] ?: fallbackDefault.showMonthlyDue,
+            showRemainingDebt = prefs[SHOW_REMAINING_DEBT] ?: fallbackDefault.showRemainingDebt,
+            showProgressBar = prefs[SHOW_PROGRESS_BAR] ?: fallbackDefault.showProgressBar,
+            showEstimatedPayoff = prefs[SHOW_ESTIMATED_PAYOFF] ?: fallbackDefault.showEstimatedPayoff,
+            showNextMonthFreed = prefs[SHOW_NEXT_MONTH_FREED] ?: fallbackDefault.showNextMonthFreed,
+            showBankSummary = prefs[SHOW_BANK_SUMMARY] ?: fallbackDefault.showBankSummary,
+            includeMortgages = prefs[INCLUDE_MORTGAGES] ?: fallbackDefault.includeMortgages,
+            showQuickActions = prefs[SHOW_QUICK_ACTIONS] ?: fallbackDefault.showQuickActions
+        ).ensureAtLeastOneSectionEnabled()
+    }
+
+    fun writeDisplayConfig(
+        prefs: MutablePreferences,
+        config: DreamWidgetDisplayConfig
+    ) {
+        val safe = config.ensureAtLeastOneSectionEnabled()
+        prefs[CONFIG_INITIALIZED] = true
+        prefs[SHOW_MONTHLY_DUE] = safe.showMonthlyDue
+        prefs[SHOW_REMAINING_DEBT] = safe.showRemainingDebt
+        prefs[SHOW_PROGRESS_BAR] = safe.showProgressBar
+        prefs[SHOW_ESTIMATED_PAYOFF] = safe.showEstimatedPayoff
+        prefs[SHOW_NEXT_MONTH_FREED] = safe.showNextMonthFreed
+        prefs[SHOW_BANK_SUMMARY] = safe.showBankSummary
+        prefs[INCLUDE_MORTGAGES] = safe.includeMortgages
+        prefs[SHOW_QUICK_ACTIONS] = safe.showQuickActions
+        prefs[REFRESH_REVISION] = System.currentTimeMillis()
+    }
+}
+
+@Immutable
+data class DreamWidgetBankItem(
+    val bankName: String,
+    val paymentDueDay: Int?,
+    val monthlyDue: Long,
+    val remainingTotal: Long,
+    val activeCount: Int
+)
+
+@Immutable
+data class DreamWidgetSnapshot(
+    val monthlyDueTotal: Long = 0L,
+    val remainingDebtTotal: Long = 0L,
+    val overallProgress: Float = 0f,
+    val estimatedPayoffMonth: String? = null,
+    val nextMonthFreedAmount: Long = 0L,
+    val activeCount: Int = 0,
+    val paidOffCount: Int = 0,
+    val upcomingBanks: List<DreamWidgetBankItem> = emptyList(),
+    val hasAnyRecord: Boolean = false,
+    val isAllPaidOff: Boolean = false,
+    val updatedTimeText: String = ""
+)
+
+/**
+ * 桌面小工具啟動主 App 的 Deep Link Intent 契約。
+ */
+enum class DreamWidgetLaunchAction {
+    OPEN_DASHBOARD,
+    QUICK_ADD_INSTALLMENT
+}
+
+object DreamWidgetIntentContract {
+    const val EXTRA_WIDGET_ACTION = "io.github.bojiunwang.dreambar.EXTRA_WIDGET_ACTION"
+    const val ACTION_VALUE_DASHBOARD = "open_dashboard"
+    const val ACTION_VALUE_QUICK_ADD = "quick_add_installment"
+
+    fun createDashboardIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            action = "io.github.bojiunwang.dreambar.action.WIDGET_DASHBOARD"
+            putExtra(EXTRA_WIDGET_ACTION, ACTION_VALUE_DASHBOARD)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
+    fun createQuickAddIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            action = "io.github.bojiunwang.dreambar.action.WIDGET_QUICK_ADD"
+            putExtra(EXTRA_WIDGET_ACTION, ACTION_VALUE_QUICK_ADD)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
+    fun parseAction(intent: Intent?): DreamWidgetLaunchAction? {
+        return when (intent?.getStringExtra(EXTRA_WIDGET_ACTION)) {
+            ACTION_VALUE_DASHBOARD -> DreamWidgetLaunchAction.OPEN_DASHBOARD
+            ACTION_VALUE_QUICK_ADD -> DreamWidgetLaunchAction.QUICK_ADD_INSTALLMENT
+            else -> null
+        }
+    }
+}
