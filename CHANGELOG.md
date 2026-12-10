@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-10
+
 ### Added
 - 新增「夢想儀表板」Android 桌面小工具（Jetpack Glance 1.2）：支援 2×2／4×2／4×4 三段自適應縮放與 Material You 系統動態配色（深淺模式自動同步），提供本月應繳、剩餘總欠款、總清償進度條、預估繳清月份、下月釋放金額與近期銀行帳單摘要；點擊卡片直達夢想儀表板並內建「即時重新整理」與「快速記一筆」快捷鈕。
 - 支援每張桌面小工具獨立自訂顯示項目（`DreamWidgetConfigActivity`，支援長按小工具原生 `reconfigurable|configuration_optional` 編輯與 2×2／4×2／4×4 即時預覽，含至少保留 1 項防呆與併入築巢房貸切換），並於工具箱外觀設定新增「自訂預設顯示項目」與「一鍵釘選至桌面」卡片；新增 `DreamDashboardWidgetTest` 完整驗證。
