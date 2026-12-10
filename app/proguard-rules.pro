@@ -27,3 +27,9 @@
     <fields>;
     <methods>;
 }
+
+# 保留 Jetpack Glance ActionCallback 無參建構子（RunCallbackAction 反射實例化必備）
+-keep class * implements androidx.glance.appwidget.action.ActionCallback {
+    public <init>();
+}
+-keep class io.github.bojiunwang.dreambar.widget.** { *; }

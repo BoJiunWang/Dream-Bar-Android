@@ -22,6 +22,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -29,6 +30,30 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 夢想儀表板桌面小工具設定畫面（長按小工具編輯與工具箱預設模板共用） -->
+        <activity
+            android:name=".widget.DreamWidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/widget_config_title"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- 夢想儀表板 Jetpack Glance 桌面小工具 Receiver -->
+        <receiver
+            android:name=".widget.DreamDashboardWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_dashboard_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/dream_dashboard_widget_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

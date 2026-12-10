@@ -52,12 +52,14 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -124,6 +126,8 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveTextField
 import io.github.bojiunwang.dreambar.ui.components.spriteVoiceStyleLabelRes
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
+import io.github.bojiunwang.dreambar.widget.DreamDashboardWidgetUpdater
+import io.github.bojiunwang.dreambar.widget.DreamWidgetConfigActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1242,6 +1246,84 @@ fun ToolsSettingsScreen(
                         }
                     }
                 }
+                }
+
+                // 3-2. 夢想儀表板桌面小工具（自訂預設顯示項目與一鍵釘選至主畫面）
+                item(key = "home_widget_card") {
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.Widgets,
+                            title = stringResource(R.string.widget_tools_card_title),
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.widget_tools_card_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ExpressiveButton(
+                                onClick = {
+                                    context.startActivity(
+                                        DreamWidgetConfigActivity.createTemplateModeIntent(context)
+                                    )
+                                },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("widget_customize_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.Widgets,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.widget_tools_customize_btn),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            ExpressiveButton(
+                                onClick = {
+                                    scope.launch {
+                                        val pinned = DreamDashboardWidgetUpdater.requestPinWidget(context)
+                                        onShowMessage(
+                                            context.getString(
+                                                if (pinned) R.string.widget_pin_requested
+                                                else R.string.widget_pin_unsupported
+                                            )
+                                        )
+                                    }
+                                },
+                                variant = ExpressiveButtonVariant.FILLED,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("widget_pin_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.PushPin,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.widget_pin_to_home_btn),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

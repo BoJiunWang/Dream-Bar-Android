@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 新增「夢想儀表板」Android 桌面小工具（Jetpack Glance 1.2）：支援 2×2／4×2／4×4 三段自適應縮放與 Material You 系統動態配色（深淺模式自動同步），提供本月應繳、剩餘總欠款、總清償進度條、預估繳清月份、下月釋放金額與近期銀行帳單摘要；點擊卡片直達夢想儀表板並內建「即時重新整理」與「快速記一筆」快捷鈕。
+- 支援每張桌面小工具獨立自訂顯示項目（`DreamWidgetConfigActivity`，支援長按小工具原生 `reconfigurable|configuration_optional` 編輯與 2×2／4×2／4×4 即時預覽，含至少保留 1 項防呆與併入築巢房貸切換），並於工具箱外觀設定新增「自訂預設顯示項目」與「一鍵釘選至桌面」卡片；新增 `DreamDashboardWidgetTest` 完整驗證。
+
 ### Changed
 - 完整支援系統動態主題色（Material You）於啟動畫面與通知圖示：將 `values/colors.xml` 與 `values-night/colors.xml` 的啟動畫面底色、圓形光暈、卡片與進度條全面對應至 Android 14+ 原生 `@android:color/system_*` 語意動態色（新增 `splash_icon_bar_accent` 確保第三段進度條於深淺動態色下皆維持高對比），並將 `NotificationHelper` 通知小圖示強調色改為同步讀取 `R.color.splash_icon_primary`，與既有的桌面 `<monochrome>` 主題圖示保持一致；新增 `ThemedIconAndSplashColorsTest` 驗證深淺模式動態色解析與主題圖示圖層。
+- 統一桌面小工具標題、小工具選擇器預覽與系統通知小圖示（`ic_stat_ledger.xml`）為與 App 桌面圖示一致的品牌剪影（斜角分期卡片、磁條、三段遞升圓角進度條與右上角四角星芒），並將小工具設定頁操作按鈕調整為標準 `SMALL` 尺寸以符合整體視覺比例。
 
 ### Fixed
 - 修正執行「重設 AI 學習歷程」時一併清空當日語錄快取池與使用次數（歸零為 `0/10`）的問題：移除 `LedgerViewModel.resetAiLearning` 與 `DreamSpriteViewModel.resetAiLearning` 的清池呼叫，改為僅清除本地與雲端的 AI 互動學習紀錄及偏好畫像，完整保留當日已使用次數與歷史分析。
