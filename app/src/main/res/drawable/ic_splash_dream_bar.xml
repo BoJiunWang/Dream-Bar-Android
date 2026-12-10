@@ -55,14 +55,14 @@
                 android:pathData="M136,152 L156,152 C158.21,152 160,153.79 160,156 L160,162 C160,164.21 158.21,166 156,166 L136,166 C133.79,166 132,164.21 132,162 L132,156 C132,153.79 133.79,152 136,152 Z" />
         </group>
 
-        <!-- 第 3 格分期點綴方塊（赤陶強調色） -->
+        <!-- 第 3 格分期點綴方塊（系統動態第三容器色，確保在卡片主色上於深淺模式皆維持高對比） -->
         <group
             android:name="bar_block_3"
             android:pivotX="162"
             android:pivotY="159"
             android:scaleX="0">
             <path
-                android:fillColor="@color/splash_icon_accent"
+                android:fillColor="@color/splash_icon_bar_accent"
                 android:pathData="M166,152 L182,152 C184.21,152 186,153.79 186,156 L186,162 C186,164.21 184.21,166 182,166 L166,166 C163.79,166 162,164.21 162,162 L162,156 C162,153.79 163.79,152 166,152 Z" />
         </group>
     </group>

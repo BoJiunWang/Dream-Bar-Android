@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="splash_background">#F3F2EC</color>
-    <color name="splash_icon_background">#D6E79E</color>
-    <color name="splash_icon_primary">#525E28</color>
-    <color name="splash_icon_on_primary">#F3F2EC</color>
-    <color name="splash_icon_accent">#8E4A2A</color>
-    <color name="splash_icon_track">#B8CB7E</color>
+    <!-- Android 14+ 原生 Material You 動態語意色：啟動畫面底色、圖示光暈、卡片與進度條自動跟隨系統桌布主題色 -->
+    <color name="splash_background">@android:color/system_surface_light</color>
+    <color name="splash_icon_background">@android:color/system_primary_container_light</color>
+    <color name="splash_icon_primary">@android:color/system_primary_light</color>
+    <color name="splash_icon_on_primary">@android:color/system_on_primary_light</color>
+    <color name="splash_icon_accent">@android:color/system_tertiary_light</color>
+    <color name="splash_icon_bar_accent">@android:color/system_tertiary_container_light</color>
+    <color name="splash_icon_track">@android:color/system_accent1_300</color>
 </resources>
