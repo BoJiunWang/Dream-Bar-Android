@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- 完整支援系統動態主題色（Material You）於啟動畫面與通知圖示：將 `values/colors.xml` 與 `values-night/colors.xml` 的啟動畫面底色、圓形光暈、卡片與進度條全面對應至 Android 14+ 原生 `@android:color/system_*` 語意動態色（新增 `splash_icon_bar_accent` 確保第三段進度條於深淺動態色下皆維持高對比），並將 `NotificationHelper` 通知小圖示強調色改為同步讀取 `R.color.splash_icon_primary`，與既有的桌面 `<monochrome>` 主題圖示保持一致；新增 `ThemedIconAndSplashColorsTest` 驗證深淺模式動態色解析與主題圖示圖層。
+
 ### Fixed
 - 修正執行「重設 AI 學習歷程」時一併清空當日語錄快取池與使用次數（歸零為 `0/10`）的問題：移除 `LedgerViewModel.resetAiLearning` 與 `DreamSpriteViewModel.resetAiLearning` 的清池呼叫，改為僅清除本地與雲端的 AI 互動學習紀錄及偏好畫像，完整保留當日已使用次數與歷史分析。
 
