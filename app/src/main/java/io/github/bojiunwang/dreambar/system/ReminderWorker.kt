@@ -65,6 +65,20 @@ object NotificationHelper {
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
 
+    private const val FALLBACK_ACCENT_COLOR = 0xFF525E28.toInt()
+
+    /**
+     * 解析通知小圖示的強調色：
+     * 優先讀取對齊 Material You 系統動態主題色的 `R.color.splash_icon_primary`
+     *（依深淺模式自動對應 `system_primary_light` / `system_primary_dark`），
+     * 確保通知列圖示與桌面主題圖示、啟動畫面圖示維持一致的系統主題色彩。
+     */
+    internal fun resolveNotificationAccentColor(context: Context): Int = try {
+        ContextCompat.getColor(context, R.color.splash_icon_primary)
+    } catch (_: Throwable) {
+        FALLBACK_ACCENT_COLOR
+    }
+
     fun sendNotification(
         context: Context,
         notificationId: Int,
@@ -86,7 +100,7 @@ object NotificationHelper {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_ledger)
-            .setColor(0xFF525E28.toInt())
+            .setColor(resolveNotificationAccentColor(context))
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
