@@ -51,19 +51,19 @@ object ShareCardRenderer {
         val canvas = Canvas(bitmap)
         val numFmt = NumberFormat.getNumberInstance(Locale.US)
 
-        // 1. 漸層背景（對齊 #F3F2EC M3 Expressive 主題色）
+        // 1. 漸層背景（對齊 #EFF2F6 純粹霜白 M3 Expressive 主題色）
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = if (darkTheme) {
                 LinearGradient(
                     0f, 0f, width.toFloat(), height.toFloat(),
-                    intArrayOf(Color.parseColor("#131410"), Color.parseColor("#1F201B")),
+                    intArrayOf(Color.parseColor("#0D1117"), Color.parseColor("#1E2530")),
                     null,
                     Shader.TileMode.CLAMP
                 )
             } else {
                 LinearGradient(
                     0f, 0f, width.toFloat(), height.toFloat(),
-                    intArrayOf(Color.parseColor("#FAF9F4"), Color.parseColor("#F3F2EC")),
+                    intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#EFF2F6")),
                     null,
                     Shader.TileMode.CLAMP
                 )
@@ -71,11 +71,11 @@ object ShareCardRenderer {
         }
         canvas.drawRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), 48f, 48f, bgPaint)
 
-        // 裝飾性暖橄欖光暈
-        val accentColor = Color.parseColor("#BACC85")
-        val primaryDark = Color.parseColor("#525E28")
+        // 裝飾性純粹霜白冰藍光暈
+        val accentColor = Color.parseColor("#DCEBFF")
+        val primaryDark = Color.parseColor("#141D2B")
         val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkTheme) Color.argb(36, 186, 204, 133) else Color.argb(68, 214, 231, 158)
+            color = if (darkTheme) Color.argb(38, 220, 235, 255) else Color.argb(115, 201, 219, 242)
         }
         canvas.drawCircle(width - 110f, 95f, 180f, glowPaint)
 
@@ -83,13 +83,13 @@ object ShareCardRenderer {
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 3f
-            color = if (darkTheme) Color.argb(72, 186, 204, 133) else Color.argb(110, 82, 94, 40)
+            color = if (darkTheme) Color.argb(80, 220, 235, 255) else Color.argb(110, 20, 29, 43)
         }
         canvas.drawRoundRect(RectF(6f, 6f, width - 6f, height - 6f), 44f, 44f, borderPaint)
 
-        val textPrimary = if (darkTheme) Color.parseColor("#E5E3DA") else Color.parseColor("#1B1C17")
-        val textSecondary = if (darkTheme) Color.parseColor("#C8C7BA") else Color.parseColor("#47483E")
-        val badgeBg = if (darkTheme) Color.argb(55, 186, 204, 133) else Color.argb(85, 214, 231, 158)
+        val textPrimary = if (darkTheme) Color.parseColor("#F2F5FA") else Color.parseColor("#11161F")
+        val textSecondary = if (darkTheme) Color.parseColor("#C3CBD9") else Color.parseColor("#434C5B")
+        val badgeBg = if (darkTheme) Color.argb(65, 31, 59, 92) else Color.argb(215, 201, 219, 242)
 
         // 2. 頂部銀行與分類標籤
         val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeBg }
@@ -184,7 +184,7 @@ object ShareCardRenderer {
             color = if (item.isPaidOff) Color.parseColor(if (darkTheme) "#2E9E6B" else "#1F7A4D") else if (darkTheme) accentColor else primaryDark
         }
         val unlitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkTheme) Color.argb(45, 255, 255, 255) else Color.argb(38, 82, 94, 40)
+            color = if (darkTheme) Color.argb(45, 255, 255, 255) else Color.argb(38, 32, 36, 43)
         }
         for (i in 0 until blockCount) {
             val left = barStartX + i * (blockW + gap)

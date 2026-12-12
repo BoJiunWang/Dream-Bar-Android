@@ -412,6 +412,14 @@ class PreferencesRepository(private val context: Context) :
         }
     }
 
+    /**
+     * 讀取目前是否開啟「圓夢小精靈」，供桌面小工具決定剩餘空間要顯示小精靈互動舞台或由卡片撐滿。
+     */
+    suspend fun isDreamSpriteEnabled(): Boolean {
+        val prefs = context.appPreferencesDataStore.data.first()
+        return prefs[Keys.DREAM_SPRITE_ENABLED] ?: true
+    }
+
     private fun decodeCategories(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {

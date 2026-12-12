@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 桌面小工具「圓夢小精靈互動舞台」（全尺寸 2×2／4×2／4×4 支援）：當使用者於設定中開啟圓夢小精靈且小工具版面有剩餘空間時，平時透過 Android 原生 `ViewFlipper`（`AndroidRemoteViews` + `widget_sprite_walk_flipper.xml`，零背景耗電）自動每 900ms 推進 8 幀，讓小精靈沿著 5 個星光跑道點持續來回散步並穿插揮手、星光魔法棒、城堡小旗巡邏與跳躍打氣；點擊舞台左／中／右時立即觸發「被點到的驚嚇感」（睜大白眼圈 `O_O`、驚訝小 `O` 嘴、城堡小冠彈起、雙翅張開、驚嘆號 `!` 與藍色小冷汗 `💧`），約 1.8 秒後自動平復恢復散步，全程留在桌面執行絕不開啟 App。
+- 為 App 內懸浮圓夢小精靈（`DreamSpriteMascot`、`DreamSpriteOverlay`）與小工具預覽卡同步加入持續來回散步動畫與點擊「驚嚇彈跳＋微震動回饋」反應，點到小精靈時立刻展現可愛的嚇一跳表情與彈簧跳動再自然恢復散步微笑。
+
+### Changed
+- 桌面小工具精準區分點擊熱區（`DreamDashboardGlanceWidget`）：小精靈舞台以外的所有區域（標題、KPI 卡片、進度條、銀行清單）完整維持原本點擊即開啟 App 的機制（右上「↻」原地刷新、「＋」快速記帳），僅點擊小精靈舞台時留在桌面進行純互動而不開啟 App。
+- 桌面小工具關閉圓夢小精靈（或版面已滿）時全面自動延展填滿空間（`DreamDashboardGlanceWidget`、`DreamWidgetConfigActivity`、`DreamWidgetSpaceCalculator`）：於 2×2／4×2／4×4 各尺寸動態配置權重與放大 4×4 銀行明細顯示上限，徹底消除底部留白；並於 `MainActivity` 監聽 `dreamSpriteEnabled` 變更即時同步所有已擺放的桌面小工具。
+- 強化「純粹霜白（Pure Frost White）」深淺色主題之元件層級對比度並全面取代原 `#F3F2EC`／`#525E28` 橄欖綠配色（`Color.kt`、`ExpressiveSelectChip`、`ShareCardRenderer`、`ReminderWorker` 備援強調色 `#141D2B`）：以 `#EFF2F6` 霜白畫布托出 `#FFFFFF` 純雪白卡片並拉開 5 階表面容器與進度條底軌色差，將主／副／點綴容器調整為高辨識度冰霜藍銀與冰川青層級（淺色主色 `#141D2B`、深色主色 `#DCEBFF`；Hero 卡片、FAB、Tonal 按鈕、底部導覽選中膠囊與框線皆達 WCAG AA／AAA），讓 `ExpressiveSelectChip` 選中態改採高對比 `primary / onPrimary`，並調整 `DreamWidgetConfigActivity` 遵循 App 內主題偏好（不再強制鎖定系統動態色）。
+
 ## [1.0.5] - 2026-12-10
 
 ### Added

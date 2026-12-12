@@ -571,4 +571,15 @@
     <string name="widget_sample_bank_1">E.SUN Bank</string>
     <string name="widget_sample_bank_2">CTBC Bank</string>
     <string name="widget_sample_bank_3">Taishin Bank</string>
+    <string name="widget_sprite_bubble_stroll">Strolling the dream lane~</string>
+    <string name="widget_sprite_bubble_hop_cheer">You\'ve got this! ✨</string>
+    <string name="widget_sprite_bubble_peek_wave">Hi! Tap to play with me~</string>
+    <string name="widget_sprite_bubble_magic_wand">Casting starlight savings ✦</string>
+    <string name="widget_sprite_bubble_nap_cloud">Cloud nap break zZ</string>
+    <string name="widget_sprite_bubble_castle_patrol">Castle vault patrol done!</string>
+    <string name="widget_sprite_bubble_startled">Eek! You startled me! 💦</string>
+    <string name="widget_sprite_bubble_all_clear">All paid off! Time to celebrate 🎉</string>
+    <string name="widget_sprite_bubble_empty">Tap + to build your first dream ✨</string>
+    <string name="widget_sprite_tap_hint">Tap me ✦</string>
+    <string name="widget_sprite_playground_cd">Dream Sprite playground, tap to make the sprite run and perform a new playful action</string>
 </resources>
