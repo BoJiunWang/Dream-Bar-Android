@@ -630,12 +630,13 @@ private fun MainAppScaffold(
         onWidgetActionConsumed()
     }
 
-    // 帳本、銀行設定、房貸、語言或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
+    // 帳本、銀行設定、房貸、語言、小精靈開關或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
     LaunchedEffect(
         uiState.installments,
         uiState.bankSettings,
         uiState.mortgages,
         preferences.language,
+        preferences.dreamSpriteEnabled,
         userEmail
     ) {
         delay(250L)

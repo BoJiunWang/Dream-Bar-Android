@@ -65,7 +65,7 @@ object NotificationHelper {
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
 
-    private const val FALLBACK_ACCENT_COLOR = 0xFF525E28.toInt()
+    private const val FALLBACK_ACCENT_COLOR = 0xFF141D2B.toInt()
 
     /**
      * 解析通知小圖示的強調色：

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -73,8 +74,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -173,6 +177,17 @@ fun DreamSpriteOverlay(
         val offsetX = remember { Animatable(defaultX) }
         val offsetY = remember { Animatable(defaultY) }
         var initialized by remember { mutableStateOf(false) }
+        val haptic = LocalHapticFeedback.current
+        var startleNonce by remember { mutableIntStateOf(0) }
+        var isStartled by remember { mutableStateOf(false) }
+
+        LaunchedEffect(startleNonce) {
+            if (startleNonce > 0) {
+                isStartled = true
+                delay(720L)
+                isStartled = false
+            }
+        }
 
         LaunchedEffect(maxX, maxY) {
             if (!initialized) {
@@ -224,6 +239,11 @@ fun DreamSpriteOverlay(
             DreamSpriteWhisperBubble(
                 uiState = uiState,
                 snapshot = snapshot,
+                isStartled = isStartled,
+                onPokeHeaderMascot = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    startleNonce++
+                },
                 onClose = onCloseBubble,
                 onSelectLens = onSelectLens,
                 onAnalyzeClick = onAnalyzeClick,
@@ -299,7 +319,11 @@ fun DreamSpriteOverlay(
                     }
                     .clickable(
                         role = Role.Button,
-                        onClick = onSpriteTapped
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            startleNonce++
+                            onSpriteTapped()
+                        }
                     )
                     .semantics { contentDescription = spriteCd }
                     .testTag("dream_sprite_floating_button"),
@@ -307,7 +331,8 @@ fun DreamSpriteOverlay(
             ) {
                 DreamSpriteMascot(
                     mood = uiState.mood,
-                    size = 66.dp
+                    size = 66.dp,
+                    isStartled = isStartled
                 )
             }
         }
@@ -318,6 +343,8 @@ fun DreamSpriteOverlay(
 private fun DreamSpriteWhisperBubble(
     uiState: DreamSpriteUiState,
     snapshot: SpriteLedgerSnapshot,
+    isStartled: Boolean,
+    onPokeHeaderMascot: () -> Unit,
     onClose: () -> Unit,
     onSelectLens: (SpriteInsightLens) -> Unit,
     onAnalyzeClick: () -> Unit,
@@ -418,10 +445,55 @@ private fun DreamSpriteWhisperBubble(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                DreamSpriteMascot(
-                    mood = uiState.mood,
-                    size = 48.dp
+                // 頂部小精靈頭像：剛被點開或再次戳它時都會彈跳驚嚇一下！
+                val startleJumpY by animateFloatAsState(
+                    targetValue = if (isStartled) -8f else 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioHighBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "header_sprite_startle_jump"
                 )
+                val startleTilt by animateFloatAsState(
+                    targetValue = if (isStartled) -12f else 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioHighBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "header_sprite_startle_tilt"
+                )
+                val startleScale by animateFloatAsState(
+                    targetValue = if (isStartled) 1.12f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioHighBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "header_sprite_startle_scale"
+                )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .graphicsLayer {
+                            translationY = startleJumpY
+                            rotationZ = startleTilt
+                            scaleX = startleScale
+                            scaleY = startleScale
+                        }
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onPokeHeaderMascot
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    DreamSpriteMascot(
+                        mood = uiState.mood,
+                        size = 48.dp,
+                        isStartled = isStartled
+                    )
+                }
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(

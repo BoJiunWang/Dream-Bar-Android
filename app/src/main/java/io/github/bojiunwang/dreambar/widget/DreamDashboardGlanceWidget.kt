@@ -14,7 +14,9 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
@@ -28,8 +30,10 @@ import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -80,7 +84,9 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
         val appContext = context.applicationContext
         val savedLanguage = LocaleHelper.getSavedLanguage(appContext)
         val localizedContext = LocaleHelper.wrapContext(appContext, savedLanguage)
-        val defaultConfig = PreferencesRepository(appContext).loadDefaultWidgetConfig()
+        val prefsRepo = PreferencesRepository(appContext)
+        val defaultConfig = prefsRepo.loadDefaultWidgetConfig()
+        val dreamSpriteEnabled = prefsRepo.isDreamSpriteEnabled()
 
         // 一次讀取當前帳號（或訪客）的 Room 資料，避免在 provideContent 中觸發任何 I/O
         val rawData = withContext(Dispatchers.IO) {
@@ -101,6 +107,7 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
         provideContent {
             val prefs = currentState<Preferences>()
             val config = DreamWidgetStateKeys.readDisplayConfig(prefs, fallbackDefault = defaultConfig)
+            val spriteState = DreamWidgetStateKeys.readSpriteState(prefs)
             val snapshot = DreamWidgetDataProvider.buildSnapshot(
                 installments = rawData.installments,
                 bankSettings = rawData.bankSettings,
@@ -114,7 +121,9 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
                 DreamDashboardWidgetContent(
                     context = localizedContext,
                     snapshot = snapshot,
-                    config = config
+                    config = config,
+                    dreamSpriteEnabled = dreamSpriteEnabled,
+                    spriteState = spriteState
                 )
             }
         }
@@ -139,17 +148,35 @@ private data class WidgetRawLedgerData(
 private fun DreamDashboardWidgetContent(
     context: Context,
     snapshot: DreamWidgetSnapshot,
-    config: DreamWidgetDisplayConfig
+    config: DreamWidgetDisplayConfig,
+    dreamSpriteEnabled: Boolean,
+    spriteState: DreamWidgetSpriteState
 ) {
     val size = LocalSize.current
     val isWide = size.width >= 230.dp
     val isTall = size.height >= 220.dp
+    val sizeBucket = when {
+        isTall -> DreamWidgetSizeBucket.EXPANDED_4X4
+        isWide -> DreamWidgetSizeBucket.WIDE_4X2
+        else -> DreamWidgetSizeBucket.COMPACT_2X2
+    }
+    val showSpritePlayground = DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
+        sizeBucket = sizeBucket,
+        config = config,
+        snapshot = snapshot,
+        dreamSpriteEnabled = dreamSpriteEnabled
+    )
     val numFmt = NumberFormat.getNumberInstance(Locale.US)
 
     val openDashboardAction = actionStartActivity(DreamWidgetIntentContract.createDashboardIntent(context))
     val quickAddAction = actionStartActivity(DreamWidgetIntentContract.createQuickAddIntent(context))
     val refreshAction = actionRunCallback<RefreshDreamWidgetAction>()
+    val pokeSpriteAction = actionRunCallback<PokeWidgetSpriteAction>()
 
+    // 點擊判斷分離原則：
+    // 1. 若目前沒有顯示小精靈舞台，維持整張小工具點擊即開啟 App（右上「↻」與「＋」例外）。
+    // 2. 若有顯示小精靈舞台，則小精靈以外的所有區域（標題、KPI、進度條、銀行清單）仍點擊即開啟 App，
+    //    僅小精靈舞台獨立為純桌面互動熱區（左／中／右點擊與驚嚇反應），絕不誤開 App。
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -157,13 +184,14 @@ private fun DreamDashboardWidgetContent(
             .background(GlanceTheme.colors.widgetBackground)
             .cornerRadius(24.dp)
             .padding(if (isWide) 14.dp else 12.dp)
-            .clickable(openDashboardAction)
+            .let { mod -> if (!showSpritePlayground) mod.clickable(openDashboardAction) else mod }
     ) {
         WidgetHeaderRow(
             context = context,
             snapshot = snapshot,
             config = config,
             isWide = isWide,
+            onOpenDashboard = openDashboardAction,
             onRefresh = refreshAction,
             onQuickAdd = quickAddAction
         )
@@ -173,29 +201,46 @@ private fun DreamDashboardWidgetContent(
         if (!snapshot.hasAnyRecord) {
             WidgetEmptyBody(
                 context = context,
+                sizeBucket = sizeBucket,
                 isWide = isWide,
-                onQuickAdd = quickAddAction
+                showSpritePlayground = showSpritePlayground,
+                spriteState = spriteState,
+                snapshot = snapshot,
+                onQuickAdd = quickAddAction,
+                onPokeSprite = pokeSpriteAction
             )
         } else if (isTall) {
             ExpandedDashboardBody(
                 context = context,
                 snapshot = snapshot,
                 config = config,
-                numFmt = numFmt
+                numFmt = numFmt,
+                showSpritePlayground = showSpritePlayground,
+                spriteState = spriteState,
+                onOpenDashboard = openDashboardAction,
+                onPokeSprite = pokeSpriteAction
             )
         } else if (isWide) {
             WideDashboardBody(
                 context = context,
                 snapshot = snapshot,
                 config = config,
-                numFmt = numFmt
+                numFmt = numFmt,
+                showSpritePlayground = showSpritePlayground,
+                spriteState = spriteState,
+                onOpenDashboard = openDashboardAction,
+                onPokeSprite = pokeSpriteAction
             )
         } else {
             CompactDashboardBody(
                 context = context,
                 snapshot = snapshot,
                 config = config,
-                numFmt = numFmt
+                numFmt = numFmt,
+                showSpritePlayground = showSpritePlayground,
+                spriteState = spriteState,
+                onOpenDashboard = openDashboardAction,
+                onPokeSprite = pokeSpriteAction
             )
         }
     }
@@ -207,6 +252,7 @@ private fun WidgetHeaderRow(
     snapshot: DreamWidgetSnapshot,
     config: DreamWidgetDisplayConfig,
     isWide: Boolean,
+    onOpenDashboard: Action,
     onRefresh: Action,
     onQuickAdd: Action
 ) {
@@ -214,41 +260,50 @@ private fun WidgetHeaderRow(
         modifier = GlanceModifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Image(
-            provider = ImageProvider(R.drawable.ic_stat_ledger),
-            contentDescription = context.getString(R.string.widget_dashboard_title),
-            colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
-            modifier = GlanceModifier.size(20.dp)
-        )
-        Spacer(modifier = GlanceModifier.width(6.dp))
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(
-                text = context.getString(R.string.widget_dashboard_title),
-                style = TextStyle(
-                    color = GlanceTheme.colors.onSurface,
-                    fontSize = if (isWide) 13.sp else 12.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
+        // 僅點擊左上角品牌圖示與標題列時才開啟 App，其餘卡片區域點擊皆不會跳出桌面
+        Row(
+            modifier = GlanceModifier
+                .defaultWeight()
+                .cornerRadius(12.dp)
+                .clickable(onOpenDashboard),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                provider = ImageProvider(R.drawable.ic_stat_ledger),
+                contentDescription = context.getString(R.string.widget_dashboard_title),
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
+                modifier = GlanceModifier.size(20.dp)
             )
-            if (isWide && snapshot.hasAnyRecord) {
-                val subtitle = if (snapshot.isAllPaidOff) {
-                    context.getString(R.string.kpi_all_clear)
-                } else {
-                    context.getString(
-                        R.string.widget_header_active_summary,
-                        snapshot.activeCount,
-                        snapshot.updatedTimeText
-                    )
-                }
+            Spacer(modifier = GlanceModifier.width(6.dp))
+            Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
-                    text = subtitle,
+                    text = context.getString(R.string.widget_dashboard_title),
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 10.sp
+                        color = GlanceTheme.colors.onSurface,
+                        fontSize = if (isWide) 13.sp else 12.sp,
+                        fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1
                 )
+                if (isWide && snapshot.hasAnyRecord) {
+                    val subtitle = if (snapshot.isAllPaidOff) {
+                        context.getString(R.string.kpi_all_clear)
+                    } else {
+                        context.getString(
+                            R.string.widget_header_active_summary,
+                            snapshot.activeCount,
+                            snapshot.updatedTimeText
+                        )
+                    }
+                    Text(
+                        text = subtitle,
+                        style = TextStyle(
+                            color = GlanceTheme.colors.onSurfaceVariant,
+                            fontSize = 10.sp
+                        ),
+                        maxLines = 1
+                    )
+                }
             }
         }
 
@@ -308,53 +363,90 @@ private fun WidgetIconPillButton(
 @Composable
 private fun WidgetEmptyBody(
     context: Context,
+    sizeBucket: DreamWidgetSizeBucket,
     isWide: Boolean,
-    onQuickAdd: Action
+    showSpritePlayground: Boolean,
+    spriteState: DreamWidgetSpriteState,
+    snapshot: DreamWidgetSnapshot,
+    onQuickAdd: Action,
+    onPokeSprite: Action
 ) {
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .cornerRadius(16.dp)
-            .background(GlanceTheme.colors.surfaceVariant)
-            .padding(12.dp)
-            .clickable(onQuickAdd),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = context.getString(R.string.widget_empty_title),
-            style = TextStyle(
-                color = GlanceTheme.colors.onSurface,
-                fontSize = if (isWide) 13.sp else 12.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            maxLines = 1
-        )
-        Spacer(modifier = GlanceModifier.height(4.dp))
-        Text(
-            text = context.getString(R.string.widget_empty_cta),
-            style = TextStyle(
-                color = GlanceTheme.colors.primary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            maxLines = 2
-        )
+    Column(modifier = GlanceModifier.fillMaxSize()) {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .let { mod -> if (showSpritePlayground) mod else mod.defaultWeight() }
+                .cornerRadius(16.dp)
+                .background(GlanceTheme.colors.surfaceVariant)
+                .padding(horizontal = 12.dp, vertical = if (showSpritePlayground) 8.dp else 12.dp)
+                .clickable(onQuickAdd),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = context.getString(R.string.widget_empty_title),
+                style = TextStyle(
+                    color = GlanceTheme.colors.onSurface,
+                    fontSize = if (isWide) 13.sp else 12.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+            Spacer(modifier = GlanceModifier.height(4.dp))
+            Text(
+                text = context.getString(R.string.widget_empty_cta),
+                style = TextStyle(
+                    color = GlanceTheme.colors.primary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                maxLines = 2
+            )
+        }
+
+        if (showSpritePlayground) {
+            Spacer(modifier = GlanceModifier.height(6.dp))
+            WidgetSpritePlaygroundCard(
+                context = context,
+                spriteState = spriteState,
+                snapshot = snapshot,
+                sizeBucket = sizeBucket,
+                onPokeSprite = onPokeSprite,
+                modifier = GlanceModifier.fillMaxWidth().defaultWeight()
+            )
+        }
     }
 }
 
 /**
- * 2×2 精巧方塊排版：依使用者勾選模組自動挑選最高優先項目，絕不因關閉特定項目而留白。
+ * 2×2 精巧方塊排版：
+ * - 若開啟小精靈且尚有剩餘空間，於底部展開小精靈互動舞台（點擊跑位＋做小動作）；
+ * - 若未開啟小精靈，則自動以 `defaultWeight()` 將已啟用卡片撐滿整個 2×2 空間，不留空白。
  */
 @Composable
 private fun CompactDashboardBody(
     context: Context,
     snapshot: DreamWidgetSnapshot,
     config: DreamWidgetDisplayConfig,
-    numFmt: NumberFormat
+    numFmt: NumberFormat,
+    showSpritePlayground: Boolean,
+    spriteState: DreamWidgetSpriteState,
+    onOpenDashboard: Action,
+    onPokeSprite: Action
 ) {
     val hasPrimaryKpi = config.showMonthlyDue || config.showRemainingDebt
+    val expandKpiToFill = !showSpritePlayground && hasPrimaryKpi
+    val expandBankToFill = !showSpritePlayground && !hasPrimaryKpi && config.showBankSummary
+
     Column(modifier = GlanceModifier.fillMaxSize()) {
+        // 小精靈以外的數據區維持「點擊即打開 App」；若無小精靈則由外層統一接手並撐滿高度
+        Column(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .let { mod ->
+                    if (showSpritePlayground) mod.clickable(onOpenDashboard) else mod.defaultWeight()
+                }
+        ) {
         if (config.showMonthlyDue) {
             WidgetCompactKpiTile(
                 label = context.getString(R.string.kpi_monthly_due),
@@ -362,7 +454,8 @@ private fun CompactDashboardBody(
                 backgroundColor = GlanceTheme.colors.secondaryContainer,
                 labelColor = GlanceTheme.colors.onSecondaryContainer,
                 valueColor = GlanceTheme.colors.onSecondaryContainer,
-                valueSizeSp = 17
+                valueSizeSp = if (expandKpiToFill && !config.showRemainingDebt && !config.showProgressBar) 20 else 17,
+                modifier = GlanceModifier.fillMaxWidth().let { if (expandKpiToFill) it.defaultWeight() else it }
             )
             Spacer(modifier = GlanceModifier.height(6.dp))
         } else if (config.showRemainingDebt) {
@@ -372,7 +465,8 @@ private fun CompactDashboardBody(
                 backgroundColor = GlanceTheme.colors.surfaceVariant,
                 labelColor = GlanceTheme.colors.onSurfaceVariant,
                 valueColor = GlanceTheme.colors.onSurface,
-                valueSizeSp = 17
+                valueSizeSp = if (expandKpiToFill && !config.showProgressBar) 20 else 17,
+                modifier = GlanceModifier.fillMaxWidth().let { if (expandKpiToFill) it.defaultWeight() else it }
             )
             Spacer(modifier = GlanceModifier.height(6.dp))
         }
@@ -407,7 +501,9 @@ private fun CompactDashboardBody(
         if (config.showProgressBar) {
             val pct = (snapshot.overallProgress * 100f).roundToInt()
             Row(
-                modifier = GlanceModifier.fillMaxWidth(),
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .let { if (!showSpritePlayground && !hasPrimaryKpi && !config.showBankSummary) it.defaultWeight() else it },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 LinearProgressIndicator(
@@ -461,31 +557,65 @@ private fun CompactDashboardBody(
             Spacer(modifier = GlanceModifier.height(4.dp))
             WidgetBankSummaryList(
                 context = context,
-                banks = snapshot.upcomingBanks.take(2),
+                banks = snapshot.upcomingBanks.take(if (expandBankToFill) 3 else 2),
                 numFmt = numFmt,
-                compact = true
+                compact = true,
+                fillHeight = expandBankToFill,
+                modifier = GlanceModifier.fillMaxWidth().let { if (expandBankToFill) it.defaultWeight() else it }
+            )
+        }
+        }
+
+        if (showSpritePlayground) {
+            Spacer(modifier = GlanceModifier.height(4.dp))
+            WidgetSpritePlaygroundCard(
+                context = context,
+                spriteState = spriteState,
+                snapshot = snapshot,
+                sizeBucket = DreamWidgetSizeBucket.COMPACT_2X2,
+                onPokeSprite = onPokeSprite,
+                modifier = GlanceModifier.fillMaxWidth().defaultWeight()
             )
         }
     }
 }
 
 /**
- * 4×2 寬幅摘要卡排版：雙欄 KPI 自動延展，底部依設定整合進度條、預估繳清月或下月釋放額。
+ * 4×2 寬幅摘要卡排版：
+ * - 有剩餘空間且啟用小精靈時，於下方展開寬幅小精靈跑道舞台；
+ * - 未啟用小精靈時，讓已啟用的 KPI／進度／銀行區塊自動延展撐滿 4×2 高度。
  */
 @Composable
 private fun WideDashboardBody(
     context: Context,
     snapshot: DreamWidgetSnapshot,
     config: DreamWidgetDisplayConfig,
-    numFmt: NumberFormat
+    numFmt: NumberFormat,
+    showSpritePlayground: Boolean,
+    spriteState: DreamWidgetSpriteState,
+    onOpenDashboard: Action,
+    onPokeSprite: Action
 ) {
     val showAnyKpi = config.showMonthlyDue || config.showRemainingDebt
     val showMilestoneFooter = config.showProgressBar || config.showEstimatedPayoff || config.showNextMonthFreed
+    val showWideBanks = config.showBankSummary && (!showAnyKpi || !showMilestoneFooter)
+    val expandKpiToFill = !showSpritePlayground && showAnyKpi
+    val expandMilestoneToFill = !showSpritePlayground && !showAnyKpi && showMilestoneFooter && !showWideBanks
+    val expandBanksToFill = !showSpritePlayground && showWideBanks && !showAnyKpi
 
     Column(modifier = GlanceModifier.fillMaxSize()) {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .let { mod ->
+                    if (showSpritePlayground) mod.clickable(onOpenDashboard) else mod.defaultWeight()
+                }
+        ) {
         if (showAnyKpi) {
             Row(
-                modifier = GlanceModifier.fillMaxWidth(),
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .let { if (expandKpiToFill) it.defaultWeight() else it },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (config.showMonthlyDue) {
@@ -495,7 +625,10 @@ private fun WideDashboardBody(
                         backgroundColor = GlanceTheme.colors.secondaryContainer,
                         labelColor = GlanceTheme.colors.onSecondaryContainer,
                         valueColor = GlanceTheme.colors.onSecondaryContainer,
-                        modifier = GlanceModifier.defaultWeight()
+                        valueSizeSp = if (expandKpiToFill && !showMilestoneFooter && !showWideBanks) 21 else 17,
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .let { if (expandKpiToFill) it.fillMaxHeight() else it }
                     )
                 }
                 if (config.showMonthlyDue && config.showRemainingDebt) {
@@ -508,7 +641,10 @@ private fun WideDashboardBody(
                         backgroundColor = GlanceTheme.colors.surfaceVariant,
                         labelColor = GlanceTheme.colors.onSurfaceVariant,
                         valueColor = GlanceTheme.colors.onSurface,
-                        modifier = GlanceModifier.defaultWeight()
+                        valueSizeSp = if (expandKpiToFill && !showMilestoneFooter && !showWideBanks) 21 else 17,
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .let { if (expandKpiToFill) it.fillMaxHeight() else it }
                     )
                 }
             }
@@ -523,40 +659,85 @@ private fun WideDashboardBody(
                 context = context,
                 snapshot = snapshot,
                 config = config,
-                numFmt = numFmt
+                numFmt = numFmt,
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .let { if (expandMilestoneToFill) it.defaultWeight() else it }
             )
         }
 
         // 當使用者關閉 KPI 或進度列並啟用銀行帳單時，於寬版直接呈現精簡銀行清單
-        if (config.showBankSummary && (!showAnyKpi || !showMilestoneFooter)) {
+        if (showWideBanks) {
             Spacer(modifier = GlanceModifier.height(8.dp))
             WidgetBankSummaryList(
                 context = context,
                 banks = snapshot.upcomingBanks.take(if (!showAnyKpi) 3 else 2),
                 numFmt = numFmt,
-                compact = true
+                compact = true,
+                fillHeight = expandBanksToFill,
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .let { if (expandBanksToFill) it.defaultWeight() else it }
+            )
+        }
+        }
+
+        if (showSpritePlayground) {
+            Spacer(modifier = GlanceModifier.height(6.dp))
+            WidgetSpritePlaygroundCard(
+                context = context,
+                spriteState = spriteState,
+                snapshot = snapshot,
+                sizeBucket = DreamWidgetSizeBucket.WIDE_4X2,
+                onPokeSprite = onPokeSprite,
+                modifier = GlanceModifier.fillMaxWidth().defaultWeight()
             )
         }
     }
 }
 
 /**
- * 4×4 完整儀表板展開排版：完整顯示已啟用的雙 KPI、進度里程碑卡與近期銀行帳單清單。
+ * 4×4 完整儀表板展開排版：
+ * - 開啟小精靈且下方有空間（例如關閉銀行摘要、關閉部分區塊或銀行筆數較少）時，顯示完整童話互動舞台；
+ * - 未開啟小精靈時，自動依已啟用區塊放寬銀行上限並延展 KPI／進度卡片，完整填滿 4×4 版面。
  */
 @Composable
 private fun ExpandedDashboardBody(
     context: Context,
     snapshot: DreamWidgetSnapshot,
     config: DreamWidgetDisplayConfig,
-    numFmt: NumberFormat
+    numFmt: NumberFormat,
+    showSpritePlayground: Boolean,
+    spriteState: DreamWidgetSpriteState,
+    onOpenDashboard: Action,
+    onPokeSprite: Action
 ) {
     val showAnyKpi = config.showMonthlyDue || config.showRemainingDebt
     val showMilestone = config.showProgressBar || config.showEstimatedPayoff || config.showNextMonthFreed
+    val fillWithoutSprite = !showSpritePlayground
+    val bankLimit = DreamWidgetSpaceCalculator.expandedBankLimit(
+        showAnyKpi = showAnyKpi,
+        showMilestone = showMilestone,
+        fillWithoutSprite = fillWithoutSprite
+    )
+    val shownBanks = if (config.showBankSummary) snapshot.upcomingBanks.take(bankLimit) else emptyList()
+    val expandKpiToFill = fillWithoutSprite && showAnyKpi && (!config.showBankSummary || shownBanks.size <= 1)
+    val expandMilestoneToFill = fillWithoutSprite && showMilestone && !config.showBankSummary
+    val expandBanksToFill = fillWithoutSprite && config.showBankSummary && shownBanks.isNotEmpty()
 
     Column(modifier = GlanceModifier.fillMaxSize()) {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .let { mod ->
+                    if (showSpritePlayground) mod.clickable(onOpenDashboard) else mod.defaultWeight()
+                }
+        ) {
         if (showAnyKpi) {
             Row(
-                modifier = GlanceModifier.fillMaxWidth(),
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .let { if (expandKpiToFill) it.defaultWeight() else it },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (config.showMonthlyDue) {
@@ -566,7 +747,10 @@ private fun ExpandedDashboardBody(
                         backgroundColor = GlanceTheme.colors.secondaryContainer,
                         labelColor = GlanceTheme.colors.onSecondaryContainer,
                         valueColor = GlanceTheme.colors.onSecondaryContainer,
-                        modifier = GlanceModifier.defaultWeight()
+                        valueSizeSp = if (expandKpiToFill && !showMilestone) 22 else 18,
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .let { if (expandKpiToFill) it.fillMaxHeight() else it }
                     )
                 }
                 if (config.showMonthlyDue && config.showRemainingDebt) {
@@ -579,20 +763,27 @@ private fun ExpandedDashboardBody(
                         backgroundColor = GlanceTheme.colors.surfaceVariant,
                         labelColor = GlanceTheme.colors.onSurfaceVariant,
                         valueColor = GlanceTheme.colors.onSurface,
-                        modifier = GlanceModifier.defaultWeight()
+                        valueSizeSp = if (expandKpiToFill && !showMilestone) 22 else 18,
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .let { if (expandKpiToFill) it.fillMaxHeight() else it }
                     )
                 }
             }
-            Spacer(modifier = GlanceModifier.height(10.dp))
+            if (showMilestone || config.showBankSummary || showSpritePlayground) {
+                Spacer(modifier = GlanceModifier.height(10.dp))
+            }
         }
 
         if (showMilestone) {
             Column(
                 modifier = GlanceModifier
                     .fillMaxWidth()
+                    .let { if (expandMilestoneToFill) it.defaultWeight() else it }
                     .cornerRadius(16.dp)
                     .background(GlanceTheme.colors.primaryContainer)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
@@ -604,7 +795,7 @@ private fun ExpandedDashboardBody(
                             text = context.getString(R.string.widget_progress_label_fmt, pct),
                             style = TextStyle(
                                 color = GlanceTheme.colors.onPrimaryContainer,
-                                fontSize = 12.sp,
+                                fontSize = if (expandMilestoneToFill) 14.sp else 12.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             maxLines = 1,
@@ -619,7 +810,7 @@ private fun ExpandedDashboardBody(
                             text = context.getString(R.string.widget_payoff_compact_fmt, payoff),
                             style = TextStyle(
                                 color = GlanceTheme.colors.onPrimaryContainer,
-                                fontSize = 11.sp,
+                                fontSize = if (expandMilestoneToFill) 12.sp else 11.sp,
                                 fontWeight = FontWeight.Medium
                             ),
                             maxLines = 1
@@ -627,16 +818,16 @@ private fun ExpandedDashboardBody(
                     }
                 }
                 if (config.showProgressBar) {
-                    Spacer(modifier = GlanceModifier.height(6.dp))
+                    Spacer(modifier = GlanceModifier.height(if (expandMilestoneToFill) 10.dp else 6.dp))
                     LinearProgressIndicator(
                         progress = snapshot.overallProgress,
-                        modifier = GlanceModifier.fillMaxWidth().height(7.dp),
+                        modifier = GlanceModifier.fillMaxWidth().height(if (expandMilestoneToFill) 9.dp else 7.dp),
                         color = GlanceTheme.colors.primary,
                         backgroundColor = GlanceTheme.colors.surface
                     )
                 }
                 if (config.showNextMonthFreed) {
-                    Spacer(modifier = GlanceModifier.height(6.dp))
+                    Spacer(modifier = GlanceModifier.height(if (expandMilestoneToFill) 10.dp else 6.dp))
                     Text(
                         text = context.getString(
                             R.string.kpi_next_month_freed,
@@ -644,21 +835,18 @@ private fun ExpandedDashboardBody(
                         ),
                         style = TextStyle(
                             color = GlanceTheme.colors.onPrimaryContainer,
-                            fontSize = 11.sp
+                            fontSize = if (expandMilestoneToFill) 12.sp else 11.sp
                         ),
                         maxLines = 1
                     )
                 }
             }
-            Spacer(modifier = GlanceModifier.height(10.dp))
+            if (config.showBankSummary || showSpritePlayground) {
+                Spacer(modifier = GlanceModifier.height(10.dp))
+            }
         }
 
         if (config.showBankSummary) {
-            val bankLimit = when {
-                !showAnyKpi && !showMilestone -> 5
-                !showAnyKpi || !showMilestone -> 4
-                else -> 3
-            }
             Text(
                 text = context.getString(R.string.widget_upcoming_banks_title),
                 style = TextStyle(
@@ -671,10 +859,145 @@ private fun ExpandedDashboardBody(
             Spacer(modifier = GlanceModifier.height(6.dp))
             WidgetBankSummaryList(
                 context = context,
-                banks = snapshot.upcomingBanks.take(bankLimit),
+                banks = shownBanks,
                 numFmt = numFmt,
-                compact = false
+                compact = false,
+                fillHeight = expandBanksToFill,
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .let { if (expandBanksToFill) it.defaultWeight() else it }
             )
+        }
+        }
+
+        if (showSpritePlayground) {
+            Spacer(modifier = GlanceModifier.height(8.dp))
+            WidgetSpritePlaygroundCard(
+                context = context,
+                spriteState = spriteState,
+                snapshot = snapshot,
+                sizeBucket = DreamWidgetSizeBucket.EXPANDED_4X4,
+                onPokeSprite = onPokeSprite,
+                modifier = GlanceModifier.fillMaxWidth().defaultWeight()
+            )
+        }
+    }
+}
+
+/**
+ * 桌面小工具小精靈互動舞台卡片：
+ * - 平時：透過系統原生 `ViewFlipper`（`AndroidRemoteViews`）持續在 5 個跑道點間來回散步、揮手、施展魔法與巡邏，零背景耗電！
+ * - 被點到時：立即於點擊區域切換成「嚇一跳彈起」特寫（睜大眼＋驚嘆號＋小冷汗），1.8 秒後自動恢復散步，全程絕不開啟 App。
+ */
+@Composable
+private fun WidgetSpritePlaygroundCard(
+    context: Context,
+    spriteState: DreamWidgetSpriteState,
+    snapshot: DreamWidgetSnapshot,
+    sizeBucket: DreamWidgetSizeBucket,
+    onPokeSprite: Action,
+    modifier: GlanceModifier = GlanceModifier
+) {
+    val isStartled = spriteState.action == WidgetSpriteAction.STARTLED
+    val bubbleText = context.getString(spriteState.resolveBubbleRes(snapshot))
+    val isCompact = sizeBucket == DreamWidgetSizeBucket.COMPACT_2X2
+
+    val tapLeftAction = actionRunCallback<PokeWidgetSpriteAction>(
+        actionParametersOf(PokeWidgetSpriteAction.TARGET_ZONE_PARAM to DreamWidgetSpriteState.ZONE_LEFT)
+    )
+    val tapCenterAction = actionRunCallback<PokeWidgetSpriteAction>(
+        actionParametersOf(PokeWidgetSpriteAction.TARGET_ZONE_PARAM to DreamWidgetSpriteState.ZONE_CENTER)
+    )
+    val tapRightAction = actionRunCallback<PokeWidgetSpriteAction>(
+        actionParametersOf(PokeWidgetSpriteAction.TARGET_ZONE_PARAM to DreamWidgetSpriteState.ZONE_RIGHT)
+    )
+
+    Column(
+        modifier = modifier
+            .cornerRadius(16.dp)
+            .background(GlanceTheme.colors.surfaceVariant)
+            .padding(horizontal = 8.dp, vertical = if (isCompact) 4.dp else 6.dp)
+            .clickable(onPokeSprite),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = bubbleText,
+                style = TextStyle(
+                    color = GlanceTheme.colors.primary,
+                    fontSize = if (isCompact) 10.sp else 11.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                maxLines = 1,
+                modifier = GlanceModifier.defaultWeight()
+            )
+            if (!isCompact) {
+                Spacer(modifier = GlanceModifier.width(4.dp))
+                Text(
+                    text = context.getString(R.string.widget_sprite_tap_hint),
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = 9.sp
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+        Spacer(modifier = GlanceModifier.height(2.dp))
+        // 以 FrameLayout (Box) 疊加三等分透明點擊區：平時自動走動，點左／中／右立即在該側嚇一跳，完全不開啟 App
+        Box(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .defaultWeight(),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isStartled) {
+                val startledBitmap = DreamWidgetSpriteRenderer.renderPlaygroundBitmap(
+                    context = context,
+                    state = spriteState,
+                    sizeBucket = sizeBucket
+                )
+                Image(
+                    provider = ImageProvider(startledBitmap),
+                    contentDescription = context.getString(R.string.widget_sprite_playground_cd),
+                    contentScale = ContentScale.Fit,
+                    modifier = GlanceModifier.fillMaxSize()
+                )
+            } else {
+                val walkRemoteViews = DreamWidgetSpriteRenderer.buildWalkingRemoteViews(
+                    context = context,
+                    state = spriteState,
+                    sizeBucket = sizeBucket
+                )
+                AndroidRemoteViews(
+                    remoteViews = walkRemoteViews,
+                    modifier = GlanceModifier.fillMaxSize()
+                )
+            }
+            Row(modifier = GlanceModifier.fillMaxSize()) {
+                Box(
+                    modifier = GlanceModifier
+                        .defaultWeight()
+                        .fillMaxHeight()
+                        .clickable(tapLeftAction)
+                ) {}
+                Box(
+                    modifier = GlanceModifier
+                        .defaultWeight()
+                        .fillMaxHeight()
+                        .clickable(tapCenterAction)
+                ) {}
+                Box(
+                    modifier = GlanceModifier
+                        .defaultWeight()
+                        .fillMaxHeight()
+                        .clickable(tapRightAction)
+                ) {}
+            }
         }
     }
 }
@@ -686,14 +1009,15 @@ private fun WidgetCompactKpiTile(
     backgroundColor: ColorProvider,
     labelColor: ColorProvider,
     valueColor: ColorProvider,
-    valueSizeSp: Int
+    valueSizeSp: Int,
+    modifier: GlanceModifier = GlanceModifier
 ) {
     Column(
-        modifier = GlanceModifier
-            .fillMaxWidth()
+        modifier = modifier
             .cornerRadius(14.dp)
             .background(backgroundColor)
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
@@ -720,13 +1044,15 @@ private fun WidgetKpiCard(
     backgroundColor: ColorProvider,
     labelColor: ColorProvider,
     valueColor: ColorProvider,
+    valueSizeSp: Int = 17,
     modifier: GlanceModifier = GlanceModifier
 ) {
     Column(
         modifier = modifier
             .cornerRadius(16.dp)
             .background(backgroundColor)
-            .padding(horizontal = 12.dp, vertical = 9.dp)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
@@ -741,7 +1067,7 @@ private fun WidgetKpiCard(
             text = value,
             style = TextStyle(
                 color = valueColor,
-                fontSize = 17.sp,
+                fontSize = valueSizeSp.sp,
                 fontWeight = FontWeight.Bold
             ),
             maxLines = 1
@@ -754,11 +1080,11 @@ private fun WidgetProgressMilestoneStrip(
     context: Context,
     snapshot: DreamWidgetSnapshot,
     config: DreamWidgetDisplayConfig,
-    numFmt: NumberFormat
+    numFmt: NumberFormat,
+    modifier: GlanceModifier = GlanceModifier
 ) {
     Row(
-        modifier = GlanceModifier
-            .fillMaxWidth()
+        modifier = modifier
             .cornerRadius(14.dp)
             .background(GlanceTheme.colors.primaryContainer)
             .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -818,7 +1144,9 @@ private fun WidgetBankSummaryList(
     context: Context,
     banks: List<DreamWidgetBankItem>,
     numFmt: NumberFormat,
-    compact: Boolean
+    compact: Boolean,
+    fillHeight: Boolean = false,
+    modifier: GlanceModifier = GlanceModifier
 ) {
     if (banks.isEmpty()) {
         Text(
@@ -832,7 +1160,7 @@ private fun WidgetBankSummaryList(
         return
     }
 
-    Column(modifier = GlanceModifier.fillMaxWidth()) {
+    Column(modifier = modifier) {
         banks.forEachIndexed { index, bank ->
             if (index > 0) {
                 Spacer(modifier = GlanceModifier.height(if (compact) 4.dp else 6.dp))
@@ -840,6 +1168,7 @@ private fun WidgetBankSummaryList(
             Row(
                 modifier = GlanceModifier
                     .fillMaxWidth()
+                    .let { if (fillHeight) it.defaultWeight() else it }
                     .cornerRadius(12.dp)
                     .background(GlanceTheme.colors.surfaceVariant)
                     .padding(horizontal = 10.dp, vertical = if (compact) 5.dp else 7.dp),

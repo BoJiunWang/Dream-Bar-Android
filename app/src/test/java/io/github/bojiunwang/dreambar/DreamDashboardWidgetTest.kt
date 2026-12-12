@@ -7,15 +7,24 @@ import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.widget.DreamWidgetBankItem
 import io.github.bojiunwang.dreambar.widget.DreamWidgetDataProvider
 import io.github.bojiunwang.dreambar.widget.DreamWidgetDisplayConfig
 import io.github.bojiunwang.dreambar.widget.DreamWidgetIntentContract
 import io.github.bojiunwang.dreambar.widget.DreamWidgetLaunchAction
+import io.github.bojiunwang.dreambar.widget.DreamWidgetSizeBucket
+import io.github.bojiunwang.dreambar.widget.DreamWidgetSnapshot
+import io.github.bojiunwang.dreambar.widget.DreamWidgetSpaceCalculator
+import io.github.bojiunwang.dreambar.widget.DreamWidgetSpriteRenderer
+import io.github.bojiunwang.dreambar.widget.DreamWidgetSpriteState
 import io.github.bojiunwang.dreambar.widget.DreamWidgetStateKeys
+import io.github.bojiunwang.dreambar.widget.PokeWidgetSpriteAction
 import io.github.bojiunwang.dreambar.widget.RefreshDreamWidgetAction
+import io.github.bojiunwang.dreambar.widget.WidgetSpriteAction
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -233,5 +242,172 @@ class DreamDashboardWidgetTest {
         repo.saveDefaultWidgetConfig(customTemplate)
         val loaded = repo.loadDefaultWidgetConfig()
         assertEquals(customTemplate, loaded)
+    }
+
+    @Test
+    fun spriteSpaceCalculator_detectsExtraSpaceAcrossAllWidgetSizesAndRespectsToggle() {
+        val sparseBanksSnapshot = DreamWidgetSnapshot(
+            monthlyDueTotal = 5_000L,
+            remainingDebtTotal = 20_000L,
+            overallProgress = 0.5f,
+            estimatedPayoffMonth = "2027-06",
+            nextMonthFreedAmount = 1_000L,
+            activeCount = 2,
+            paidOffCount = 1,
+            upcomingBanks = listOf(
+                DreamWidgetBankItem("玉山銀行", 15, 5_000L, 20_000L, 2)
+            ),
+            hasAnyRecord = true,
+            isAllPaidOff = false,
+            updatedTimeText = "10:00"
+        )
+        val fullBanksSnapshot = sparseBanksSnapshot.copy(
+            upcomingBanks = listOf(
+                DreamWidgetBankItem("玉山銀行", 15, 5_000L, 20_000L, 2),
+                DreamWidgetBankItem("中國信託", 20, 3_000L, 12_000L, 1),
+                DreamWidgetBankItem("台新銀行", 25, 2_000L, 8_000L, 1)
+            )
+        )
+
+        val onlyKpiConfig = DreamWidgetDisplayConfig(
+            showMonthlyDue = true,
+            showRemainingDebt = false,
+            showProgressBar = false,
+            showEstimatedPayoff = false,
+            showNextMonthFreed = false,
+            showBankSummary = false
+        )
+        // 2×2／4×2／4×4 在僅開啟單一區塊時皆有剩餘空間：小精靈開啟就顯示，關閉就不顯示並改由區塊填滿
+        DreamWidgetSizeBucket.entries.forEach { bucket ->
+            assertTrue(
+                "尺寸 $bucket 在精簡設定下應判定有剩餘空間",
+                DreamWidgetSpaceCalculator.hasExtraSpace(bucket, onlyKpiConfig, fullBanksSnapshot)
+            )
+            assertTrue(
+                DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
+                    bucket, onlyKpiConfig, fullBanksSnapshot, dreamSpriteEnabled = true
+                )
+            )
+            assertFalse(
+                DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
+                    bucket, onlyKpiConfig, fullBanksSnapshot, dreamSpriteEnabled = false
+                )
+            )
+        }
+
+        // 4×4 即使預設全開，但銀行帳單僅 1 筆時仍有空間可讓小精靈進駐
+        assertTrue(
+            DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
+                DreamWidgetSizeBucket.EXPANDED_4X4,
+                DreamWidgetDisplayConfig.DEFAULT,
+                sparseBanksSnapshot,
+                dreamSpriteEnabled = true
+            )
+        )
+
+        // 4×4 在關閉小精靈且填滿空間模式下，應放寬銀行顯示筆數上限善用版面
+        val filledLimit = DreamWidgetSpaceCalculator.expandedBankLimit(
+            showAnyKpi = true,
+            showMilestone = false,
+            fillWithoutSprite = true
+        )
+        assertTrue("未開啟小精靈且關閉多數區塊時，4×4 應允許顯示更多銀行明細填滿空間", filledLimit >= 5)
+    }
+
+    @Test
+    fun spriteStateAndRenderer_advanceOnPokeRoundTripAndRenderAllSizes() {
+        val initial = DreamWidgetSpriteState.DEFAULT
+        val poked = initial.nextAfterPoke()
+        assertNotEquals("點擊小精靈應移動到不同跑道位置", initial.laneIndex, poked.laneIndex)
+        assertNotEquals("點擊小精靈應切換成下一個小動作", initial.action, poked.action)
+        assertEquals(initial.pokeCount + 1, poked.pokeCount)
+
+        // Glance Preferences round-trip
+        val prefs = mutablePreferencesOf()
+        DreamWidgetStateKeys.writeSpriteState(prefs, poked)
+        val restored = DreamWidgetStateKeys.readSpriteState(prefs)
+        assertEquals(poked, restored)
+
+        // PokeWidgetSpriteAction 零參數反射契約
+        val pokeAction = PokeWidgetSpriteAction::class.java.getDeclaredConstructor().newInstance()
+        assertNotNull(pokeAction)
+
+        // Canvas 渲染器：所有尺寸 × 所有 6 種動作皆應產出有效非空 Bitmap
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        DreamWidgetSizeBucket.entries.forEach { bucket ->
+            WidgetSpriteAction.entries.forEachIndexed { idx, action ->
+                val state = DreamWidgetSpriteState(
+                    action = action,
+                    laneIndex = idx % DreamWidgetSpriteState.LANE_COUNT,
+                    facingRight = idx % 2 == 0,
+                    pokeCount = idx
+                )
+                val bmp = DreamWidgetSpriteRenderer.renderPlaygroundBitmap(context, state, bucket)
+                assertTrue("Bitmap 寬度應大於 0", bmp.width > 0)
+                assertTrue("Bitmap 高度應大於 0", bmp.height > 0)
+                bmp.recycle()
+            }
+        }
+    }
+
+    @Test
+    fun spriteState_zoneTapStartlesOnDirectHitAndMovesOnEmptyZone() {
+        val center = DreamWidgetSpriteState(
+            action = WidgetSpriteAction.PEEK_WAVE,
+            laneIndex = 2,
+            facingRight = true,
+            pokeCount = 0
+        )
+
+        // 直接戳中小精靈所在區域（中央）：立即觸發被點到的驚嚇感 STARTLED
+        val pokedCenter = center.nextAfterZoneTap(DreamWidgetSpriteState.ZONE_CENTER)
+        assertEquals("直接點中小精靈所在區域應立即呈現驚嚇感 STARTLED", WidgetSpriteAction.STARTLED, pokedCenter.action)
+        assertEquals("嚇一跳應原地彈起不亂瞬移", 2, pokedCenter.laneIndex)
+        assertNotEquals("嚇一跳時應轉身回饋互動感", center.facingRight, pokedCenter.facingRight)
+
+        // 已經在驚嚇狀態再戳一次同區：恢復成其他俏皮動作
+        val pokedCenterAgain = pokedCenter.nextAfterZoneTap(DreamWidgetSpriteState.ZONE_CENTER)
+        assertNotEquals("連續點擊應從驚嚇切換成俏皮互動動作", WidgetSpriteAction.STARTLED, pokedCenterAgain.action)
+
+        // 點左側空白區域：小精靈轉身跑向左側
+        val tappedLeft = pokedCenterAgain.nextAfterZoneTap(DreamWidgetSpriteState.ZONE_LEFT)
+        assertTrue("點左側區域小精靈應跑向左側跑道 (0..1)", tappedLeft.laneIndex in 0..1)
+        assertFalse("往左跑時應面向左側", tappedLeft.facingRight)
+        assertNotEquals(WidgetSpriteAction.STARTLED, tappedLeft.action)
+
+        // 趁它在左側再點左側：直接戳到，立刻又嚇一跳！
+        val startledOnLeft = tappedLeft.nextAfterZoneTap(DreamWidgetSpriteState.ZONE_LEFT)
+        assertEquals("戳中小精靈剛跑到的左側位置也應觸發 STARTLED", WidgetSpriteAction.STARTLED, startledOnLeft.action)
+
+        // 點右側空白區域：跑向右側
+        val tappedRight = startledOnLeft.nextAfterZoneTap(DreamWidgetSpriteState.ZONE_RIGHT)
+        assertTrue("點右側區域小精靈應跑向右側跑道 (3..4)", tappedRight.laneIndex in 3..4)
+        assertTrue("往右跑時應面向右側", tappedRight.facingRight)
+
+        // 驗證點擊驚嚇 + 1.8 秒後恢復散步狀態轉移
+        val startledTap = center.nextAfterStartleTap(DreamWidgetSpriteState.ZONE_LEFT)
+        assertEquals(WidgetSpriteAction.STARTLED, startledTap.action)
+        assertEquals(1, startledTap.laneIndex)
+        val recovered = startledTap.recoverFromStartle()
+        assertNotEquals("平復後應切回自主巡邏狀態而非持續驚嚇", WidgetSpriteAction.STARTLED, recovered.action)
+    }
+
+    @Test
+    fun spriteWalkingRemoteViews_inflatesCleanlyWithAutoStartFlipperAcrossAllSizes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val parent = android.widget.FrameLayout(context)
+        DreamWidgetSizeBucket.entries.forEach { bucket ->
+            val remoteViews = DreamWidgetSpriteRenderer.buildWalkingRemoteViews(
+                context = context,
+                state = DreamWidgetSpriteState.DEFAULT,
+                sizeBucket = bucket
+            )
+            // 透過真正 RemoteViews.apply 驗證 XML 全部節點皆符合 Android @RemoteView 白名單
+            val inflated = remoteViews.apply(context, parent)
+            val flipper = inflated.findViewById<android.widget.ViewFlipper>(R.id.widget_sprite_flipper)
+            assertNotNull("尺寸 $bucket 應包含原生 ViewFlipper", flipper)
+            assertTrue("ViewFlipper 應啟用 autoStart 讓小精靈平時持續走動", flipper.isAutoStart)
+            assertEquals("應包含 8 幀往返跑道畫面", 8, flipper.childCount)
+        }
     }
 }

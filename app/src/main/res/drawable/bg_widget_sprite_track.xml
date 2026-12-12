@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 童話星光跑道底線：供桌面小工具 ViewFlipper 舞台使用（純向量零點陣記憶體開銷） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="4dp"
+    android:viewportWidth="240"
+    android:viewportHeight="4">
+    <path
+        android:fillColor="@color/splash_icon_primary"
+        android:fillAlpha="0.28"
+        android:pathData="M6,1.2 h10 a0.8,0.8 0 0 1 0,1.6 h-10 a0.8,0.8 0 0 1 0,-1.6 Z M26,1.2 h10 a0.8,0.8 0 0 1 0,1.6 h-10 a0.8,0.8 0 0 1 0,-1.6 Z M46,1.2 h10 a0.8,0.8 0 0 1 0,1.6 h-10 a0.8,0.8 0 0 1 0,-1.6 Z M66,1.2 h10 a0.8,0.8 0 0 1 0,1.6 h-10 a0.8,0.8 0 0 1 0,-1.6 Z M86,1.2 h10 a0.8,0.8 0 0 1 0,1.6 h-10 a0.8,0.8 0 0 1 0,-1.6 Z M106,1.2 h10 a0.8,0.8 0 0 1 0,1.6 h-10 a0.8,0.8 0 0 1 0,-1.6 Z M126,1.2 h10 a0.8,0.8 0 0 1 0,1.6 h-10 a0.8,0.8 0 0 1 0,-1.6 Z M146,1.2 h10 a0.8,0.8 0 0 1 0,1.6 h-10 a0.8,0.8 0 0 1 0,-1.6 Z M166,1.2 h10 a0.8,0.8 0 0 1 0,1.6 h-10 a0.8,0.8 0 0 1 0,-1.6 Z M186,1.2 h10 a0.8,0.8 0 0 1 0,1.6 h-10 a0.8,0.8 0 0 1 0,-1.6 Z M206,1.2 h10 a0.8,0.8 0 0 1 0,1.6 h-10 a0.8,0.8 0 0 1 0,-1.6 Z M226,1.2 h8 a0.8,0.8 0 0 1 0,1.6 h-8 a0.8,0.8 0 0 1 0,-1.6 Z" />
+</vector>

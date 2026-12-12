@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import io.github.bojiunwang.dreambar.MainActivity
 import org.json.JSONObject
@@ -102,6 +103,10 @@ object DreamWidgetStateKeys {
     val INCLUDE_MORTGAGES = booleanPreferencesKey("dream_widget_include_mortgages")
     val SHOW_QUICK_ACTIONS = booleanPreferencesKey("dream_widget_show_quick_actions")
     val REFRESH_REVISION = longPreferencesKey("dream_widget_refresh_revision")
+    val SPRITE_ACTION_INDEX = intPreferencesKey("dream_widget_sprite_action_index")
+    val SPRITE_LANE_INDEX = intPreferencesKey("dream_widget_sprite_lane_index")
+    val SPRITE_FACING_RIGHT = booleanPreferencesKey("dream_widget_sprite_facing_right")
+    val SPRITE_POKE_COUNT = intPreferencesKey("dream_widget_sprite_poke_count")
 
     fun readDisplayConfig(
         prefs: Preferences,
@@ -136,6 +141,31 @@ object DreamWidgetStateKeys {
         prefs[SHOW_BANK_SUMMARY] = safe.showBankSummary
         prefs[INCLUDE_MORTGAGES] = safe.includeMortgages
         prefs[SHOW_QUICK_ACTIONS] = safe.showQuickActions
+        prefs[REFRESH_REVISION] = System.currentTimeMillis()
+    }
+
+    fun readSpriteState(prefs: Preferences): DreamWidgetSpriteState {
+        val actionIndex = prefs[SPRITE_ACTION_INDEX] ?: DreamWidgetSpriteState.DEFAULT.action.ordinal
+        val lane = (prefs[SPRITE_LANE_INDEX] ?: DreamWidgetSpriteState.DEFAULT.laneIndex)
+            .coerceIn(0, DreamWidgetSpriteState.LANE_COUNT - 1)
+        val facingRight = prefs[SPRITE_FACING_RIGHT] ?: DreamWidgetSpriteState.DEFAULT.facingRight
+        val pokeCount = prefs[SPRITE_POKE_COUNT] ?: 0
+        return DreamWidgetSpriteState(
+            action = WidgetSpriteAction.fromIndex(actionIndex),
+            laneIndex = lane,
+            facingRight = facingRight,
+            pokeCount = pokeCount
+        )
+    }
+
+    fun writeSpriteState(
+        prefs: MutablePreferences,
+        spriteState: DreamWidgetSpriteState
+    ) {
+        prefs[SPRITE_ACTION_INDEX] = spriteState.action.ordinal
+        prefs[SPRITE_LANE_INDEX] = spriteState.laneIndex.coerceIn(0, DreamWidgetSpriteState.LANE_COUNT - 1)
+        prefs[SPRITE_FACING_RIGHT] = spriteState.facingRight
+        prefs[SPRITE_POKE_COUNT] = spriteState.pokeCount
         prefs[REFRESH_REVISION] = System.currentTimeMillis()
     }
 }

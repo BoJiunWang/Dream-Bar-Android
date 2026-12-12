@@ -48,7 +48,8 @@ import kotlin.math.sin
 fun DreamSpriteMascot(
     mood: SpriteMood,
     modifier: Modifier = Modifier,
-    size: Dp = 64.dp
+    size: Dp = 64.dp,
+    isStartled: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
     val isLightSurface = (scheme.surface.red + scheme.surface.green + scheme.surface.blue) / 3f > 0.5f
@@ -189,8 +190,12 @@ fun DreamSpriteMascot(
             center = Offset(cx, cy)
         )
 
-        // 1. 雙瓣透光童話仙子翼（蝴蝶瓣形，帶細緻星光漸層）
-        val wingFlapDeg = wingPhase * if (mood == SpriteMood.THINKING) 18f else 12f
+        // 1. 雙瓣透光童話仙子翼（驚嚇時翅膀猛然張大，拍得更快更有驚嚇感）
+        val wingFlapDeg = if (isStartled) {
+            22f + wingPhase * 10f
+        } else {
+            wingPhase * if (mood == SpriteMood.THINKING) 18f else 12f
+        }
         drawFairytaleWings(
             cx = cx,
             cy = cy + unit * 0.02f,
@@ -201,9 +206,9 @@ fun DreamSpriteMascot(
             edgeColor = wingEdge
         )
 
-        // 2. 軟萌棉花糖小精靈身體（微 Q 彈 Squash & Stretch，圓滾滾無稜角）
-        val squashX = 1f + (breathPhase - 0.5f) * 0.045f
-        val squashY = 1f - (breathPhase - 0.5f) * 0.045f
+        // 2. 軟萌棉花糖小精靈身體（微 Q 彈 Squash & Stretch，驚嚇時瞬間往上拉長彈起）
+        val squashX = if (isStartled) 0.93f else 1f + (breathPhase - 0.5f) * 0.045f
+        val squashY = if (isStartled) 1.08f else 1f - (breathPhase - 0.5f) * 0.045f
         scale(scaleX = squashX, scaleY = squashY, pivot = Offset(cx, cy + unit * 0.06f)) {
             val bodyPath = Path().apply {
                 val topY = cy - unit * 0.25f
@@ -267,40 +272,44 @@ fun DreamSpriteMascot(
                 size = Size(unit * 0.13f, unit * 0.055f)
             )
 
-            // 4. 迷你童話城堡尖塔小冠（稍微俏皮歪戴在頭頂 + 迎風小旗幟！）
+            // 4. 迷你童話城堡尖塔小冠（驚嚇時小冠會彈飛起並往旁歪斜！）
             drawMiniCastleCrown(
                 cx = cx + unit * 0.02f,
-                headTopY = cy - unit * 0.23f,
+                headTopY = cy - unit * (if (isStartled) 0.285f else 0.23f),
                 unit = unit,
                 wallColor = castleWallColor,
                 roofColor = castleRoofColor,
                 goldTrim = capeTrimGold,
                 flagColor = pennantFlagColor,
                 outlineColor = bodyOutline,
-                flagWave = flagWave
+                flagWave = flagWave,
+                extraTiltDeg = if (isStartled) -12f else 0f
             )
 
-            // 5. 超可愛萌萌五官（水汪汪雙星光大眼 + 粉嫩腮紅 + 貓咪小嘴）
+            // 5. 超可愛萌萌五官（驚嚇 O_O 大眼與小 O 嘴 / 水汪汪雙星光大眼 + 粉嫩腮紅 + 貓咪小嘴）
             drawKawaiiFace(
                 cx = cx,
                 cy = cy - unit * 0.02f,
                 unit = unit,
                 mood = mood,
+                isStartled = isStartled,
                 eyeOpenness = eyeOpenness,
                 eyeInk = eyeInk,
                 blushColor = blushColor
             )
 
-            // 6. 軟萌短短小精靈手手
-            val pawLift = when (mood) {
-                SpriteMood.HAPPY -> -unit * 0.05f - breathPhase * unit * 0.02f
-                SpriteMood.THINKING -> -unit * 0.025f
+            // 6. 軟萌短短小精靈手手（驚嚇時雙手慌張舉高張開）
+            val pawLift = when {
+                isStartled -> -unit * 0.145f
+                mood == SpriteMood.HAPPY -> -unit * 0.05f - breathPhase * unit * 0.02f
+                mood == SpriteMood.THINKING -> -unit * 0.025f
                 else -> 0f
             }
+            val pawSpreadX = if (isStartled) unit * 0.285f else unit * 0.245f
             val pawR = unit * 0.055f
             listOf(-1f, 1f).forEach { dir ->
                 val pawCenter = Offset(
-                    cx + dir * unit * 0.245f,
+                    cx + dir * pawSpreadX,
                     cy + unit * 0.105f + pawLift
                 )
                 drawCircle(
@@ -317,20 +326,30 @@ fun DreamSpriteMascot(
             }
         }
 
-        // 7. 環繞漂浮的童話星光魔塵
-        val sparkleCount = if (mood == SpriteMood.THINKING) 4 else 2
-        val orbitR = unit * 0.43f
-        for (i in 0 until sparkleCount) {
-            val deg = orbitAngle + i * (360f / sparkleCount)
-            val rad = deg * PI / 180.0
-            val sx = cx + (cos(rad) * orbitR).toFloat()
-            val sy = (cy - unit * 0.04f) + (sin(rad) * orbitR * 0.72f).toFloat()
-            val starR = unit * if (i % 2 == 0) 0.044f else 0.030f
-            drawFourPointStar(
-                center = Offset(sx, sy),
-                radius = starR,
-                color = if (i % 2 == 0) sparkleGold else wingUpper
+        // 7. 環繞漂浮的童話星光魔塵（驚嚇時改為亮眼卡通驚嘆號「!」＋放射驚嚇線＋藍色小冷汗 💧）
+        if (isStartled) {
+            drawStartledShockBurst(
+                cx = cx,
+                cy = cy,
+                unit = unit,
+                accentColor = pennantFlagColor,
+                sparkleGold = sparkleGold
             )
+        } else {
+            val sparkleCount = if (mood == SpriteMood.THINKING) 4 else 2
+            val orbitR = unit * 0.43f
+            for (i in 0 until sparkleCount) {
+                val deg = orbitAngle + i * (360f / sparkleCount)
+                val rad = deg * PI / 180.0
+                val sx = cx + (cos(rad) * orbitR).toFloat()
+                val sy = (cy - unit * 0.04f) + (sin(rad) * orbitR * 0.72f).toFloat()
+                val starR = unit * if (i % 2 == 0) 0.044f else 0.030f
+                drawFourPointStar(
+                    center = Offset(sx, sy),
+                    radius = starR,
+                    color = if (i % 2 == 0) sparkleGold else wingUpper
+                )
+            }
         }
     }
 }
@@ -476,10 +495,11 @@ private fun DrawScope.drawMiniCastleCrown(
     goldTrim: Color,
     flagColor: Color,
     outlineColor: Color,
-    flagWave: Float
+    flagWave: Float,
+    extraTiltDeg: Float = 0f
 ) {
-    // 俏皮微傾 7 度戴在頭頂的童話城堡小尖塔冠！
-    rotate(degrees = 7f, pivot = Offset(cx, headTopY)) {
+    // 俏皮微傾 7 度戴在頭頂的童話城堡小尖塔冠（驚嚇時額外彈起歪斜）
+    rotate(degrees = 7f + extraTiltDeg, pivot = Offset(cx, headTopY)) {
         val towerW = unit * 0.24f
         val towerH = unit * 0.12f
         val towerLeft = cx - towerW / 2f
@@ -573,6 +593,7 @@ private fun DrawScope.drawKawaiiFace(
     cy: Float,
     unit: Float,
     mood: SpriteMood,
+    isStartled: Boolean,
     eyeOpenness: Float,
     eyeInk: Color,
     blushColor: Color
@@ -581,8 +602,12 @@ private fun DrawScope.drawKawaiiFace(
     val eyeY = cy - unit * 0.018f
     val eyeRadius = unit * 0.056f
 
-    // 粉嫩軟萌腮紅（柔和漸層圓點）
-    val blushAlpha = if (mood == SpriteMood.HAPPY || mood == SpriteMood.GENTLE_CARE) 0.52f else 0.36f
+    // 粉嫩軟萌腮紅（驚嚇時臉頰更紅嫩有害羞驚慌感）
+    val blushAlpha = when {
+        isStartled -> 0.68f
+        mood == SpriteMood.HAPPY || mood == SpriteMood.GENTLE_CARE -> 0.52f
+        else -> 0.36f
+    }
     listOf(-1f, 1f).forEach { dir ->
         val blushCenter = Offset(cx + dir * unit * 0.168f, eyeY + unit * 0.068f)
         drawCircle(
@@ -596,10 +621,36 @@ private fun DrawScope.drawKawaiiFace(
         )
     }
 
-    // 雙眼（依心情切換可愛笑眼 / 思考水汪汪眼 / 自然眨眼）
+    // 雙眼（被點到驚嚇時變成睜大白眼圈 O_O + 縮小瞳孔 + 挑起小眉毛）
     listOf(-1f, 1f).forEach { dir ->
         val ex = cx + dir * eyeDx
         when {
+            isStartled -> {
+                val bigR = eyeRadius * 1.18f
+                val eyeCenter = Offset(ex, eyeY - unit * 0.008f)
+                drawCircle(color = Color.White, radius = bigR, center = eyeCenter)
+                drawCircle(
+                    color = eyeInk,
+                    radius = bigR,
+                    center = eyeCenter,
+                    style = Stroke(width = unit * 0.022f)
+                )
+                drawCircle(color = eyeInk, radius = eyeRadius * 0.42f, center = eyeCenter)
+                drawCircle(
+                    color = Color.White,
+                    radius = eyeRadius * 0.16f,
+                    center = Offset(ex - eyeRadius * 0.14f, eyeY - eyeRadius * 0.24f)
+                )
+                val browY = eyeY - bigR - unit * 0.024f
+                drawLine(
+                    color = eyeInk,
+                    start = Offset(ex - dir * eyeRadius * 0.55f, browY - unit * 0.014f),
+                    end = Offset(ex + dir * eyeRadius * 0.65f, browY + unit * 0.014f),
+                    strokeWidth = unit * 0.020f,
+                    cap = StrokeCap.Round
+                )
+            }
+
             mood == SpriteMood.HAPPY -> {
                 // 超開心彎彎月牙笑眼 ◠ ◠
                 val smileEye = Path().apply {
@@ -652,10 +703,26 @@ private fun DrawScope.drawKawaiiFace(
         }
     }
 
-    // 軟萌小嘴巴（可愛貓咪微笑 w / 思考小 o / 溫柔小弧線）
+    // 軟萌小嘴巴（驚嚇小 O 嘴 / 可愛貓咪微笑 w / 思考小 o / 溫柔小弧線）
     val mouthY = eyeY + unit * 0.068f
-    when (mood) {
-        SpriteMood.THINKING -> {
+    when {
+        isStartled -> {
+            val mw = unit * 0.064f
+            val mh = unit * 0.078f
+            drawOval(
+                color = blushColor.copy(alpha = 0.72f),
+                topLeft = Offset(cx - mw / 2f, mouthY - unit * 0.012f),
+                size = Size(mw, mh)
+            )
+            drawOval(
+                color = eyeInk,
+                topLeft = Offset(cx - mw / 2f, mouthY - unit * 0.012f),
+                size = Size(mw, mh),
+                style = Stroke(width = unit * 0.020f)
+            )
+        }
+
+        mood == SpriteMood.THINKING -> {
             // 思考時可愛的迷你小圓嘴 "o"
             drawCircle(
                 color = eyeInk.copy(alpha = 0.88f),
@@ -665,7 +732,7 @@ private fun DrawScope.drawKawaiiFace(
             )
         }
 
-        SpriteMood.GENTLE_CARE -> {
+        mood == SpriteMood.GENTLE_CARE -> {
             // 溫柔暖心小微笑
             val softSmile = Path().apply {
                 moveTo(cx - unit * 0.042f, mouthY + unit * 0.004f)
@@ -692,6 +759,70 @@ private fun DrawScope.drawKawaiiFace(
             )
         }
     }
+}
+
+/**
+ * 卡通驚嚇特效：頭側亮眼驚嘆號「!」、三條放射狀驚嚇線與飛出的藍色小冷汗 💧。
+ */
+private fun DrawScope.drawStartledShockBurst(
+    cx: Float,
+    cy: Float,
+    unit: Float,
+    accentColor: Color,
+    sparkleGold: Color
+) {
+    // 右上驚嘆號「!」
+    val exX = cx + unit * 0.38f
+    val exTopY = cy - unit * 0.36f
+    drawLine(
+        color = accentColor,
+        start = Offset(exX, exTopY),
+        end = Offset(exX, exTopY + unit * 0.14f),
+        strokeWidth = unit * 0.036f,
+        cap = StrokeCap.Round
+    )
+    drawCircle(
+        color = accentColor,
+        radius = unit * 0.025f,
+        center = Offset(exX, exTopY + unit * 0.205f)
+    )
+
+    // 左上三條放射驚嚇線
+    val bx = cx - unit * 0.34f
+    val by = cy - unit * 0.28f
+    drawLine(
+        color = sparkleGold,
+        start = Offset(bx, by),
+        end = Offset(bx - unit * 0.09f, by - unit * 0.07f),
+        strokeWidth = unit * 0.028f,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = sparkleGold,
+        start = Offset(bx - unit * 0.02f, by + unit * 0.08f),
+        end = Offset(bx - unit * 0.11f, by + unit * 0.06f),
+        strokeWidth = unit * 0.028f,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = sparkleGold,
+        start = Offset(bx + unit * 0.06f, by - unit * 0.06f),
+        end = Offset(bx + unit * 0.04f, by - unit * 0.16f),
+        strokeWidth = unit * 0.028f,
+        cap = StrokeCap.Round
+    )
+
+    // 右頰飛出的可愛藍色小冷汗
+    val dropX = cx + unit * 0.32f
+    val dropY = cy - unit * 0.04f
+    val dropR = unit * 0.045f
+    val dropPath = Path().apply {
+        moveTo(dropX, dropY - dropR * 1.5f)
+        quadraticTo(dropX + dropR * 1.1f, dropY + dropR * 0.2f, dropX, dropY + dropR)
+        quadraticTo(dropX - dropR * 1.1f, dropY + dropR * 0.2f, dropX, dropY - dropR * 1.5f)
+        close()
+    }
+    drawPath(path = dropPath, color = Color(0xFF5CC6F2))
 }
 
 private fun DrawScope.drawFourPointStar(
