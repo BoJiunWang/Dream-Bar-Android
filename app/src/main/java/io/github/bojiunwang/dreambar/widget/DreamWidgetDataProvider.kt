@@ -29,7 +29,7 @@ import java.util.Locale
  *
  * 為什麼這樣設計（Why）：
  * 1. 直接復用 App 內既有的 `FinancialSummaryCalculator`、`MortgageAmortizationEngine` 與 `CharityDonationEngine`，
- *    確保桌面小工具上的本月應繳、剩餘總欠款、總清償進度與預估繳清月份與 App 內夢想儀表板 100% 一致。
+ *    確保桌面小工具上的本月夢想投入、待解鎖金額、總圓夢進度與預計全數圓夢月份與 App 內夢想儀表板 100% 一致。
  * 2. 依當前登入帳號 UID（未登入則退回訪客 Scope）讀取本地 SQLite，離線也能毫秒級更新且不耗用網路電量。
  */
 object DreamWidgetDataProvider {

@@ -15,19 +15,75 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 檔案層級：Widget / 桌面小工具 Receiver、即時刷新 ActionCallback 與更新門面
- * 套用模式：Facade Pattern + Command Pattern (`ActionCallback`)
+ * 套用模式：Facade Pattern + Command Pattern (`ActionCallback`) + Cancellable Debounce Scheduler
  * 原生 API：GlanceAppWidgetReceiver、GlanceAppWidgetManager、requestPinGlanceAppWidget
  *
  * 為什麼這樣設計（Why）：
- * 1. `RefreshDreamWidgetAction` 嚴格採用零參數公開建構子並搭配 ProGuard `-keep`，確保 Release R8 混淆後點擊重新整理不會拋出 `NoSuchMethodException`。
- * 2. `DreamDashboardWidgetUpdater` 封裝所有小工具生命週期更新與釘選流程，讓 Repository、ViewModel、設定頁與工具箱都能安全觸發而不耦合 Glance 內部實作。
+ * 1. `RefreshDreamWidgetAction` 與 `PokeWidgetSpriteAction` 嚴格採用零參數公開建構子並搭配 ProGuard `-keep`，
+ *    確保 Release R8 混淆後點擊不會拋出 `NoSuchMethodException`。
+ * 2. Jetpack Glance 會依序序列化執行同張小工具的 `ActionCallback`；若在 `onAction()` 內直接呼叫 `delay()`，
+ *    連續點擊會被迫排隊並延後依序重播。因此將「驚嚇 1.5 秒後恢復散步」抽離為非阻塞、可即時取消的
+ *    `SpriteStartleRecoveryScheduler`，確保每次點擊毫秒級反應、連續點擊只重設最新計時器絕不堆積排隊。
+ * 3. `DreamDashboardWidgetUpdater` 封裝所有小工具生命週期更新與釘選流程，讓 Repository、ViewModel、
+ *    設定頁與工具箱都能安全觸發而不耦合 Glance 內部實作。
  */
 class DreamDashboardWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = DreamDashboardGlanceWidget()
+}
+
+/**
+ * 桌面小工具小精靈驚嚇自動平復排程器（每張小工具獨立維護單一可取消計時任務）：
+ * - 每次新點擊都會立刻 `cancel()` 舊的恢復計時，避免在 Glance `ActionCallback` 內 `delay()` 阻塞後續點擊。
+ */
+internal object SpriteStartleRecoveryScheduler {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pendingJobs = ConcurrentHashMap<Any, Job>()
+
+    /**
+     * 取消指定小工具尚未到期的恢復散步排程。
+     */
+    fun cancel(key: Any) {
+        pendingJobs.remove(key)?.cancel()
+    }
+
+    /**
+     * 排程非阻塞恢復任務：先取消同一小工具的舊任務，僅在等待期間未被再次點擊時才執行恢復動作。
+     */
+    fun schedule(
+        key: Any,
+        delayMs: Long,
+        onRecover: suspend () -> Unit
+    ): Job {
+        pendingJobs.remove(key)?.cancel()
+        val job = scope.launch {
+            delay(delayMs)
+            try {
+                onRecover()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // 靜默吞掉背景恢復例外，避免干擾系統桌面程序
+            }
+        }
+        pendingJobs[key] = job
+        job.invokeOnCompletion {
+            pendingJobs.remove(key, job)
+        }
+        return job
+    }
+
+    internal fun activeCountForTest(): Int = pendingJobs.size
 }
 
 /**
@@ -41,6 +97,7 @@ class RefreshDreamWidgetAction : ActionCallback {
         parameters: ActionParameters
     ) {
         try {
+            SpriteStartleRecoveryScheduler.cancel(glanceId)
             val now = System.currentTimeMillis()
             updateAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId) { prefs ->
                 val nextSprite = DreamWidgetStateKeys.readSpriteState(prefs).nextAutonomousWander(now)
@@ -60,8 +117,9 @@ class RefreshDreamWidgetAction : ActionCallback {
 
 /**
  * 桌面小工具小精靈舞台點擊互動動作：
- * 1. 僅在桌面上即時更新小精靈狀態（絕不打開 App），點擊立即觸發「被點到的驚嚇感」（彈起＋驚嘆號＋冷汗）！
- * 2. 約 1.8 秒後若使用者未再次點擊，自動平復心情切回 8 幀自主散步巡邏模式，讓小精靈平常持續在舞台上走動。
+ * 1. 僅在桌面上即時更新小精靈狀態（絕不打開 App），點擊瞬間觸發「被點到的驚嚇感」（彈起＋驚嘆號＋冷汗）！
+ * 2. 絕不在 `onAction()` 內 `delay()` 阻塞 Glance 動作佇列：更新完成即立刻返回，讓連續點擊每次都能即時反應；
+ *    並交由 `SpriteStartleRecoveryScheduler` 於最後一次點擊 1.5 秒後平滑切回 8 幀自主散步巡邏模式。
  */
 class PokeWidgetSpriteAction : ActionCallback {
     override suspend fun onAction(
@@ -70,9 +128,13 @@ class PokeWidgetSpriteAction : ActionCallback {
         parameters: ActionParameters
     ) {
         try {
+            val appContext = context.applicationContext
             val targetZone = parameters[TARGET_ZONE_PARAM]
+            // 立刻取消先前的恢復計時，避免舊的恢復任務蓋掉剛剛的新點擊
+            SpriteStartleRecoveryScheduler.cancel(glanceId)
+
             var startledPokeCount = -1
-            updateAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId) { prefs ->
+            updateAppWidgetState(appContext, PreferencesGlanceStateDefinition, glanceId) { prefs ->
                 val current = DreamWidgetStateKeys.readSpriteState(prefs)
                 val startled = current.nextAfterStartleTap(targetZone)
                 startledPokeCount = startled.pokeCount
@@ -81,24 +143,29 @@ class PokeWidgetSpriteAction : ActionCallback {
                 }
             }
             val widget = DreamDashboardGlanceWidget()
-            widget.update(context, glanceId)
+            widget.update(appContext, glanceId)
 
-            // 驚嚇停留 1.8 秒後自動恢復自主散步走動（若期間又被點擊則交由最新一次點擊接手計時）
-            delay(STARTLE_RECOVERY_DELAY_MS)
-            var shouldResumeWalk = false
-            updateAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId) { prefs ->
-                val latest = DreamWidgetStateKeys.readSpriteState(prefs)
-                if (latest.action == WidgetSpriteAction.STARTLED && latest.pokeCount == startledPokeCount) {
-                    shouldResumeWalk = true
-                    prefs.toMutablePreferences().apply {
-                        DreamWidgetStateKeys.writeSpriteState(this, latest.recoverFromStartle())
+            // 非阻塞背景排程：最後一次點擊經過 1.5 秒後若無新互動，再自動恢復自主散步
+            val capturedCount = startledPokeCount
+            SpriteStartleRecoveryScheduler.schedule(
+                key = glanceId,
+                delayMs = STARTLE_RECOVERY_DELAY_MS
+            ) {
+                var shouldResumeWalk = false
+                updateAppWidgetState(appContext, PreferencesGlanceStateDefinition, glanceId) { prefs ->
+                    val latest = DreamWidgetStateKeys.readSpriteState(prefs)
+                    if (latest.action == WidgetSpriteAction.STARTLED && latest.pokeCount == capturedCount) {
+                        shouldResumeWalk = true
+                        prefs.toMutablePreferences().apply {
+                            DreamWidgetStateKeys.writeSpriteState(this, latest.recoverFromStartle())
+                        }
+                    } else {
+                        prefs
                     }
-                } else {
-                    prefs
                 }
-            }
-            if (shouldResumeWalk) {
-                widget.update(context, glanceId)
+                if (shouldResumeWalk) {
+                    DreamDashboardGlanceWidget().update(appContext, glanceId)
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -109,7 +176,7 @@ class PokeWidgetSpriteAction : ActionCallback {
 
     companion object {
         val TARGET_ZONE_PARAM: ActionParameters.Key<Int> = ActionParameters.Key("sprite_target_zone")
-        private const val STARTLE_RECOVERY_DELAY_MS = 1_800L
+        private const val STARTLE_RECOVERY_DELAY_MS = 1_500L
     }
 }
 
@@ -130,6 +197,7 @@ object DreamDashboardWidgetUpdater {
             val widget = DreamDashboardGlanceWidget()
             val revision = System.currentTimeMillis()
             for ((idx, glanceId) in glanceIds.withIndex()) {
+                SpriteStartleRecoveryScheduler.cancel(glanceId)
                 updateAppWidgetState(appContext, PreferencesGlanceStateDefinition, glanceId) { prefs ->
                     val nextSprite = DreamWidgetStateKeys.readSpriteState(prefs)
                         .nextAutonomousWander(revision + idx * 17L)

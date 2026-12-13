@@ -53,6 +53,7 @@ import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.local.toDomain
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -86,7 +87,10 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
         val localizedContext = LocaleHelper.wrapContext(appContext, savedLanguage)
         val prefsRepo = PreferencesRepository(appContext)
         val defaultConfig = prefsRepo.loadDefaultWidgetConfig()
-        val dreamSpriteEnabled = prefsRepo.isDreamSpriteEnabled()
+        val appPrefs = prefsRepo.preferencesFlow.first()
+        val dreamSpriteEnabled = appPrefs.dreamSpriteEnabled
+        val includeDonations = appPrefs.includeDonationsInDashboard
+        val otherCharityBankLabel = localizedContext.getString(R.string.charity_title)
 
         // 一次讀取當前帳號（或訪客）的 Room 資料，避免在 provideContent 中觸發任何 I/O
         val rawData = withContext(Dispatchers.IO) {
@@ -99,6 +103,13 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
                 installments = dao.getInstallmentsOnce(ownerScope).map { it.toDomain() },
                 bankSettings = dao.getBankSettingsOnce(ownerScope).map { it.toDomain() },
                 mortgages = dao.getMortgagesOnce(ownerScope).map { it.toDomain() },
+                charityDonations = if (includeDonations) {
+                    dao.getCharityDonationsOnce(ownerScope).map { it.toDomain() }
+                } else {
+                    emptyList()
+                },
+                includeDonations = includeDonations,
+                otherCharityBankLabel = otherCharityBankLabel,
                 referenceDate = LocalDate.now(),
                 updatedTimeText = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
             )
@@ -113,6 +124,9 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
                 bankSettings = rawData.bankSettings,
                 mortgages = rawData.mortgages,
                 includeMortgages = config.includeMortgages,
+                charityDonations = rawData.charityDonations,
+                includeDonations = rawData.includeDonations,
+                otherCharityBankLabel = rawData.otherCharityBankLabel,
                 referenceDate = rawData.referenceDate,
                 updatedTimeText = rawData.updatedTimeText
             )
@@ -140,6 +154,9 @@ private data class WidgetRawLedgerData(
     val installments: List<io.github.bojiunwang.dreambar.domain.model.InstallmentItem>,
     val bankSettings: List<io.github.bojiunwang.dreambar.domain.model.BankSetting>,
     val mortgages: List<io.github.bojiunwang.dreambar.domain.model.MortgageLoan>,
+    val charityDonations: List<io.github.bojiunwang.dreambar.domain.model.CharityDonation>,
+    val includeDonations: Boolean,
+    val otherCharityBankLabel: String,
     val referenceDate: LocalDate,
     val updatedTimeText: String
 )
@@ -184,7 +201,13 @@ private fun DreamDashboardWidgetContent(
             .background(GlanceTheme.colors.widgetBackground)
             .cornerRadius(24.dp)
             .padding(if (isWide) 14.dp else 12.dp)
-            .let { mod -> if (!showSpritePlayground) mod.clickable(openDashboardAction) else mod }
+            .let { mod ->
+                if (!showSpritePlayground) {
+                    mod.clickable(openDashboardAction, rippleOverride = R.drawable.bg_widget_no_ripple)
+                } else {
+                    mod
+                }
+            }
     ) {
         WidgetHeaderRow(
             context = context,
@@ -265,7 +288,7 @@ private fun WidgetHeaderRow(
             modifier = GlanceModifier
                 .defaultWeight()
                 .cornerRadius(12.dp)
-                .clickable(onOpenDashboard),
+                .clickable(onOpenDashboard, rippleOverride = R.drawable.bg_widget_no_ripple),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
@@ -379,7 +402,7 @@ private fun WidgetEmptyBody(
                 .cornerRadius(16.dp)
                 .background(GlanceTheme.colors.surfaceVariant)
                 .padding(horizontal = 12.dp, vertical = if (showSpritePlayground) 8.dp else 12.dp)
-                .clickable(onQuickAdd),
+                .clickable(onQuickAdd, rippleOverride = R.drawable.bg_widget_no_ripple),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -444,7 +467,11 @@ private fun CompactDashboardBody(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .let { mod ->
-                    if (showSpritePlayground) mod.clickable(onOpenDashboard) else mod.defaultWeight()
+                    if (showSpritePlayground) {
+                        mod.clickable(onOpenDashboard, rippleOverride = R.drawable.bg_widget_no_ripple)
+                    } else {
+                        mod.defaultWeight()
+                    }
                 }
         ) {
         if (config.showMonthlyDue) {
@@ -608,7 +635,11 @@ private fun WideDashboardBody(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .let { mod ->
-                    if (showSpritePlayground) mod.clickable(onOpenDashboard) else mod.defaultWeight()
+                    if (showSpritePlayground) {
+                        mod.clickable(onOpenDashboard, rippleOverride = R.drawable.bg_widget_no_ripple)
+                    } else {
+                        mod.defaultWeight()
+                    }
                 }
         ) {
         if (showAnyKpi) {
@@ -730,7 +761,11 @@ private fun ExpandedDashboardBody(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .let { mod ->
-                    if (showSpritePlayground) mod.clickable(onOpenDashboard) else mod.defaultWeight()
+                    if (showSpritePlayground) {
+                        mod.clickable(onOpenDashboard, rippleOverride = R.drawable.bg_widget_no_ripple)
+                    } else {
+                        mod.defaultWeight()
+                    }
                 }
         ) {
         if (showAnyKpi) {
@@ -912,12 +947,13 @@ private fun WidgetSpritePlaygroundCard(
         actionParametersOf(PokeWidgetSpriteAction.TARGET_ZONE_PARAM to DreamWidgetSpriteState.ZONE_RIGHT)
     )
 
+    // 全區域使用 bg_widget_no_ripple 消除 Glance 預設矩形點擊閃爍，讓互動回饋完全聚焦在小精靈瞬間嚇一跳的動作上
     Column(
         modifier = modifier
             .cornerRadius(16.dp)
             .background(GlanceTheme.colors.surfaceVariant)
             .padding(horizontal = 8.dp, vertical = if (isCompact) 4.dp else 6.dp)
-            .clickable(onPokeSprite),
+            .clickable(onPokeSprite, rippleOverride = R.drawable.bg_widget_no_ripple),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -948,7 +984,7 @@ private fun WidgetSpritePlaygroundCard(
             }
         }
         Spacer(modifier = GlanceModifier.height(2.dp))
-        // 以 FrameLayout (Box) 疊加三等分透明點擊區：平時自動走動，點左／中／右立即在該側嚇一跳，完全不開啟 App
+        // 以 FrameLayout (Box) 疊加三等分無波紋透明點擊區：平時自動走動，點左／中／右立即在該側嚇一跳，不出現矩形色塊且不開啟 App
         Box(
             modifier = GlanceModifier
                 .fillMaxWidth()
@@ -983,19 +1019,19 @@ private fun WidgetSpritePlaygroundCard(
                     modifier = GlanceModifier
                         .defaultWeight()
                         .fillMaxHeight()
-                        .clickable(tapLeftAction)
+                        .clickable(tapLeftAction, rippleOverride = R.drawable.bg_widget_no_ripple)
                 ) {}
                 Box(
                     modifier = GlanceModifier
                         .defaultWeight()
                         .fillMaxHeight()
-                        .clickable(tapCenterAction)
+                        .clickable(tapCenterAction, rippleOverride = R.drawable.bg_widget_no_ripple)
                 ) {}
                 Box(
                     modifier = GlanceModifier
                         .defaultWeight()
                         .fillMaxHeight()
-                        .clickable(tapRightAction)
+                        .clickable(tapRightAction, rippleOverride = R.drawable.bg_widget_no_ripple)
                 ) {}
             }
         }

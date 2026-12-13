@@ -20,6 +20,7 @@ import io.github.bojiunwang.dreambar.widget.DreamWidgetSpriteState
 import io.github.bojiunwang.dreambar.widget.DreamWidgetStateKeys
 import io.github.bojiunwang.dreambar.widget.PokeWidgetSpriteAction
 import io.github.bojiunwang.dreambar.widget.RefreshDreamWidgetAction
+import io.github.bojiunwang.dreambar.widget.SpriteStartleRecoveryScheduler
 import io.github.bojiunwang.dreambar.widget.WidgetSpriteAction
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -32,6 +33,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 檔案層級：Test / 夢想儀表板桌面小工具單元與整合回歸測試
@@ -409,5 +413,55 @@ class DreamDashboardWidgetTest {
             assertTrue("ViewFlipper 應啟用 autoStart 讓小精靈平時持續走動", flipper.isAutoStart)
             assertEquals("應包含 8 幀往返跑道畫面", 8, flipper.childCount)
         }
+    }
+
+    @Test
+    fun spriteRecoveryScheduler_cancelsPriorJobsOnRapidTapsAndRunsOnlyLatest() {
+        val widgetKey = "test_widget_rapid_taps"
+        val executedCount = AtomicInteger(0)
+        val latestLatch = CountDownLatch(1)
+
+        // 模擬連續快速點擊 4 次：前 3 次恢復排程必須立即取消，只保留最後 1 次恢復執行
+        SpriteStartleRecoveryScheduler.schedule(widgetKey, delayMs = 200L) {
+            executedCount.incrementAndGet()
+        }
+        SpriteStartleRecoveryScheduler.schedule(widgetKey, delayMs = 200L) {
+            executedCount.incrementAndGet()
+        }
+        SpriteStartleRecoveryScheduler.schedule(widgetKey, delayMs = 200L) {
+            executedCount.incrementAndGet()
+        }
+        SpriteStartleRecoveryScheduler.schedule(widgetKey, delayMs = 60L) {
+            executedCount.incrementAndGet()
+            latestLatch.countDown()
+        }
+
+        assertTrue("最後一次點擊的恢復排程應如期完成", latestLatch.await(2, TimeUnit.SECONDS))
+        Thread.sleep(250L)
+        assertEquals("連續點擊不得堆積排隊重播，僅應執行最後一次平復任務", 1, executedCount.get())
+    }
+
+    @Test
+    fun widgetStringsAndNoRippleDrawable_alignWithDreamBarStyle() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val zhContext = io.github.bojiunwang.dreambar.core.LocaleHelper.wrapContext(
+            baseContext,
+            io.github.bojiunwang.dreambar.domain.model.AppLanguage.ZH_TW
+        )
+        val enContext = io.github.bojiunwang.dreambar.core.LocaleHelper.wrapContext(
+            baseContext,
+            io.github.bojiunwang.dreambar.domain.model.AppLanguage.EN
+        )
+        val zhProgress = zhContext.getString(R.string.widget_progress_label_fmt, 64)
+        val enProgress = enContext.getString(R.string.widget_progress_label_fmt, 64)
+
+        assertTrue("中文小工具進度文案應使用「總圓夢進度」", zhProgress.contains("總圓夢進度"))
+        assertFalse("中文小工具進度文案不應殘留「總清償進度」", zhProgress.contains("總清償進度"))
+        assertTrue("英文小工具進度文案應使用 Overall Progress", enProgress.contains("Overall Progress"))
+        assertFalse("英文小工具進度文案不應殘留 Payoff", enProgress.contains("Payoff"))
+        assertNotNull(
+            "應提供透明無波紋 Drawable 消除小工具點擊矩形色塊",
+            androidx.core.content.ContextCompat.getDrawable(baseContext, R.drawable.bg_widget_no_ripple)
+        )
     }
 }
