@@ -34,9 +34,11 @@ import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +98,8 @@ import io.github.bojiunwang.dreambar.data.repository.RepositoryCoachLearningStor
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
@@ -104,6 +108,8 @@ import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
 import io.github.bojiunwang.dreambar.system.ReminderScheduler
 import io.github.bojiunwang.dreambar.ui.components.AppUpdateDialog
 import io.github.bojiunwang.dreambar.ui.components.BankSettingsDialog
+import io.github.bojiunwang.dreambar.ui.components.CharityAdjustAmountDialog
+import io.github.bojiunwang.dreambar.ui.components.CharityDonationFormDialog
 import io.github.bojiunwang.dreambar.ui.components.DreamSpriteOverlay
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveFab
 import io.github.bojiunwang.dreambar.ui.components.InstallmentFormDialog
@@ -115,6 +121,7 @@ import io.github.bojiunwang.dreambar.ui.components.MortgageReconcileDialog
 import io.github.bojiunwang.dreambar.ui.components.PayoffCelebrationModal
 import io.github.bojiunwang.dreambar.ui.components.ShareCardDialog
 import io.github.bojiunwang.dreambar.ui.components.compatFadeThroughTransition
+import io.github.bojiunwang.dreambar.ui.screens.CharityScreen
 import io.github.bojiunwang.dreambar.ui.screens.DashboardScreen
 import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreambar.ui.screens.MortgageScreen
@@ -169,6 +176,13 @@ private enum class AppDestination(
         Icons.Outlined.HomeWork,
         "nav_mortgage",
         R.string.mortgage_title
+    ),
+    CHARITY(
+        R.string.nav_charity,
+        Icons.Filled.VolunteerActivism,
+        Icons.Outlined.VolunteerActivism,
+        "nav_charity",
+        R.string.charity_title
     ),
     TOOLS(R.string.nav_tools, Icons.Filled.Tune, Icons.Outlined.Tune, "nav_tools", R.string.tools_title)
 }
@@ -496,11 +510,12 @@ private fun MainAppScaffold(
             ?: bundledPromptConfig
     }
 
-    // 獨立計算純分期摘要，並帶入銀行設定、自訂語氣風格、學習畫像與遠端 Prompt
+    // 獨立計算純分期摘要，並帶入銀行設定、築巢房貸、愛心公益摘要、自訂語氣風格、學習畫像與遠端 Prompt
     val spriteSnapshot = remember(
         uiState.installments,
         uiState.bankSettings,
         uiState.mortgagePortfolio,
+        uiState.charityPortfolio,
         preferences.monthlyIncomeBudget,
         preferences.language,
         activePromptConfig,
@@ -524,6 +539,7 @@ private fun MainAppScaffold(
             activeInstallments = uiState.installments.filter { !it.isPaidOff },
             bankSettings = uiState.bankSettings,
             mortgagePortfolio = uiState.mortgagePortfolio,
+            charityPortfolio = uiState.charityPortfolio,
             monthlyIncomeBudget = preferences.monthlyIncomeBudget,
             language = preferences.language,
             promptConfig = activePromptConfig,
@@ -562,6 +578,10 @@ private fun MainAppScaffold(
     var prepayMortgageId by remember { mutableStateOf<String?>(null) }
     var rateMortgageId by remember { mutableStateOf<String?>(null) }
     var reconcileMortgageTarget by remember { mutableStateOf<Pair<String, Int?>?>(null) }
+    var showCharityForm by remember { mutableStateOf(false) }
+    var editingCharity by remember { mutableStateOf<CharityDonation?>(null) }
+    var initialCharityKind by remember { mutableStateOf(CharityDonationKind.RECURRING) }
+    var adjustAmountCharity by remember { mutableStateOf<CharityDonation?>(null) }
     var highlightedInstallmentId by remember { mutableStateOf<String?>(null) }
     var highlightedMortgageId by remember { mutableStateOf<String?>(null) }
     // 新增築巢計劃或提前還款會觸發慶祝動畫彈窗（獨立 Dialog Window），先暫存 Toast 訊息並待動畫關閉後再顯示
@@ -630,11 +650,13 @@ private fun MainAppScaffold(
         onWidgetActionConsumed()
     }
 
-    // 帳本、銀行設定、房貸、語言、小精靈開關或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
+    // 帳本、銀行設定、房貸、愛心公益、語言、小精靈開關或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
     LaunchedEffect(
         uiState.installments,
         uiState.bankSettings,
         uiState.mortgages,
+        uiState.charityDonations,
+        preferences.includeDonationsInDashboard,
         preferences.language,
         preferences.dreamSpriteEnabled,
         userEmail
@@ -720,25 +742,43 @@ private fun MainAppScaffold(
             floatingActionButton = {
                 // FAB 常駐於組合，切到 Tools 時由官方 animateFloatingActionButton 播放收合動畫
                 val isMortgageTab = currentDestination == AppDestination.MORTGAGE
+                val isCharityTab = currentDestination == AppDestination.CHARITY
                 ExpressiveFab(
                     onClick = {
-                        if (isMortgageTab) {
-                            editingMortgage = null
-                            showMortgageForm = true
-                        } else {
-                            editingInstallment = null
-                            showInstallmentForm = true
+                        when {
+                            isMortgageTab -> {
+                                editingMortgage = null
+                                showMortgageForm = true
+                            }
+                            isCharityTab -> {
+                                editingCharity = null
+                                initialCharityKind = CharityDonationKind.RECURRING
+                                showCharityForm = true
+                            }
+                            else -> {
+                                editingInstallment = null
+                                showInstallmentForm = true
+                            }
                         }
                     },
                     icon = Icons.Default.Add,
                     contentDescription = stringResource(
-                        if (isMortgageTab) R.string.mortgage_add else R.string.ledger_add
+                        when {
+                            isMortgageTab -> R.string.mortgage_add
+                            isCharityTab -> R.string.charity_add
+                            else -> R.string.ledger_add
+                        }
                     ),
                     visible = currentDestination == AppDestination.LEDGER ||
                         currentDestination == AppDestination.DASHBOARD ||
-                        isMortgageTab,
+                        isMortgageTab ||
+                        isCharityTab,
                     modifier = Modifier.testTag(
-                        if (isMortgageTab) "fab_add_mortgage" else "fab_add_installment"
+                        when {
+                            isMortgageTab -> "fab_add_mortgage"
+                            isCharityTab -> "fab_add_charity"
+                            else -> "fab_add_installment"
+                        }
                     )
                 )
             }
@@ -821,7 +861,9 @@ private fun MainAppScaffold(
                                 onDeleteBankSetting = handleDeleteBank,
                                 onDonutDimensionChange = ledgerViewModel::updateDonutDimension,
                                 onTimelineRangeChange = ledgerViewModel::updateTimelineRange,
-                                onToggleIncludeMortgages = ledgerViewModel::setIncludeMortgagesInDashboard
+                                onToggleIncludeMortgages = ledgerViewModel::setIncludeMortgagesInDashboard,
+                                onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
+                                onOpenCharityTab = { currentDestination = AppDestination.CHARITY }
                             )
 
                             AppDestination.LEDGER -> LedgerScreen(
@@ -867,6 +909,46 @@ private fun MainAppScaffold(
                                 onOpenReconcile = { summary -> reconcileMortgageTarget = summary.loan.id to null },
                                 highlightedLoanId = highlightedMortgageId,
                                 onHighlightConsumed = { highlightedMortgageId = null }
+                            )
+
+                            AppDestination.CHARITY -> CharityScreen(
+                                portfolio = uiState.charityPortfolio,
+                                selectedFilter = uiState.charityFilter,
+                                onFilterChange = ledgerViewModel::updateCharityFilter,
+                                onAddDonation = { kind ->
+                                    editingCharity = null
+                                    initialCharityKind = kind
+                                    showCharityForm = true
+                                },
+                                onEditDonation = { donation ->
+                                    editingCharity = donation
+                                    initialCharityKind = donation.kind
+                                    showCharityForm = true
+                                },
+                                onAdjustAmount = { donation ->
+                                    adjustAmountCharity = donation
+                                },
+                                onTogglePause = { donation ->
+                                    ledgerViewModel.togglePauseCharityDonation(donation) { isNowPaused ->
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(
+                                                    if (isNowPaused) R.string.charity_paused_toast
+                                                    else R.string.charity_resumed_toast,
+                                                    donation.organizationName
+                                                )
+                                            )
+                                        }
+                                    }
+                                },
+                                onDeleteDonation = { donation ->
+                                    ledgerViewModel.deleteCharityDonation(donation.id)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.charity_deleted_toast, donation.organizationName)
+                                        )
+                                    }
+                                }
                             )
 
                             AppDestination.TOOLS -> ToolsSettingsScreen(
@@ -927,6 +1009,10 @@ private fun MainAppScaffold(
                                 onImportMortgages = { loans ->
                                     ledgerViewModel.importMortgages(loans) {}
                                 },
+                                onImportCharityDonations = { donations ->
+                                    ledgerViewModel.importCharityDonations(donations) {}
+                                },
+                                onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
                                 onDreamSpriteToggle = ledgerViewModel::setDreamSpriteEnabled,
                                 onMonthlyIncomeBudgetSave = ledgerViewModel::setMonthlyIncomeBudget,
                                 spritePromptSyncState = spritePromptSyncState,
@@ -1207,6 +1293,53 @@ private fun MainAppScaffold(
                     scope.launch {
                         snackbarHostState.showSnackbar(
                             context.getString(R.string.mortgage_saved_toast, activeReconcileSummary.loan.loanName)
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    if (showCharityForm) {
+        CharityDonationFormDialog(
+            initialDonation = editingCharity,
+            initialKind = initialCharityKind,
+            existingBanks = uiState.availableBanks,
+            onDismiss = { showCharityForm = false },
+            onSave = { donation, isNew ->
+                ledgerViewModel.saveCharityDonation(donation, isNew) {
+                    showCharityForm = false
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.charity_saved_toast, donation.organizationName)
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    val activeAdjustCharity = adjustAmountCharity
+    if (activeAdjustCharity != null) {
+        val numFmt = remember { java.text.NumberFormat.getNumberInstance(java.util.Locale.US) }
+        CharityAdjustAmountDialog(
+            donation = activeAdjustCharity,
+            onDismiss = { adjustAmountCharity = null },
+            onConfirm = { newAmount, effectiveYm, note ->
+                ledgerViewModel.adjustCharityDonationAmount(
+                    donation = activeAdjustCharity,
+                    newAmount = newAmount,
+                    effectiveYearMonth = effectiveYm,
+                    note = note
+                ) {
+                    adjustAmountCharity = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(
+                                R.string.charity_amount_adjusted_toast,
+                                effectiveYm.toString(),
+                                numFmt.format(newAmount)
+                            )
                         )
                     }
                 }

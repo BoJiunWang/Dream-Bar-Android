@@ -220,6 +220,7 @@ data class SpriteLedgerSnapshot(
     val activeInstallments: List<InstallmentItem>,
     val bankSettings: List<BankSetting> = emptyList(),
     val mortgagePortfolio: MortgagePortfolioSummary,
+    val charityPortfolio: CharityPortfolioSummary = CharityPortfolioSummary(),
     val monthlyIncomeBudget: Long?,
     val language: AppLanguage,
     val todayDate: LocalDate = LocalDate.now(),
@@ -231,9 +232,11 @@ data class SpriteLedgerSnapshot(
     val microDecisionAnsweredToday: Boolean = false,
     val recentAnsweredDecisionKeys: List<String> = emptyList()
 ) {
-    /** 分期＋築巢每月合計支出 */
+    /** 分期＋築巢＋常態愛心捐款（月均換算）每月合計固定支出 */
     val totalMonthlyOutflow: Long
-        get() = installmentMonthlyDue + mortgagePortfolio.totalMonthlyPayment
+        get() = installmentMonthlyDue +
+            mortgagePortfolio.totalMonthlyPayment +
+            charityPortfolio.monthlyEquivalentRecurringTotal
 
     /** 若使用者有選填月收入，計算月繳負擔比（百分比，0.0..999.0）；未填則回傳 null */
     val monthlyBurdenRatioPercent: Double?

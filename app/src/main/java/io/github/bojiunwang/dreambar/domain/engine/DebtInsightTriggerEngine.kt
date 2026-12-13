@@ -299,6 +299,11 @@ object DebtInsightTriggerEngine {
                     .append(it.loan.prepayments.size).append(':').append(it.loan.lockInConfirmed).append(':')
                     .append(it.loan.lockInPeriodMonths).append(';')
             }
+            val cp = snapshot.charityPortfolio
+            append("chr:").append(cp.activeRecurringCount).append(':')
+                .append(cp.monthlyEquivalentRecurringTotal).append(':')
+                .append(cp.lifetimeTotalAmount).append(':')
+                .append(cp.currentStreakMonths).append(';')
         }
         return runCatching {
             val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))

@@ -228,6 +228,48 @@ service cloud.firestore {
              data.updatedAt <= request.time;
     }
 
+    function isValidCharityDonation(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.organizationName is string &&
+             data.organizationName.size() >= 1 &&
+             data.organizationName.size() <= 120 &&
+             data.kind is string &&
+             data.kind in ['RECURRING', 'ONE_TIME'] &&
+             data.frequency is string &&
+             data.frequency in ['MONTHLY', 'QUARTERLY', 'YEARLY', 'ONE_TIME'] &&
+             data.amount is int &&
+             data.amount >= 1 &&
+             data.amount <= 100000000 &&
+             data.startDate is string &&
+             data.startDate.size() >= 1 &&
+             data.startDate.size() <= 20 &&
+             data.deductionDay is int &&
+             data.deductionDay >= 1 &&
+             data.deductionDay <= 31 &&
+             data.paymentMethod is string &&
+             data.paymentMethod in ['CREDIT_CARD', 'BANK_TRANSFER', 'OTHER'] &&
+             data.bankName is string &&
+             data.bankName.size() <= 60 &&
+             data.status is string &&
+             data.status in ['ACTIVE', 'PAUSED', 'COMPLETED'] &&
+             data.pausedSince is string &&
+             data.pausedSince.size() <= 20 &&
+             data.amountHistoryJson is string &&
+             data.amountHistoryJson.size() <= 16384 &&
+             data.pauseIntervalsJson is string &&
+             data.pauseIntervalsJson.size() <= 16384 &&
+             data.reminderEnabled is bool &&
+             data.notes is string &&
+             data.notes.size() <= 500 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -544,6 +586,78 @@ service cloud.firestore {
                          ]);
 
         allow delete: if isOwner(userId) && profileId == 'default';
+      }
+
+      match /charityDonations/{donationId} {
+        allow get: if isOwner(userId) && isValidId(donationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(donationId) &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'organizationName',
+                           'kind',
+                           'frequency',
+                           'amount',
+                           'startDate',
+                           'deductionDay',
+                           'paymentMethod',
+                           'bankName',
+                           'status',
+                           'pausedSince',
+                           'amountHistoryJson',
+                           'pauseIntervalsJson',
+                           'reminderEnabled',
+                           'notes',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'organizationName',
+                           'kind',
+                           'frequency',
+                           'amount',
+                           'startDate',
+                           'deductionDay',
+                           'paymentMethod',
+                           'bankName',
+                           'status',
+                           'pausedSince',
+                           'amountHistoryJson',
+                           'pauseIntervalsJson',
+                           'reminderEnabled',
+                           'notes',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidCharityDonation(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(donationId) &&
+                         isValidCharityDonation(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'organizationName',
+                           'kind',
+                           'frequency',
+                           'amount',
+                           'startDate',
+                           'deductionDay',
+                           'paymentMethod',
+                           'bankName',
+                           'status',
+                           'pausedSince',
+                           'amountHistoryJson',
+                           'pauseIntervalsJson',
+                           'reminderEnabled',
+                           'notes',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(donationId);
       }
     }
   }

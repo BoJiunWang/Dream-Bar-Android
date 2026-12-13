@@ -63,6 +63,7 @@ class PreferencesRepository(private val context: Context) :
         val CUSTOM_CATEGORIES_JSON = stringPreferencesKey("custom_categories_json")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val INCLUDE_MORTGAGES_IN_DASHBOARD = booleanPreferencesKey("include_mortgages_in_dashboard")
+        val INCLUDE_DONATIONS_IN_DASHBOARD = booleanPreferencesKey("include_donations_in_dashboard")
         val MONTHLY_INCOME_BUDGET = longPreferencesKey("monthly_income_budget")
         val DREAM_SPRITE_ENABLED = booleanPreferencesKey("dream_sprite_enabled")
         val AUTO_UPDATE_SPRITE_PROMPT = booleanPreferencesKey("auto_update_sprite_prompt")
@@ -89,6 +90,7 @@ class PreferencesRepository(private val context: Context) :
         val customCategories = decodeCategories(prefs[Keys.CUSTOM_CATEGORIES_JSON])
         val autoCheck = prefs[Keys.AUTO_CHECK_UPDATES] ?: true
         val includeMortgages = prefs[Keys.INCLUDE_MORTGAGES_IN_DASHBOARD] ?: false
+        val includeDonations = prefs[Keys.INCLUDE_DONATIONS_IN_DASHBOARD] ?: false
         val monthlyBudget = prefs[Keys.MONTHLY_INCOME_BUDGET]?.takeIf { it > 0L }
         val spriteEnabled = prefs[Keys.DREAM_SPRITE_ENABLED] ?: true
         val autoUpdatePrompt = prefs[Keys.AUTO_UPDATE_SPRITE_PROMPT] ?: true
@@ -110,6 +112,7 @@ class PreferencesRepository(private val context: Context) :
             customCategories = customCategories,
             autoCheckUpdates = autoCheck,
             includeMortgagesInDashboard = includeMortgages,
+            includeDonationsInDashboard = includeDonations,
             monthlyIncomeBudget = monthlyBudget,
             dreamSpriteEnabled = spriteEnabled,
             autoUpdateSpritePrompt = autoUpdatePrompt,
@@ -201,6 +204,12 @@ class PreferencesRepository(private val context: Context) :
     suspend fun setIncludeMortgagesInDashboard(enabled: Boolean) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.INCLUDE_MORTGAGES_IN_DASHBOARD] = enabled
+        }
+    }
+
+    suspend fun setIncludeDonationsInDashboard(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.INCLUDE_DONATIONS_IN_DASHBOARD] = enabled
         }
     }
 

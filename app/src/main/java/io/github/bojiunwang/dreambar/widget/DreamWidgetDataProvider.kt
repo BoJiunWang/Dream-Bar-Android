@@ -3,13 +3,18 @@ package io.github.bojiunwang.dreambar.widget
 import android.content.Context
 import io.github.bojiunwang.dreambar.core.FirebaseStartupGuard
 import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
+import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.local.toDomain
+import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
+import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BankSummaryRow
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
@@ -23,7 +28,7 @@ import java.util.Locale
  * 原生 API：Jetpack Room（唯讀查詢）、java.time.LocalDate / YearMonth
  *
  * 為什麼這樣設計（Why）：
- * 1. 直接復用 App 內既有的 `FinancialSummaryCalculator` 與 `MortgageAmortizationEngine`，
+ * 1. 直接復用 App 內既有的 `FinancialSummaryCalculator`、`MortgageAmortizationEngine` 與 `CharityDonationEngine`，
  *    確保桌面小工具上的本月應繳、剩餘總欠款、總清償進度與預估繳清月份與 App 內夢想儀表板 100% 一致。
  * 2. 依當前登入帳號 UID（未登入則退回訪客 Scope）讀取本地 SQLite，離線也能毫秒級更新且不耗用網路電量。
  */
@@ -43,6 +48,7 @@ object DreamWidgetDataProvider {
         val appContext = context.applicationContext
         val ownerScope = resolveActiveOwnerScope(appContext)
         val dao = LedgerDatabase.getInstance(appContext).ledgerDao()
+        val prefs = PreferencesRepository(appContext).preferencesFlow.first()
 
         val installments = dao.getInstallmentsOnce(ownerScope).map { it.toDomain() }
         val bankSettings = dao.getBankSettingsOnce(ownerScope).map { it.toDomain() }
@@ -51,12 +57,21 @@ object DreamWidgetDataProvider {
         } else {
             emptyList()
         }
+        val charityDonations = if (prefs.includeDonationsInDashboard) {
+            dao.getCharityDonationsOnce(ownerScope).map { it.toDomain() }
+        } else {
+            emptyList()
+        }
+        val otherCharityBankLabel = if (prefs.language == AppLanguage.EN) "Charity" else "愛心公益"
 
         return buildSnapshot(
             installments = installments,
             bankSettings = bankSettings,
             mortgages = mortgages,
             includeMortgages = config.includeMortgages,
+            charityDonations = charityDonations,
+            includeDonations = prefs.includeDonationsInDashboard,
+            otherCharityBankLabel = otherCharityBankLabel,
             referenceDate = referenceDate,
             updatedTimeText = referenceTime.format(TIME_FMT)
         )
@@ -70,6 +85,9 @@ object DreamWidgetDataProvider {
         bankSettings: List<BankSetting>,
         mortgages: List<MortgageLoan> = emptyList(),
         includeMortgages: Boolean = false,
+        charityDonations: List<CharityDonation> = emptyList(),
+        includeDonations: Boolean = false,
+        otherCharityBankLabel: String = "愛心公益",
         referenceDate: LocalDate = LocalDate.now(),
         updatedTimeText: String = LocalTime.now().format(TIME_FMT)
     ): DreamWidgetSnapshot {
@@ -82,17 +100,30 @@ object DreamWidgetDataProvider {
         } else {
             null
         }
+        val charityPortfolio = if (includeDonations && charityDonations.isNotEmpty()) {
+            CharityDonationEngine.calculatePortfolio(
+                donations = charityDonations,
+                referenceDate = referenceDate
+            )
+        } else {
+            null
+        }
 
         val summary = FinancialSummaryCalculator.calculateSummary(
             items = installments,
             bankSettings = bankSettings,
             referenceMonth = referenceMonth,
             mortgagePortfolio = mortgagePortfolio,
-            includeMortgages = includeMortgages
+            includeMortgages = includeMortgages,
+            charityPortfolio = charityPortfolio,
+            includeDonations = includeDonations,
+            otherCharityBankLabel = otherCharityBankLabel
         )
 
-        val hasAnyRecord = installments.isNotEmpty() || (includeMortgages && mortgages.isNotEmpty())
-        val isAllPaidOff = hasAnyRecord && summary.activeCount == 0
+        val hasAnyRecord = installments.isNotEmpty() ||
+            (includeMortgages && mortgages.isNotEmpty()) ||
+            (includeDonations && charityDonations.isNotEmpty())
+        val isAllPaidOff = hasAnyRecord && summary.activeCount == 0 && summary.monthlyDueTotal == 0L
         val upcomingBanks = selectUpcomingBanks(summary.bankSummaryRows, referenceDate)
 
         return DreamWidgetSnapshot(

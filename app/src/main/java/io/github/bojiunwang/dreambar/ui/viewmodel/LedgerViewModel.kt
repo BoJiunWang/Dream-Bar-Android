@@ -14,6 +14,7 @@ import io.github.bojiunwang.dreambar.data.remote.GitHubSpritePromptSyncer
 import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.repository.LedgerRepository
 import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
+import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
@@ -21,12 +22,19 @@ import io.github.bojiunwang.dreambar.system.ApkInstallLaunchResult
 import io.github.bojiunwang.dreambar.system.InAppUpdateDownloadState
 import io.github.bojiunwang.dreambar.system.InAppUpdateManager
 import java.io.File
+import java.time.LocalDate
+import java.time.YearMonth
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.CelebrationEvent
 import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
+import io.github.bojiunwang.dreambar.domain.model.CharityPortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.CharityStatusFilter
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.FinancialSummary
@@ -74,7 +82,8 @@ data class LedgerFilterState(
     val statusFilter: LedgerStatusFilter = LedgerStatusFilter.ALL,
     val sortOption: LedgerSortOption = LedgerSortOption.REMAINING_ASC,
     val donutDimension: DonutDimension = DonutDimension.BANK,
-    val timelineRange: TimelineRange = TimelineRange.TWELVE_MONTHS
+    val timelineRange: TimelineRange = TimelineRange.TWELVE_MONTHS,
+    val charityFilter: CharityStatusFilter = CharityStatusFilter.ALL
 )
 
 data class LedgerUiState(
@@ -84,6 +93,10 @@ data class LedgerUiState(
     val mortgages: List<MortgageLoan> = emptyList(),
     val mortgagePortfolio: MortgagePortfolioSummary = MortgageAmortizationEngine.calculatePortfolio(emptyList()),
     val includeMortgagesInDashboard: Boolean = false,
+    val charityDonations: List<CharityDonation> = emptyList(),
+    val charityPortfolio: CharityPortfolioSummary = CharityDonationEngine.calculatePortfolio(emptyList()),
+    val charityFilter: CharityStatusFilter = CharityStatusFilter.ALL,
+    val includeDonationsInDashboard: Boolean = false,
     val availableBanks: List<String> = emptyList(),
     val customCategories: List<String> = emptyList(),
     val summary: FinancialSummary = FinancialSummaryCalculator.calculateSummary(emptyList(), emptyList()),
@@ -134,6 +147,7 @@ class LedgerViewModel(
     private val localInstallmentsFlow = repository.observeLocalInstallments(currentUid)
     private val localBankSettingsFlow = repository.observeLocalBankSettings(currentUid)
     private val localMortgagesFlow = repository.observeLocalMortgages(currentUid)
+    private val localCharityDonationsFlow = repository.observeLocalCharityDonations(currentUid)
 
     val coachProfile: StateFlow<UserFinancialCoachProfile> = repository
         .observeLocalAiCoachProfile(currentUid)
@@ -154,12 +168,18 @@ class LedgerViewModel(
     private data class CoreDataBundle(
         val items: List<InstallmentItem>,
         val banks: List<BankSetting>,
-        val mortgages: List<MortgageLoan>
+        val mortgages: List<MortgageLoan>,
+        val charityDonations: List<CharityDonation>
     )
 
     val uiState: StateFlow<LedgerUiState> = combine(
-        combine(localInstallmentsFlow, localBankSettingsFlow, localMortgagesFlow) { items, banks, mortgages ->
-            CoreDataBundle(items, banks, mortgages)
+        combine(
+            localInstallmentsFlow,
+            localBankSettingsFlow,
+            localMortgagesFlow,
+            localCharityDonationsFlow
+        ) { items, banks, mortgages, charityDonations ->
+            CoreDataBundle(items, banks, mortgages, charityDonations)
         },
         _filters,
         preferencesRepository.preferencesFlow,
@@ -171,18 +191,28 @@ class LedgerViewModel(
         val items = core.items
         val banks = core.banks
         val mortgages = core.mortgages
+        val charityDonations = core.charityDonations
         val mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(mortgages)
+        val charityPortfolio = CharityDonationEngine.calculatePortfolio(
+            donations = charityDonations
+        )
         val includeMortgages = prefs.includeMortgagesInDashboard
+        val includeDonations = prefs.includeDonationsInDashboard
+        val otherCharityBankLabel = if (prefs.language == AppLanguage.EN) "Charity" else "愛心公益"
         val summary = FinancialSummaryCalculator.calculateSummary(
             items = items,
             bankSettings = banks,
             mortgagePortfolio = mortgagePortfolio,
-            includeMortgages = includeMortgages
+            includeMortgages = includeMortgages,
+            charityPortfolio = charityPortfolio,
+            includeDonations = includeDonations,
+            otherCharityBankLabel = otherCharityBankLabel
         )
         val availableBanks = (
             items.map { it.bankName } +
                 banks.map { it.bankName } +
-                mortgages.map { it.bankName }
+                mortgages.map { it.bankName } +
+                charityDonations.map { it.bankName }
             )
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -210,6 +240,10 @@ class LedgerViewModel(
             mortgages = mortgages,
             mortgagePortfolio = mortgagePortfolio,
             includeMortgagesInDashboard = includeMortgages,
+            charityDonations = charityDonations,
+            charityPortfolio = charityPortfolio,
+            charityFilter = filters.charityFilter,
+            includeDonationsInDashboard = includeDonations,
             availableBanks = availableBanks,
             customCategories = customCategories,
             summary = summary,
@@ -284,6 +318,19 @@ class LedgerViewModel(
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         CrashReporter.recordNonFatal("FirestoreMortgagesSync", root)
+                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                    }
+                    .collect { /* synced into Room cache */ }
+            }
+            launch {
+                repository.observeRemoteCharityDonationsAndCache(uid)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val root = firestoreError ?: error
+                        CrashReporter.recordNonFatal("FirestoreCharitySync", root)
                         _syncError.value = root.localizedMessage ?: "Cloud sync error"
                     }
                     .collect { /* synced into Room cache */ }
@@ -381,6 +428,10 @@ class LedgerViewModel(
 
     fun updateTimelineRange(range: TimelineRange) {
         _filters.update { it.copy(timelineRange = range) }
+    }
+
+    fun updateCharityFilter(filter: CharityStatusFilter) {
+        _filters.update { it.copy(charityFilter = filter) }
     }
 
     /**
@@ -810,6 +861,104 @@ class LedgerViewModel(
 
     fun setIncludeMortgagesInDashboard(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setIncludeMortgagesInDashboard(enabled) }
+    }
+
+    fun setIncludeDonationsInDashboard(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setIncludeDonationsInDashboard(enabled) }
+    }
+
+    /**
+     * 新增或更新愛心公益捐款紀錄（自動正規化金額、扣款日、狀態與起迄區間，並同步本地與雲端）。
+     */
+    fun saveCharityDonation(
+        donation: CharityDonation,
+        isNew: Boolean,
+        onSaved: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val safeStatus = when (donation.kind) {
+                CharityDonationKind.ONE_TIME -> CharityDonationStatus.COMPLETED
+                CharityDonationKind.RECURRING -> if (donation.status == CharityDonationStatus.PAUSED) {
+                    CharityDonationStatus.PAUSED
+                } else {
+                    CharityDonationStatus.ACTIVE
+                }
+            }
+            val normalized = donation.copy(
+                id = donation.id.ifBlank { "chr_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
+                organizationName = donation.organizationName.trim().take(120),
+                amount = donation.amount.coerceIn(1L, CharityDonationEngine.MAX_AMOUNT),
+                deductionDay = donation.deductionDay.coerceIn(1, 31),
+                status = safeStatus,
+                pausedSince = if (safeStatus == CharityDonationStatus.PAUSED) donation.pausedSince else null,
+                bankName = donation.bankName.trim().take(60),
+                notes = donation.notes.trim().take(500),
+                reminderEnabled = if (donation.kind == CharityDonationKind.RECURRING) donation.reminderEnabled else false,
+                createdAt = if (isNew) now else donation.createdAt,
+                updatedAt = now
+            )
+            val res = repository.upsertCharityDonation(currentUid, normalized, isNew = isNew)
+            res.onFailure {
+                CrashReporter.recordNonFatal("SaveCharityDonation", it)
+                _syncError.value = it.localizedMessage
+            }
+            onSaved()
+        }
+    }
+
+    /**
+     * 調整常態定額捐款金額：保留既有歷史金額紀錄，僅從指定的生效年月起套用新金額。
+     */
+    fun adjustCharityDonationAmount(
+        donation: CharityDonation,
+        newAmount: Long,
+        effectiveYearMonth: YearMonth,
+        note: String = "",
+        onSaved: () -> Unit = {}
+    ) {
+        val updated = CharityDonationEngine.applyAmountAdjustment(
+            donation = donation,
+            newAmount = newAmount,
+            effectiveYearMonth = effectiveYearMonth,
+            note = note
+        )
+        saveCharityDonation(updated, isNew = false, onSaved = onSaved)
+    }
+
+    /**
+     * 切換常態定額捐款的「暫停／重啟」狀態，並完整保留暫停區間紀錄避免過去捐款被抹除。
+     */
+    fun togglePauseCharityDonation(
+        donation: CharityDonation,
+        onToggled: (isNowPaused: Boolean) -> Unit = {}
+    ) {
+        if (!donation.isRecurring) return
+        val isNowPaused = donation.status != CharityDonationStatus.PAUSED
+        val updated = if (isNowPaused) {
+            CharityDonationEngine.pauseDonation(donation)
+        } else {
+            CharityDonationEngine.resumeDonation(donation)
+        }
+        saveCharityDonation(updated, isNew = false) {
+            onToggled(isNowPaused)
+        }
+    }
+
+    fun deleteCharityDonation(donationId: String) {
+        viewModelScope.launch {
+            val res = repository.deleteCharityDonation(currentUid, donationId)
+            res.onFailure { _syncError.value = it.localizedMessage }
+        }
+    }
+
+    fun importCharityDonations(donations: List<CharityDonation>, onImported: (Int) -> Unit = {}) {
+        if (donations.isEmpty()) return
+        viewModelScope.launch {
+            val res = repository.upsertCharityDonations(currentUid, donations)
+            res.onFailure { _syncError.value = it.localizedMessage }
+            onImported(donations.size)
+        }
     }
 
     fun setMonthlyIncomeBudget(amount: Long?) {

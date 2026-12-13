@@ -3,6 +3,7 @@ package io.github.bojiunwang.dreambar.domain.engine
 import io.github.bojiunwang.dreambar.domain.model.BalancePoint
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BankSummaryRow
+import io.github.bojiunwang.dreambar.domain.model.CharityPortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.DonutSlice
 import io.github.bojiunwang.dreambar.domain.model.FinancialSummary
@@ -20,7 +21,8 @@ import java.util.Locale
  *
  * 為什麼這樣設計（Why）：
  * 1. 全面改用 `java.time.YearMonth` 與 `DateTimeFormatter` 取代舊式 `Calendar`。
- * 2. 完整支援首期不同金額、含利率總還款額，並可依使用者儀表板開關選擇性併入築巢房貸。
+ * 2. 完整支援首期不同金額、含利率總還款額，並可依使用者儀表板開關選擇性併入築巢房貸與愛心公益當月扣款。
+ * 3. 愛心公益屬於長期行善支出而非負債，因此即使開啟併入也僅影響「本月應繳」與「銀行帳單彙整」，絕不計入剩餘欠款與清償進度。
  */
 object FinancialSummaryCalculator {
 
@@ -28,14 +30,17 @@ object FinancialSummaryCalculator {
     private val AXIS_MONTH_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yy/MM", Locale.US)
 
     /**
-     * 計算總覽頁 4 張 KPI 卡片與銀行彙整表資料（可選擇性併入築巢房貸）。
+     * 計算總覽頁 4 張 KPI 卡片與銀行彙整表資料（可選擇性併入築巢房貸與愛心公益當月常態扣款）。
      */
     fun calculateSummary(
         items: List<InstallmentItem>,
         bankSettings: List<BankSetting>,
         referenceMonth: YearMonth = YearMonth.now(),
         mortgagePortfolio: MortgagePortfolioSummary? = null,
-        includeMortgages: Boolean = false
+        includeMortgages: Boolean = false,
+        charityPortfolio: CharityPortfolioSummary? = null,
+        includeDonations: Boolean = false,
+        otherCharityBankLabel: String = "愛心公益"
     ): FinancialSummary {
         val activeItems = items.filter { !it.isPaidOff }
         val paidOffCount = items.count { it.isPaidOff }
@@ -51,8 +56,22 @@ object FinancialSummaryCalculator {
             0
         }
 
+        // 若使用者開啟「計入本月應繳與帳單」，僅併入本月實際排程扣款的常態定額捐款
+        val currentMonthCharityItems = if (includeDonations && charityPortfolio != null) {
+            charityPortfolio.currentMonthRecurringDueItems
+        } else {
+            emptyList()
+        }
+        val currentMonthCharityTotal = if (includeDonations && charityPortfolio != null) {
+            charityPortfolio.currentMonthRecurringDueTotal
+        } else {
+            0L
+        }
+
         val monthlyDueTotal = activeItems.sumOf { it.currentPeriodAmount } +
-            activeMortgages.sumOf { it.effectiveCurrentMonthPayment }
+            activeMortgages.sumOf { it.effectiveCurrentMonthPayment } +
+            currentMonthCharityTotal
+        // 愛心捐款不是負債，絕不混入剩餘總欠款、總清償進度或預估繳清月份
         val remainingDebtTotal = activeItems.sumOf { it.remainingAmount } +
             activeMortgages.sumOf { it.remainingPrincipal }
         val totalOriginalAmount = items.sumOf { it.totalPayableAmount } +
@@ -89,6 +108,9 @@ object FinancialSummaryCalculator {
 
         // 銀行帳單彙整表
         val bankSettingMap = bankSettings.associateBy { it.bankName.trim() }
+        val charityByBank = currentMonthCharityItems.groupBy { computed ->
+            computed.donation.bankName.trim().ifBlank { otherCharityBankLabel }
+        }
         val allBankNames = (
             items.map { it.bankName.trim() } +
                 bankSettings.map { it.bankName.trim() } +
@@ -96,7 +118,8 @@ object FinancialSummaryCalculator {
                     mortgagePortfolio.loanSummaries.map { it.loan.bankName.trim() }
                 } else {
                     emptyList()
-                }
+                } +
+                charityByBank.keys
             )
             .filter { it.isNotBlank() }
             .distinct()
@@ -104,12 +127,14 @@ object FinancialSummaryCalculator {
         val bankSummaryRows = allBankNames.map { bank ->
             val bankActive = activeItems.filter { it.bankName.trim() == bank }
             val bankMortgages = activeMortgages.filter { it.loan.bankName.trim() == bank }
+            val bankCharities = charityByBank[bank].orEmpty()
             val setting = bankSettingMap[bank]
             BankSummaryRow(
                 bankName = bank,
-                activeCount = bankActive.size + bankMortgages.size,
+                activeCount = bankActive.size + bankMortgages.size + bankCharities.size,
                 monthlyDue = bankActive.sumOf { it.currentPeriodAmount } +
-                    bankMortgages.sumOf { it.effectiveCurrentMonthPayment },
+                    bankMortgages.sumOf { it.effectiveCurrentMonthPayment } +
+                    bankCharities.sumOf { it.currentMonthScheduledDue },
                 remainingTotal = bankActive.sumOf { it.remainingAmount } +
                     bankMortgages.sumOf { it.remainingPrincipal },
                 statementClosingDay = setting?.statementClosingDay,

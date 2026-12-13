@@ -12,6 +12,7 @@ import io.github.bojiunwang.dreambar.core.OperationType
 import io.github.bojiunwang.dreambar.core.handleFirestoreError
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
@@ -431,4 +432,84 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
             Result.failure(e)
         }
     }
+
+    /**
+     * 即時觀察已登入使用者的愛心公益捐款清單。僅在有效 UID 登入後呼叫。
+     */
+    fun observeCharityDonations(expectedUid: String): Flow<List<CharityDonation>> = flow {
+        val uid = requireUserId()
+        require(uid == expectedUid) { "Mismatched authenticated UID" }
+        val path = "users/$uid/charityDonations"
+        emitAll(
+            db.collection("users").document(uid).collection("charityDonations")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        FirestoreCharityDonation::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).map { it.toDomain() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertCharityDonation(
+        donation: CharityDonation,
+        isNewHint: Boolean = false
+    ): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/charityDonations/${donation.id}"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(donation.id)
+            val docRef = db.collection("users").document(uid)
+                .collection("charityDonations").document(safeId)
+            docPath = docRef.path
+
+            val exists = if (isNewHint) false else docRef.get().await().exists()
+            if (exists) {
+                docRef.update(donation.toFirestoreUpdateMap()).await()
+            } else {
+                docRef.set(donation.toFirestoreCreateMap(uid)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (isNewHint) OperationType.CREATE else OperationType.WRITE,
+                docPath
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCharityDonation(donationId: String): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/charityDonations/$donationId"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(donationId)
+            val docRef = db.collection("users").document(uid)
+                .collection("charityDonations").document(safeId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
 }
+

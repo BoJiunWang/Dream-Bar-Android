@@ -271,6 +271,7 @@ data class AppPreferences(
     val customCategories: List<String> = emptyList(),
     val autoCheckUpdates: Boolean = true,
     val includeMortgagesInDashboard: Boolean = false,
+    val includeDonationsInDashboard: Boolean = false,
     val monthlyIncomeBudget: Long? = null,
     val dreamSpriteEnabled: Boolean = true,
     val autoUpdateSpritePrompt: Boolean = true,

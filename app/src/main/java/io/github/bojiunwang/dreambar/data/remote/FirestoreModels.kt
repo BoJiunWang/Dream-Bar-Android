@@ -6,11 +6,18 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
+import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
+import io.github.bojiunwang.dreambar.domain.engine.CharityDonationJsonCodec
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageJsonCodec
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionType
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
+import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DebtTriggerType
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
@@ -414,3 +421,163 @@ fun UserFinancialCoachProfile.toFirestoreUpdateMap(): Map<String, Any> {
         "updatedAt" to FieldValue.serverTimestamp()
     )
 }
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreCharityDonation(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val organizationName: String = "",
+    val kind: String = CharityDonationKind.RECURRING.name,
+    val frequency: String = CharityDonationFrequency.MONTHLY.name,
+    val amount: Long = 1L,
+    val startDate: String = "2026-01-01",
+    val deductionDay: Int = 15,
+    val paymentMethod: String = CharityPaymentMethod.CREDIT_CARD.name,
+    val bankName: String = "",
+    val status: String = CharityDonationStatus.ACTIVE.name,
+    val pausedSince: String = "",
+    val amountHistoryJson: String = "[]",
+    val pauseIntervalsJson: String = "[]",
+    val reminderEnabled: Boolean = true,
+    val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): CharityDonation {
+        val parsedKind = CharityDonationKind.entries.firstOrNull { it.name == kind }
+            ?: CharityDonationKind.RECURRING
+        val parsedFreq = CharityDonationFrequency.entries.firstOrNull { it.name == frequency }
+            ?: if (parsedKind == CharityDonationKind.ONE_TIME) {
+                CharityDonationFrequency.ONE_TIME
+            } else {
+                CharityDonationFrequency.MONTHLY
+            }
+        val parsedMethod = CharityPaymentMethod.entries.firstOrNull { it.name == paymentMethod }
+            ?: CharityPaymentMethod.CREDIT_CARD
+        val parsedStatus = CharityDonationStatus.entries.firstOrNull { it.name == status }
+            ?: if (parsedKind == CharityDonationKind.ONE_TIME) {
+                CharityDonationStatus.COMPLETED
+            } else {
+                CharityDonationStatus.ACTIVE
+            }
+        val safeFreq = if (parsedKind == CharityDonationKind.ONE_TIME) {
+            CharityDonationFrequency.ONE_TIME
+        } else if (parsedFreq == CharityDonationFrequency.ONE_TIME) {
+            CharityDonationFrequency.MONTHLY
+        } else {
+            parsedFreq
+        }
+        val safeStatus = if (parsedKind == CharityDonationKind.ONE_TIME) {
+            CharityDonationStatus.COMPLETED
+        } else if (parsedStatus == CharityDonationStatus.COMPLETED) {
+            CharityDonationStatus.ACTIVE
+        } else {
+            parsedStatus
+        }
+        return CharityDonation(
+            id = id,
+            organizationName = organizationName,
+            kind = parsedKind,
+            frequency = safeFreq,
+            amount = amount.coerceIn(1L, CharityDonationEngine.MAX_AMOUNT),
+            startDate = startDate.ifBlank { "2026-01-01" },
+            deductionDay = deductionDay.coerceIn(1, 31),
+            paymentMethod = parsedMethod,
+            bankName = bankName,
+            status = safeStatus,
+            pausedSince = if (safeStatus == CharityDonationStatus.PAUSED) {
+                pausedSince.trim().takeIf { it.isNotEmpty() }
+            } else {
+                null
+            },
+            amountHistory = CharityDonationJsonCodec.decodeAmountHistory(amountHistoryJson),
+            pauseIntervals = CharityDonationJsonCodec.decodePauseIntervals(pauseIntervalsJson),
+            reminderEnabled = reminderEnabled,
+            notes = notes,
+            createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
+            updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
+        )
+    }
+}
+
+fun CharityDonation.toFirestoreCreateMap(userId: String): Map<String, Any> {
+    val safeFrequency = if (kind == CharityDonationKind.ONE_TIME) {
+        CharityDonationFrequency.ONE_TIME
+    } else if (frequency == CharityDonationFrequency.ONE_TIME) {
+        CharityDonationFrequency.MONTHLY
+    } else {
+        frequency
+    }
+    val safeStatus = if (kind == CharityDonationKind.ONE_TIME) {
+        CharityDonationStatus.COMPLETED
+    } else if (status == CharityDonationStatus.COMPLETED) {
+        CharityDonationStatus.ACTIVE
+    } else {
+        status
+    }
+    val safePausedSince = if (safeStatus == CharityDonationStatus.PAUSED) {
+        pausedSince?.trim()?.take(20).orEmpty()
+    } else {
+        ""
+    }
+    return mapOf(
+        "userId" to userId,
+        "organizationName" to organizationName.trim().take(120).ifEmpty { "Charity" },
+        "kind" to kind.name,
+        "frequency" to safeFrequency.name,
+        "amount" to amount.coerceIn(1L, CharityDonationEngine.MAX_AMOUNT),
+        "startDate" to startDate.trim().take(20).ifEmpty { "2026-01-01" },
+        "deductionDay" to deductionDay.coerceIn(1, 31),
+        "paymentMethod" to paymentMethod.name,
+        "bankName" to bankName.trim().take(60),
+        "status" to safeStatus.name,
+        "pausedSince" to safePausedSince,
+        "amountHistoryJson" to CharityDonationJsonCodec.encodeAmountHistory(amountHistory).take(16384),
+        "pauseIntervalsJson" to CharityDonationJsonCodec.encodePauseIntervals(pauseIntervals).take(16384),
+        "reminderEnabled" to reminderEnabled,
+        "notes" to notes.trim().take(500),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}
+
+fun CharityDonation.toFirestoreUpdateMap(): Map<String, Any> {
+    val safeFrequency = if (kind == CharityDonationKind.ONE_TIME) {
+        CharityDonationFrequency.ONE_TIME
+    } else if (frequency == CharityDonationFrequency.ONE_TIME) {
+        CharityDonationFrequency.MONTHLY
+    } else {
+        frequency
+    }
+    val safeStatus = if (kind == CharityDonationKind.ONE_TIME) {
+        CharityDonationStatus.COMPLETED
+    } else if (status == CharityDonationStatus.COMPLETED) {
+        CharityDonationStatus.ACTIVE
+    } else {
+        status
+    }
+    val safePausedSince = if (safeStatus == CharityDonationStatus.PAUSED) {
+        pausedSince?.trim()?.take(20).orEmpty()
+    } else {
+        ""
+    }
+    return mapOf(
+        "organizationName" to organizationName.trim().take(120).ifEmpty { "Charity" },
+        "kind" to kind.name,
+        "frequency" to safeFrequency.name,
+        "amount" to amount.coerceIn(1L, CharityDonationEngine.MAX_AMOUNT),
+        "startDate" to startDate.trim().take(20).ifEmpty { "2026-01-01" },
+        "deductionDay" to deductionDay.coerceIn(1, 31),
+        "paymentMethod" to paymentMethod.name,
+        "bankName" to bankName.trim().take(60),
+        "status" to safeStatus.name,
+        "pausedSince" to safePausedSince,
+        "amountHistoryJson" to CharityDonationJsonCodec.encodeAmountHistory(amountHistory).take(16384),
+        "pauseIntervalsJson" to CharityDonationJsonCodec.encodePauseIntervals(pauseIntervals).take(16384),
+        "reminderEnabled" to reminderEnabled,
+        "notes" to notes.trim().take(500),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}
+

@@ -469,3 +469,168 @@ test("Owner can CRUD AI interaction logs & coach profile and reset them, while b
   await assertSucceeds(logsCol.doc("log_1").delete());
   await assertSucceeds(profileDoc.delete());
 });
+
+function validCharityDonationPayload(uid, overrides = {}) {
+  const now = new Date(Date.now() - 5000);
+  return {
+    userId: uid,
+    organizationName: "台灣世界展望會",
+    kind: "RECURRING",
+    frequency: "MONTHLY",
+    amount: 700,
+    startDate: "2026-01-15",
+    deductionDay: 15,
+    paymentMethod: "CREDIT_CARD",
+    bankName: "玉山銀行",
+    status: "ACTIVE",
+    pausedSince: "",
+    amountHistoryJson: "[]",
+    pauseIntervalsJson: "[]",
+    reminderEnabled: true,
+    notes: "資助兒童計畫",
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+test("Owner can CRUD charityDonations with pause/resume and amount adjustments while blocking unauth, invalid payloads, and cross-user access", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charityCol = aliceDb.collection("users").doc(ALICE_UID).collection("charityDonations");
+
+  // Unauthenticated read/write denied
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("charityDonations").get()
+  );
+  await assertFails(
+    unauthDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("charityDonations")
+      .doc("charity_unauth")
+      .set(validCharityDonationPayload(ALICE_UID))
+  );
+
+  // Empty list query succeeds
+  await assertSucceeds(charityCol.get());
+
+  // Valid recurring donation create matching Kotlin FirestoreCharityDonation payload
+  await assertSucceeds(
+    charityCol.doc("charity_1").set(validCharityDonationPayload(ALICE_UID))
+  );
+
+  // Valid one-time donation create with empty bankName
+  await assertSucceeds(
+    charityCol.doc("charity_once").set(
+      validCharityDonationPayload(ALICE_UID, {
+        organizationName: "家扶基金會",
+        kind: "ONE_TIME",
+        frequency: "ONE_TIME",
+        amount: 3000,
+        paymentMethod: "OTHER",
+        bankName: "",
+        status: "COMPLETED",
+        reminderEnabled: false,
+      })
+    )
+  );
+
+  // Pause recurring donation
+  await assertSucceeds(
+    charityCol.doc("charity_1").update({
+      status: "PAUSED",
+      pausedSince: "2026-06-01",
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+
+  // Resume recurring donation clearing pausedSince to "" and recording pauseIntervalsJson
+  await assertSucceeds(
+    charityCol.doc("charity_1").update({
+      status: "ACTIVE",
+      pausedSince: "",
+      pauseIntervalsJson: JSON.stringify([
+        { pausedFrom: "2026-06-01", resumedAt: "2026-08-01" },
+      ]),
+      amount: 1000,
+      amountHistoryJson: JSON.stringify([
+        { effectiveYearMonth: "2026-01", amount: 700, note: "" },
+        { effectiveYearMonth: "2026-08", amount: 1000, note: "加碼行善" },
+      ]),
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject invalid payloads: id leak, ghost field, amount <= 0, invalid enums, blank org, deductionDay bounds, missing pausedSince
+  await assertFails(
+    charityCol.doc("charity_id").set(validCharityDonationPayload(ALICE_UID, { id: "charity_id" }))
+  );
+  await assertFails(
+    charityCol.doc("charity_ghost").set(validCharityDonationPayload(ALICE_UID, { ghost: true }))
+  );
+  await assertFails(
+    charityCol.doc("charity_zero").set(validCharityDonationPayload(ALICE_UID, { amount: 0 }))
+  );
+  await assertFails(
+    charityCol.doc("charity_bad_kind").set(validCharityDonationPayload(ALICE_UID, { kind: "WEEKLY" }))
+  );
+  await assertFails(
+    charityCol.doc("charity_bad_freq").set(validCharityDonationPayload(ALICE_UID, { frequency: "BIWEEKLY" }))
+  );
+  await assertFails(
+    charityCol.doc("charity_bad_pm").set(validCharityDonationPayload(ALICE_UID, { paymentMethod: "CRYPTO" }))
+  );
+  await assertFails(
+    charityCol.doc("charity_bad_status").set(validCharityDonationPayload(ALICE_UID, { status: "DELETED" }))
+  );
+  await assertFails(
+    charityCol.doc("charity_blank_org").set(validCharityDonationPayload(ALICE_UID, { organizationName: "" }))
+  );
+  await assertFails(
+    charityCol.doc("charity_bad_day").set(validCharityDonationPayload(ALICE_UID, { deductionDay: 32 }))
+  );
+  const missingPaused = validCharityDonationPayload(ALICE_UID);
+  delete missingPaused.pausedSince;
+  await assertFails(charityCol.doc("charity_missing_paused").set(missingPaused));
+
+  // Reject immutable userId / createdAt tampering on update
+  await assertFails(
+    charityCol.doc("charity_1").update({
+      userId: BOB_UID,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    charityCol.doc("charity_1").update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Cross-user isolation blocks Bob
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("charityDonations").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("charityDonations").doc("charity_1").get()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("charityDonations")
+      .doc("charity_1")
+      .update({ amount: 1, updatedAt: new Date(Date.now() - 500) })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("charityDonations").doc("charity_1").delete()
+  );
+
+  // Owner read & delete succeed
+  await assertSucceeds(charityCol.get());
+  await assertSucceeds(charityCol.doc("charity_1").delete());
+  await assertSucceeds(charityCol.doc("charity_once").delete());
+});
+

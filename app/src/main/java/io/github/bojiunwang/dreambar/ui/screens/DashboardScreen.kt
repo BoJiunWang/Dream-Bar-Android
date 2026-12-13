@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +70,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveLinearProgressBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChip
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
 import io.github.bojiunwang.dreambar.ui.components.InteractiveDonutChartCard
 import io.github.bojiunwang.dreambar.ui.components.ProgressiveCastleCanvas
 import io.github.bojiunwang.dreambar.ui.components.RemainingBalanceAreaChartCard
@@ -100,6 +102,8 @@ fun DashboardScreen(
     onDonutDimensionChange: (DonutDimension) -> Unit,
     onTimelineRangeChange: (TimelineRange) -> Unit,
     onToggleIncludeMortgages: (Boolean) -> Unit = {},
+    onToggleIncludeDonations: (Boolean) -> Unit = {},
+    onOpenCharityTab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
@@ -399,6 +403,83 @@ fun DashboardScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                        )
+                    }
+                }
+            }
+
+            // 3.5 愛心公益獨立摘要卡（不影響剩餘欠款與清償進度，並提供是否併入本月應繳與帳單之獨立開關）
+            item(key = "charity_summary_card") {
+                val cp = uiState.charityPortfolio
+                ExpressiveCard(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.testTag("dashboard_charity_card")
+                ) {
+                    ExpressiveSectionHeader(
+                        icon = Icons.Default.VolunteerActivism,
+                        title = stringResource(R.string.charity_dashboard_card_title),
+                        subtitle = if (cp.items.isEmpty()) {
+                            stringResource(R.string.charity_dashboard_empty_hint)
+                        } else if (cp.currentStreakMonths > 0) {
+                            stringResource(
+                                R.string.charity_dashboard_active_streak,
+                                cp.activeRecurringCount,
+                                cp.currentStreakMonths
+                            )
+                        } else {
+                            stringResource(R.string.charity_dashboard_active_only, cp.activeRecurringCount)
+                        },
+                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        trailing = {
+                            ExpressiveButton(
+                                onClick = onOpenCharityTab,
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier.testTag("dashboard_open_charity_btn")
+                            ) {
+                                Text(stringResource(R.string.charity_dashboard_open_tab))
+                            }
+                        }
+                    )
+
+                    if (cp.items.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ExpressiveBadge(
+                                text = stringResource(
+                                    R.string.charity_dashboard_this_month,
+                                    "NT$${numFmt.format(cp.currentMonthRecurringDueTotal)}"
+                                ),
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                textStyle = MaterialTheme.typography.labelMedium.tabular(),
+                                horizontalPadding = 10.dp,
+                                verticalPadding = 6.dp
+                            )
+                            ExpressiveBadge(
+                                text = stringResource(
+                                    R.string.charity_dashboard_lifetime_total,
+                                    "NT$${numFmt.format(cp.lifetimeTotalAmount)}"
+                                ),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                textStyle = MaterialTheme.typography.labelMedium.tabular(),
+                                horizontalPadding = 10.dp,
+                                verticalPadding = 6.dp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.charity_dashboard_toggle),
+                            subtitle = stringResource(R.string.charity_dashboard_toggle_desc),
+                            checked = uiState.includeDonationsInDashboard,
+                            onCheckedChange = onToggleIncludeDonations,
+                            switchModifier = Modifier.testTag("dashboard_include_donations_switch")
                         )
                     }
                 }

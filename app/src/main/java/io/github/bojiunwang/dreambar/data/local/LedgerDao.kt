@@ -140,4 +140,37 @@ interface LedgerDao {
 
     @Query("DELETE FROM ai_coach_profiles WHERE ownerScope = :ownerScope")
     suspend fun deleteAiCoachProfileForScope(ownerScope: String)
+
+    @Query("SELECT * FROM charity_donations WHERE ownerScope = :ownerScope ORDER BY updatedAt DESC")
+    fun observeCharityDonations(ownerScope: String): Flow<List<CharityDonationEntity>>
+
+    @Query("SELECT * FROM charity_donations WHERE ownerScope = :ownerScope ORDER BY updatedAt DESC")
+    suspend fun getCharityDonationsOnce(ownerScope: String): List<CharityDonationEntity>
+
+    @Query("SELECT * FROM charity_donations ORDER BY updatedAt DESC")
+    suspend fun getAllCharityDonationsForReminder(): List<CharityDonationEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCharityDonation(entity: CharityDonationEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCharityDonations(entities: List<CharityDonationEntity>)
+
+    @Query("DELETE FROM charity_donations WHERE id = :id AND ownerScope = :ownerScope")
+    suspend fun deleteCharityDonation(id: String, ownerScope: String)
+
+    @Query("DELETE FROM charity_donations WHERE ownerScope = :ownerScope")
+    suspend fun deleteAllCharityDonationsForScope(ownerScope: String)
+
+    @Transaction
+    suspend fun replaceCharityDonationsForScope(
+        ownerScope: String,
+        entities: List<CharityDonationEntity>
+    ) {
+        deleteAllCharityDonationsForScope(ownerScope)
+        if (entities.isNotEmpty()) {
+            upsertCharityDonations(entities)
+        }
+    }
 }
+

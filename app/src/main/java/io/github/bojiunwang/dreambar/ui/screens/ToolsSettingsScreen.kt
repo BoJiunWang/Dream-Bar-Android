@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -96,6 +97,7 @@ import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
@@ -170,6 +172,8 @@ fun ToolsSettingsScreen(
     onImportInstallments: (List<InstallmentItem>) -> Unit,
     onImportBanks: (List<BankSetting>) -> Unit,
     onImportMortgages: (List<MortgageLoan>) -> Unit = {},
+    onImportCharityDonations: (List<CharityDonation>) -> Unit = {},
+    onToggleIncludeDonations: (Boolean) -> Unit = {},
     onDreamSpriteToggle: (Boolean) -> Unit = {},
     onMonthlyIncomeBudgetSave: (Long?) -> Unit = {},
     spritePromptSyncState: SpritePromptSyncState = SpritePromptSyncState.Idle,
@@ -237,7 +241,12 @@ fun ToolsSettingsScreen(
                     if (payload.mortgages.isNotEmpty()) {
                         onImportMortgages(payload.mortgages)
                     }
-                    val totalImported = payload.installments.size + payload.mortgages.size
+                    if (payload.charityDonations.isNotEmpty()) {
+                        onImportCharityDonations(payload.charityDonations)
+                    }
+                    val totalImported = payload.installments.size +
+                        payload.mortgages.size +
+                        payload.charityDonations.size
                     if (totalImported > 0) {
                         onShowMessage(context.getString(R.string.import_success_msg, totalImported))
                     } else {
@@ -550,7 +559,8 @@ fun ToolsSettingsScreen(
                                 val ics = ExportImportCodec.toIcsCalendar(
                                     items = uiState.installments,
                                     bankSettings = uiState.bankSettings,
-                                    reminderLeadDays = activeLeadDays
+                                    reminderLeadDays = activeLeadDays,
+                                    charityDonations = uiState.charityDonations
                                 )
                                 ShareCardRenderer.shareTextFile(
                                     context = context,
@@ -559,7 +569,8 @@ fun ToolsSettingsScreen(
                                     content = ics
                                 )
                             },
-                            enabled = uiState.summary.activeCount > 0,
+                            enabled = uiState.summary.activeCount > 0 ||
+                                uiState.charityPortfolio.activeRecurringCount > 0,
                             variant = ExpressiveButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -569,6 +580,26 @@ fun ToolsSettingsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(stringResource(R.string.reminder_export_ics))
                         }
+                    }
+                }
+
+                // 1-2.5 愛心公益與總覽整合設定
+                item(key = "charity_integration_card") {
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.VolunteerActivism,
+                            title = stringResource(R.string.charity_tools_section_title),
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.charity_dashboard_toggle),
+                            subtitle = stringResource(R.string.charity_dashboard_toggle_desc),
+                            checked = preferences.includeDonationsInDashboard,
+                            onCheckedChange = onToggleIncludeDonations,
+                            switchModifier = Modifier.testTag("tools_include_donations_switch")
+                        )
                     }
                 }
 
@@ -1562,7 +1593,8 @@ fun ToolsSettingsScreen(
                                         val json = ExportImportCodec.toJsonBackup(
                                             items = uiState.installments,
                                             bankSettings = uiState.bankSettings,
-                                            mortgages = uiState.mortgages
+                                            mortgages = uiState.mortgages,
+                                            charityDonations = uiState.charityDonations
                                         )
                                         ShareCardRenderer.shareTextFile(
                                             context = context,
@@ -1573,7 +1605,8 @@ fun ToolsSettingsScreen(
                                     },
                                     enabled = uiState.installments.isNotEmpty() ||
                                         uiState.bankSettings.isNotEmpty() ||
-                                        uiState.mortgages.isNotEmpty(),
+                                        uiState.mortgages.isNotEmpty() ||
+                                        uiState.charityDonations.isNotEmpty(),
                                     variant = ExpressiveButtonVariant.TONAL,
                                     hasStartIcon = true,
                                     modifier = Modifier
