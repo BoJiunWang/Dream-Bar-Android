@@ -2,11 +2,18 @@ package io.github.bojiunwang.dreambar.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
+import io.github.bojiunwang.dreambar.domain.engine.CharityDonationJsonCodec
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageJsonCodec
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionType
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
+import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DebtTriggerType
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
@@ -116,6 +123,28 @@ data class AiCoachProfileEntity(
     val recentDecisionBulletsJson: String,
     val learningVersion: Int,
     val updatedAt: Long
+)
+
+@Entity(tableName = "charity_donations")
+data class CharityDonationEntity(
+    @PrimaryKey val id: String,
+    val organizationName: String,
+    val kind: String,
+    val frequency: String,
+    val amount: Long,
+    val startDate: String,
+    val deductionDay: Int,
+    val paymentMethod: String,
+    val bankName: String,
+    val status: String,
+    val pausedSince: String?,
+    val amountHistoryJson: String,
+    val pauseIntervalsJson: String,
+    val reminderEnabled: Boolean,
+    val notes: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val ownerScope: String
 )
 
 fun InstallmentEntity.toDomain(): InstallmentItem = InstallmentItem(
@@ -315,3 +344,95 @@ fun UserFinancialCoachProfile.toEntity(ownerScope: String): AiCoachProfileEntity
         updatedAt = updatedAt
     )
 }
+
+fun CharityDonationEntity.toDomain(): CharityDonation {
+    val parsedKind = CharityDonationKind.entries.firstOrNull { it.name == kind }
+        ?: CharityDonationKind.RECURRING
+    val parsedFreq = CharityDonationFrequency.entries.firstOrNull { it.name == frequency }
+        ?: if (parsedKind == CharityDonationKind.ONE_TIME) {
+            CharityDonationFrequency.ONE_TIME
+        } else {
+            CharityDonationFrequency.MONTHLY
+        }
+    val parsedMethod = CharityPaymentMethod.entries.firstOrNull { it.name == paymentMethod }
+        ?: CharityPaymentMethod.CREDIT_CARD
+    val parsedStatus = CharityDonationStatus.entries.firstOrNull { it.name == status }
+        ?: if (parsedKind == CharityDonationKind.ONE_TIME) {
+            CharityDonationStatus.COMPLETED
+        } else {
+            CharityDonationStatus.ACTIVE
+        }
+    return CharityDonation(
+        id = id,
+        organizationName = organizationName,
+        kind = parsedKind,
+        frequency = if (parsedKind == CharityDonationKind.ONE_TIME) {
+            CharityDonationFrequency.ONE_TIME
+        } else if (parsedFreq == CharityDonationFrequency.ONE_TIME) {
+            CharityDonationFrequency.MONTHLY
+        } else {
+            parsedFreq
+        },
+        amount = amount.coerceIn(1L, CharityDonationEngine.MAX_AMOUNT),
+        startDate = startDate,
+        deductionDay = deductionDay.coerceIn(1, 31),
+        paymentMethod = parsedMethod,
+        bankName = bankName,
+        status = if (parsedKind == CharityDonationKind.ONE_TIME) {
+            CharityDonationStatus.COMPLETED
+        } else if (parsedStatus == CharityDonationStatus.COMPLETED) {
+            CharityDonationStatus.ACTIVE
+        } else {
+            parsedStatus
+        },
+        pausedSince = pausedSince?.takeIf { it.isNotBlank() },
+        amountHistory = CharityDonationJsonCodec.decodeAmountHistory(amountHistoryJson),
+        pauseIntervals = CharityDonationJsonCodec.decodePauseIntervals(pauseIntervalsJson),
+        reminderEnabled = reminderEnabled,
+        notes = notes,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+}
+
+fun CharityDonation.toEntity(ownerScope: String): CharityDonationEntity {
+    val safeFrequency = if (kind == CharityDonationKind.ONE_TIME) {
+        CharityDonationFrequency.ONE_TIME
+    } else if (frequency == CharityDonationFrequency.ONE_TIME) {
+        CharityDonationFrequency.MONTHLY
+    } else {
+        frequency
+    }
+    val safeStatus = if (kind == CharityDonationKind.ONE_TIME) {
+        CharityDonationStatus.COMPLETED
+    } else if (status == CharityDonationStatus.COMPLETED) {
+        CharityDonationStatus.ACTIVE
+    } else {
+        status
+    }
+    return CharityDonationEntity(
+        id = id,
+        organizationName = organizationName.trim().take(120),
+        kind = kind.name,
+        frequency = safeFrequency.name,
+        amount = amount.coerceIn(1L, CharityDonationEngine.MAX_AMOUNT),
+        startDate = startDate.trim().take(20),
+        deductionDay = deductionDay.coerceIn(1, 31),
+        paymentMethod = paymentMethod.name,
+        bankName = bankName.trim().take(60),
+        status = safeStatus.name,
+        pausedSince = if (safeStatus == CharityDonationStatus.PAUSED) {
+            pausedSince?.trim()?.take(20)?.ifEmpty { null }
+        } else {
+            null
+        },
+        amountHistoryJson = CharityDonationJsonCodec.encodeAmountHistory(amountHistory),
+        pauseIntervalsJson = CharityDonationJsonCodec.encodePauseIntervals(pauseIntervals),
+        reminderEnabled = reminderEnabled,
+        notes = notes.trim().take(500),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        ownerScope = ownerScope
+    )
+}
+

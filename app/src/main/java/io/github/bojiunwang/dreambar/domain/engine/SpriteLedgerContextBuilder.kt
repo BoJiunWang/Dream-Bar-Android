@@ -553,8 +553,38 @@ object SpriteLedgerContextBuilder {
             }
         }
 
-        // 5. 月收入與負擔比
+        // 5. 愛心公益捐款摘要（長期行善，非負債亦非衝動消費）
+        val cp = snapshot.charityPortfolio
+        if (cp.items.isNotEmpty()) {
+            sb.appendLine(
+                "Charity Donations (Long-term Goodwill — NEVER classify as debt or impulse spending; celebrate kindness & streak warmly while factoring fixed recurring outflow objectively into monthly cashflow): " +
+                    "activeRecurring=${cp.activeRecurringCount}, pausedRecurring=${cp.pausedRecurringCount}, oneTimeRecords=${cp.oneTimeCount}, " +
+                    "currentMonthDue=NT$${fmt.format(cp.currentMonthRecurringDueTotal)}, " +
+                    "monthlyEquivalentRecurring=NT$${fmt.format(cp.monthlyEquivalentRecurringTotal)}/mo, " +
+                    "lifetimeTotal=NT$${fmt.format(cp.lifetimeTotalAmount)}, " +
+                    "selectedYearTotal(${cp.selectedYearSummary.year})=NT$${fmt.format(cp.selectedYearSummary.totalAmount)}, " +
+                    "currentStreak=${cp.currentStreakMonths} consecutive month(s) (longest=${cp.longestStreakMonths})."
+            )
+            cp.items.take(8).forEach { computed ->
+                val d = computed.donation
+                val nextStr = computed.nextDeductionDate?.toString() ?: "N/A"
+                sb.appendLine(
+                    "- ${d.organizationName} | kind=${d.kind.name} | freq=${d.frequency.name} | status=${d.status.name} | " +
+                        "amount=NT$${fmt.format(d.amount)} | lifetimeOrgTotal=NT$${fmt.format(computed.cumulativeAmount)} | " +
+                        "nextDeduction=$nextStr" +
+                        (d.bankName.trim().takeIf { it.isNotEmpty() }?.let { " | bank=$it" }.orEmpty())
+                )
+            }
+        }
+
+        // 6. 月收入與負擔比
         val income = snapshot.monthlyIncomeBudget
+        val charityMonthlyEq = cp.monthlyEquivalentRecurringTotal
+        val charityPart = if (charityMonthlyEq > 0L) {
+            ", CharityRecurringEq=NT$${fmt.format(charityMonthlyEq)}"
+        } else {
+            ""
+        }
         if (income != null && income > 0L) {
             val ratio = snapshot.monthlyBurdenRatioPercent ?: 0.0
             val instShare = if (snapshot.totalMonthlyOutflow > 0L) {
@@ -562,17 +592,28 @@ object SpriteLedgerContextBuilder {
             } else {
                 0
             }
+            val charityShare = if (snapshot.totalMonthlyOutflow > 0L && charityMonthlyEq > 0L) {
+                (charityMonthlyEq.toDouble() / snapshot.totalMonthlyOutflow.toDouble() * 100.0).roundToInt()
+            } else {
+                0
+            }
+            val mortgageShare = (100 - instShare - charityShare).coerceAtLeast(0)
+            val shareDetail = if (charityMonthlyEq > 0L) {
+                "Installments=${instShare}%, DreamNest=${mortgageShare}%, Charity=${charityShare}%"
+            } else {
+                "Installments=${instShare}%, DreamNest=${100 - instShare}%"
+            }
             sb.appendLine(
                 "Monthly Income/Budget: NT$${fmt.format(income)} | " +
-                    "Combined Monthly Outflow (Installments + Dream Nest): NT$${fmt.format(snapshot.totalMonthlyOutflow)} " +
-                    "(Installments=${instShare}%, DreamNest=${100 - instShare}%) | " +
+                    "Combined Monthly Outflow (Installments + Dream Nest${if (charityMonthlyEq > 0L) " + Charity Recurring" else ""}): NT$${fmt.format(snapshot.totalMonthlyOutflow)} " +
+                    "($shareDetail) | " +
                     "Burden Ratio: ${String.format(Locale.US, "%.1f", ratio)}%"
             )
         } else {
             sb.appendLine(
                 "Monthly Income/Budget: Not provided by user yet | " +
                     "Combined Monthly Outflow: NT$${fmt.format(snapshot.totalMonthlyOutflow)} " +
-                    "(Installments=NT$${fmt.format(snapshot.installmentMonthlyDue)}, DreamNest=NT$${fmt.format(mp.totalMonthlyPayment)})"
+                    "(Installments=NT$${fmt.format(snapshot.installmentMonthlyDue)}, DreamNest=NT$${fmt.format(mp.totalMonthlyPayment)}$charityPart)"
             )
         }
 
@@ -640,6 +681,20 @@ object SpriteLedgerContextBuilder {
                 if (diff in 0L..5L) {
                     val whenTag = if (diff == 0L) "TODAY" else "in $diff days"
                     events += diff to "[$whenTag] Dream Nest Mortgage '${loan.loanName}' (${loan.bankName}) PAYMENT DAY (day ${loan.paymentDay}, monthly=NT$${fmt.format(summary.effectiveCurrentMonthPayment)})"
+                }
+            }
+
+        // 愛心公益常態定額捐款近日扣款（未來 5 天內）
+        snapshot.charityPortfolio.items
+            .filter { it.donation.isActiveRecurring }
+            .forEach { computed ->
+                val nextDate = computed.nextDeductionDate ?: return@forEach
+                val diff = ChronoUnit.DAYS.between(today, nextDate)
+                if (diff in 0L..5L) {
+                    val whenTag = if (diff == 0L) "TODAY" else "in $diff days"
+                    val d = computed.donation
+                    val bankTag = d.bankName.trim().takeIf { it.isNotEmpty() }?.let { " via $it" }.orEmpty()
+                    events += diff to "[$whenTag] Charity Recurring Donation '${d.organizationName}'$bankTag DEDUCTION DAY ($nextDate, amount=NT$${fmt.format(d.amount)})"
                 }
             }
 

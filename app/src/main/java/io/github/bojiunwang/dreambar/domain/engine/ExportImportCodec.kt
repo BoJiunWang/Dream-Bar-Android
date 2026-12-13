@@ -1,6 +1,11 @@
 package io.github.bojiunwang.dreambar.domain.engine
 
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
+import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
@@ -28,7 +33,8 @@ import java.util.UUID
 data class LedgerBackupPayload(
     val installments: List<InstallmentItem>,
     val bankSettings: List<BankSetting>,
-    val mortgages: List<MortgageLoan> = emptyList()
+    val mortgages: List<MortgageLoan> = emptyList(),
+    val charityDonations: List<CharityDonation> = emptyList()
 )
 
 object ExportImportCodec {
@@ -116,10 +122,11 @@ object ExportImportCodec {
     fun toJsonBackup(
         items: List<InstallmentItem>,
         bankSettings: List<BankSetting>,
-        mortgages: List<MortgageLoan> = emptyList()
+        mortgages: List<MortgageLoan> = emptyList(),
+        charityDonations: List<CharityDonation> = emptyList()
     ): String {
         val root = JSONObject()
-        root.put("version", 3)
+        root.put("version", 4)
         root.put("exportedAt", LocalDateTime.now().format(ISO_DATETIME_FMT))
 
         val instArray = JSONArray()
@@ -188,6 +195,32 @@ object ExportImportCodec {
         }
         root.put("mortgages", mortgageArray)
 
+        val charityArray = JSONArray()
+        charityDonations.forEach { donation ->
+            charityArray.put(
+                JSONObject().apply {
+                    put("id", donation.id)
+                    put("organizationName", donation.organizationName)
+                    put("kind", donation.kind.name)
+                    put("frequency", donation.frequency.name)
+                    put("amount", donation.amount)
+                    put("startDate", donation.startDate)
+                    put("deductionDay", donation.deductionDay)
+                    put("paymentMethod", donation.paymentMethod.name)
+                    put("bankName", donation.bankName)
+                    put("status", donation.status.name)
+                    if (!donation.pausedSince.isNullOrBlank()) {
+                        put("pausedSince", donation.pausedSince)
+                    }
+                    put("amountHistoryJson", CharityDonationJsonCodec.encodeAmountHistory(donation.amountHistory))
+                    put("pauseIntervalsJson", CharityDonationJsonCodec.encodePauseIntervals(donation.pauseIntervals))
+                    put("reminderEnabled", donation.reminderEnabled)
+                    put("notes", donation.notes)
+                }
+            )
+        }
+        root.put("charityDonations", charityArray)
+
         return root.toString(2)
     }
 
@@ -202,6 +235,7 @@ object ExportImportCodec {
         val installments = mutableListOf<InstallmentItem>()
         val bankSettings = mutableListOf<BankSetting>()
         val mortgages = mutableListOf<MortgageLoan>()
+        val charityDonations = mutableListOf<CharityDonation>()
 
         fun parseInstallmentArray(arr: JSONArray) {
             for (i in 0 until arr.length()) {
@@ -326,12 +360,75 @@ object ExportImportCodec {
                     )
                 }
             }
+            root.optJSONArray("charityDonations")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val orgName = obj.optString("organizationName", "").trim()
+                    if (orgName.isEmpty()) continue
+                    val kind = CharityDonationKind.entries.firstOrNull {
+                        it.name == obj.optString("kind", CharityDonationKind.RECURRING.name)
+                    } ?: CharityDonationKind.RECURRING
+                    val parsedFreq = CharityDonationFrequency.entries.firstOrNull {
+                        it.name == obj.optString("frequency", CharityDonationFrequency.MONTHLY.name)
+                    } ?: if (kind == CharityDonationKind.ONE_TIME) {
+                        CharityDonationFrequency.ONE_TIME
+                    } else {
+                        CharityDonationFrequency.MONTHLY
+                    }
+                    val paymentMethod = CharityPaymentMethod.entries.firstOrNull {
+                        it.name == obj.optString("paymentMethod", CharityPaymentMethod.CREDIT_CARD.name)
+                    } ?: CharityPaymentMethod.CREDIT_CARD
+                    val parsedStatus = CharityDonationStatus.entries.firstOrNull {
+                        it.name == obj.optString("status", CharityDonationStatus.ACTIVE.name)
+                    } ?: if (kind == CharityDonationKind.ONE_TIME) {
+                        CharityDonationStatus.COMPLETED
+                    } else {
+                        CharityDonationStatus.ACTIVE
+                    }
+                    val id = obj.optString("id", "").takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) }
+                        ?: "char_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                    charityDonations.add(
+                        CharityDonation(
+                            id = id,
+                            organizationName = orgName.take(120),
+                            kind = kind,
+                            frequency = if (kind == CharityDonationKind.ONE_TIME) {
+                                CharityDonationFrequency.ONE_TIME
+                            } else if (parsedFreq == CharityDonationFrequency.ONE_TIME) {
+                                CharityDonationFrequency.MONTHLY
+                            } else {
+                                parsedFreq
+                            },
+                            amount = obj.optLong("amount", 500L).coerceIn(1L, CharityDonationEngine.MAX_AMOUNT),
+                            startDate = obj.optString("startDate", todayStr).ifBlank { todayStr }.take(20),
+                            deductionDay = obj.optInt("deductionDay", 15).coerceIn(1, 31),
+                            paymentMethod = paymentMethod,
+                            bankName = obj.optString("bankName", "").trim().take(60),
+                            status = if (kind == CharityDonationKind.ONE_TIME) {
+                                CharityDonationStatus.COMPLETED
+                            } else if (parsedStatus == CharityDonationStatus.COMPLETED) {
+                                CharityDonationStatus.ACTIVE
+                            } else {
+                                parsedStatus
+                            },
+                            pausedSince = obj.optString("pausedSince", "").trim().take(20).ifEmpty { null },
+                            amountHistory = CharityDonationJsonCodec.decodeAmountHistory(obj.optString("amountHistoryJson", "[]")),
+                            pauseIntervals = CharityDonationJsonCodec.decodePauseIntervals(obj.optString("pauseIntervalsJson", "[]")),
+                            reminderEnabled = obj.optBoolean("reminderEnabled", true),
+                            notes = obj.optString("notes", "").take(500),
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                }
+            }
         }
 
         LedgerBackupPayload(
             installments = installments,
             bankSettings = bankSettings,
-            mortgages = mortgages
+            mortgages = mortgages,
+            charityDonations = charityDonations
         )
     }
 
@@ -415,7 +512,8 @@ object ExportImportCodec {
         items: List<InstallmentItem>,
         bankSettings: List<BankSetting>,
         today: LocalDate = LocalDate.now(),
-        reminderLeadDays: Set<ReminderLeadDay> = ReminderLeadDay.DEFAULT_SET
+        reminderLeadDays: Set<ReminderLeadDay> = ReminderLeadDay.DEFAULT_SET,
+        charityDonations: List<CharityDonation> = emptyList()
     ): String {
         val bankMap = bankSettings
             .filter { it.bankName.isNotBlank() }
@@ -456,6 +554,46 @@ object ExportImportCodec {
             }
             sb.appendLine("END:VEVENT")
         }
+
+        // 常態進行中愛心公益捐款同步匯出至行事曆（依每月／每季／每年設定 RRULE 與對應 VALARM）
+        charityDonations
+            .filter { it.isActiveRecurring && it.reminderEnabled }
+            .forEach { donation ->
+                val nextDate = CharityDonationEngine.nextDeductionDate(donation, today) ?: return@forEach
+                val dateStr = nextDate.format(ICS_DATE_FMT)
+                val rrule = when (donation.frequency) {
+                    CharityDonationFrequency.MONTHLY -> "FREQ=MONTHLY"
+                    CharityDonationFrequency.QUARTERLY -> "FREQ=MONTHLY;INTERVAL=3"
+                    CharityDonationFrequency.YEARLY -> "FREQ=YEARLY"
+                    CharityDonationFrequency.ONE_TIME -> return@forEach
+                }
+                val dueAmount = CharityDonationEngine.amountForMonth(
+                    donation,
+                    java.time.YearMonth.from(nextDate)
+                )
+                val bankSuffix = donation.bankName.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()
+                sb.appendLine("BEGIN:VEVENT")
+                sb.appendLine("UID:charity-${donation.id}@dream-bar.app")
+                sb.appendLine("DTSTAMP:$dtStamp")
+                sb.appendLine("DTSTART:${dateStr}T090000")
+                sb.appendLine("DTEND:${dateStr}T093000")
+                sb.appendLine("RRULE:$rrule")
+                sb.appendLine("SUMMARY:[愛心捐款] ${donation.organizationName}$bankSuffix (NT$$dueAmount)")
+                sb.appendLine("DESCRIPTION:受贈機構：${donation.organizationName}\\n定額金額：NT$$dueAmount\\n扣款日：每月/期 ${donation.deductionDay} 日")
+                orderedLeadDays.forEach { leadDay ->
+                    val alarmDescription = when (leadDay) {
+                        ReminderLeadDay.THREE_DAYS_BEFORE -> "3 天後為 ${donation.organizationName} 愛心捐款扣款日"
+                        ReminderLeadDay.ONE_DAY_BEFORE -> "明日為 ${donation.organizationName} 愛心捐款扣款日"
+                        ReminderLeadDay.ON_DUE_DAY -> "今日為 ${donation.organizationName} 愛心捐款扣款日"
+                    }
+                    sb.appendLine("BEGIN:VALARM")
+                    sb.appendLine("TRIGGER:${leadDay.icsTrigger}")
+                    sb.appendLine("ACTION:DISPLAY")
+                    sb.appendLine("DESCRIPTION:$alarmDescription")
+                    sb.appendLine("END:VALARM")
+                }
+                sb.appendLine("END:VEVENT")
+            }
 
         sb.appendLine("END:VCALENDAR")
         return sb.toString()

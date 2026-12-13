@@ -22,9 +22,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BankSettingEntity::class,
         MortgageEntity::class,
         AiInteractionLogEntity::class,
-        AiCoachProfileEntity::class
+        AiCoachProfileEntity::class,
+        CharityDonationEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -125,6 +126,36 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `charity_donations` (
+                        `id` TEXT NOT NULL,
+                        `organizationName` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `frequency` TEXT NOT NULL,
+                        `amount` INTEGER NOT NULL,
+                        `startDate` TEXT NOT NULL,
+                        `deductionDay` INTEGER NOT NULL,
+                        `paymentMethod` TEXT NOT NULL,
+                        `bankName` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `pausedSince` TEXT,
+                        `amountHistoryJson` TEXT NOT NULL,
+                        `pauseIntervalsJson` TEXT NOT NULL,
+                        `reminderEnabled` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `ownerScope` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: LedgerDatabase? = null
 
@@ -135,7 +166,7 @@ abstract class LedgerDatabase : RoomDatabase() {
                     LedgerDatabase::class.java,
                     "installment_ledger.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

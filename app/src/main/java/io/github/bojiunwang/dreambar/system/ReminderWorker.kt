@@ -22,7 +22,9 @@ import io.github.bojiunwang.dreambar.core.LocaleHelper
 import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.local.toDomain
+import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
 import io.github.bojiunwang.dreambar.domain.engine.ReminderScheduleEngine
+import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import kotlinx.coroutines.flow.first
 import java.text.NumberFormat
@@ -41,7 +43,7 @@ import java.util.concurrent.TimeUnit
  *
  * 為什麼這樣設計（Why）：
  * 以 minSdk 36 原生 API 搭配不可變 java.time 取代舊版 Calendar 與過時 SDK_INT 判斷；
- * 通知金額使用 `item.currentPeriodAmount` 以精準反映首期餘數或利息差異。
+ * 通知金額使用 `item.currentPeriodAmount` 以精準反映首期餘數或利息差異，並同步支援愛心公益常態扣款提醒。
  */
 object NotificationHelper {
     const val CHANNEL_ID = "installment_payment_reminders"
@@ -187,7 +189,12 @@ class PaymentReminderWorker(
                 .distinctBy { it.id }
                 .filter { !it.isPaidOff && it.reminderEnabled }
 
-            if (items.isEmpty()) return Result.success()
+            val charityDonations = dao.getAllCharityDonationsForReminder()
+                .map { it.toDomain() }
+                .distinctBy { it.id }
+                .filter { it.isActiveRecurring && it.reminderEnabled }
+
+            if (items.isEmpty() && charityDonations.isEmpty()) return Result.success()
 
             val bankMap = dao.getAllBankSettingsForReminder()
                 .map { it.toDomain() }
@@ -230,6 +237,53 @@ class PaymentReminderWorker(
                 )
 
                 if (NotificationHelper.sendNotification(localizedContext, 3000 + idx, title, body)) {
+                    NotificationHelper.markDispatched(applicationContext, dedupKey)
+                }
+            }
+
+            // 愛心公益常態定額扣款提醒（共用全域多選提前天數設定）
+            charityDonations.forEachIndexed { idx, donation ->
+                val (matchedLead, upcomingDate) = CharityDonationEngine.matchReminderLeadDay(
+                    donation = donation,
+                    today = today,
+                    enabledLeadDays = enabledLeadDays
+                ) ?: return@forEachIndexed
+
+                val dedupKey = "${dateKey}_charity_${donation.id}_${matchedLead.dispatchTag}"
+                if (NotificationHelper.wasDispatchedToday(applicationContext, dedupKey)) {
+                    return@forEachIndexed
+                }
+
+                val title = when (matchedLead) {
+                    ReminderLeadDay.ON_DUE_DAY ->
+                        localizedContext.getString(R.string.reminder_charity_due_today_title, donation.organizationName)
+                    ReminderLeadDay.ONE_DAY_BEFORE ->
+                        localizedContext.getString(R.string.reminder_charity_due_tomorrow_title, donation.organizationName)
+                    ReminderLeadDay.THREE_DAYS_BEFORE ->
+                        localizedContext.getString(R.string.reminder_charity_due_in_3_days_title, donation.organizationName)
+                }
+                val channelLabel = donation.bankName.trim().ifBlank {
+                    when (donation.paymentMethod) {
+                        CharityPaymentMethod.CREDIT_CARD ->
+                            localizedContext.getString(R.string.charity_method_credit_card)
+                        CharityPaymentMethod.BANK_TRANSFER ->
+                            localizedContext.getString(R.string.charity_method_bank_transfer)
+                        CharityPaymentMethod.OTHER ->
+                            localizedContext.getString(R.string.charity_method_other)
+                    }
+                }
+                val dueAmount = CharityDonationEngine.amountForMonth(
+                    donation,
+                    java.time.YearMonth.from(upcomingDate)
+                )
+                val body = localizedContext.getString(
+                    R.string.reminder_charity_due_body,
+                    donation.organizationName,
+                    fmt.format(dueAmount),
+                    channelLabel
+                )
+
+                if (NotificationHelper.sendNotification(localizedContext, 5000 + idx, title, body)) {
                     NotificationHelper.markDispatched(applicationContext, dedupKey)
                 }
             }

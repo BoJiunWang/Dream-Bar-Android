@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5.1] - 2026-12-13
+
 ### Added
+- 新增「愛心公益（`CharityScreen`）」第 5 個獨立主分頁，完整支援常態定額（每月／每季／每年、1–31 日月底自動收斂扣款日）與單筆慈善捐款管理，並提供暫停／重啟扣款區間（`pauseIntervals`）與不回溯覆蓋歷史累積的定額調額歷程（`amountHistory`），搭配累積行善總額主視覺卡、連續行善月數徽章與狀態篩選列。
+- 總覽頁（`DashboardScreen`）新增「愛心公益獨立摘要卡」，並於總覽卡片與工具箱設定頁提供獨立開關（`includeDonationsInDashboard`，預設關閉），讓使用者自由決定是否將本月排程扣款的常態捐款併入「本月應繳」、「銀行帳單彙整」與「桌面小工具」，同時嚴格隔離於「剩餘總欠款」、「總清償進度」與「預估繳清月份」之外。
+- 整合常態愛心捐款扣款提醒（`PaymentReminderWorker` 共用全域前 3 天／前 1 天／當天多選設定）、`.ics` 行事曆循環匯出（`RRULE` + `VALARM`）、JSON v4 完整備份還原、Room v4→v5 無損遷移與 Firebase Firestore 雲端同步及零信任安全規則（`/users/{userId}/charityDonations/{donationId}`）。
+- 擴充圓夢小精靈 AI 財務分析上下文（`SpriteLedgerContextBuilder`、`DebtInsightTriggerEngine`）：將愛心公益累積與連續月數正向鼓勵納入對話，並以折算月均額客觀評估每月固定現金流與未來 5 天內扣款預警，絕不將捐款歸類為負債或衝動消費。
+- 新增 `CharityDonationEngineTest` 單元測試並擴充 `firestore.test.js` 規則測試，完整驗證月／季／年排程、月底收斂、中途調額、暫停復捐、連續月數寬限期、總覽負債隔離、JSON v4 / `.ics` 匯出、AI 上下文與 Firestore 安全規則。
 - 桌面小工具「圓夢小精靈互動舞台」（全尺寸 2×2／4×2／4×4 支援）：當使用者於設定中開啟圓夢小精靈且小工具版面有剩餘空間時，平時透過 Android 原生 `ViewFlipper`（`AndroidRemoteViews` + `widget_sprite_walk_flipper.xml`，零背景耗電）自動每 900ms 推進 8 幀，讓小精靈沿著 5 個星光跑道點持續來回散步並穿插揮手、星光魔法棒、城堡小旗巡邏與跳躍打氣；點擊舞台左／中／右時立即觸發「被點到的驚嚇感」（睜大白眼圈 `O_O`、驚訝小 `O` 嘴、城堡小冠彈起、雙翅張開、驚嘆號 `!` 與藍色小冷汗 `💧`），約 1.8 秒後自動平復恢復散步，全程留在桌面執行絕不開啟 App。
 - 為 App 內懸浮圓夢小精靈（`DreamSpriteMascot`、`DreamSpriteOverlay`）與小工具預覽卡同步加入持續來回散步動畫與點擊「驚嚇彈跳＋微震動回饋」反應，點到小精靈時立刻展現可愛的嚇一跳表情與彈簧跳動再自然恢復散步微笑。
 
