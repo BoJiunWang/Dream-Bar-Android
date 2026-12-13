@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5.2] - 2026-12-14
+
+### Changed
+- 全面統一桌面小工具、預覽與設定頁文案風格與主 App「夢想進度條」一致（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`）：將「總清償進度／本月應繳／剩餘欠款／預估繳清／近期銀行帳單／下月釋放金額／快速記一筆」全面改為「總圓夢進度／本月夢想投入／待解鎖金額／預計圓夢／各銀行進度一覽／下月自由預算／新增夢想」，並同步讓真實 Glance 小工具 `provideGlance` 承接愛心公益總覽併入開關。
+
+### Fixed
+- 修正桌面小工具連續點擊圓夢小精靈時狀態依序排隊延遲重播的問題（`DreamDashboardWidgetReceiver`）：將原本於 `PokeWidgetSpriteAction.onAction()` 內阻塞 Glance 佇列的 `delay()` 抽離為每張小工具獨立可取消的 `SpriteStartleRecoveryScheduler`，每次點擊毫秒級即時反應並重設恢復計時，不再堆積排隊。
+- 移除桌面小工具點擊時出現的突兀矩形波紋色塊（新增 `bg_widget_no_ripple.xml`，於 `DreamDashboardGlanceWidget` 全區 `clickable(..., rippleOverride = R.drawable.bg_widget_no_ripple)` 及設定頁即時預覽 `indication = null` 套用無波紋透明互動層）。
+
 ## [1.0.5.1] - 2026-12-13
 
 ### Added

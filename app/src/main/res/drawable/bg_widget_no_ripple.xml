@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  桌面小工具透明點擊層（供 Jetpack Glance clickable(action, rippleOverride = R.drawable.bg_widget_no_ripple) 使用）：
+  取代 Glance 預設矩形波紋（glance_ripple），避免點擊小精靈舞台或卡片熱區時閃出突兀的矩形色塊，
+  改由小精靈本體即刻驚嚇彈跳作為最直覺的互動視覺回饋。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+</shape>

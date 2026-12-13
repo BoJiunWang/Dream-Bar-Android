@@ -17,6 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -1074,18 +1075,23 @@ private fun PreviewSpritePlayground(
                     )
                 }
 
-                // 與真實桌面小工具一致的左／中／右三區點擊判斷：點到就立刻在該側嚇一跳，1.6 秒後恢復散步
+                // 與真實桌面小工具一致的左／中／右三區無波紋點擊判斷：點到立刻在該側嚇一跳，不出現矩形閃爍框，1.6 秒後恢復散步
                 Row(modifier = Modifier.fillMaxSize()) {
                     listOf(
                         DreamWidgetSpriteState.ZONE_LEFT,
                         DreamWidgetSpriteState.ZONE_CENTER,
                         DreamWidgetSpriteState.ZONE_RIGHT
                     ).forEach { zone ->
+                        val interactionSource = remember(zone) { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clickable(role = Role.Button) {
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    role = Role.Button
+                                ) {
                                     spriteState = spriteState.nextAfterStartleTap(zone)
                                 }
                         )
