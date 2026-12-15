@@ -30,7 +30,6 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -223,9 +222,12 @@ fun MortgageFormDialog(
                         style = MaterialTheme.typography.titleLarge
                     )
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
-                }
+                ExpressiveIconButton(
+                    onClick = onDismiss,
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    style = ExpressiveIconButtonStyle.STANDARD
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -607,9 +609,12 @@ fun MortgagePrepaymentDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(stringResource(R.string.mortgage_prepay_title), style = MaterialTheme.typography.titleLarge)
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
-                }
+                ExpressiveIconButton(
+                    onClick = onDismiss,
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    style = ExpressiveIconButtonStyle.STANDARD
+                )
             }
             Text(
                 text = stringResource(R.string.mortgage_prepay_subtitle),
@@ -810,9 +815,12 @@ fun MortgageRateChangeDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(stringResource(R.string.mortgage_rate_modal_title), style = MaterialTheme.typography.titleLarge)
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
-                }
+                ExpressiveIconButton(
+                    onClick = onDismiss,
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    style = ExpressiveIconButtonStyle.STANDARD
+                )
             }
             Text(
                 text = stringResource(R.string.mortgage_rate_modal_subtitle),
@@ -933,13 +941,12 @@ fun MortgageRateChangeDialog(
                                     )
                                 }
                             }
-                            IconButton(onClick = { onRemoveSegment(seg.id) }) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = stringResource(R.string.ledger_delete),
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            }
+                            ExpressiveIconButton(
+                                onClick = { onRemoveSegment(seg.id) },
+                                icon = Icons.Default.DeleteOutline,
+                                contentDescription = stringResource(R.string.ledger_delete),
+                                style = ExpressiveIconButtonStyle.DANGER_TONAL
+                            )
                         }
                     }
                 }
@@ -1014,9 +1021,12 @@ fun MortgageReconcileDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(stringResource(R.string.mortgage_reconcile_title), style = MaterialTheme.typography.titleLarge)
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
-                }
+                ExpressiveIconButton(
+                    onClick = onDismiss,
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    style = ExpressiveIconButtonStyle.STANDARD
+                )
             }
             Text(
                 text = stringResource(R.string.mortgage_reconcile_subtitle),

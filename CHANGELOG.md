@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5.3] - 2026-12-15
+
 ### Added
 - 新增「多元收入來源與自訂收入類別管理」（`IncomeModels`、`IncomeEngine`、`IncomeManagementSheet`）：支援記錄多筆「每月固定收入」（本業月薪、打工兼職、接案等，並提供單筆啟用／暫停開關）與「單筆不定期獎金」（附入帳日期快速選擇、自動彙總本月／今年累積獎金），並內建 6 種雙語預設收入類別與完整自訂收入類別 CRUD（含表單內即時 `+ 自訂類別`、更名自動連帶更新歷史紀錄、刪除安全改歸類「其他收入」不遺失金額）。
 - 總覽頁（`DashboardScreen`）新增「多元收入與月負擔比摘要卡」、工具箱（`ToolsSettingsScreen`）新增「多元收入與自訂收入類別管理卡」，並升級圓夢小精靈面板（`DreamSpriteOverlay`）收入徽章直通完整收入管理表單；提供獨立開關讓使用者自由選擇是否將本月單筆獎金併入月負擔比（預設僅以固定月收計算）。
@@ -15,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 新增點擊繳款提醒通知自動開啟 App 內「同銀行繳款提醒清單 Dialog（`BankReminderChecklistDialog`）」：展示銀行標題、提醒時機與繳款日徽章、本次合計總金額卡片與可捲動子項目清單；點擊單筆分期可直達帳本並高亮定位、點擊愛心項目直達愛心公益頁，並提供「前往該銀行帳單」一鍵篩選按鈕；新增 `BankReminderGroupingTest` 驗證同銀行歸戶、Intent 序列化與雙語格式化。
 
 ### Changed
+- 應用程式版號調整為 `1.0.5.3`（`versionCode = 15`，`app/build.gradle.kts`）。
+- Material 3 Expressive 原生元件與配色全面健檢（`ToolsSettingsScreen`、`DreamSpriteOverlay`、`DreamSpriteWhatIfSandbox`、`DreamSpriteInteractiveSections`、`MainActivity`、`MortgageScreen`、`MortgageModals`、`MortgageDetailSheet`、`CharityModals`、`BankReminderChecklistDialog`、`DreamWidgetConfigActivity`、`ShareCardRenderer`）：
+  - 將可點擊的靜態徽章與自訂按鈕升級為官方原生 `FilterChip`（`ExpressiveSelectChipRow`）、`ToggleButton`（`ExpressiveConnectedButtonGroup`）、`ExpressiveIconButton`（`IconButtonDefaults.shapes()`，修正原 32dp／36dp 過小觸控目標為 ≥48dp 原生尺寸）與原生可點擊 `Card`/`Surface`。
+  - 調整小工具設定頁多組 `ExpressiveSwitchRow` 之間的分隔為間距留白，並讓 `ShareCardRenderer` 深色卡片語意色階對齊 `Color.kt` 官方 Token（`#66D99F`、`#F6B75D`）。
+- 全面統一中英文正向圓夢文案（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`、`ShareCardRenderer.kt`）：將分散頁面殘留的負面／生硬用語（如「尚欠分期」、「mortgages」、「Toolbox」、「待繳銀行清單」、What-If「結清」與舊版「已繳清／快還完了／還款進度／每期應繳／剩餘未繳」分享卡文案）統一調整為與桌面小工具一致的「Dream Bar 夢想進度條」正向、活潑語氣。
+- 重整工具箱設定頁面（`ToolsSettingsScreen`）分組與優先順序（`ToolboxCategory`：`帳務設定 → 提醒與行事曆 → 個人化 → AI 小精靈 → 帳號與資料 → 系統更新`）：將「版本與系統更新」拆出為獨立群組、「提醒與行事曆」獨立為群組二、外觀卡內依「主題 → 動態取色 → 語言 → 中英字體 → 動畫預覽」排序，並移除「AI 小精靈卡內重複的收入管理面板」及「提醒卡內重複的銀行設定按鈕」。
 - 升級每日繳款提醒通知為「同銀行單條彙整通知」（`ReminderModels`、`ReminderScheduleEngine`、`ReminderNotificationContract`、`ReminderWorker`）：將同銀行同一提醒時機（前 3 天／前 1 天／當天）的所有到期分期與綁定同銀行的常態愛心扣款合併為 1 則通知，以「銀行名稱＋提醒時機」作為標題、透過 Android 原生 `InboxStyle` 將所有子項目與金額條列於內文（超過 5 筆自動顯示剩餘筆數提示與合計金額頁尾），並為每間銀行配置獨立通知 ID 與專屬 `Uri` 避免 `PendingIntent` 互相覆蓋；工具箱「發送測試通知」同步改發同銀行彙整預覽通知供即時點擊體驗清單 Dialog。
 
 ### Fixed

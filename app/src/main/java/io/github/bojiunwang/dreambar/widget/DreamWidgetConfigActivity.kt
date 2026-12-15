@@ -51,7 +51,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -94,6 +93,8 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveConnectedButtonGroup
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButton
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButtonStyle
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
@@ -260,15 +261,13 @@ private fun DreamWidgetConfigScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onBack,
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.ledger_cancel),
+                        style = ExpressiveIconButtonStyle.STANDARD,
                         modifier = Modifier.testTag("widget_config_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.ledger_cancel)
-                        )
-                    }
+                    )
                 }
             )
         },
@@ -352,7 +351,7 @@ private fun DreamWidgetConfigScreen(
                             },
                             switchModifier = Modifier.testTag("widget_toggle_monthly_due")
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.kpi_remaining_debt),
@@ -365,7 +364,7 @@ private fun DreamWidgetConfigScreen(
                             },
                             switchModifier = Modifier.testTag("widget_toggle_remaining_debt")
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.kpi_payoff_progress),
@@ -378,7 +377,7 @@ private fun DreamWidgetConfigScreen(
                             },
                             switchModifier = Modifier.testTag("widget_toggle_progress")
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.kpi_estimated_payoff),
@@ -391,7 +390,7 @@ private fun DreamWidgetConfigScreen(
                             },
                             switchModifier = Modifier.testTag("widget_toggle_payoff_month")
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.widget_toggle_next_freed_title),
@@ -404,7 +403,7 @@ private fun DreamWidgetConfigScreen(
                             },
                             switchModifier = Modifier.testTag("widget_toggle_next_freed")
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.widget_upcoming_banks_title),
@@ -430,7 +429,7 @@ private fun DreamWidgetConfigScreen(
                             onCheckedChange = { config = config.copy(includeMortgages = it) },
                             switchModifier = Modifier.testTag("widget_toggle_mortgages")
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Spacer(modifier = Modifier.height(8.dp))
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.widget_toggle_quick_actions_title),
                             subtitle = stringResource(R.string.widget_toggle_quick_actions_desc),
@@ -439,7 +438,7 @@ private fun DreamWidgetConfigScreen(
                             switchModifier = Modifier.testTag("widget_toggle_quick_actions")
                         )
                         if (isTemplateMode) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            Spacer(modifier = Modifier.height(8.dp))
                             ExpressiveSwitchRow(
                                 title = stringResource(R.string.widget_apply_all_existing_title),
                                 subtitle = stringResource(R.string.widget_apply_all_existing_desc),

@@ -72,7 +72,7 @@
     <string name="sort_billing_day">Payment Due Day</string>
     <string name="sort_purchase_desc">Newest First</string>
     <string name="ledger_empty_title">No dreams on the bar yet</string>
-    <string name="ledger_empty_desc">Tap the "+" button below to add your first appliance or loan dream, or batch-import in Tools.</string>
+    <string name="ledger_empty_desc">Tap the "+" button below to start your first dream plan, or batch-import in Tools.</string>
     <string name="ledger_period_ratio">%1$d / %2$d left</string>
     <string name="ledger_per_month">NT$%1$s / mo</string>
     <string name="ledger_remaining_amount">NT$%1$s to go</string>
@@ -103,7 +103,7 @@
     <string name="field_billing_day">Payment Due Day (1–31)</string>
     <string name="field_purchase_date">Purchase Date</string>
     <string name="field_bank_schedule_synced">Bank schedule: Closes day %1$d · Due day %2$d (due day marks completion)</string>
-    <string name="field_bank_schedule_unconfigured">No bank schedule set yet — defaults to day %1$d due date (configure in Toolbox → Banks)</string>
+    <string name="field_bank_schedule_unconfigured">No bank schedule set yet — defaults to day %1$d due date (configure in Tools → Banks)</string>
     <string name="calc_initial_progress_summary">Auto-calculated progress: %1$d / %2$d paid (%3$d left)</string>
     <string name="calc_initial_progress_paid_off">Based on start &amp; due date: all %1$d periods complete 🎉</string>
     <string name="field_category">Category</string>
@@ -210,13 +210,13 @@
     <string name="reminder_test_sent">Test notification sent — check your status bar!</string>
     <string name="reminder_export_ics">Export All to Calendar (.ics)</string>
     <string name="notification_channel_name">Dream Bar Reminders</string>
-    <string name="notification_channel_desc">09:00 notifications based on your Toolbox reminder timing</string>
+    <string name="notification_channel_desc">09:00 notifications based on your Tools reminder timing</string>
     <string name="test_notif_title">Dream Bar Test Notification ✨</string>
     <string name="test_notif_body">Your daily 09:00 dream reminder is up and running!</string>
-    <string name="reminder_due_in_3_days_title">Due in 3 Days: %1$s</string>
+    <string name="reminder_due_in_3_days_title">Dream Boost in 3 Days: %1$s</string>
     <string name="reminder_due_today_title">Progress Day Today: %1$s ✨</string>
     <string name="reminder_due_tomorrow_title">Coming Up Tomorrow: %1$s</string>
-    <string name="reminder_due_body">%1$s · NT$%2$s due (%3$d periods to go)</string>
+    <string name="reminder_due_body">%1$s · NT$%2$s dream fuel (%3$d periods to go)</string>
 
     <string name="section_export">Spreadsheet Export &amp; Backup</string>
     <string name="export_sheets_title">Export to Google Sheets / Excel</string>
@@ -226,7 +226,7 @@
     <string name="export_tsv_copied">TSV copied — ready to paste into Google Sheets!</string>
     <string name="export_csv">Share CSV</string>
     <string name="export_backup_title">Full Backup &amp; Restore (JSON)</string>
-    <string name="export_backup_desc">Bundle all dream plans and bank schedules into one file for device transfer or offline archiving.</string>
+    <string name="export_backup_desc">Bundle all dream plans, Dream Nest, charity, income, and bank schedules into one file for worry-free backup or transfer.</string>
     <string name="export_json">Export JSON</string>
     <string name="import_json">Restore JSON</string>
     <string name="import_paste_title">Batch Paste from Spreadsheet</string>
@@ -235,7 +235,7 @@
     <string name="import_paste_hint">Columns: Item, Bank, TotalAmount, TotalPeriods, Remaining, BillingDay</string>
     <string name="import_paste_btn">Parse &amp; Import</string>
     <string name="import_success_msg">Awesome! Imported %1$d dream plans!</string>
-    <string name="import_empty_error">No valid rows found. Check column formatting.</string>
+    <string name="import_empty_error">No valid rows found yet — check the column format and try again!</string>
 
     <!-- App Update (GitHub Releases In-App Update) -->
     <string name="section_app_update">In-App Updates (GitHub Releases)</string>
@@ -425,7 +425,7 @@
     <string name="sprite_budget_chip_set">Budget %1$s · Load %2$s%%</string>
     <string name="sprite_budget_input_label">Monthly Income / Budget (Optional, NT$)</string>
     <string name="sprite_thinking_hint">Castle Sprite is deeply analyzing</string>
-    <string name="sprite_thinking_deep_hint">Checking today\'s bank closing/due dates, per-bank debt, and dream progress…</string>
+    <string name="sprite_thinking_deep_hint">Checking today\'s bank closing/due dates, left-to-unlock items, and dream journey…</string>
     <string name="sprite_hear_another_btn">Hear Another</string>
     <string name="sprite_rotate_next_btn">Next Whisper</string>
     <string name="sprite_prev_whisper_cd">Previous whisper today</string>
@@ -448,7 +448,7 @@
     <string name="sprite_prompt_reset_toast">Restored built-in default Prompt</string>
     <string name="sprite_prompt_error_toast">Prompt sync failed: %1$s</string>
     <string name="sprite_style_section_title">Sprite Voice Style (Ledger Tone Only)</string>
-    <string name="sprite_style_section_desc">Pick a preset tone or add a short tone note. Coding, general Q&amp;A, and off-topic instructions are strictly blocked.</string>
+    <string name="sprite_style_section_desc">Pick your favorite sprite voice or add a short tone preference. Only financial &amp; dream coaching styles are supported here.</string>
     <string name="sprite_style_warm_humor">Warm &amp; Witty</string>
     <string name="sprite_style_formal">Formal Advisor</string>
     <string name="sprite_style_bible">Bible Wisdom</string>
@@ -469,19 +469,23 @@
     <string name="sprite_apply_analyze_btn">Apply &amp; Analyze</string>
     <string name="sprite_apply_rotate_btn">Apply &amp; Rotate</string>
     <string name="toolbox_cat_all">All</string>
-    <string name="toolbox_cat_ledger">Ledger &amp; Alerts</string>
-    <string name="toolbox_cat_ai">AI Sprite</string>
+    <string name="toolbox_cat_ledger">Ledger</string>
+    <string name="toolbox_cat_reminders">Reminders</string>
     <string name="toolbox_cat_personalization">Display</string>
-    <string name="toolbox_cat_data_system">Data &amp; System</string>
-    <string name="toolbox_group_ledger">Ledger &amp; Payment Reminders</string>
+    <string name="toolbox_cat_ai">AI Sprite</string>
+    <string name="toolbox_cat_data_system">Account &amp; Data</string>
+    <string name="toolbox_cat_system">Updates</string>
+    <string name="toolbox_group_ledger">Core Ledger Settings</string>
+    <string name="toolbox_group_reminders">Reminders &amp; Calendar</string>
+    <string name="toolbox_group_personalization">Appearance, Fonts, Language &amp; Widget</string>
     <string name="toolbox_group_ai">Dream Sprite AI Advisor</string>
-    <string name="toolbox_group_personalization">Appearance, Fonts &amp; Language</string>
-    <string name="toolbox_group_data_system">Account, Backup &amp; Updates</string>
+    <string name="toolbox_group_data_system">Account Sync &amp; Data Backup</string>
+    <string name="toolbox_group_system">App Version &amp; Updates</string>
 
     <!-- Dream Sprite 2.0 Interactive Analysis, 6 Personas, What-If Sandbox & Learning Memory -->
     <string name="sprite_style_sharp_realist">Tough Love</string>
-    <string name="sprite_highlight_mortgage_tag">Mortgage Focus</string>
-    <string name="sprite_highlight_installment_tag">Installment Focus</string>
+    <string name="sprite_highlight_mortgage_tag">Dream Nest Focus</string>
+    <string name="sprite_highlight_installment_tag">Dream Plan Focus</string>
     <string name="sprite_highlight_jump_cta">View</string>
     <string name="sprite_micro_decision_title">Quick Financial Micro-Decision</string>
     <string name="sprite_decision_learned_hint">Sprite saved your preference to personalize future guidance ✨</string>
@@ -494,8 +498,8 @@
     <string name="sprite_learning_count_badge">%1$d learned interactions</string>
     <string name="sprite_learning_pref_persona">Favorite Persona: %1$s</string>
     <string name="sprite_learning_pref_emergency">Emergency Fund %1$d×</string>
-    <string name="sprite_learning_pref_prepay">Prepay Mortgage %1$d×</string>
-    <string name="sprite_learning_pref_clear_inst">Clear Installment %1$d×</string>
+    <string name="sprite_learning_pref_prepay">Boost Dream Nest %1$d×</string>
+    <string name="sprite_learning_pref_clear_inst">Unlock Dreams First %1$d×</string>
     <string name="sprite_learning_pref_treat">Treat Yourself %1$d×</string>
     <string name="sprite_learning_pref_shorten">Shorten Term %1$d×</string>
     <string name="sprite_learning_pref_reduce">Reduce Payment %1$d×</string>
@@ -508,22 +512,22 @@
     <string name="sprite_learning_section_title">AI Coach Learning Memory</string>
     <string name="sprite_learning_section_desc">Review what Dream Sprite has learned from your financial decisions, or reset local and cloud memory anytime.</string>
     <string name="sprite_learning_manage_btn">View &amp; Reset</string>
-    <string name="sprite_whatif_prepay_title">Mortgage Prepayment Sandbox: %1$s</string>
-    <string name="sprite_whatif_payoff_title">Cashflow Payoff Preview: %1$s</string>
-    <string name="sprite_whatif_new_item_title">New Installment Stress Test</string>
+    <string name="sprite_whatif_prepay_title">Dream Nest Power-Up Sandbox: %1$s</string>
+    <string name="sprite_whatif_payoff_title">Early Unlock Cashflow Preview: %1$s</string>
+    <string name="sprite_whatif_new_item_title">New Dream Plan Pace Check</string>
     <string name="sprite_whatif_ask_ai_btn">Ask Sprite to Interpret Result</string>
     <string name="sprite_whatif_extra_amount_label">Extra Principal</string>
-    <string name="sprite_whatif_interest_saved">Est. Interest Saved</string>
-    <string name="sprite_whatif_months_saved">Term Shortened</string>
-    <string name="sprite_whatif_new_monthly">New Monthly Payment</string>
+    <string name="sprite_whatif_interest_saved">Est. Bank Tips Saved</string>
+    <string name="sprite_whatif_months_saved">Deed Sooner By</string>
+    <string name="sprite_whatif_new_monthly">New Brick Drop</string>
     <string name="sprite_whatif_lockin_warning">Still in lock-in period: est. penalty %1$s, net benefit after penalty is %2$s.</string>
-    <string name="sprite_whatif_freed_monthly">Freed Monthly Cashflow</string>
-    <string name="sprite_whatif_payoff_cost">Remaining Payoff Total</string>
+    <string name="sprite_whatif_freed_monthly">Freed Monthly Budget</string>
+    <string name="sprite_whatif_payoff_cost">Left to Unlock</string>
     <string name="sprite_whatif_outflow_compare">Total Monthly Outflow: %1$s → %2$s</string>
     <string name="sprite_whatif_burden_compare">Monthly Burden Ratio: %1$s → %2$s</string>
-    <string name="sprite_whatif_new_amount_label">Simulated Purchase Total</string>
+    <string name="sprite_whatif_new_amount_label">Simulated Dream Total</string>
     <string name="sprite_whatif_periods_chip">%1$d mo</string>
-    <string name="sprite_whatif_monthly_delta">Added Monthly Cost</string>
+    <string name="sprite_whatif_monthly_delta">Added Monthly Fuel</string>
     <string name="sprite_whatif_new_total_outflow">New Total Monthly</string>
 
     <!-- Dream Dashboard Home Screen Widget -->
@@ -539,7 +543,7 @@
     <string name="widget_progress_label_fmt">Overall Progress %1$d%%</string>
     <string name="widget_payoff_compact_fmt">Full Unlock %1$s</string>
     <string name="widget_upcoming_banks_title">Bank Summary</string>
-    <string name="widget_upcoming_banks_empty">No active bank dreams this month</string>
+    <string name="widget_upcoming_banks_empty">No bank dreams due this month ✨</string>
     <string name="widget_bank_due_day_fmt">Due Day %1$d</string>
     <string name="widget_bank_due_day_unset">Due day unset</string>
     <string name="widget_config_title">Customize Widget</string>
@@ -553,7 +557,7 @@
     <string name="widget_toggle_next_freed_title">Next Month Freed Budget</string>
     <string name="widget_toggle_next_freed_desc">Show extra free budget unlocked next month</string>
     <string name="widget_toggle_banks_desc">Show bank summary on expanded layouts</string>
-    <string name="widget_toggle_mortgages_desc">Include mortgages in this widget\'s calculations</string>
+    <string name="widget_toggle_mortgages_desc">Include your Dream Nest progress in this widget\'s totals</string>
     <string name="widget_toggle_quick_actions_title">Show Header Quick Actions</string>
     <string name="widget_toggle_quick_actions_desc">Show Refresh and Add Dream buttons in the header</string>
     <string name="widget_apply_all_existing_title">Apply to All Placed Widgets</string>
@@ -690,13 +694,13 @@
     <string name="income_filter_all">All</string>
 
     <string name="income_dashboard_card_title">Income &amp; Monthly Burden</string>
-    <string name="income_dashboard_empty_hint">Track salary, part-time gigs, and bonuses to monitor monthly burden &amp; surplus</string>
+    <string name="income_dashboard_empty_hint">Add your salary, side gigs, and bonuses to see your dream load &amp; monthly surplus ✨</string>
     <string name="income_dashboard_active_summary">%1$d active fixed source(s) · Effective %2$s/mo</string>
     <string name="income_dashboard_fixed_badge">Fixed %1$s</string>
     <string name="income_dashboard_bonus_badge">This mo +%1$s</string>
     <string name="income_dashboard_burden_badge">Burden %1$d%%</string>
     <string name="income_dashboard_surplus_label">Est. monthly surplus %1$s</string>
-    <string name="income_dashboard_deficit_label">Monthly outflow exceeds by %1$s</string>
+    <string name="income_dashboard_deficit_label">Monthly fuel is %1$s above income — pace gently</string>
     <string name="income_dashboard_manage_btn">Manage</string>
     <string name="income_dashboard_add_btn">Set Income</string>
 
@@ -788,11 +792,11 @@
     <string name="reminder_dialog_due_date_label">Due %1$s</string>
     <string name="reminder_dialog_total_label">Total Due (%1$d items)</string>
     <string name="reminder_dialog_test_preview_badge">Test Preview</string>
-    <string name="reminder_dialog_type_installment">Installment</string>
+    <string name="reminder_dialog_type_installment">Dream Plan</string>
     <string name="reminder_dialog_type_charity">Charity</string>
     <string name="reminder_dialog_remaining_periods">%1$d periods left</string>
     <string name="reminder_dialog_progress_periods">%1$d/%2$d left</string>
     <string name="reminder_dialog_tap_hint">Tap any item to jump to its details</string>
-    <string name="reminder_dialog_open_bank_ledger">View Bank Ledger</string>
+    <string name="reminder_dialog_open_bank_ledger">View Bank Dreams</string>
 </resources>
 

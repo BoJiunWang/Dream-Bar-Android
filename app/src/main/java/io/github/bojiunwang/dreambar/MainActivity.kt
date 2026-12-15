@@ -42,7 +42,6 @@ import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
@@ -116,6 +115,8 @@ import io.github.bojiunwang.dreambar.ui.components.CharityAdjustAmountDialog
 import io.github.bojiunwang.dreambar.ui.components.CharityDonationFormDialog
 import io.github.bojiunwang.dreambar.ui.components.DreamSpriteOverlay
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveFab
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButton
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButtonStyle
 import io.github.bojiunwang.dreambar.ui.components.IncomeManagementSheet
 import io.github.bojiunwang.dreambar.ui.components.IncomeSheetTab
 import io.github.bojiunwang.dreambar.ui.components.InstallmentFormDialog
@@ -837,27 +838,25 @@ private fun MainAppScaffold(
                         state = railState,
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         header = {
-                            IconButton(
-                                modifier = Modifier
-                                    .padding(start = 24.dp)
-                                    .semantics { stateDescription = railStateText },
+                            ExpressiveIconButton(
                                 onClick = {
                                     scope.launch {
                                         if (railExpanded) railState.collapse() else railState.expand()
                                     }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = if (railExpanded) {
-                                        Icons.AutoMirrored.Filled.MenuOpen
-                                    } else {
-                                        Icons.Default.Menu
-                                    },
-                                    contentDescription = stringResource(
-                                        if (railExpanded) R.string.nav_rail_collapse else R.string.nav_rail_expand
-                                    )
-                                )
-                            }
+                                },
+                                icon = if (railExpanded) {
+                                    Icons.AutoMirrored.Filled.MenuOpen
+                                } else {
+                                    Icons.Default.Menu
+                                },
+                                contentDescription = stringResource(
+                                    if (railExpanded) R.string.nav_rail_collapse else R.string.nav_rail_expand
+                                ),
+                                style = ExpressiveIconButtonStyle.STANDARD,
+                                modifier = Modifier
+                                    .padding(start = 24.dp)
+                                    .semantics { stateDescription = railStateText }
+                            )
                         }
                     ) {
                         AppDestination.entries.forEach { dest ->
