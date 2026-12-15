@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5.4] - 2026-12-15
+
+### Changed
+- 應用程式版號調整為 `1.0.5.4`（維持 `versionCode = 15`，`app/build.gradle.kts`）。
+
+### Fixed
+- 全面盤點並修正全專案輸入框因 placeholder 換行造成高度被撐高或與並排欄位不一致的問題（`ExpressiveTextField`、`ExpressiveSearchBar`、`MortgageRateChangeDialog`）：於共用 `ExpressiveTextField` 強制單行輸入框的 placeholder 不換行截斷（`maxLines = 1, softWrap = false, TextOverflow.Ellipsis`）、多行輸入框的 placeholder 亦以 `minLines` 為上限不撐高預設框體，同步於 `ExpressiveSearchBar` 加入單行截斷並精簡 `mortgage_rate_effective_period_hint` 為「例：37／e.g., 37」；擴充 `LedgerUiFixesTest` 以極長 CJK placeholder 驗證單行、多行與搜尋列皆維持 0dp 高度差。
+- 修正「更新利率風向」允許重複新增相同期數與年利率段落的問題（`MortgageLoan.hasDuplicateRateSegment`、`MortgageRateChangeDialog`、`LedgerViewModel.upsertMortgageRateSegment`）：於 UI 與 ViewModel 雙層攔截與既有段落（含第 1 期起始利率）完全相同的「期數＋年利率」輸入並顯示雙語錯誤提示，同步於 `LedgerUiFixesTest` 加入等高與防重複回歸測試。
+- 修正「多元收入與自訂類別管理（`IncomeManagementSheet`）」切換「收入紀錄／自訂類別」分頁或「全部／每月固定／單筆獎金」篩選時工作表高度劇烈跳動的問題，將工作表固定為一致比例高度（`fillMaxHeight(0.85f)`）並由兩分頁內容區各自以 `weight(1f)` 填滿捲動視口；同時將「新增收入紀錄」主按鈕調整為 `ExpressiveButtonSize.EXTRA_SMALL`（32dp）以與左側篩選晶片高度完全齊平，並同步鎖定 `IncomeRecordFormDialog` 表單捲動高度。
+- 全面健檢並消除全專案彈窗、底部工作表、圓夢小精靈與圖表的畫面高度跳動：固定 `CharityDonationFormDialog`（切換常態／單筆）、`MortgageFormDialog`／`MortgagePrepaymentDialog`／`MortgageRateSegmentsDialog`／`MortgageReconcileDialog`、`InstallmentFormDialog`／`BankSettingsDialog`、`DreamSpriteOverlay` 教練內容視口（切換角色與維度）之捲動容器高度，並為 `DonutChartCard` 中心讀數區與 `TimelineChartCard` 里程碑明細卡預留穩定高度；新增 `IncomeSheetLayoutStabilityTest` 驗證 0dp 跳動與按鈕／晶片等高回歸。
+- 修正桌面小工具點擊圓夢小精靈時「總圓夢進度」進度條仍會短暫閃爍的問題（`DreamDashboardGlanceWidget`、`bg_widget_progress_on_primary_container.xml`、`bg_widget_progress_on_surface.xml`、`widget_progress_bar_primary_container.xml`、`widget_progress_bar_surface.xml`、`colors.xml`）：將 2×2／4×2／4×4 進度條由 Glance `LinearProgressIndicator`（Android 原生 `ProgressBar`）全面改為靜態綁定 Material You 動態語意色 `<clip>` Drawable 的 `ImageView`（透過 `setImageLevel(0..10000)` 驅動），在 `partiallyUpdateAppWidget` 觸發桌面重套時進度相同即為零重繪 NO-OP，徹底根除閃爍。
+- 修正桌面小工具「總圓夢進度」進度條下方文字（「下月多出 NT$… 自由預算」）在緊湊展開高度下被底部裁切的問題（`DreamDashboardGlanceWidget`、`DreamWidgetMilestoneLayoutSpec`）：高度低於 270dp 且同時顯示 KPI 與進度卡時，改由 KPI 維持自然高度並將剩餘高度優先交給 3 行進度卡，且僅於進度卡單獨顯示時才放大為 Hero 字級與大間距；同步擴充 `DreamDashboardWidgetTest` 鎖定零閃爍進度條與高度配置回歸驗證。
+
 ## [1.0.5.3] - 2026-12-15
 
 ### Added

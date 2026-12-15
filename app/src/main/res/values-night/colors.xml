@@ -8,4 +8,8 @@
     <color name="splash_icon_accent">@android:color/system_tertiary_dark</color>
     <color name="splash_icon_bar_accent">@android:color/system_tertiary_container_dark</color>
     <color name="splash_icon_track">@android:color/system_accent1_500</color>
+    <!-- 桌面小工具零閃爍進度條深色動態語意色（直接映射 GlanceTheme primary / surface / surfaceVariant） -->
+    <color name="widget_progress_fill_primary">@android:color/system_primary_dark</color>
+    <color name="widget_progress_track_surface">@android:color/system_surface_dark</color>
+    <color name="widget_progress_track_variant">@android:color/system_surface_variant_dark</color>
 </resources>

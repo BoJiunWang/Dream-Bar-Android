@@ -1,8 +1,14 @@
 package io.github.bojiunwang.dreambar
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -11,16 +17,24 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.MortgageRateSegment
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveSearchBar
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveTextField
 import io.github.bojiunwang.dreambar.ui.components.InstallmentFormDialog
 import io.github.bojiunwang.dreambar.ui.components.MortgageRateChangeDialog
 import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -182,6 +196,163 @@ class LedgerUiFixesTest {
 
         composeRule.onNodeWithText("生效起始期數").assertIsDisplayed()
         composeRule.onNodeWithText("新生效年利率 (%)").assertIsDisplayed()
+    }
+
+    @Test
+    fun mortgageRateDialog_equalInputHeightsAndBlocksDuplicatePeriodRate() {
+        val addedSegments = mutableListOf<MortgageRateSegment>()
+        val loan = MortgageLoan(
+            id = "mort-dup-test",
+            loanName = "夢想城堡",
+            bankName = "玉山銀行",
+            principalAmount = 10_000_000L,
+            totalMonths = 360,
+            startDate = "2025-01-01",
+            paymentDay = 15,
+            initialAnnualRate = 2.185,
+            rateSegments = listOf(
+                MortgageRateSegment(
+                    id = "seg-existing",
+                    effectiveFromPeriod = 12,
+                    annualRatePercent = 2.185,
+                    label = "既有調息"
+                )
+            )
+        )
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                MortgageRateChangeDialog(
+                    loan = loan,
+                    currentPeriod = 12,
+                    onDismiss = {},
+                    onAddSegment = { addedSegments += it },
+                    onRemoveSegment = {}
+                )
+            }
+        }
+
+        // 1. 有預設值與清空顯示 placeholder 時，左側「生效起始期數」與右側「新生效年利率 (%)」高度皆須一致
+        val initialPeriodHeight = composeRule.onNodeWithTag("rate_period_input")
+            .getUnclippedBoundsInRoot().height.value
+        val initialRateHeight = composeRule.onNodeWithTag("rate_value_input")
+            .getUnclippedBoundsInRoot().height.value
+        assertTrue(
+            "Period input ($initialPeriodHeight dp) and rate input ($initialRateHeight dp) heights should match",
+            abs(initialPeriodHeight - initialRateHeight) <= 1f
+        )
+
+        // 2. 嘗試新增與既有段落完全相同的期數 (12) 與利率 (2.185)，必須被阻擋並顯示重複錯誤訊息
+        composeRule.onNodeWithTag("rate_add_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, addedSegments.size)
+        composeRule.onNodeWithTag("rate_duplicate_error").assertIsDisplayed()
+
+        // 3. 清空期數讓 placeholder 顯示，確認高度仍與右側年利率一致（不會因 placeholder 換行變高）
+        composeRule.onNodeWithTag("rate_period_input").performTextClearance()
+        composeRule.waitForIdle()
+        val placeholderPeriodHeight = composeRule.onNodeWithTag("rate_period_input")
+            .getUnclippedBoundsInRoot().height.value
+        val rateHeightWithPlaceholder = composeRule.onNodeWithTag("rate_value_input")
+            .getUnclippedBoundsInRoot().height.value
+        assertTrue(
+            "Placeholder must not make period input taller ($placeholderPeriodHeight dp vs $rateHeightWithPlaceholder dp)",
+            abs(placeholderPeriodHeight - rateHeightWithPlaceholder) <= 1f
+        )
+
+        // 4. 改為不同期數 (37) 後應能正常新增且清除重複錯誤
+        composeRule.onNodeWithTag("rate_period_input").performTextInput("37")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("rate_add_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, addedSegments.size)
+        assertEquals(37, addedSegments.first().effectiveFromPeriod)
+    }
+
+    @Test
+    fun expressiveInputs_longPlaceholderNeverInflatesHeight() {
+        val veryLongPlaceholder = "這是一段非常非常長且在窄欄位一定會超出寬度的測試提示文字用來驗證絕不會撐高輸入框"
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                Column(modifier = Modifier.width(280.dp)) {
+                    Row {
+                        ExpressiveTextField(
+                            value = "",
+                            onValueChange = {},
+                            label = "欄位 A",
+                            placeholder = veryLongPlaceholder,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("single_with_placeholder")
+                        )
+                        ExpressiveTextField(
+                            value = "",
+                            onValueChange = {},
+                            label = "欄位 B",
+                            placeholder = null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("single_without_placeholder")
+                        )
+                    }
+                    Row {
+                        ExpressiveTextField(
+                            value = "",
+                            onValueChange = {},
+                            placeholder = veryLongPlaceholder + veryLongPlaceholder,
+                            singleLine = false,
+                            minLines = 3,
+                            maxLines = 5,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("multi_with_placeholder")
+                        )
+                        ExpressiveTextField(
+                            value = "",
+                            onValueChange = {},
+                            placeholder = null,
+                            singleLine = false,
+                            minLines = 3,
+                            maxLines = 5,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("multi_without_placeholder")
+                        )
+                    }
+                    ExpressiveSearchBar(
+                        query = "",
+                        onQueryChange = {},
+                        placeholder = veryLongPlaceholder,
+                        clearContentDescription = "清除",
+                        modifier = Modifier.testTag("search_long_placeholder")
+                    )
+                    ExpressiveSearchBar(
+                        query = "",
+                        onQueryChange = {},
+                        placeholder = "搜尋",
+                        clearContentDescription = "清除",
+                        modifier = Modifier.testTag("search_short_placeholder")
+                    )
+                }
+            }
+        }
+
+        val singleWith = composeRule.onNodeWithTag("single_with_placeholder")
+            .getUnclippedBoundsInRoot().height.value
+        val singleWithout = composeRule.onNodeWithTag("single_without_placeholder")
+            .getUnclippedBoundsInRoot().height.value
+        assertEquals("Single-line placeholder must not inflate height", singleWithout, singleWith, 0.5f)
+
+        val multiWith = composeRule.onNodeWithTag("multi_with_placeholder")
+            .getUnclippedBoundsInRoot().height.value
+        val multiWithout = composeRule.onNodeWithTag("multi_without_placeholder")
+            .getUnclippedBoundsInRoot().height.value
+        assertEquals("Multi-line placeholder must not inflate height beyond minLines", multiWithout, multiWith, 0.5f)
+
+        val searchLong = composeRule.onNodeWithTag("search_long_placeholder")
+            .getUnclippedBoundsInRoot().height.value
+        val searchShort = composeRule.onNodeWithTag("search_short_placeholder")
+            .getUnclippedBoundsInRoot().height.value
+        assertEquals("SearchBar placeholder must not inflate height", searchShort, searchLong, 0.5f)
     }
 
     @Test

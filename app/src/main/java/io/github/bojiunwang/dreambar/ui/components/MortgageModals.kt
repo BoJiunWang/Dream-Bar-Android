@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -232,10 +231,11 @@ fun MortgageFormDialog(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            // 固定表單視口高度，避免即時試算卡與寬限期欄位切換造成彈窗高度跳動
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 520.dp)
+                    .height(520.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -623,10 +623,11 @@ fun MortgagePrepaymentDialog(
             )
             Spacer(modifier = Modifier.height(12.dp))
 
+            // 固定捲動視口高度，避免切換「縮短期數／降低月付」或即時試算卡出現時彈窗上下跳動
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp)
+                    .height(440.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -795,6 +796,7 @@ fun MortgageRateChangeDialog(
     var rateText by remember { mutableStateOf(formatRateString(loan.initialAnnualRate)) }
     var label by remember { mutableStateOf("") }
     var showError by remember { mutableStateOf(false) }
+    var duplicateError by remember { mutableStateOf<Pair<Int, Double>?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -829,10 +831,11 @@ fun MortgageRateChangeDialog(
             )
             Spacer(modifier = Modifier.height(12.dp))
 
+            // 固定捲動視口高度，新增或刪除分段利率紀錄時保持彈窗穩固不跳動
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp)
+                    .height(440.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -843,20 +846,32 @@ fun MortgageRateChangeDialog(
                 ) {
                     ExpressiveTextField(
                         value = periodText,
-                        onValueChange = { periodText = it.filter { ch -> ch.isDigit() }.take(3) },
+                        onValueChange = {
+                            periodText = it.filter { ch -> ch.isDigit() }.take(3)
+                            showError = false
+                            duplicateError = null
+                        },
                         label = stringResource(R.string.mortgage_rate_effective_period),
                         placeholder = stringResource(R.string.mortgage_rate_effective_period_hint),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        isError = showError && (periodText.toIntOrNull() !in 1..loan.totalMonths),
-                        modifier = Modifier.weight(1f)
+                        isError = duplicateError != null || (showError && (periodText.toIntOrNull() !in 1..loan.totalMonths)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("rate_period_input")
                     )
                     ExpressiveTextField(
                         value = rateText,
-                        onValueChange = { rateText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        onValueChange = {
+                            rateText = it.filter { ch -> ch.isDigit() || ch == '.' }
+                            showError = false
+                            duplicateError = null
+                        },
                         label = stringResource(R.string.mortgage_rate_new_value),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        isError = showError && (rateText.toDoubleOrNull()?.let { it in 0.0..30.0 } != true),
-                        modifier = Modifier.weight(1f)
+                        isError = duplicateError != null || (showError && (rateText.toDoubleOrNull()?.let { it in 0.0..30.0 } != true)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("rate_value_input")
                     )
                 }
 
@@ -867,15 +882,37 @@ fun MortgageRateChangeDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                val activeDuplicate = duplicateError
+                if (activeDuplicate != null) {
+                    Text(
+                        text = stringResource(
+                            R.string.mortgage_rate_duplicate_error,
+                            activeDuplicate.first,
+                            formatRateString(activeDuplicate.second)
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("rate_duplicate_error")
+                    )
+                }
+
                 ExpressiveButton(
                     onClick = {
                         val p = periodText.trim().toIntOrNull()
                         val r = rateText.trim().toDoubleOrNull()
                         if (p == null || p !in 1..loan.totalMonths || r == null || r !in 0.0..30.0) {
                             showError = true
+                            duplicateError = null
+                            return@ExpressiveButton
+                        }
+                        // 防呆阻擋「相同期數＋相同年利率」重複新增（含第 1 期起始利率）
+                        if (loan.hasDuplicateRateSegment(effectiveFromPeriod = p, annualRatePercent = r)) {
+                            showError = false
+                            duplicateError = p to r
                             return@ExpressiveButton
                         }
                         showError = false
+                        duplicateError = null
                         onAddSegment(
                             MortgageRateSegment(
                                 id = "",
@@ -1035,10 +1072,11 @@ fun MortgageReconcileDialog(
             )
             Spacer(modifier = Modifier.height(12.dp))
 
+            // 固定捲動視口高度，避免輸入實扣金額展開差異診斷卡時造成彈窗跳動
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 500.dp)
+                    .height(480.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {

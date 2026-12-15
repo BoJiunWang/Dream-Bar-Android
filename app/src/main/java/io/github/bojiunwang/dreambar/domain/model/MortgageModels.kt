@@ -114,6 +114,25 @@ data class MortgageLoan(
         val months = lockInPeriodMonths ?: return false
         return months > 0 && paidPeriods < months
     }
+
+    /**
+     * 檢查是否已存在相同「生效起始期數＋年利率」的利率段落（包含第 1 期初始利率），
+     * 防止 UI 重複點擊或資料層誤寫入完全相同的調息紀錄。
+     */
+    fun hasDuplicateRateSegment(
+        effectiveFromPeriod: Int,
+        annualRatePercent: Double,
+        excludeSegmentId: String? = null
+    ): Boolean {
+        val matchesInitial = effectiveFromPeriod == 1 &&
+            kotlin.math.abs(initialAnnualRate - annualRatePercent) < 0.0001
+        if (matchesInitial) return true
+        return rateSegments.any { seg ->
+            seg.id != excludeSegmentId &&
+                seg.effectiveFromPeriod == effectiveFromPeriod &&
+                kotlin.math.abs(seg.annualRatePercent - annualRatePercent) < 0.0001
+        }
+    }
 }
 
 @Immutable

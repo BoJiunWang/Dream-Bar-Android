@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  桌面小工具零閃爍圓夢進度條（primaryContainer 卡片專用：底軌採 system_surface，填滿採 system_primary）。
+  透過 ImageView + ClipDrawable + setImageLevel(0..10000) 取代 Android 原生 ProgressBar，
+  避免 partiallyUpdateAppWidget 重套 RemoteViews 時因 ProgressBar.setProgressTintList / setIndeterminate
+  重建 LayerDrawable 而引發進度條閃爍。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <solid android:color="@color/widget_progress_track_surface" />
+        </shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <clip
+            android:clipOrientation="horizontal"
+            android:gravity="start">
+            <shape android:shape="rectangle">
+                <corners android:radius="999dp" />
+                <solid android:color="@color/widget_progress_fill_primary" />
+            </shape>
+        </clip>
+    </item>
+</layer-list>

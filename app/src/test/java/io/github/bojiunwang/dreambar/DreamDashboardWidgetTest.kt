@@ -570,4 +570,85 @@ class DreamDashboardWidgetTest {
             androidx.core.content.ContextCompat.getDrawable(baseContext, R.drawable.bg_widget_no_ripple)
         )
     }
+
+    @Test
+    fun zeroFlickerProgressBar_inflatesAndReappliesDrawableLevelWithoutProgressBar() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val parent = android.widget.FrameLayout(context)
+
+        // 驗證百分比轉 Drawable level（0..10000）與邊界夾限
+        assertEquals(0, io.github.bojiunwang.dreambar.widget.DreamWidgetProgressBarFactory.toDrawableLevel(-0.2f))
+        assertEquals(6_100, io.github.bojiunwang.dreambar.widget.DreamWidgetProgressBarFactory.toDrawableLevel(0.61f))
+        assertEquals(10_000, io.github.bojiunwang.dreambar.widget.DreamWidgetProgressBarFactory.toDrawableLevel(1.5f))
+
+        // primaryContainer 卡片進度條（4×2／4×4）：以 ImageView + ClipDrawable 取代原生 ProgressBar 消除點擊小精靈閃爍
+        val primaryRv = io.github.bojiunwang.dreambar.widget.DreamWidgetProgressBarFactory.buildRemoteViews(
+            context = context,
+            progress = 0.61f,
+            onPrimaryContainer = true
+        )
+        val primaryView = primaryRv.apply(context, parent)
+        val primaryImage = primaryView.findViewById<android.widget.ImageView>(R.id.widget_progress_image_primary)
+        assertNotNull("應以 ImageView 承載零閃爍進度條", primaryImage)
+        assertFalse("不應再使用會因 reapply 閃爍的原生 ProgressBar", primaryView is android.widget.ProgressBar)
+        assertEquals(6_100, primaryImage.drawable.level)
+
+        // 模擬點擊小精靈後系統桌面 reapply：相同進度重套應維持精確 level 且不重建 View
+        primaryRv.reapply(context, primaryView)
+        assertEquals(6_100, primaryImage.drawable.level)
+
+        // 2×2 精巧版進度條
+        val surfaceRv = io.github.bojiunwang.dreambar.widget.DreamWidgetProgressBarFactory.buildRemoteViews(
+            context = context,
+            progress = 0.35f,
+            onPrimaryContainer = false
+        )
+        val surfaceView = surfaceRv.apply(context, parent)
+        val surfaceImage = surfaceView.findViewById<android.widget.ImageView>(R.id.widget_progress_image_surface)
+        assertNotNull(surfaceImage)
+        assertEquals(3_500, surfaceImage.drawable.level)
+    }
+
+    @Test
+    fun expandedMilestoneLayoutSpec_preventsBottomTextClippingOnCompactHeights() {
+        // 模擬 220dp 高度（4×2／4×3 展開版、無銀行明細、無小精靈）：
+        // 必須讓 KPI 維持自然高度、將剩餘高度交給 3 行進度卡，且不套用過大 Hero 間距，避免底行文字被裁切
+        val compactExpanded = io.github.bojiunwang.dreambar.widget.DreamWidgetMilestoneLayoutSpec.resolve(
+            widgetHeightDp = 220f,
+            showAnyKpi = true,
+            showMilestone = true,
+            showBankSummary = false,
+            shownBanksCount = 0,
+            fillWithoutSprite = true
+        )
+        assertFalse("緊湊展開高度下 KPI 不應搶佔 50% 權重擠壓進度卡", compactExpanded.expandKpiToFill)
+        assertTrue("進度卡應吸收剩餘高度確保三行內容完整顯示", compactExpanded.expandMilestoneToFill)
+        assertFalse("有 KPI 同場時不應套用放大 Hero 樣式", compactExpanded.useHeroMilestoneStyle)
+        assertTrue(compactExpanded.milestoneInnerGapDp <= 6)
+
+        // 高尺寸 4×4（>= 270dp）有充裕空間，可平衡展開 KPI 與進度卡，仍保留緊湊安全字級避免截斷
+        val tallExpanded = io.github.bojiunwang.dreambar.widget.DreamWidgetMilestoneLayoutSpec.resolve(
+            widgetHeightDp = 320f,
+            showAnyKpi = true,
+            showMilestone = true,
+            showBankSummary = false,
+            shownBanksCount = 0,
+            fillWithoutSprite = true
+        )
+        assertTrue(tallExpanded.expandKpiToFill)
+        assertTrue(tallExpanded.expandMilestoneToFill)
+        assertFalse(tallExpanded.useHeroMilestoneStyle)
+
+        // 只有進度卡單獨顯示時，才啟用放大 Hero 樣式填滿視覺空間
+        val soloMilestone = io.github.bojiunwang.dreambar.widget.DreamWidgetMilestoneLayoutSpec.resolve(
+            widgetHeightDp = 240f,
+            showAnyKpi = false,
+            showMilestone = true,
+            showBankSummary = false,
+            shownBanksCount = 0,
+            fillWithoutSprite = true
+        )
+        assertTrue(soloMilestone.expandMilestoneToFill)
+        assertTrue(soloMilestone.useHeroMilestoneStyle)
+    }
 }
