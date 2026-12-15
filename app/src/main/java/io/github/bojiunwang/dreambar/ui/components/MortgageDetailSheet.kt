@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -131,12 +130,18 @@ fun MortgageDetailDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = onEditLoan) {
-                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.ledger_edit))
-                        }
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
-                        }
+                        ExpressiveIconButton(
+                            onClick = onEditLoan,
+                            icon = Icons.Default.Edit,
+                            contentDescription = stringResource(R.string.ledger_edit),
+                            style = ExpressiveIconButtonStyle.STANDARD
+                        )
+                        ExpressiveIconButton(
+                            onClick = onDismiss,
+                            icon = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            style = ExpressiveIconButtonStyle.STANDARD
+                        )
                     }
                 }
 
@@ -307,13 +312,12 @@ fun MortgageDetailDialog(
                                                         )
                                                     }
                                                 }
-                                                IconButton(onClick = { onRemoveRateSegment(seg.id) }) {
-                                                    Icon(
-                                                        Icons.Default.DeleteOutline,
-                                                        contentDescription = stringResource(R.string.ledger_delete),
-                                                        tint = MaterialTheme.colorScheme.error
-                                                    )
-                                                }
+                                                ExpressiveIconButton(
+                                                    onClick = { onRemoveRateSegment(seg.id) },
+                                                    icon = Icons.Default.DeleteOutline,
+                                                    contentDescription = stringResource(R.string.ledger_delete),
+                                                    style = ExpressiveIconButtonStyle.DANGER_TONAL
+                                                )
                                             }
                                         }
                                     }
@@ -343,13 +347,12 @@ fun MortgageDetailDialog(
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
-                                                IconButton(onClick = { onRemovePrepayment(pre.id) }) {
-                                                    Icon(
-                                                        Icons.Default.DeleteOutline,
-                                                        contentDescription = stringResource(R.string.ledger_delete),
-                                                        tint = MaterialTheme.colorScheme.error
-                                                    )
-                                                }
+                                                ExpressiveIconButton(
+                                                    onClick = { onRemovePrepayment(pre.id) },
+                                                    icon = Icons.Default.DeleteOutline,
+                                                    contentDescription = stringResource(R.string.ledger_delete),
+                                                    style = ExpressiveIconButtonStyle.DANGER_TONAL
+                                                )
                                             }
                                         }
                                     }
@@ -443,10 +446,11 @@ private fun MortgagePeriodRowCard(
         row.extraPrepayment > 0L -> MaterialTheme.semanticColors.paidOffContainer.copy(alpha = 0.45f)
         else -> MaterialTheme.colorScheme.surfaceContainerLow
     }
-    ExpressiveSurfacePanel(
+    ExpressiveCard(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
         containerColor = containerColor,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        modifier = Modifier.clickable(onClick = onClick)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

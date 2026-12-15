@@ -27,7 +27,6 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
@@ -196,15 +195,13 @@ fun CharityDonationFormDialog(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                IconButton(
+                ExpressiveIconButton(
                     onClick = onDismiss,
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    style = ExpressiveIconButtonStyle.STANDARD,
                     modifier = Modifier.testTag("charity_form_close_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.action_close)
-                    )
-                }
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -369,21 +366,13 @@ fun CharityDonationFormDialog(
                 )
 
                 if (existingBanks.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        existingBanks.forEach { bank ->
-                            ExpressiveSelectChip(
-                                label = bank,
-                                selected = bankName.trim().equals(bank, ignoreCase = true),
-                                onClick = { bankName = bank },
-                                modifier = Modifier.testTag("charity_form_bank_chip_$bank")
-                            )
-                        }
-                    }
+                    ExpressiveSelectChipRow(
+                        items = existingBanks,
+                        isSelected = { bank -> bankName.trim().equals(bank, ignoreCase = true) },
+                        labelProvider = { bank -> bank },
+                        onItemClick = { bank -> bankName = bank },
+                        tagProvider = { bank -> "charity_form_bank_chip_$bank" }
+                    )
                 }
 
                 if (kind == CharityDonationKind.RECURRING) {
@@ -612,12 +601,12 @@ fun CharityAdjustAmountDialog(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.action_close)
-                    )
-                }
+                ExpressiveIconButton(
+                    onClick = onDismiss,
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    style = ExpressiveIconButtonStyle.STANDARD
+                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))

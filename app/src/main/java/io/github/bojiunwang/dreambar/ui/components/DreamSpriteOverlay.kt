@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -537,32 +536,26 @@ private fun DreamSpriteWhisperBubble(
                     )
                 }
 
-                // 學習記憶歷程檢視／重設入口按鈕
-                IconButton(
+                // 學習記憶歷程檢視／重設入口按鈕（>=48dp 原生觸控目標與 M3 Expressive 形變動畫）
+                ExpressiveIconButton(
                     onClick = { showLearningDialog = true },
+                    icon = Icons.Default.Psychology,
+                    contentDescription = stringResource(R.string.sprite_learning_memory_cd),
+                    style = if (uiState.coachProfile.hasLearnedHistory) {
+                        ExpressiveIconButtonStyle.TONAL
+                    } else {
+                        ExpressiveIconButtonStyle.STANDARD
+                    },
                     modifier = Modifier.testTag("sprite_learning_memory_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Psychology,
-                        contentDescription = stringResource(R.string.sprite_learning_memory_cd),
-                        tint = if (uiState.coachProfile.hasLearnedHistory) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
+                )
 
-                IconButton(
+                ExpressiveIconButton(
                     onClick = onClose,
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    style = ExpressiveIconButtonStyle.STANDARD,
                     modifier = Modifier.testTag("sprite_close_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.action_close),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -711,36 +704,19 @@ private fun DreamSpriteWhisperBubble(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 3. 四大深度剖析維度選項
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                SpriteInsightLens.entries.forEach { lens ->
-                    val selected = uiState.selectedLens == lens
-                    ExpressiveBadge(
-                        text = stringResource(lensChipRes(lens)),
-                        containerColor = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        contentColor = if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        onClick = {
-                            if (!uiState.isStreaming) {
-                                onSelectLens(lens)
-                            }
-                        },
-                        modifier = Modifier.testTag("sprite_lens_${lens.name.lowercase()}")
-                    )
-                }
-            }
+            // 3. 四大深度剖析維度選項（採用原生 M3 FilterChip 提供選取語意與無障礙角色）
+            ExpressiveSelectChipRow(
+                items = SpriteInsightLens.entries,
+                isSelected = { uiState.selectedLens == it },
+                labelProvider = { lens -> stringResource(lensChipRes(lens)) },
+                onItemClick = { lens ->
+                    if (!uiState.isStreaming) {
+                        onSelectLens(lens)
+                    }
+                },
+                showCheckmark = true,
+                tagProvider = { lens -> "sprite_lens_${lens.name.lowercase()}" }
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -806,32 +782,22 @@ private fun DreamSpriteWhisperBubble(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     if (uiState.dailyGeneratedCount > 1) {
-                        IconButton(
+                        ExpressiveIconButton(
                             onClick = onPreviousWhisper,
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = stringResource(R.string.sprite_prev_whisper_cd),
+                            style = ExpressiveIconButtonStyle.STANDARD,
                             enabled = uiState.canBrowsePrevious,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("sprite_prev_whisper_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = stringResource(R.string.sprite_prev_whisper_cd),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(
+                            modifier = Modifier.testTag("sprite_prev_whisper_btn")
+                        )
+                        ExpressiveIconButton(
                             onClick = onNextCachedWhisper,
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.sprite_next_whisper_cd),
+                            style = ExpressiveIconButtonStyle.STANDARD,
                             enabled = uiState.canBrowseNext,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("sprite_next_cached_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = stringResource(R.string.sprite_next_whisper_cd),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                            modifier = Modifier.testTag("sprite_next_cached_btn")
+                        )
                     }
 
                     ExpressiveButton(

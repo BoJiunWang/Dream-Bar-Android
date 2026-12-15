@@ -6,10 +6,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
@@ -82,8 +83,9 @@ class ReminderSettingsUiTest {
             }
         }
 
-        // 預設 1A：前 3 天未選、前 1 天與當天已選
-        composeRule.onNodeWithTag("reminder_lead_3d").performScrollTo().assertIsDisplayed().assertIsOff()
+        // 預設 1A：前 3 天未選、前 1 天與當天已選（捲動 LazyColumn 至提醒設定群組）
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("reminder_lead_3d"))
+        composeRule.onNodeWithTag("reminder_lead_3d").assertIsDisplayed().assertIsOff()
         composeRule.onNodeWithTag("reminder_lead_1d").assertIsOn()
         composeRule.onNodeWithTag("reminder_lead_0d").assertIsOn()
 

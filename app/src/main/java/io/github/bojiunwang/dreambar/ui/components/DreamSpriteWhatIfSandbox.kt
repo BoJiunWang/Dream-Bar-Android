@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -102,19 +101,14 @@ fun DreamSpriteWhatIfSandbox(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                IconButton(
+                ExpressiveIconButton(
                     onClick = onClose,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .testTag("sprite_whatif_close_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.action_close),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    style = ExpressiveIconButtonStyle.STANDARD,
+                    iconSize = 18.dp,
+                    modifier = Modifier.testTag("sprite_whatif_close_btn")
+                )
             }
 
             when (scenario) {
@@ -201,27 +195,29 @@ private fun MortgagePrepaySandboxContent(
                 .testTag("sprite_whatif_prepay_slider")
         )
 
-        // 策略切換：縮短期數 vs 降低月付
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val isShorten = scenario.strategy == PrepaymentStrategy.SHORTEN_TERM
-            ExpressiveBadge(
-                text = stringResource(R.string.mortgage_strategy_shorten),
-                containerColor = if (isShorten) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
-                contentColor = if (isShorten) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = { onChange(scenario.extraAmount, PrepaymentStrategy.SHORTEN_TERM) },
-                modifier = Modifier.testTag("sprite_whatif_strategy_shorten")
-            )
-            ExpressiveBadge(
-                text = stringResource(R.string.mortgage_strategy_reduce),
-                containerColor = if (!isShorten) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
-                contentColor = if (!isShorten) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = { onChange(scenario.extraAmount, PrepaymentStrategy.REDUCE_PAYMENT) },
-                modifier = Modifier.testTag("sprite_whatif_strategy_reduce")
-            )
-        }
+        // 策略切換：原生 M3 Expressive ToggleButton Group（縮短期數 vs 降低月付）
+        ExpressiveConnectedButtonGroup(
+            items = listOf(PrepaymentStrategy.SHORTEN_TERM, PrepaymentStrategy.REDUCE_PAYMENT),
+            selectedItem = scenario.strategy,
+            onItemSelected = { strategy -> onChange(scenario.extraAmount, strategy) },
+            labelProvider = { strategy ->
+                stringResource(
+                    if (strategy == PrepaymentStrategy.SHORTEN_TERM) {
+                        R.string.mortgage_strategy_shorten
+                    } else {
+                        R.string.mortgage_strategy_reduce
+                    }
+                )
+            },
+            tagProvider = { strategy ->
+                if (strategy == PrepaymentStrategy.SHORTEN_TERM) {
+                    "sprite_whatif_strategy_shorten"
+                } else {
+                    "sprite_whatif_strategy_reduce"
+                }
+            },
+            onElevatedSurface = true
+        )
 
         // 即時本地精算指標卡
         Row(
@@ -367,21 +363,14 @@ private fun NewInstallmentSandboxContent(
                 .testTag("sprite_whatif_new_item_slider")
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(3, 6, 12, 24).forEach { periods ->
-                val selected = scenario.simulatedPeriods == periods
-                ExpressiveBadge(
-                    text = stringResource(R.string.sprite_whatif_periods_chip, periods),
-                    containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
-                    contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    onClick = { onChange(scenario.simulatedTotalAmount, periods) },
-                    modifier = Modifier.testTag("sprite_whatif_periods_$periods")
-                )
-            }
-        }
+        ExpressiveConnectedButtonGroup(
+            items = listOf(3, 6, 12, 24),
+            selectedItem = scenario.simulatedPeriods,
+            onItemSelected = { periods -> onChange(scenario.simulatedTotalAmount, periods) },
+            labelProvider = { periods -> stringResource(R.string.sprite_whatif_periods_chip, periods) },
+            tagProvider = { periods -> "sprite_whatif_periods_$periods" },
+            onElevatedSurface = true
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),

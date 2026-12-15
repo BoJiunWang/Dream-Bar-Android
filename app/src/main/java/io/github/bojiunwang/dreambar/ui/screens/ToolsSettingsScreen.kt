@@ -77,6 +77,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -124,6 +125,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveMultiSelectButtonGroup
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChipRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitch
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
@@ -283,45 +285,27 @@ fun ToolsSettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 840.dp),
+                .widthIn(max = 840.dp)
+                .testTag("tools_settings_list"),
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 頂部快速分類篩選列：一鍵切換「全部／帳務與提醒／AI 小精靈／個人化／資料與系統」
+            // 頂部快速分類篩選列：採用原生 M3 FilterChip（ExpressiveSelectChipRow）依優先度分組切換
             item(key = "toolbox_category_bar") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ToolboxCategory.entries.forEach { category ->
-                        val isSelected = selectedCategory == category
-                        ExpressiveBadge(
-                            text = stringResource(category.labelRes),
-                            containerColor = if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            contentColor = if (isSelected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            horizontalPadding = 14.dp,
-                            verticalPadding = 8.dp,
-                            onClick = { selectedCategory = category },
-                            modifier = Modifier.testTag("toolbox_cat_${category.name.lowercase()}")
-                        )
-                    }
-                }
+                ExpressiveSelectChipRow(
+                    items = ToolboxCategory.entries,
+                    isSelected = { selectedCategory == it },
+                    labelProvider = { category -> stringResource(category.labelRes) },
+                    onItemClick = { category -> selectedCategory = category },
+                    showCheckmark = true,
+                    tagProvider = { category -> "toolbox_cat_${category.name.lowercase()}" }
+                )
             }
 
             // =========================================================================
-            // 群組一：帳務與繳款提醒（銀行結帳日、繳款通知／行事曆、自訂消費分類）
+            // 群組一：帳務核心設定（銀行結帳日、多元收入、自訂消費分類、愛心公益整合）
             // =========================================================================
-            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.LEDGER_REMINDERS) {
+            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.LEDGER) {
                 item(key = "group_header_ledger") {
                     ToolboxGroupHeader(
                         icon = Icons.Default.AccountBalance,
@@ -329,7 +313,7 @@ fun ToolsSettingsScreen(
                     )
                 }
 
-                // 1-1. 銀行資訊與結帳／扣款日專屬設定卡片（由夢想清單集中整合至工具箱管理）
+                // 1-1. 銀行資訊與結帳／扣款日專屬設定卡片
                 item(key = "bank_settings_card") {
                     val configuredNames = remember(uiState.bankSettings) {
                         uiState.bankSettings.map { it.bankName.trim().lowercase() }.toSet()
@@ -357,7 +341,9 @@ fun ToolsSettingsScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 uiState.bankSettings.forEach { bank ->
                                     ExpressiveListRow(
-                                        modifier = Modifier.clickable(onClick = onManageBanksClick),
+                                        modifier = Modifier
+                                            .clip(MaterialTheme.shapes.large)
+                                            .clickable(role = Role.Button, onClick = onManageBanksClick),
                                         headline = {
                                             Text(
                                                 text = bank.bankName,
@@ -429,334 +415,7 @@ fun ToolsSettingsScreen(
                     }
                 }
 
-                // 1-2. 繳款提醒（WorkManager 09:00）與 .ics 行事曆匯出
-                item(key = "reminders_card") {
-                    val activeLeadDays = preferences.reminderLeadDays.ifEmpty { ReminderLeadDay.DEFAULT_SET }
-                    val leadDayJoiner = stringResource(R.string.reminder_lead_joiner)
-                    val label3Days = stringResource(R.string.reminder_lead_3_days)
-                    val label1Day = stringResource(R.string.reminder_lead_1_day)
-                    val labelSameDay = stringResource(R.string.reminder_lead_same_day)
-                    val minOneLeadDayHint = stringResource(R.string.reminder_lead_min_one_hint)
-                    val selectedTimingSummary = ReminderLeadDay.ordered(activeLeadDays)
-                        .joinToString(leadDayJoiner) { lead ->
-                            when (lead) {
-                                ReminderLeadDay.THREE_DAYS_BEFORE -> label3Days
-                                ReminderLeadDay.ONE_DAY_BEFORE -> label1Day
-                                ReminderLeadDay.ON_DUE_DAY -> labelSameDay
-                            }
-                        }
-                    val motion = MaterialTheme.motionScheme
-
-                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        ExpressiveSectionHeader(
-                            icon = Icons.Default.Notifications,
-                            title = stringResource(R.string.section_reminders),
-                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        ExpressiveSwitchRow(
-                            title = stringResource(R.string.reminder_global_switch),
-                            subtitle = stringResource(R.string.reminder_global_desc, selectedTimingSummary),
-                            checked = preferences.globalReminderEnabled,
-                            onCheckedChange = onGlobalReminderToggle,
-                            switchModifier = Modifier.testTag("global_reminder_switch")
-                        )
-
-                        // 工具箱統一多選提醒時機（前 3 天／前 1 天／當天），採用 M3 Expressive 彈簧展開與多選連接按鈕
-                        AnimatedVisibility(
-                            visible = preferences.globalReminderEnabled,
-                            enter = fadeIn(motion.fastEffectsSpec()) + expandVertically(motion.defaultSpatialSpec()),
-                            exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())
-                        ) {
-                            Column(modifier = Modifier.padding(top = 10.dp)) {
-                                ExpressiveSurfacePanel(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    contentPadding = PaddingValues(12.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.reminder_lead_days_label),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = stringResource(R.string.reminder_lead_days_hint),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    ExpressiveMultiSelectButtonGroup(
-                                        items = ReminderLeadDay.entries,
-                                        selectedItems = activeLeadDays,
-                                        onItemToggle = { clicked ->
-                                            if (clicked in activeLeadDays && activeLeadDays.size <= 1) {
-                                                // 至少保留 1 項提醒時機，避免總開關開啟卻永遠無通知
-                                                onShowMessage(minOneLeadDayHint)
-                                            } else {
-                                                val updated = if (clicked in activeLeadDays) {
-                                                    activeLeadDays - clicked
-                                                } else {
-                                                    activeLeadDays + clicked
-                                                }
-                                                onReminderLeadDaysChange(updated)
-                                            }
-                                        },
-                                        labelProvider = { lead ->
-                                            when (lead) {
-                                                ReminderLeadDay.THREE_DAYS_BEFORE -> label3Days
-                                                ReminderLeadDay.ONE_DAY_BEFORE -> label1Day
-                                                ReminderLeadDay.ON_DUE_DAY -> labelSameDay
-                                            }
-                                        },
-                                        tagProvider = { lead ->
-                                            when (lead) {
-                                                ReminderLeadDay.THREE_DAYS_BEFORE -> "reminder_lead_3d"
-                                                ReminderLeadDay.ONE_DAY_BEFORE -> "reminder_lead_1d"
-                                                ReminderLeadDay.ON_DUE_DAY -> "reminder_lead_0d"
-                                            }
-                                        },
-                                        onElevatedSurface = true
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (!hasNotifPerm) {
-                                ExpressiveButton(
-                                    onClick = {
-                                        try {
-                                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        } catch (_: Throwable) {
-                                        }
-                                    },
-                                    variant = ExpressiveButtonVariant.FILLED,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(stringResource(R.string.reminder_permission_grant))
-                                }
-                            } else {
-                                ExpressiveButton(
-                                    onClick = {
-                                        val previewGroup = ReminderScheduleEngine.buildTestPreviewGroup(
-                                            installments = uiState.installments,
-                                            bankSettings = uiState.bankSettings,
-                                            isEnglish = preferences.language == AppLanguage.EN
-                                        )
-                                        val sent = NotificationHelper.sendTestNotification(context, previewGroup)
-                                        if (sent) {
-                                            onShowMessage(context.getString(R.string.reminder_test_sent))
-                                        }
-                                    },
-                                    variant = ExpressiveButtonVariant.TONAL,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("send_test_notif_btn")
-                                ) {
-                                    Text(stringResource(R.string.reminder_test_btn))
-                                }
-                            }
-                            ExpressiveButton(
-                                onClick = onManageBanksClick,
-                                variant = ExpressiveButtonVariant.OUTLINED,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.bank_summary_manage))
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        ExpressiveButton(
-                            onClick = {
-                                val ics = ExportImportCodec.toIcsCalendar(
-                                    items = uiState.installments,
-                                    bankSettings = uiState.bankSettings,
-                                    reminderLeadDays = activeLeadDays,
-                                    charityDonations = uiState.charityDonations
-                                )
-                                ShareCardRenderer.shareTextFile(
-                                    context = context,
-                                    fileName = "installment_reminders.ics",
-                                    mimeType = "text/calendar",
-                                    content = ics
-                                )
-                            },
-                            enabled = uiState.summary.activeCount > 0 ||
-                                uiState.charityPortfolio.activeRecurringCount > 0,
-                            variant = ExpressiveButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("export_ics_btn")
-                        ) {
-                            Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.reminder_export_ics))
-                        }
-                    }
-                }
-
-                // 1-2.5 愛心公益與總覽整合設定
-                item(key = "charity_integration_card") {
-                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        ExpressiveSectionHeader(
-                            icon = Icons.Default.VolunteerActivism,
-                            title = stringResource(R.string.charity_tools_section_title),
-                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        ExpressiveSwitchRow(
-                            title = stringResource(R.string.charity_dashboard_toggle),
-                            subtitle = stringResource(R.string.charity_dashboard_toggle_desc),
-                            checked = preferences.includeDonationsInDashboard,
-                            onCheckedChange = onToggleIncludeDonations,
-                            switchModifier = Modifier.testTag("tools_include_donations_switch")
-                        )
-                    }
-                }
-
-                // 1-3. 自訂消費分類管理（與內建 7 種分類並行，建立分期與統計圓餅圖即時套用）
-                item(key = "custom_categories_card") {
-                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ExpressiveSectionHeader(
-                        icon = Icons.Default.Category,
-                        title = stringResource(R.string.section_custom_categories),
-                        subtitle = stringResource(R.string.section_custom_categories_desc),
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ExpressiveTextField(
-                            value = newCategoryInput,
-                            onValueChange = {
-                                newCategoryInput = it.take(40)
-                                categoryDuplicateError = false
-                            },
-                            label = stringResource(R.string.custom_category_input_label),
-                            isError = categoryDuplicateError,
-                            supportingText = stringResource(R.string.custom_category_exists_hint)
-                                .takeIf { categoryDuplicateError },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("custom_category_input")
-                        )
-                        ExpressiveButton(
-                            onClick = {
-                                val cleaned = newCategoryInput.trim().take(40)
-                                if (cleaned.isEmpty()) return@ExpressiveButton
-                                val isPreset = InstallmentCategory.findPresetOrNull(cleaned) != null
-                                val alreadyExists = preferences.customCategories.any {
-                                    it.equals(cleaned, ignoreCase = true)
-                                }
-                                if (isPreset || alreadyExists) {
-                                    categoryDuplicateError = true
-                                } else {
-                                    onAddCustomCategory(cleaned)
-                                    newCategoryInput = ""
-                                    categoryDuplicateError = false
-                                }
-                            },
-                            enabled = newCategoryInput.isNotBlank(),
-                            variant = ExpressiveButtonVariant.FILLED,
-                            size = ExpressiveButtonSize.SMALL,
-                            hasStartIcon = true,
-                            modifier = Modifier.testTag("add_custom_category_btn")
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.custom_category_add_btn),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    if (preferences.customCategories.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.custom_category_empty_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            preferences.customCategories.forEach { catName ->
-                                ExpressiveListRow(
-                                    headline = {
-                                        Text(
-                                            text = catName,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    trailing = {
-                                        ExpressiveInlineDeleteAction(
-                                            isConfirming = pendingDeleteCategory == catName,
-                                            onRequestDelete = { pendingDeleteCategory = catName },
-                                            onCancelDelete = { pendingDeleteCategory = null },
-                                            onConfirmDelete = {
-                                                pendingDeleteCategory = null
-                                                onDeleteCustomCategory(catName)
-                                            },
-                                            deleteButtonTag = "delete_custom_category_$catName",
-                                            confirmButtonTag = "confirm_delete_custom_category_$catName"
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = stringResource(R.string.custom_category_builtin_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        InstallmentCategory.entries.forEach { preset ->
-                            ExpressiveBadge(
-                                text = stringResource(preset.labelRes),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                horizontalPadding = 10.dp,
-                                verticalPadding = 5.dp
-                            )
-                        }
-                    }
-                }
-                }
-
-                // 1-5. 多元收入來源與自訂收入類別管理卡
+                // 1-2. 多元收入來源與自訂收入類別管理卡
                 item(key = "income_management_card") {
                     val ip = uiState.incomePortfolio
                     ExpressiveCard(
@@ -873,337 +532,335 @@ fun ToolsSettingsScreen(
                         }
                     }
                 }
-            }
 
-            // =========================================================================
-            // 群組二：圓夢小精靈 AI 顧問（開關、月預算、安全說話風格、GitHub Prompt 熱更新）
-            // =========================================================================
-            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.AI_SPRITE) {
-                item(key = "group_header_ai") {
-                    ToolboxGroupHeader(
-                        icon = Icons.Default.AutoAwesome,
-                        title = stringResource(R.string.toolbox_group_ai)
-                    )
-                }
+                // 1-3. 自訂消費分類管理（與內建 7 種分類並行，建立分期與統計圓餅圖即時套用）
+                item(key = "custom_categories_card") {
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.Category,
+                            title = stringResource(R.string.section_custom_categories),
+                            subtitle = stringResource(R.string.section_custom_categories_desc),
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                // 2-1. 圓夢小精靈 AI 帳務顧問設定
-                item(key = "dream_sprite_settings_card") {
-                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ExpressiveSectionHeader(
-                        icon = Icons.Default.AutoAwesome,
-                        title = stringResource(R.string.sprite_settings_title),
-                        subtitle = stringResource(R.string.sprite_settings_desc),
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    ExpressiveSwitchRow(
-                        title = stringResource(R.string.sprite_settings_toggle),
-                        subtitle = stringResource(R.string.sprite_settings_toggle_desc),
-                        checked = preferences.dreamSpriteEnabled,
-                        onCheckedChange = onDreamSpriteToggle,
-                        switchModifier = Modifier.testTag("dream_sprite_toggle_switch")
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    val effectiveIncome = uiState.incomePortfolio.effectiveMonthlyIncome
-                        .takeIf { uiState.incomePortfolio.hasAnyIncome }
-                        ?: preferences.monthlyIncomeBudget
-                    ExpressiveSurfacePanel(shape = MaterialTheme.shapes.large) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.income_dashboard_card_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (effectiveIncome != null && effectiveIncome > 0L) {
-                                        stringResource(
-                                            R.string.income_effective_monthly_hint,
-                                            "NT$${numFmt.format(effectiveIncome)}"
-                                        )
-                                    } else {
-                                        stringResource(R.string.income_dashboard_empty_hint)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            ExpressiveButton(
-                                onClick = { onOpenIncomeSheet(IncomeSheetTab.RECORDS) },
-                                variant = ExpressiveButtonVariant.TONAL,
-                                size = ExpressiveButtonSize.SMALL,
-                                modifier = Modifier.testTag("tools_sprite_manage_income_btn")
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        if (effectiveIncome != null && effectiveIncome > 0L) {
-                                            R.string.income_dashboard_manage_btn
-                                        } else {
-                                            R.string.income_dashboard_add_btn
-                                        }
-                                    ),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // 小精靈說話風格設定（內建安全預設 + 嚴格防濫用自訂語氣補充）
-                    Text(
-                        text = stringResource(R.string.sprite_style_section_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.sprite_style_section_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SpriteVoiceStyle.entries.forEach { style ->
-                            val selected = preferences.spriteVoiceStyle == style
-                            ExpressiveBadge(
-                                text = stringResource(spriteStyleLabelRes(style)),
-                                containerColor = if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                            ExpressiveTextField(
+                                value = newCategoryInput,
+                                onValueChange = {
+                                    newCategoryInput = it.take(40)
+                                    categoryDuplicateError = false
                                 },
-                                contentColor = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                onClick = { onSpriteVoiceStyleChange(style) },
-                                modifier = Modifier.testTag("sprite_style_${style.name.lowercase()}")
+                                label = stringResource(R.string.custom_category_input_label),
+                                isError = categoryDuplicateError,
+                                supportingText = stringResource(R.string.custom_category_exists_hint)
+                                    .takeIf { categoryDuplicateError },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("custom_category_input")
                             )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    val rejectionText = when (customStyleRejection) {
-                        StyleRejectionReason.TOO_LONG -> stringResource(
-                            R.string.sprite_style_error_too_long,
-                            SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH
-                        )
-                        StyleRejectionReason.PROMPT_INJECTION -> stringResource(R.string.sprite_style_error_injection)
-                        StyleRejectionReason.CODING_OR_OFF_TOPIC -> stringResource(R.string.sprite_style_error_offtopic)
-                        null -> null
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        ExpressiveTextField(
-                            value = customStyleInput,
-                            onValueChange = { raw ->
-                                customStyleInput = raw.take(SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH)
-                                customStyleRejection = null
-                            },
-                            label = stringResource(R.string.sprite_style_custom_label),
-                            placeholder = stringResource(R.string.sprite_style_custom_placeholder),
-                            isError = rejectionText != null,
-                            supportingText = rejectionText ?: stringResource(R.string.sprite_style_guard_hint),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("sprite_custom_style_input")
-                        )
-                        ExpressiveButton(
-                            onClick = {
-                                onSaveCustomSpriteStyleNote(customStyleInput) { result ->
-                                    when (result) {
-                                        is StyleValidationResult.Valid -> {
-                                            customStyleInput = result.sanitizedText
-                                            customStyleRejection = null
-                                            onShowMessage(context.getString(R.string.sprite_style_saved_toast))
-                                        }
-                                        is StyleValidationResult.Rejected -> {
-                                            customStyleRejection = result.reason
-                                        }
+                            ExpressiveButton(
+                                onClick = {
+                                    val cleaned = newCategoryInput.trim().take(40)
+                                    if (cleaned.isEmpty()) return@ExpressiveButton
+                                    val isPreset = InstallmentCategory.findPresetOrNull(cleaned) != null
+                                    val alreadyExists = preferences.customCategories.any {
+                                        it.equals(cleaned, ignoreCase = true)
                                     }
-                                }
-                            },
-                            variant = ExpressiveButtonVariant.TONAL,
-                            size = ExpressiveButtonSize.SMALL,
-                            modifier = Modifier
-                                .padding(top = 6.dp)
-                                .testTag("sprite_custom_style_save_btn")
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_save),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // AI 財務陪跑學習歷程檢視與一鍵重設區
-                    var showCoachLearningDialog by remember { mutableStateOf(false) }
-                    Text(
-                        text = stringResource(R.string.sprite_learning_section_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.sprite_learning_section_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ExpressiveBadge(
-                            text = stringResource(R.string.sprite_learning_count_badge, coachProfile.totalInteractions),
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            leadingIcon = Icons.Default.Psychology
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        ExpressiveButton(
-                            onClick = { showCoachLearningDialog = true },
-                            variant = ExpressiveButtonVariant.OUTLINED,
-                            size = ExpressiveButtonSize.SMALL,
-                            modifier = Modifier.testTag("tools_manage_ai_learning_btn")
-                        ) {
-                            Text(
-                                text = stringResource(R.string.sprite_learning_manage_btn),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                    if (showCoachLearningDialog) {
-                        CoachLearningDialog(
-                            profile = coachProfile,
-                            onResetLearning = onResetAiLearningClick,
-                            onDismiss = { showCoachLearningDialog = false }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // GitHub Prompt 自動偵測與手動熱更新區（置於圓夢小精靈設定組最下方）
-                    val activePromptConfig = remember(preferences.spritePromptConfigJson) {
-                        preferences.spritePromptConfigJson?.let { SpritePromptConfig.fromJsonString(it) }
-                    }
-                    Text(
-                        text = stringResource(R.string.sprite_prompt_section_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ExpressiveBadge(
-                        text = if (activePromptConfig != null) {
-                            stringResource(R.string.sprite_prompt_version_remote, activePromptConfig.version)
-                        } else {
-                            stringResource(R.string.sprite_prompt_version_builtin)
-                        },
-                        containerColor = if (activePromptConfig != null) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        contentColor = if (activePromptConfig != null) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        horizontalPadding = 10.dp,
-                        verticalPadding = 5.dp
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    ExpressiveSwitchRow(
-                        title = stringResource(R.string.sprite_prompt_auto_update),
-                        subtitle = stringResource(R.string.sprite_prompt_auto_update_desc),
-                        checked = preferences.autoUpdateSpritePrompt,
-                        onCheckedChange = onAutoUpdateSpritePromptToggle,
-                        switchModifier = Modifier.testTag("sprite_prompt_auto_update_switch")
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    val isCheckingPrompt = spritePromptSyncState is SpritePromptSyncState.Checking
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ExpressiveButton(
-                            onClick = onSyncSpritePromptClick,
-                            enabled = !isCheckingPrompt,
-                            variant = ExpressiveButtonVariant.TONAL,
-                            size = ExpressiveButtonSize.SMALL,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("sprite_prompt_sync_btn")
-                        ) {
-                            if (isCheckingPrompt) {
-                                LoadingIndicator(modifier = Modifier.size(18.dp))
-                            } else {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
+                                    if (isPreset || alreadyExists) {
+                                        categoryDuplicateError = true
+                                    } else {
+                                        onAddCustomCategory(cleaned)
+                                        newCategoryInput = ""
+                                        categoryDuplicateError = false
+                                    }
+                                },
+                                enabled = newCategoryInput.isNotBlank(),
+                                variant = ExpressiveButtonVariant.FILLED,
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
+                                modifier = Modifier.testTag("add_custom_category_btn")
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = stringResource(R.string.sprite_prompt_check_btn),
+                                    text = stringResource(R.string.custom_category_add_btn),
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    softWrap = false
                                 )
                             }
                         }
-                        if (activePromptConfig != null) {
-                            ExpressiveButton(
-                                onClick = onResetSpritePromptClick,
-                                enabled = !isCheckingPrompt,
-                                variant = ExpressiveButtonVariant.OUTLINED,
-                                size = ExpressiveButtonSize.SMALL,
-                                modifier = Modifier.testTag("sprite_prompt_reset_btn")
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.sprite_prompt_reset_btn),
-                                    maxLines = 1,
-                                    softWrap = false
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        if (preferences.customCategories.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.custom_category_empty_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                preferences.customCategories.forEach { catName ->
+                                    ExpressiveListRow(
+                                        headline = {
+                                            Text(
+                                                text = catName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        trailing = {
+                                            ExpressiveInlineDeleteAction(
+                                                isConfirming = pendingDeleteCategory == catName,
+                                                onRequestDelete = { pendingDeleteCategory = catName },
+                                                onCancelDelete = { pendingDeleteCategory = null },
+                                                onConfirmDelete = {
+                                                    pendingDeleteCategory = null
+                                                    onDeleteCustomCategory(catName)
+                                                },
+                                                deleteButtonTag = "delete_custom_category_$catName",
+                                                confirmButtonTag = "confirm_delete_custom_category_$catName"
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = stringResource(R.string.custom_category_builtin_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            InstallmentCategory.entries.forEach { preset ->
+                                ExpressiveBadge(
+                                    text = stringResource(preset.labelRes),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    horizontalPadding = 10.dp,
+                                    verticalPadding = 5.dp
                                 )
                             }
                         }
                     }
                 }
+
+                // 1-4. 愛心公益與總覽整合設定
+                item(key = "charity_integration_card") {
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.VolunteerActivism,
+                            title = stringResource(R.string.charity_tools_section_title),
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.charity_dashboard_toggle),
+                            subtitle = stringResource(R.string.charity_dashboard_toggle_desc),
+                            checked = preferences.includeDonationsInDashboard,
+                            onCheckedChange = onToggleIncludeDonations,
+                            switchModifier = Modifier.testTag("tools_include_donations_switch")
+                        )
+                    }
                 }
             }
 
             // =========================================================================
-            // 群組三：外觀、字體與語言（主題、動態取色、中英字體、雙語、慶祝動畫預覽）
+            // 群組二：提醒與行事曆（每日繳款提醒開關、多選提醒時機與 .ics 行事曆匯出）
+            // =========================================================================
+            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.REMINDERS) {
+                item(key = "group_header_reminders") {
+                    ToolboxGroupHeader(
+                        icon = Icons.Default.Notifications,
+                        title = stringResource(R.string.toolbox_group_reminders)
+                    )
+                }
+
+                // 2-1. 繳款提醒（WorkManager 09:00）與 .ics 行事曆匯出
+                item(key = "reminders_card") {
+                    val activeLeadDays = preferences.reminderLeadDays.ifEmpty { ReminderLeadDay.DEFAULT_SET }
+                    val leadDayJoiner = stringResource(R.string.reminder_lead_joiner)
+                    val label3Days = stringResource(R.string.reminder_lead_3_days)
+                    val label1Day = stringResource(R.string.reminder_lead_1_day)
+                    val labelSameDay = stringResource(R.string.reminder_lead_same_day)
+                    val minOneLeadDayHint = stringResource(R.string.reminder_lead_min_one_hint)
+                    val selectedTimingSummary = ReminderLeadDay.ordered(activeLeadDays)
+                        .joinToString(leadDayJoiner) { lead ->
+                            when (lead) {
+                                ReminderLeadDay.THREE_DAYS_BEFORE -> label3Days
+                                ReminderLeadDay.ONE_DAY_BEFORE -> label1Day
+                                ReminderLeadDay.ON_DUE_DAY -> labelSameDay
+                            }
+                        }
+                    val motion = MaterialTheme.motionScheme
+
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.Notifications,
+                            title = stringResource(R.string.section_reminders),
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.reminder_global_switch),
+                            subtitle = stringResource(R.string.reminder_global_desc, selectedTimingSummary),
+                            checked = preferences.globalReminderEnabled,
+                            onCheckedChange = onGlobalReminderToggle,
+                            switchModifier = Modifier.testTag("global_reminder_switch")
+                        )
+
+                        // 工具箱統一多選提醒時機（前 3 天／前 1 天／當天），採用 M3 Expressive 彈簧展開與多選連接按鈕
+                        AnimatedVisibility(
+                            visible = preferences.globalReminderEnabled,
+                            enter = fadeIn(motion.fastEffectsSpec()) + expandVertically(motion.defaultSpatialSpec()),
+                            exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())
+                        ) {
+                            Column(modifier = Modifier.padding(top = 10.dp)) {
+                                ExpressiveSurfacePanel(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    contentPadding = PaddingValues(12.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.reminder_lead_days_label),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = stringResource(R.string.reminder_lead_days_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    ExpressiveMultiSelectButtonGroup(
+                                        items = ReminderLeadDay.entries,
+                                        selectedItems = activeLeadDays,
+                                        onItemToggle = { clicked ->
+                                            if (clicked in activeLeadDays && activeLeadDays.size <= 1) {
+                                                // 至少保留 1 項提醒時機，避免總開關開啟卻永遠無通知
+                                                onShowMessage(minOneLeadDayHint)
+                                            } else {
+                                                val updated = if (clicked in activeLeadDays) {
+                                                    activeLeadDays - clicked
+                                                } else {
+                                                    activeLeadDays + clicked
+                                                }
+                                                onReminderLeadDaysChange(updated)
+                                            }
+                                        },
+                                        labelProvider = { lead ->
+                                            when (lead) {
+                                                ReminderLeadDay.THREE_DAYS_BEFORE -> label3Days
+                                                ReminderLeadDay.ONE_DAY_BEFORE -> label1Day
+                                                ReminderLeadDay.ON_DUE_DAY -> labelSameDay
+                                            }
+                                        },
+                                        tagProvider = { lead ->
+                                            when (lead) {
+                                                ReminderLeadDay.THREE_DAYS_BEFORE -> "reminder_lead_3d"
+                                                ReminderLeadDay.ONE_DAY_BEFORE -> "reminder_lead_1d"
+                                                ReminderLeadDay.ON_DUE_DAY -> "reminder_lead_0d"
+                                            }
+                                        },
+                                        onElevatedSurface = true
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        if (!hasNotifPerm) {
+                            ExpressiveButton(
+                                onClick = {
+                                    try {
+                                        notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } catch (_: Throwable) {
+                                    }
+                                },
+                                variant = ExpressiveButtonVariant.FILLED,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.reminder_permission_grant))
+                            }
+                        } else {
+                            ExpressiveButton(
+                                onClick = {
+                                    val previewGroup = ReminderScheduleEngine.buildTestPreviewGroup(
+                                        installments = uiState.installments,
+                                        bankSettings = uiState.bankSettings,
+                                        isEnglish = preferences.language == AppLanguage.EN
+                                    )
+                                    val sent = NotificationHelper.sendTestNotification(context, previewGroup)
+                                    if (sent) {
+                                        onShowMessage(context.getString(R.string.reminder_test_sent))
+                                    }
+                                },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("send_test_notif_btn")
+                            ) {
+                                Text(stringResource(R.string.reminder_test_btn))
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        ExpressiveButton(
+                            onClick = {
+                                val ics = ExportImportCodec.toIcsCalendar(
+                                    items = uiState.installments,
+                                    bankSettings = uiState.bankSettings,
+                                    reminderLeadDays = activeLeadDays,
+                                    charityDonations = uiState.charityDonations
+                                )
+                                ShareCardRenderer.shareTextFile(
+                                    context = context,
+                                    fileName = "installment_reminders.ics",
+                                    mimeType = "text/calendar",
+                                    content = ics
+                                )
+                            },
+                            enabled = uiState.summary.activeCount > 0 ||
+                                uiState.charityPortfolio.activeRecurringCount > 0,
+                            variant = ExpressiveButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("export_ics_btn")
+                        ) {
+                            Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.reminder_export_ics))
+                        }
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 群組三：個人化（外觀主題、動態取色、雙語切換、中英字體、慶祝動畫預覽與桌面小工具）
             // =========================================================================
             if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.PERSONALIZATION) {
                 item(key = "group_header_personalization") {
@@ -1213,225 +870,225 @@ fun ToolsSettingsScreen(
                     )
                 }
 
-                // 3-1. 外觀與語言（M3 Expressive Connected Button Group）與動效預覽
+                // 3-1. 外觀、語言與字體設定（主題 -> 動態取色 -> 語言 -> 中英字體 -> 動效預覽）
                 item(key = "appearance_card") {
-                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ExpressiveSectionHeader(
-                        icon = Icons.Default.Palette,
-                        title = stringResource(R.string.section_appearance),
-                        iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // M3 Expressive Connected Button Group：主題三段切換
-                    ExpressiveConnectedButtonGroup(
-                        items = ThemeMode.entries,
-                        selectedItem = preferences.themeMode,
-                        onItemSelected = onThemeChange,
-                        labelProvider = { mode ->
-                            val labelRes = when (mode) {
-                                ThemeMode.SYSTEM -> R.string.theme_system
-                                ThemeMode.LIGHT -> R.string.theme_light
-                                ThemeMode.DARK -> R.string.theme_dark
-                            }
-                            stringResource(labelRes)
-                        },
-                        iconProvider = { mode ->
-                            when (mode) {
-                                ThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
-                                ThemeMode.LIGHT -> Icons.Default.LightMode
-                                ThemeMode.DARK -> Icons.Default.DarkMode
-                            }
-                        },
-                        tagProvider = { mode -> "theme_${mode.name.lowercase()}" },
-                        equalWeights = true
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    ExpressiveSwitchRow(
-                        title = stringResource(R.string.dynamic_color_switch),
-                        subtitle = stringResource(R.string.dynamic_color_desc),
-                        checked = preferences.dynamicColorEnabled,
-                        onCheckedChange = onDynamicColorToggle,
-                        switchModifier = Modifier.testTag("dynamic_color_switch")
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // 自訂字體（本地 Bundle：Inter / Varela Round + Noto Sans TC / Huninn + Noto 3D Emoji 回退）
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.TextFields,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.Palette,
+                            title = stringResource(R.string.section_appearance),
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.font_section_label),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                    Text(
-                        text = stringResource(R.string.font_latin_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ExpressiveConnectedButtonGroup(
-                        items = LatinFontOption.entries,
-                        selectedItem = preferences.latinFont,
-                        onItemSelected = onLatinFontChange,
-                        labelProvider = { option ->
-                            stringResource(
-                                when (option) {
-                                    LatinFontOption.INTER -> R.string.font_latin_inter
-                                    LatinFontOption.VARELA_ROUND -> R.string.font_latin_varela_round
+                        // M3 Expressive Connected Button Group：主題三段切換
+                        ExpressiveConnectedButtonGroup(
+                            items = ThemeMode.entries,
+                            selectedItem = preferences.themeMode,
+                            onItemSelected = onThemeChange,
+                            labelProvider = { mode ->
+                                val labelRes = when (mode) {
+                                    ThemeMode.SYSTEM -> R.string.theme_system
+                                    ThemeMode.LIGHT -> R.string.theme_light
+                                    ThemeMode.DARK -> R.string.theme_dark
                                 }
-                            )
-                        },
-                        tagProvider = { option -> "font_latin_${option.name.lowercase()}" },
-                        equalWeights = true,
-                        showCheckmarkWhenSelected = true
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(R.string.font_cjk_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ExpressiveConnectedButtonGroup(
-                        items = CjkFontOption.entries,
-                        selectedItem = preferences.cjkFont,
-                        onItemSelected = onCjkFontChange,
-                        labelProvider = { option ->
-                            stringResource(
-                                when (option) {
-                                    CjkFontOption.NOTO_SANS_TC -> R.string.font_cjk_noto_sans_tc
-                                    CjkFontOption.HUNINN -> R.string.font_cjk_huninn
+                                stringResource(labelRes)
+                            },
+                            iconProvider = { mode ->
+                                when (mode) {
+                                    ThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
+                                    ThemeMode.LIGHT -> Icons.Default.LightMode
+                                    ThemeMode.DARK -> Icons.Default.DarkMode
                                 }
+                            },
+                            tagProvider = { mode -> "theme_${mode.name.lowercase()}" },
+                            equalWeights = true
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.dynamic_color_switch),
+                            subtitle = stringResource(R.string.dynamic_color_desc),
+                            checked = preferences.dynamicColorEnabled,
+                            onCheckedChange = onDynamicColorToggle,
+                            switchModifier = Modifier.testTag("dynamic_color_switch")
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // 雙語介面切換：緊接外觀主題與動態取色之後
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Language,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
                             )
-                        },
-                        tagProvider = { option -> "font_cjk_${option.name.lowercase()}" },
-                        equalWeights = true,
-                        showCheckmarkWhenSelected = true
-                    )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.language_label),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                    Spacer(modifier = Modifier.height(10.dp))
-                    ExpressiveSurfacePanel(
-                        shape = MaterialTheme.shapes.large,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
+                        ExpressiveConnectedButtonGroup(
+                            items = listOf(AppLanguage.ZH_TW, AppLanguage.EN),
+                            selectedItem = preferences.language,
+                            onItemSelected = { lang ->
+                                if (preferences.language != lang) {
+                                    onLanguageChange(lang)
+                                }
+                            },
+                            labelProvider = { lang ->
+                                stringResource(
+                                    if (lang == AppLanguage.ZH_TW) R.string.lang_zh_tw else R.string.lang_en
+                                )
+                            },
+                            tagProvider = { lang ->
+                                if (lang == AppLanguage.ZH_TW) "lang_zh_tw_chip" else "lang_en_chip"
+                            },
+                            equalWeights = true,
+                            showCheckmarkWhenSelected = true
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // 自訂字體（本地 Bundle：Inter / Varela Round + Noto Sans TC / Huninn + Noto 3D Emoji 回退）
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.TextFields,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.font_section_label),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+
                         Text(
-                            text = stringResource(R.string.font_preview_sample),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = stringResource(R.string.font_latin_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.Language,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        ExpressiveConnectedButtonGroup(
+                            items = LatinFontOption.entries,
+                            selectedItem = preferences.latinFont,
+                            onItemSelected = onLatinFontChange,
+                            labelProvider = { option ->
+                                stringResource(
+                                    when (option) {
+                                        LatinFontOption.INTER -> R.string.font_latin_inter
+                                        LatinFontOption.VARELA_ROUND -> R.string.font_latin_varela_round
+                                    }
+                                )
+                            },
+                            tagProvider = { option -> "font_latin_${option.name.lowercase()}" },
+                            equalWeights = true,
+                            showCheckmarkWhenSelected = true
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = stringResource(R.string.language_label),
-                            style = MaterialTheme.typography.titleSmall
+                            text = stringResource(R.string.font_cjk_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        ExpressiveConnectedButtonGroup(
+                            items = CjkFontOption.entries,
+                            selectedItem = preferences.cjkFont,
+                            onItemSelected = onCjkFontChange,
+                            labelProvider = { option ->
+                                stringResource(
+                                    when (option) {
+                                        CjkFontOption.NOTO_SANS_TC -> R.string.font_cjk_noto_sans_tc
+                                        CjkFontOption.HUNINN -> R.string.font_cjk_huninn
+                                    }
+                                )
+                            },
+                            tagProvider = { option -> "font_cjk_${option.name.lowercase()}" },
+                            equalWeights = true,
+                            showCheckmarkWhenSelected = true
+                        )
 
-                    // M3 Expressive Connected Button Group：繁體中文 / English
-                    ExpressiveConnectedButtonGroup(
-                        items = listOf(AppLanguage.ZH_TW, AppLanguage.EN),
-                        selectedItem = preferences.language,
-                        onItemSelected = { lang ->
-                            if (preferences.language != lang) {
-                                onLanguageChange(lang)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ExpressiveSurfacePanel(
+                            shape = MaterialTheme.shapes.large,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.font_preview_sample),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.section_animations_preview),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ExpressiveButton(
+                                onClick = { onPreviewCelebration(CelebrationMode.NEW_INSTALLMENT) },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier.testTag("preview_anim_new")
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(stringResource(R.string.anim_preview_new))
                             }
-                        },
-                        labelProvider = { lang ->
-                            stringResource(
-                                if (lang == AppLanguage.ZH_TW) R.string.lang_zh_tw else R.string.lang_en
-                            )
-                        },
-                        tagProvider = { lang ->
-                            if (lang == AppLanguage.ZH_TW) "lang_zh_tw_chip" else "lang_en_chip"
-                        },
-                        equalWeights = true,
-                        showCheckmarkWhenSelected = true
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.section_animations_preview),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ExpressiveButton(
-                            onClick = { onPreviewCelebration(CelebrationMode.NEW_INSTALLMENT) },
-                            variant = ExpressiveButtonVariant.TONAL,
-                            size = ExpressiveButtonSize.SMALL,
-                            modifier = Modifier.testTag("preview_anim_new")
-                        ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(stringResource(R.string.anim_preview_new))
-                        }
-                        ExpressiveButton(
-                            onClick = { onPreviewCelebration(CelebrationMode.SINGLE_PERIOD) },
-                            variant = ExpressiveButtonVariant.TONAL,
-                            size = ExpressiveButtonSize.SMALL,
-                            modifier = Modifier.testTag("preview_anim_single")
-                        ) {
-                            Text(stringResource(R.string.anim_preview_single))
-                        }
-                        ExpressiveButton(
-                            onClick = { onPreviewCelebration(CelebrationMode.PAID_OFF) },
-                            variant = ExpressiveButtonVariant.FILLED,
-                            size = ExpressiveButtonSize.SMALL,
-                            modifier = Modifier.testTag("preview_anim_paidoff")
-                        ) {
-                            Icon(Icons.Default.Celebration, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(stringResource(R.string.anim_preview_paidoff))
+                            ExpressiveButton(
+                                onClick = { onPreviewCelebration(CelebrationMode.SINGLE_PERIOD) },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier.testTag("preview_anim_single")
+                            ) {
+                                Text(stringResource(R.string.anim_preview_single))
+                            }
+                            ExpressiveButton(
+                                onClick = { onPreviewCelebration(CelebrationMode.PAID_OFF) },
+                                variant = ExpressiveButtonVariant.FILLED,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier.testTag("preview_anim_paidoff")
+                            ) {
+                                Icon(Icons.Default.Celebration, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(stringResource(R.string.anim_preview_paidoff))
+                            }
                         }
                     }
-                }
                 }
 
                 // 3-2. 夢想儀表板桌面小工具（自訂預設顯示項目與一鍵釘選至主畫面）
@@ -1514,7 +1171,264 @@ fun ToolsSettingsScreen(
             }
 
             // =========================================================================
-            // 群組四：雲端帳號、備份匯出與 App 更新
+            // 群組四：圓夢小精靈 AI 顧問（開關、安全說話風格、AI 學習歷程、GitHub Prompt 熱更新）
+            // =========================================================================
+            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.AI_SPRITE) {
+                item(key = "group_header_ai") {
+                    ToolboxGroupHeader(
+                        icon = Icons.Default.AutoAwesome,
+                        title = stringResource(R.string.toolbox_group_ai)
+                    )
+                }
+
+                // 4-1. 圓夢小精靈 AI 帳務顧問設定
+                item(key = "dream_sprite_settings_card") {
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.AutoAwesome,
+                            title = stringResource(R.string.sprite_settings_title),
+                            subtitle = stringResource(R.string.sprite_settings_desc),
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.sprite_settings_toggle),
+                            subtitle = stringResource(R.string.sprite_settings_toggle_desc),
+                            checked = preferences.dreamSpriteEnabled,
+                            onCheckedChange = onDreamSpriteToggle,
+                            switchModifier = Modifier.testTag("dream_sprite_toggle_switch")
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // 小精靈說話風格設定（原生 M3 FilterChip + 嚴格防濫用自訂語氣補充）
+                        Text(
+                            text = stringResource(R.string.sprite_style_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.sprite_style_section_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ExpressiveSelectChipRow(
+                            items = SpriteVoiceStyle.entries,
+                            isSelected = { preferences.spriteVoiceStyle == it },
+                            labelProvider = { style -> stringResource(spriteStyleLabelRes(style)) },
+                            onItemClick = onSpriteVoiceStyleChange,
+                            showCheckmark = true,
+                            tagProvider = { style -> "sprite_style_${style.name.lowercase()}" }
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val rejectionText = when (customStyleRejection) {
+                            StyleRejectionReason.TOO_LONG -> stringResource(
+                                R.string.sprite_style_error_too_long,
+                                SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH
+                            )
+                            StyleRejectionReason.PROMPT_INJECTION -> stringResource(R.string.sprite_style_error_injection)
+                            StyleRejectionReason.CODING_OR_OFF_TOPIC -> stringResource(R.string.sprite_style_error_offtopic)
+                            null -> null
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            ExpressiveTextField(
+                                value = customStyleInput,
+                                onValueChange = { raw ->
+                                    customStyleInput = raw.take(SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH)
+                                    customStyleRejection = null
+                                },
+                                label = stringResource(R.string.sprite_style_custom_label),
+                                placeholder = stringResource(R.string.sprite_style_custom_placeholder),
+                                isError = rejectionText != null,
+                                supportingText = rejectionText ?: stringResource(R.string.sprite_style_guard_hint),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sprite_custom_style_input")
+                            )
+                            ExpressiveButton(
+                                onClick = {
+                                    onSaveCustomSpriteStyleNote(customStyleInput) { result ->
+                                        when (result) {
+                                            is StyleValidationResult.Valid -> {
+                                                customStyleInput = result.sanitizedText
+                                                customStyleRejection = null
+                                                onShowMessage(context.getString(R.string.sprite_style_saved_toast))
+                                            }
+                                            is StyleValidationResult.Rejected -> {
+                                                customStyleRejection = result.reason
+                                            }
+                                        }
+                                    }
+                                },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .testTag("sprite_custom_style_save_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.action_save),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // AI 財務陪跑學習歷程檢視與一鍵重設區
+                        var showCoachLearningDialog by remember { mutableStateOf(false) }
+                        Text(
+                            text = stringResource(R.string.sprite_learning_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.sprite_learning_section_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ExpressiveBadge(
+                                text = stringResource(R.string.sprite_learning_count_badge, coachProfile.totalInteractions),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                leadingIcon = Icons.Default.Psychology
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            ExpressiveButton(
+                                onClick = { showCoachLearningDialog = true },
+                                variant = ExpressiveButtonVariant.OUTLINED,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier.testTag("tools_manage_ai_learning_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.sprite_learning_manage_btn),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                        if (showCoachLearningDialog) {
+                            CoachLearningDialog(
+                                profile = coachProfile,
+                                onResetLearning = onResetAiLearningClick,
+                                onDismiss = { showCoachLearningDialog = false }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // GitHub Prompt 自動偵測與手動熱更新區（置於圓夢小精靈設定組最下方）
+                        val activePromptConfig = remember(preferences.spritePromptConfigJson) {
+                            preferences.spritePromptConfigJson?.let { SpritePromptConfig.fromJsonString(it) }
+                        }
+                        Text(
+                            text = stringResource(R.string.sprite_prompt_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        ExpressiveBadge(
+                            text = if (activePromptConfig != null) {
+                                stringResource(R.string.sprite_prompt_version_remote, activePromptConfig.version)
+                            } else {
+                                stringResource(R.string.sprite_prompt_version_builtin)
+                            },
+                            containerColor = if (activePromptConfig != null) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            contentColor = if (activePromptConfig != null) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            horizontalPadding = 10.dp,
+                            verticalPadding = 5.dp
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.sprite_prompt_auto_update),
+                            subtitle = stringResource(R.string.sprite_prompt_auto_update_desc),
+                            checked = preferences.autoUpdateSpritePrompt,
+                            onCheckedChange = onAutoUpdateSpritePromptToggle,
+                            switchModifier = Modifier.testTag("sprite_prompt_auto_update_switch")
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val isCheckingPrompt = spritePromptSyncState is SpritePromptSyncState.Checking
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ExpressiveButton(
+                                onClick = onSyncSpritePromptClick,
+                                enabled = !isCheckingPrompt,
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sprite_prompt_sync_btn")
+                            ) {
+                                if (isCheckingPrompt) {
+                                    LoadingIndicator(modifier = Modifier.size(18.dp))
+                                } else {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.sprite_prompt_check_btn),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (activePromptConfig != null) {
+                                ExpressiveButton(
+                                    onClick = onResetSpritePromptClick,
+                                    enabled = !isCheckingPrompt,
+                                    variant = ExpressiveButtonVariant.OUTLINED,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    modifier = Modifier.testTag("sprite_prompt_reset_btn")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.sprite_prompt_reset_btn),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 群組五：帳號同步與資料備份（Google 雲端帳號同步、檔案匯出匯入與文字批次匯入）
             // =========================================================================
             if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.DATA_SYSTEM) {
                 item(key = "group_header_data_system") {
@@ -1524,7 +1438,7 @@ fun ToolsSettingsScreen(
                     )
                 }
 
-                // 4-1. 帳號與 Firebase 雲端同步（本機訪客模式／雲端已同步狀態統一集中於設定頁）
+                // 5-1. 帳號與 Firebase 雲端同步（本機訪客模式／雲端已同步狀態統一集中於設定頁）
                 item(key = "account_card") {
                     val isSignedIn = userEmail != null
                     val paidOffColor = MaterialTheme.semanticColors.paidOff
@@ -1869,9 +1783,21 @@ fun ToolsSettingsScreen(
                     }
                 }
             }
+            }
 
-            // 6. GitHub Releases 版本檢查與更新卡片
-            item(key = "app_update_card") {
+            // =========================================================================
+            // 群組六：版本與系統更新（GitHub Releases 自動偵測與手動更新）
+            // =========================================================================
+            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.SYSTEM) {
+                item(key = "group_header_system") {
+                    ToolboxGroupHeader(
+                        icon = Icons.Default.SystemUpdate,
+                        title = stringResource(R.string.toolbox_group_system)
+                    )
+                }
+
+                // 6-1. GitHub Releases 版本檢查與更新卡片
+                item(key = "app_update_card") {
                 ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ExpressiveSectionHeader(
                         icon = Icons.Default.SystemUpdate,
@@ -2019,8 +1945,8 @@ fun ToolsSettingsScreen(
                         }
 
                         AppUpdateState.Idle, AppUpdateState.Checking -> Unit
+                        }
                     }
-                }
                 }
             }
         }
@@ -2029,10 +1955,12 @@ fun ToolsSettingsScreen(
 
 private enum class ToolboxCategory(val labelRes: Int) {
     ALL(R.string.toolbox_cat_all),
-    LEDGER_REMINDERS(R.string.toolbox_cat_ledger),
-    AI_SPRITE(R.string.toolbox_cat_ai),
+    LEDGER(R.string.toolbox_cat_ledger),
+    REMINDERS(R.string.toolbox_cat_reminders),
     PERSONALIZATION(R.string.toolbox_cat_personalization),
-    DATA_SYSTEM(R.string.toolbox_cat_data_system)
+    AI_SPRITE(R.string.toolbox_cat_ai),
+    DATA_SYSTEM(R.string.toolbox_cat_data_system),
+    SYSTEM(R.string.toolbox_cat_system)
 }
 
 @Composable

@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TableRows
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,6 +56,8 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButton
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButtonStyle
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveLinearProgressBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
@@ -469,13 +470,12 @@ private fun MortgageLoanCard(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onEditLoan) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = stringResource(R.string.ledger_edit),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                ExpressiveIconButton(
+                    onClick = onEditLoan,
+                    icon = Icons.Default.Edit,
+                    contentDescription = stringResource(R.string.ledger_edit),
+                    style = ExpressiveIconButtonStyle.STANDARD
+                )
                 ExpressiveInlineDeleteAction(
                     isConfirming = isPendingDelete,
                     onRequestDelete = onRequestDelete,

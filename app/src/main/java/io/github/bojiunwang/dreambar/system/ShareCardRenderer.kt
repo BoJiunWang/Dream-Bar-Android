@@ -104,16 +104,16 @@ object ShareCardRenderer {
         canvas.drawRoundRect(RectF(64f, 56f, 64f + tagWidth, 112f), 28f, 28f, pillPaint)
         canvas.drawText(tagText, 90f, 94f, chipTextPaint)
 
-        // 右上角狀態徽章
+        // 右上角狀態徽章（與主 App「夢想進度條」語彙統一）
         val statusText = when {
-            item.isPaidOff -> if (isEnglish) "PAID OFF" else "已全數繳清"
-            item.isAlmostDone -> if (isEnglish) "ALMOST DONE" else "即將繳清"
-            else -> if (isEnglish) "ACTIVE" else "分期進行中"
+            item.isPaidOff -> if (isEnglish) "UNLOCKED" else "已圓夢"
+            item.isAlmostDone -> if (isEnglish) "ALMOST THERE" else "快解鎖了"
+            else -> if (isEnglish) "IN PROGRESS" else "集氣中"
         }
         val statusColor = when {
-            // light 版對齊 App 內 token（StatusPaidOffLight / StatusAlmostDoneLight），對比皆 ≥4.5:1
-            item.isPaidOff -> Color.parseColor(if (darkTheme) "#2E9E6B" else "#1F7A4D")
-            item.isAlmostDone -> Color.parseColor(if (darkTheme) "#D98A2B" else "#8F5200")
+            // 對齊 Color.kt（StatusPaidOffLight/Dark、StatusAlmostDoneLight/Dark），確保深淺色高對比
+            item.isPaidOff -> Color.parseColor(if (darkTheme) "#66D99F" else "#1F7A4D")
+            item.isAlmostDone -> Color.parseColor(if (darkTheme) "#F6B75D" else "#8F5200")
             else -> if (darkTheme) accentColor else primaryDark
         }
         val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -161,13 +161,13 @@ object ShareCardRenderer {
         val labelY = 268f
         val valueY = 324f
 
-        canvas.drawText(if (isEnglish) "Current Due" else "本期應繳", col1X, labelY, labelPaint)
+        canvas.drawText(if (isEnglish) "Per Period" else "每期夢想投入", col1X, labelY, labelPaint)
         canvas.drawText("NT$${numFmt.format(item.currentPeriodAmount)}", col1X, valueY, accentMonoPaint)
 
-        canvas.drawText(if (isEnglish) "Remaining" else "剩餘總額", col2X, labelY, labelPaint)
+        canvas.drawText(if (isEnglish) "Left to Unlock" else "待解鎖金額", col2X, labelY, labelPaint)
         canvas.drawText("NT$${numFmt.format(item.remainingAmount)}", col2X, valueY, monoPaint)
 
-        canvas.drawText(if (isEnglish) "Progress" else "已繳期數", col3X, labelY, labelPaint)
+        canvas.drawText(if (isEnglish) "Dream Progress" else "圓夢期數", col3X, labelY, labelPaint)
         canvas.drawText("${item.paidPeriods}/${item.totalPeriods}", col3X, valueY, monoPaint)
 
         // 5. 分期進度格（最多顯示 24 格，超過則按比例等分）
@@ -181,7 +181,7 @@ object ShareCardRenderer {
         val blockBottom = 426f
 
         val litPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (item.isPaidOff) Color.parseColor(if (darkTheme) "#2E9E6B" else "#1F7A4D") else if (darkTheme) accentColor else primaryDark
+            color = if (item.isPaidOff) Color.parseColor(if (darkTheme) "#66D99F" else "#1F7A4D") else if (darkTheme) accentColor else primaryDark
         }
         val unlitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (darkTheme) Color.argb(45, 255, 255, 255) else Color.argb(38, 32, 36, 43)
@@ -205,9 +205,9 @@ object ShareCardRenderer {
         val closingDay = bankSetting?.statementClosingDay ?: item.billingDay
         val pct = (item.progressRatio * 100).toInt()
         val scheduleInfo = if (isEnglish) {
-            "Close: Day $closingDay  •  Due: Day $dueDay  •  $pct% Paid"
+            "Close Day $closingDay  •  Due Day $dueDay  •  $pct% Unlocked"
         } else {
-            "結帳日：每月 $closingDay 日  •  扣款日：每月 $dueDay 日  •  進度 $pct%"
+            "結帳 $closingDay 日  •  扣款 $dueDay 日  •  總圓夢進度 $pct%"
         }
         canvas.drawText(scheduleInfo, 64f, 494f, footerPaint)
 

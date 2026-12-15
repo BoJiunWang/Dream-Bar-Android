@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -172,18 +171,13 @@ fun BankReminderChecklistDialog(
                             }
                         }
                     }
-                    IconButton(
+                    ExpressiveIconButton(
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("reminder_dialog_close_icon_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.action_close),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                        icon = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        style = ExpressiveIconButtonStyle.STANDARD,
+                        modifier = Modifier.testTag("reminder_dialog_close_icon_btn")
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -302,12 +296,11 @@ private fun ReminderChecklistEntryCard(
 ) {
     val isCharity = entry.type == ReminderEntryType.CHARITY_DONATION
     Surface(
+        onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick)
             .testTag("reminder_dialog_entry_${entry.id}")
     ) {
         Row(

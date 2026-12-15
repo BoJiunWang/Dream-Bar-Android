@@ -1,0 +1,153 @@
+package io.github.bojiunwang.dreambar
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ApplicationProvider
+import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
+import io.github.bojiunwang.dreambar.domain.model.AppPreferences
+import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
+import io.github.bojiunwang.dreambar.ui.screens.ToolsSettingsScreen
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
+import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * 檔案層級：Test / 工具箱設定分組、M3 原生選取語意與正向統一口徑文案驗證（ToolsSettingsGroupingAndCopyTest）
+ * 套用模式：Robolectric Compose UI Verification + String Resource Consistency Audit
+ *
+ * 為什麼這樣設計（Why）：
+ * 驗證工具箱依「帳務設定 → 提醒與行事曆 → 個人化 → AI 小精靈 → 帳號與資料 → 系統更新」6 大優先群組分類、
+ * 原生 FilterChip 選取狀態正確更新、移除 AI 卡片重複收入與提醒卡片重複銀行入口，以及 App 與小工具文案維持正向統一。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "zh-rTW")
+class ToolsSettingsGroupingAndCopyTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun categoryFiltersUseNativeSelectionAndIsolateSixPriorityGroups() {
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                ToolsSettingsScreen(
+                    uiState = LedgerUiState(),
+                    preferences = AppPreferences(),
+                    userEmail = null,
+                    userName = null,
+                    isSigningIn = false,
+                    onGoogleSignInClick = {},
+                    onSignOutClick = {},
+                    onMigrateGuestClick = {},
+                    onThemeChange = {},
+                    onDynamicColorToggle = {},
+                    onLatinFontChange = {},
+                    onCjkFontChange = {},
+                    onLanguageChange = {},
+                    onGlobalReminderToggle = {},
+                    onReminderLeadDaysChange = {},
+                    onManageBanksClick = {},
+                    onDeleteBank = { _, _ -> },
+                    onAddCustomCategory = {},
+                    onDeleteCustomCategory = {},
+                    updateState = AppUpdateState.Idle,
+                    onAutoCheckUpdatesToggle = {},
+                    onCheckForUpdate = {},
+                    onOpenUpdateDialog = {},
+                    onPreviewCelebration = {},
+                    onImportInstallments = {},
+                    onImportBanks = {},
+                    onShowMessage = {}
+                )
+            }
+        }
+
+        // 預設選取 ALL；驗證 6 個分類 FilterChip 皆具原生 selected 語意
+        composeRule.onNodeWithTag("toolbox_cat_all").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithTag("toolbox_cat_ledger").assertIsNotSelected()
+        composeRule.onNodeWithTag("toolbox_cat_reminders").assertIsNotSelected()
+        composeRule.onNodeWithTag("toolbox_cat_personalization").assertIsNotSelected()
+        composeRule.onNodeWithTag("toolbox_cat_ai_sprite").performScrollTo().assertIsNotSelected()
+        composeRule.onNodeWithTag("toolbox_cat_data_system").performScrollTo().assertIsNotSelected()
+        composeRule.onNodeWithTag("toolbox_cat_system").performScrollTo().assertIsNotSelected()
+
+        // 切換至「帳號與資料」群組：不應再夾帶 App 系統更新卡片
+        composeRule.onNodeWithTag("toolbox_cat_data_system").performScrollTo().performClick()
+        composeRule.onNodeWithTag("toolbox_cat_data_system").assertIsSelected()
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("settings_auth_badge"))
+        composeRule.onNodeWithTag("settings_auth_badge").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("check_update_btn").fetchSemanticsNodes().isEmpty())
+
+        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.0.5.3 版號
+        composeRule.onNodeWithTag("toolbox_cat_system").performScrollTo().performClick()
+        composeRule.onNodeWithTag("toolbox_cat_system").assertIsSelected()
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("check_update_btn"))
+        composeRule.onNodeWithTag("check_update_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("auto_check_updates_switch", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("v${BuildConfig.VERSION_NAME}").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("settings_auth_badge").fetchSemanticsNodes().isEmpty())
+
+        // 切換至「AI 小精靈」群組：確認重複的收入管理面板已移除，說話風格 Chip 使用原生 selected 狀態
+        composeRule.onNodeWithTag("toolbox_cat_ai_sprite").performScrollTo().performClick()
+        composeRule.onNodeWithTag("dream_sprite_toggle_switch", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("tools_settings_list")
+            .performScrollToNode(hasTestTag("sprite_style_${SpriteVoiceStyle.WARM_HUMOR.name.lowercase()}"))
+        composeRule.onNodeWithTag("sprite_style_${SpriteVoiceStyle.WARM_HUMOR.name.lowercase()}")
+            .assertIsSelected()
+        assertTrue(composeRule.onAllNodesWithTag("tools_sprite_manage_income_btn").fetchSemanticsNodes().isEmpty())
+
+        // 切換至「個人化」群組：確認主題與語言、桌面小工具位於同一群組
+        composeRule.onNodeWithTag("toolbox_cat_personalization").performScrollTo().performClick()
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("theme_system"))
+        composeRule.onNodeWithTag("theme_system").assertIsDisplayed()
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("lang_zh_tw_chip"))
+        composeRule.onNodeWithTag("lang_zh_tw_chip").assertIsDisplayed()
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("widget_customize_button"))
+        composeRule.onNodeWithTag("widget_customize_button").assertIsDisplayed()
+
+        // 切換至「提醒與行事曆」群組（先捲回頂部分類列再切換）
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("toolbox_cat_all"))
+        composeRule.onNodeWithTag("toolbox_cat_reminders").performScrollTo().performClick()
+        composeRule.onNodeWithTag("global_reminder_switch", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("reminder_lead_3d"))
+        composeRule.onNodeWithTag("reminder_lead_3d").assertIsDisplayed()
+    }
+
+    @Test
+    fun versionAndPositiveDreamBarStringsStayUnified() {
+        assertEquals("1.0.5.3", BuildConfig.VERSION_NAME)
+        assertEquals(15, BuildConfig.VERSION_CODE)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val activeCountText = context.getString(R.string.kpi_active_count, 3, 2)
+        val remainingDebtLabel = context.getString(R.string.kpi_remaining_debt)
+        val toolboxGroupLedger = context.getString(R.string.toolbox_group_ledger)
+        val toolboxGroupReminders = context.getString(R.string.toolbox_group_reminders)
+        val toolboxGroupSystem = context.getString(R.string.toolbox_group_system)
+
+        assertFalse("進度摘要應避免負面「尚欠」字眼", activeCountText.contains("尚欠"))
+        assertTrue(activeCountText.contains("集氣中"))
+        assertTrue(activeCountText.contains("已圓夢"))
+        assertEquals("待解鎖金額", remainingDebtLabel)
+        assertTrue(toolboxGroupLedger.isNotBlank())
+        assertTrue(toolboxGroupReminders.isNotBlank())
+        assertTrue(toolboxGroupSystem.isNotBlank())
+    }
+}

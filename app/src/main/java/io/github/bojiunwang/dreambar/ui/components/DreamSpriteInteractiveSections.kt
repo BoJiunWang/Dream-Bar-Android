@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -110,24 +112,47 @@ fun CoachPersonaSwitcherRow(
         SpriteVoiceStyle.entries.forEach { style ->
             val selected = style == activeStyle
             val isCached = style in cachedStylesToday
-            ExpressiveBadge(
-                text = stringResource(spriteVoiceStyleLabelRes(style)),
-                containerColor = when {
-                    selected -> MaterialTheme.colorScheme.tertiaryContainer
-                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-                contentColor = when {
-                    selected -> MaterialTheme.colorScheme.onTertiaryContainer
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                leadingIcon = if (isCached) Icons.Default.Check else null,
-                horizontalPadding = 10.dp,
-                verticalPadding = 6.dp,
+            FilterChip(
+                selected = selected,
+                enabled = enabled,
                 onClick = {
-                    if (enabled && !selected) {
+                    if (!selected) {
                         onSelectStyle(style)
                     }
                 },
+                label = {
+                    Text(
+                        text = stringResource(spriteVoiceStyleLabelRes(style)),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                },
+                leadingIcon = if (selected || isCached) {
+                    {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(FilterChipDefaults.IconSize)
+                        )
+                    }
+                } else {
+                    null
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    selectedLeadingIconColor = MaterialTheme.colorScheme.onTertiaryContainer
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = enabled,
+                    selected = selected,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    selectedBorderColor = MaterialTheme.colorScheme.tertiary
+                ),
                 modifier = Modifier.testTag("sprite_persona_${style.name.lowercase()}")
             )
         }

@@ -72,7 +72,7 @@
     <string name="sort_billing_day">繳款日先後</string>
     <string name="sort_purchase_desc">最新加入優先</string>
     <string name="ledger_empty_title">你的夢想進度條還是空的</string>
-    <string name="ledger_empty_desc">輕觸右下角「+」按鈕加入第一個居家電器或分期夢想，或前往「工具箱」批次匯入！</string>
+    <string name="ledger_empty_desc">輕觸右下角「+」加入第一個夢想計畫，或前往「工具箱」一次批次匯入！</string>
     <string name="ledger_period_ratio">剩 %1$d / %2$d 期</string>
     <string name="ledger_per_month">NT$%1$s / 期</string>
     <string name="ledger_remaining_amount">還差 NT$%1$s</string>
@@ -213,10 +213,10 @@
     <string name="notification_channel_desc">依工具箱提醒設定於繳款日前 09:00 發送本機通知</string>
     <string name="test_notif_title">夢想進度條測試通知 ✨</string>
     <string name="test_notif_body">你的每日 09:00 圓夢提醒已準備就緒！</string>
-    <string name="reminder_due_in_3_days_title">3 天後繳款提醒：%1$s</string>
+    <string name="reminder_due_in_3_days_title">3 天後圓夢推進：%1$s</string>
     <string name="reminder_due_today_title">今天推進進度：%1$s ✨</string>
     <string name="reminder_due_tomorrow_title">明天即將推進：%1$s</string>
-    <string name="reminder_due_body">%1$s 本期投入 NT$%2$s（離圓夢剩 %3$d 期）</string>
+    <string name="reminder_due_body">%1$s 本期夢想投入 NT$%2$s（離圓夢剩 %3$d 期）</string>
 
     <string name="section_export">試算表匯出與資料備份</string>
     <string name="export_sheets_title">匯出至 Google Sheets / Excel</string>
@@ -226,7 +226,7 @@
     <string name="export_tsv_copied">已複製 TSV，可直接貼至 Google Sheets！</string>
     <string name="export_csv">分享 CSV</string>
     <string name="export_backup_title">完整備份與還原（JSON）</string>
-    <string name="export_backup_desc">將所有夢想計畫與銀行結帳日打包成單一備份檔，供換機、離線保存或跨帳戶轉移還原。</string>
+    <string name="export_backup_desc">將所有夢想計畫、築巢進度、愛心公益、多元收入與銀行結帳日打包成單一備份檔，換機或跨帳戶還原更安心！</string>
     <string name="export_json">匯出備份</string>
     <string name="import_json">還原備份</string>
     <string name="import_paste_title">從試算表批次貼上匯入</string>
@@ -235,7 +235,7 @@
     <string name="import_paste_hint">每列格式：項目名稱, 銀行, 總金額, 總期數, 剩餘期數, 帳單日</string>
     <string name="import_paste_btn">解析並匯入</string>
     <string name="import_success_msg">太讚了！成功匯入 %1$d 項夢想計畫！</string>
-    <string name="import_empty_error">未偵測到有效資料列，請確認欄位格式。</string>
+    <string name="import_empty_error">還沒偵測到有效資料列，確認格式後再試試看喔！</string>
 
     <!-- App Update (GitHub Releases In-App Update) -->
     <string name="section_app_update">版本檢查與應用程式內更新</string>
@@ -425,7 +425,7 @@
     <string name="sprite_budget_chip_set">月預算 %1$s · 負擔比 %2$s%%</string>
     <string name="sprite_budget_input_label">每月收入／預算（選填，NT$）</string>
     <string name="sprite_thinking_hint">城堡小精靈正在幫你深度細算</string>
-    <string name="sprite_thinking_deep_hint">正在綜合今日銀行結帳／繳款日、各銀行尚欠分期與圓夢進度…</string>
+    <string name="sprite_thinking_deep_hint">正在綜合今日銀行結帳／扣款日、各銀行待解鎖進度與築夢旅程…</string>
     <string name="sprite_hear_another_btn">再聽一段</string>
     <string name="sprite_rotate_next_btn">下一句輪播</string>
     <string name="sprite_prev_whisper_cd">上一句今日語錄</string>
@@ -448,7 +448,7 @@
     <string name="sprite_prompt_reset_toast">已還原為內建預設 Prompt</string>
     <string name="sprite_prompt_error_toast">偵測 Prompt 失敗：%1$s</string>
     <string name="sprite_style_section_title">小精靈說話風格（僅限帳務分析語氣）</string>
-    <string name="sprite_style_section_desc">可挑選回覆風格或補充簡短語氣描述；為防濫用，系統會嚴格封鎖寫程式、一般問答或偏離帳務的指令。</string>
+    <string name="sprite_style_section_desc">挑選最合拍的小精靈說話風格，或補充一點小偏好；為守護帳務陪伴品質，系統僅支援理財與圓夢相關語氣設定。</string>
     <string name="sprite_style_warm_humor">溫暖微幽默</string>
     <string name="sprite_style_formal">正式顧問</string>
     <string name="sprite_style_bible">聖經智慧</string>
@@ -469,19 +469,23 @@
     <string name="sprite_apply_analyze_btn">套用並分析</string>
     <string name="sprite_apply_rotate_btn">套用輪播</string>
     <string name="toolbox_cat_all">全部</string>
-    <string name="toolbox_cat_ledger">帳務與提醒</string>
-    <string name="toolbox_cat_ai">AI 小精靈</string>
+    <string name="toolbox_cat_ledger">帳務設定</string>
+    <string name="toolbox_cat_reminders">提醒與行事曆</string>
     <string name="toolbox_cat_personalization">個人化</string>
-    <string name="toolbox_cat_data_system">資料與系統</string>
-    <string name="toolbox_group_ledger">帳務與繳款提醒</string>
+    <string name="toolbox_cat_ai">AI 小精靈</string>
+    <string name="toolbox_cat_data_system">帳號與資料</string>
+    <string name="toolbox_cat_system">系統更新</string>
+    <string name="toolbox_group_ledger">帳務核心設定</string>
+    <string name="toolbox_group_reminders">提醒與行事曆</string>
+    <string name="toolbox_group_personalization">外觀、字體、語言與小工具</string>
     <string name="toolbox_group_ai">圓夢小精靈 AI 顧問</string>
-    <string name="toolbox_group_personalization">外觀、字體與語言</string>
-    <string name="toolbox_group_data_system">雲端帳號、備份與更新</string>
+    <string name="toolbox_group_data_system">帳號同步與資料備份</string>
+    <string name="toolbox_group_system">版本與系統更新</string>
 
     <!-- 圓夢小精靈 2.0 互動分析、六種人設、What-If 試算與學習歷程 -->
     <string name="sprite_style_sharp_realist">毒舌醒腦</string>
-    <string name="sprite_highlight_mortgage_tag">築巢房貸焦點</string>
-    <string name="sprite_highlight_installment_tag">夢想分期焦點</string>
+    <string name="sprite_highlight_mortgage_tag">築巢進度焦點</string>
+    <string name="sprite_highlight_installment_tag">夢想計畫焦點</string>
     <string name="sprite_highlight_jump_cta">前往查看</string>
     <string name="sprite_micro_decision_title">二選一財務微決策</string>
     <string name="sprite_decision_learned_hint">小精靈已記住這次的財務偏好，未來分析會更貼合你 ✨</string>
@@ -494,8 +498,8 @@
     <string name="sprite_learning_count_badge">已累積 %1$d 次互動學習</string>
     <string name="sprite_learning_pref_persona">偏好人設：%1$s</string>
     <string name="sprite_learning_pref_emergency">偏好存預備金 %1$d 次</string>
-    <string name="sprite_learning_pref_prepay">偏好還房貸 %1$d 次</string>
-    <string name="sprite_learning_pref_clear_inst">偏好清分期 %1$d 次</string>
+    <string name="sprite_learning_pref_prepay">偏好築巢加速 %1$d 次</string>
+    <string name="sprite_learning_pref_clear_inst">偏好先圓夢計畫 %1$d 次</string>
     <string name="sprite_learning_pref_treat">適度犒賞自己 %1$d 次</string>
     <string name="sprite_learning_pref_shorten">還本愛縮短期數 %1$d 次</string>
     <string name="sprite_learning_pref_reduce">還本愛降低月付 %1$d 次</string>
@@ -508,23 +512,23 @@
     <string name="sprite_learning_section_title">AI 陪跑學習歷程</string>
     <string name="sprite_learning_section_desc">檢視小精靈已記住的財務決策傾向，或隨時一鍵重設本地與雲端學習紀錄。</string>
     <string name="sprite_learning_manage_btn">檢視與重設</string>
-    <string name="sprite_whatif_prepay_title">房貸提前還本試算：%1$s</string>
-    <string name="sprite_whatif_payoff_title">分期結清現金流預覽：%1$s</string>
-    <string name="sprite_whatif_new_item_title">模擬新增分期壓力測試</string>
+    <string name="sprite_whatif_prepay_title">築巢大招還本試算：%1$s</string>
+    <string name="sprite_whatif_payoff_title">提前圓夢現金流預覽：%1$s</string>
+    <string name="sprite_whatif_new_item_title">模擬新增夢想節奏測試</string>
     <string name="sprite_whatif_ask_ai_btn">讓小精靈解讀此試算結果</string>
     <string name="sprite_whatif_extra_amount_label">額外投入本金</string>
-    <string name="sprite_whatif_interest_saved">預估省下利息</string>
-    <string name="sprite_whatif_months_saved">縮短還款期數</string>
-    <string name="sprite_whatif_new_monthly">調整後月付金</string>
+    <string name="sprite_whatif_interest_saved">預估少送小費(息)</string>
+    <string name="sprite_whatif_months_saved">提早圓夢期數</string>
+    <string name="sprite_whatif_new_monthly">調整後添磚金</string>
     <string name="sprite_whatif_lockin_warning">目前仍在綁約期：預估違約金 %1$s，扣除後淨省息效益為 %2$s。</string>
-    <string name="sprite_whatif_freed_monthly">結清後每月解放</string>
-    <string name="sprite_whatif_payoff_cost">尚需結清總額</string>
+    <string name="sprite_whatif_freed_monthly">圓夢後每月多出</string>
+    <string name="sprite_whatif_payoff_cost">待解鎖總額</string>
     <string name="sprite_whatif_outflow_compare">月總支出：%1$s → %2$s</string>
     <string name="sprite_whatif_burden_compare">月負擔比變化：%1$s → %2$s</string>
-    <string name="sprite_whatif_new_amount_label">模擬新增分期總額</string>
+    <string name="sprite_whatif_new_amount_label">模擬新增夢想總額</string>
     <string name="sprite_whatif_periods_chip">%1$d 期</string>
-    <string name="sprite_whatif_monthly_delta">每月新增支出</string>
-    <string name="sprite_whatif_new_total_outflow">新合計月支出</string>
+    <string name="sprite_whatif_monthly_delta">每月新增投入</string>
+    <string name="sprite_whatif_new_total_outflow">新合計月投入</string>
 
     <!-- 夢想儀表板桌面小工具 -->
     <string name="widget_dashboard_title">夢想儀表板</string>
@@ -539,7 +543,7 @@
     <string name="widget_progress_label_fmt">總圓夢進度 %1$d%%</string>
     <string name="widget_payoff_compact_fmt">預計圓夢 %1$s</string>
     <string name="widget_upcoming_banks_title">各銀行進度一覽</string>
-    <string name="widget_upcoming_banks_empty">本月目前無待投入的銀行項目</string>
+    <string name="widget_upcoming_banks_empty">本月目前無待投入的銀行夢想 ✨</string>
     <string name="widget_bank_due_day_fmt">每月 %1$d 日扣款</string>
     <string name="widget_bank_due_day_unset">扣款日未設</string>
     <string name="widget_config_title">自訂桌面小工具</string>
@@ -553,7 +557,7 @@
     <string name="widget_toggle_next_freed_title">下月自由預算</string>
     <string name="widget_toggle_next_freed_desc">顯示下個月完成夢想解鎖後多出的自由預算</string>
     <string name="widget_toggle_banks_desc">於寬版或展開至 4×4 時顯示各銀行進度一覽</string>
-    <string name="widget_toggle_mortgages_desc">開啟後將築巢房貸一併納入此小工具的試算口徑</string>
+    <string name="widget_toggle_mortgages_desc">開啟後將「築巢進度」一併納入這張小工具的圓夢統計</string>
     <string name="widget_toggle_quick_actions_title">顯示頂部快速操作鈕</string>
     <string name="widget_toggle_quick_actions_desc">於右上角提供「重新整理」與「新增夢想」按鈕</string>
     <string name="widget_apply_all_existing_title">同步套用到現有桌面小工具</string>
@@ -690,13 +694,13 @@
     <string name="income_filter_all">全部</string>
 
     <string name="income_dashboard_card_title">多元收入與月負擔比</string>
-    <string name="income_dashboard_empty_hint">記錄本業月薪、打工兼職與不定期獎金，即時掌握月負擔比與結餘</string>
+    <string name="income_dashboard_empty_hint">記錄固定月薪、打工兼職與獎金，看看夢想投入佔比與每月自由結餘 ✨</string>
     <string name="income_dashboard_active_summary">啟用 %1$d 筆固定月收 · 本月有效收入 %2$s</string>
     <string name="income_dashboard_fixed_badge">固定月收 %1$s</string>
     <string name="income_dashboard_bonus_badge">本月獎金 +%1$s</string>
     <string name="income_dashboard_burden_badge">月負擔比 %1$d%%</string>
     <string name="income_dashboard_surplus_label">預估月結餘 %1$s</string>
-    <string name="income_dashboard_deficit_label">本月支出超出 %1$s</string>
+    <string name="income_dashboard_deficit_label">本月投入暫時高於收入 %1$s（可適度調整節奏）</string>
     <string name="income_dashboard_manage_btn">管理收入</string>
     <string name="income_dashboard_add_btn">設定收入</string>
 
@@ -770,9 +774,9 @@
     <string name="action_delete">刪除</string>
 
     <!-- 同銀行彙整繳款提醒通知與點擊清單對話框 -->
-    <string name="reminder_bank_group_title_today">%1$s · 今天繳款 ✨</string>
-    <string name="reminder_bank_group_title_tomorrow">%1$s · 明天繳款</string>
-    <string name="reminder_bank_group_title_in_3_days">%1$s · 3 天後繳款</string>
+    <string name="reminder_bank_group_title_today">%1$s · 今日圓夢扣款 ✨</string>
+    <string name="reminder_bank_group_title_tomorrow">%1$s · 明日圓夢扣款</string>
+    <string name="reminder_bank_group_title_in_3_days">%1$s · 3 天後圓夢扣款</string>
     <string name="reminder_bank_group_collapsed_multi">共 %1$d 筆 · 合計 NT$%2$s（%3$s）</string>
     <string name="reminder_bank_group_item_line_installment">• %1$s  NT$%2$s（剩 %3$d 期）</string>
     <string name="reminder_bank_group_item_line_charity">• %1$s  NT$%2$s（愛心公益）</string>
@@ -788,11 +792,11 @@
     <string name="reminder_dialog_due_date_label">繳款日 %1$s</string>
     <string name="reminder_dialog_total_label">本期合計（共 %1$d 筆）</string>
     <string name="reminder_dialog_test_preview_badge">測試通知預覽</string>
-    <string name="reminder_dialog_type_installment">圓夢分期</string>
+    <string name="reminder_dialog_type_installment">夢想計畫</string>
     <string name="reminder_dialog_type_charity">愛心公益</string>
     <string name="reminder_dialog_remaining_periods">離圓夢剩 %1$d 期</string>
     <string name="reminder_dialog_progress_periods">剩 %1$d／%2$d 期</string>
     <string name="reminder_dialog_tap_hint">點擊任一項目可直接前往查看詳情</string>
-    <string name="reminder_dialog_open_bank_ledger">前往該銀行帳單</string>
+    <string name="reminder_dialog_open_bank_ledger">前往該銀行夢想</string>
 </resources>
 
