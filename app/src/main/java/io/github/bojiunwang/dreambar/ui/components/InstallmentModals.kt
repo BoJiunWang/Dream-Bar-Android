@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -117,8 +117,11 @@ private fun AdaptiveFormContainer(
                 confirmValueChange = { it != SheetValue.Hidden || !dirtyState.value }
             )
         ) {
+            // 固定工作表高度比例，避免切換「有息分期」或輸入金額展開試算卡時造成工作表上下跳動
             Column(
                 modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.88f)
                     .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
                 content = content
             )
@@ -131,7 +134,7 @@ private fun AdaptiveFormContainer(
             ExpressiveDialogSurface(
                 modifier = Modifier
                     .padding(16.dp)
-                    .heightIn(max = 690.dp),
+                    .height(660.dp),
                 content = content
             )
         }
@@ -290,7 +293,7 @@ fun InstallmentFormDialog(
 
             Column(
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -866,10 +869,11 @@ fun BankSettingsDialog(
         onDismissRequest = onDismiss,
         properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
+        // 固定銀行設定彈窗高度，避免編輯、新增或刪除銀行時造成整體彈窗高度跳動
         ExpressiveDialogSurface(
             modifier = Modifier
                 .padding(16.dp)
-                .heightIn(max = 700.dp)
+                .height(620.dp)
         ) {
             Text(
                 text = stringResource(R.string.bank_modal_title),
@@ -881,7 +885,7 @@ fun BankSettingsDialog(
 
             Column(
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {

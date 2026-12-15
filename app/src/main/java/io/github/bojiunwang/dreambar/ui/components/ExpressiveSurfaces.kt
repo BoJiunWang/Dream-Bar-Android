@@ -374,7 +374,18 @@ fun ExpressiveTextField(
         state = textFieldState,
         labelPosition = labelPosition,
         label = label?.let { { Text(it) } },
-        placeholder = placeholder?.let { { Text(it) } },
+        placeholder = placeholder?.let {
+            {
+                // 強制單行輸入框的 placeholder 不得換行，多行輸入框亦不超過 minLines，
+                // 避免全專案任一輸入框因長提示文字撐高、導致並排欄位高低不一。
+                Text(
+                    text = it,
+                    maxLines = if (singleLine) 1 else minLines.coerceAtLeast(1),
+                    softWrap = !singleLine,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
         lineLimits = if (singleLine) {
@@ -471,7 +482,15 @@ fun ExpressiveSearchBar(
                 textFieldState = textFieldState,
                 searchBarState = searchBarState,
                 onSearch = {},
-                placeholder = { Text(placeholder) },
+                placeholder = {
+                    // 限制搜尋列提示為單行截斷，避免窄螢幕或大字體時撐高搜尋列
+                    Text(
+                        text = placeholder,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,

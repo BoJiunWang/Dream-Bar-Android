@@ -348,10 +348,11 @@
     <string name="mortgage_rate_modal_title">更新利率風向 🌬️</string>
     <string name="mortgage_rate_modal_subtitle">新增多段利率（如新青安第 4 年起）或升息／降息紀錄，系統自動重算後續所有利息！</string>
     <string name="mortgage_rate_effective_period">生效起始期數</string>
-    <string name="mortgage_rate_effective_period_hint">第幾期起（例：37）</string>
+    <string name="mortgage_rate_effective_period_hint">例：37</string>
     <string name="mortgage_rate_new_value">新生效年利率 (%)</string>
     <string name="mortgage_rate_label_field">備註標籤（例：央行升息半碼 / 補貼結束）</string>
     <string name="mortgage_rate_add_btn">加入調息並重算</string>
+    <string name="mortgage_rate_duplicate_error">第 %1$d 期起 %2$s%% 已存在，請勿重複新增</string>
     <string name="mortgage_rate_history_title">已設定的利率段落</string>
     <string name="mortgage_rate_initial_item">第 1 期起（初始利率）：%1$s%%</string>
     <string name="mortgage_rate_segment_item">第 %1$d 期起：%2$s%%</string>

@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -576,10 +575,12 @@ private fun DreamSpriteWhisperBubble(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                // 固定教練內容視口高度（小螢幕時自動受父容器上限約束），
+                // 避免切換 6 種語氣角色、4 個剖析維度或載入／結果狀態時造成整張懸浮面板上下跳動。
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 120.dp, max = 380.dp)
+                        .height(320.dp)
                         .verticalScroll(scrollState)
                         .padding(horizontal = 14.dp, vertical = 14.dp)
                 ) {

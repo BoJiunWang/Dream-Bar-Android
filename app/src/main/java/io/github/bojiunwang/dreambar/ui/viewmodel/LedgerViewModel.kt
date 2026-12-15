@@ -817,6 +817,10 @@ class LedgerViewModel(
     fun upsertMortgageRateSegment(loan: MortgageLoan, segment: MortgageRateSegment, onSaved: () -> Unit = {}) {
         val segId = segment.id.ifBlank { "rate_${UUID.randomUUID().toString().replace("-", "").take(10)}" }
         val cleaned = segment.copy(id = segId)
+        // 資料層二次防呆：拒絕寫入與既有段落（或第 1 期起始利率）完全相同的期數與年利率
+        if (loan.hasDuplicateRateSegment(cleaned.effectiveFromPeriod, cleaned.annualRatePercent, excludeSegmentId = segId)) {
+            return
+        }
         val nextList = (loan.rateSegments.filterNot { it.id == segId } + cleaned)
             .sortedBy { it.effectiveFromPeriod }
         saveMortgage(loan.copy(rateSegments = nextList), isNew = false, onSaved = onSaved)

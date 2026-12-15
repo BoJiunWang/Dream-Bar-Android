@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -254,7 +255,12 @@ fun InteractiveDonutChartCard(
                     },
                     label = "donut_center_readout"
                 ) { current ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    // 固定中心讀數區高度，避免點選分片切換顯示百分比時造成標題與金額上下位移
+                    Column(
+                        modifier = Modifier.height(68.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Text(
                             text = current?.label ?: stringResource(R.string.kpi_remaining_debt),
                             style = MaterialTheme.typography.labelMedium,
@@ -465,6 +471,8 @@ fun RemainingBalanceAreaChartCard(
             )
         } else {
             // 選中點位詳細資訊卡（M3 Expressive AnimatedContent 平滑切換數值）
+            // 若任一月份含完繳里程碑，預留一致最小高度以防點選不同月份時下方折線圖 Canvas 上下跳動
+            val hasAnyMilestone = remember(points) { points.any { it.milestoneItems.isNotEmpty() } }
             if (activePoint != null) {
                 ExpressiveSurfacePanel(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -480,7 +488,11 @@ fun RemainingBalanceAreaChartCard(
                         },
                         label = "timeline_detail_panel"
                     ) { point ->
-                        Column {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = if (hasAnyMilestone) 88.dp else 48.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,

@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -173,7 +173,8 @@ internal fun IncomeManagementSheetContent(
     onToggleIncludeBonusInBurden: (Boolean) -> Unit,
     onAddCustomCategory: (String) -> Unit,
     onRenameCustomCategory: (oldName: String, newName: String) -> Unit,
-    onDeleteCustomCategory: (String) -> Unit
+    onDeleteCustomCategory: (String) -> Unit,
+    modifier: Modifier = Modifier.fillMaxHeight(0.85f)
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     var selectedFilter by remember { mutableStateOf(IncomeRecordFilter.ALL) }
@@ -193,8 +194,10 @@ internal fun IncomeManagementSheetContent(
         }
     }
 
+    // 固定底部工作表高度比例，並由分頁內容區以 weight(1f) 填滿剩餘空間，
+    // 確保在「收入紀錄／自訂類別」分頁與「全部／每月固定／單筆獎金」篩選切換時，工作表高度完全不跳動。
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp)
@@ -274,7 +277,7 @@ internal fun IncomeManagementSheetContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp),
+                    .weight(1f),
                 contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -329,15 +332,22 @@ internal fun IncomeManagementSheetContent(
                             }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
+                        // 採用 EXTRA_SMALL（32.dp）並移除上下內距，確保與左側 FilterChip（FilterChipDefaults.Height = 32.dp，
+                        // 無上下內距）在繁中／英文字型行高下視覺高度皆 100% 齊平，同時由 M3 自動維持 48dp 無障礙觸控目標。
                         ExpressiveButton(
                             onClick = onRequestAddRecord,
                             variant = ExpressiveButtonVariant.FILLED,
-                            size = ExpressiveButtonSize.SMALL,
+                            size = ExpressiveButtonSize.EXTRA_SMALL,
+                            contentPadding = PaddingValues(start = 10.dp, end = 12.dp, top = 0.dp, bottom = 0.dp),
                             hasStartIcon = true,
                             modifier = Modifier.testTag("income_add_record_btn")
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(ExpressiveButtonSize.EXTRA_SMALL.iconSize())
+                            )
+                            Spacer(modifier = Modifier.width(ExpressiveButtonSize.EXTRA_SMALL.iconSpacing()))
                             Text(
                                 text = stringResource(R.string.income_add_record_btn),
                                 maxLines = 1,
@@ -400,7 +410,7 @@ internal fun IncomeManagementSheetContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp)
+                    .weight(1f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -862,9 +872,12 @@ fun IncomeRecordFormDialog(
             )
         },
         text = {
+            // 固定捲動表單視口高度（於小螢幕或鍵盤彈出時自動受限於父容器上限），
+            // 避免切換「每月固定／單筆獎金」或展開「＋自訂類別」時讓整顆 AlertDialog 上下跳動。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(420.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

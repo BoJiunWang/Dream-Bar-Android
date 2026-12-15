@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
 import android.util.SizeF
+import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -23,7 +24,6 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -218,6 +218,126 @@ internal object DreamWidgetSizeResolver {
     }
 }
 
+/**
+ * 桌面小工具「零閃爍」進度條工廠（ImageView + ClipDrawable + setImageLevel）：
+ * 為什麼不用 Glance `LinearProgressIndicator`（Android 原生 `ProgressBar`）：
+ * 當使用者點擊小精靈觸發 `AppWidgetManager.partiallyUpdateAppWidget()` 時，系統桌面會重套（reapply）
+ * 小工具的 `RemoteViews`；原生 `ProgressBar` 每次 reapply 都會重跑 `setIndeterminate(false)` 與
+ * `setProgressTintList()` 導致進度條短暫閃爍。改用靜態綁定 Material You 動態色 `<clip>` Drawable 的
+ * `ImageView`，在相同進度下 `setImageLevel(level)` 為 100% 零重繪 NO-OP，徹底根除閃爍。
+ */
+internal object DreamWidgetProgressBarFactory {
+    const val MAX_DRAWABLE_LEVEL = 10_000
+
+    fun toDrawableLevel(progress: Float): Int =
+        (progress.coerceIn(0f, 1f) * MAX_DRAWABLE_LEVEL).roundToInt()
+
+    fun buildRemoteViews(
+        context: Context,
+        progress: Float,
+        onPrimaryContainer: Boolean
+    ): RemoteViews {
+        val layoutRes = if (onPrimaryContainer) {
+            R.layout.widget_progress_bar_primary_container
+        } else {
+            R.layout.widget_progress_bar_surface
+        }
+        val viewId = if (onPrimaryContainer) {
+            R.id.widget_progress_image_primary
+        } else {
+            R.id.widget_progress_image_surface
+        }
+        return RemoteViews(context.packageName, layoutRes).apply {
+            setInt(viewId, "setImageLevel", toDrawableLevel(progress))
+        }
+    }
+}
+
+/**
+ * 展開版（4×3／4×4）小工具的 KPI 與進度卡高度權重規格計算器：
+ * 為什麼需要獨立規格：
+ * 過去在 220–269dp 高度且關閉銀行清單與小精靈時，KPI 列與 3 行進度卡同時套用 `defaultWeight()`
+ * 強制 50/50 對半切分，且進度卡被套用加大內距／大間距，導致進度條下方的「下月多出自由預算」文字底部被裁切。
+ * 此規格在緊湊展開高度（< 270dp）下讓 KPI 維持自然高度、把剩餘空間優先讓給 3 行進度卡，並僅在進度卡單獨顯示時
+ * 才放大為 Hero 字級與大間距，確保任何高度下文字皆完整顯示不截斷。
+ */
+internal data class DreamWidgetMilestoneLayoutSpec(
+    val expandKpiToFill: Boolean,
+    val expandMilestoneToFill: Boolean,
+    val expandBanksToFill: Boolean,
+    val useHeroMilestoneStyle: Boolean,
+    val sectionGapDp: Int,
+    val milestoneVerticalPaddingDp: Int,
+    val milestoneInnerGapDp: Int,
+    val progressBarHeightDp: Int,
+    val progressTitleSp: Int,
+    val progressSubtextSp: Int
+) {
+    companion object {
+        private const val TALL_BALANCED_HEIGHT_DP = 270f
+
+        fun resolve(
+            widgetHeightDp: Float,
+            showAnyKpi: Boolean,
+            showMilestone: Boolean,
+            showBankSummary: Boolean,
+            shownBanksCount: Int,
+            fillWithoutSprite: Boolean
+        ): DreamWidgetMilestoneLayoutSpec {
+            val isTallBalanced = widgetHeightDp >= TALL_BALANCED_HEIGHT_DP
+            val expandMilestoneToFill = fillWithoutSprite && showMilestone && !showBankSummary
+            // 高度 < 270dp 且 KPI 與 3 行進度卡同場時，不讓 KPI 搶走 50% 權重，確保進度卡有充裕高度不截斷底行文字
+            val expandKpiToFill = fillWithoutSprite && showAnyKpi && when {
+                !showBankSummary && showMilestone -> isTallBalanced
+                !showBankSummary -> true
+                else -> shownBanksCount <= 1 && isTallBalanced
+            }
+            val expandBanksToFill = fillWithoutSprite && showBankSummary && shownBanksCount > 0
+            // 僅當進度卡為唯一主要卡片（未顯示 KPI 且未顯示銀行）時才放大為大字級／寬間距 Hero 樣式
+            val useHeroMilestoneStyle = expandMilestoneToFill && !showAnyKpi
+
+            return DreamWidgetMilestoneLayoutSpec(
+                expandKpiToFill = expandKpiToFill,
+                expandMilestoneToFill = expandMilestoneToFill,
+                expandBanksToFill = expandBanksToFill,
+                useHeroMilestoneStyle = useHeroMilestoneStyle,
+                sectionGapDp = if (isTallBalanced) 10 else 8,
+                milestoneVerticalPaddingDp = when {
+                    useHeroMilestoneStyle -> 11
+                    isTallBalanced -> 9
+                    else -> 8
+                },
+                milestoneInnerGapDp = when {
+                    useHeroMilestoneStyle -> 9
+                    isTallBalanced -> 6
+                    else -> 5
+                },
+                progressBarHeightDp = if (useHeroMilestoneStyle) 9 else 7,
+                progressTitleSp = if (useHeroMilestoneStyle) 14 else 12,
+                progressSubtextSp = if (useHeroMilestoneStyle) 12 else 11
+            )
+        }
+    }
+}
+
+@Composable
+private fun WidgetZeroFlickerProgressBar(
+    context: Context,
+    progress: Float,
+    onPrimaryContainer: Boolean,
+    modifier: GlanceModifier = GlanceModifier
+) {
+    val progressRemoteViews = DreamWidgetProgressBarFactory.buildRemoteViews(
+        context = context,
+        progress = progress,
+        onPrimaryContainer = onPrimaryContainer
+    )
+    AndroidRemoteViews(
+        remoteViews = progressRemoteViews,
+        modifier = modifier
+    )
+}
+
 private data class WidgetRawLedgerData(
     val installments: List<io.github.bojiunwang.dreambar.domain.model.InstallmentItem>,
     val bankSettings: List<io.github.bojiunwang.dreambar.domain.model.BankSetting>,
@@ -262,13 +382,14 @@ private fun DreamDashboardWidgetContent(
     // 1. 若目前沒有顯示小精靈舞台，維持整張小工具點擊即開啟 App（右上「↻」與「＋」例外）。
     // 2. 若有顯示小精靈舞台，則小精靈以外的所有區域（標題、KPI、進度條、銀行清單）仍點擊即開啟 App，
     //    僅小精靈舞台獨立為純桌面互動熱區（左／中／右點擊與驚嚇反應），絕不誤開 App。
+    val isTallBalanced = widgetSize.height >= 270.dp
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .appWidgetBackground()
             .background(GlanceTheme.colors.widgetBackground)
             .cornerRadius(24.dp)
-            .padding(if (isWide) 14.dp else 12.dp)
+            .padding(if (isWide && isTallBalanced) 14.dp else 12.dp)
             .let { mod ->
                 if (!showSpritePlayground) {
                     mod.clickable(openDashboardAction, rippleOverride = R.drawable.bg_widget_no_ripple)
@@ -287,7 +408,7 @@ private fun DreamDashboardWidgetContent(
             onQuickAdd = quickAddAction
         )
 
-        Spacer(modifier = GlanceModifier.height(if (isTall) 10.dp else 8.dp))
+        Spacer(modifier = GlanceModifier.height(if (isTallBalanced) 10.dp else 8.dp))
 
         if (!snapshot.hasAnyRecord) {
             WidgetEmptyBody(
@@ -303,6 +424,7 @@ private fun DreamDashboardWidgetContent(
         } else if (isTall) {
             ExpandedDashboardBody(
                 context = context,
+                widgetHeightDp = widgetSize.height.value,
                 snapshot = snapshot,
                 config = config,
                 numFmt = numFmt,
@@ -601,11 +723,11 @@ private fun CompactDashboardBody(
                     .let { if (!showSpritePlayground && !hasPrimaryKpi && !config.showBankSummary) it.defaultWeight() else it },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LinearProgressIndicator(
+                WidgetZeroFlickerProgressBar(
+                    context = context,
                     progress = snapshot.overallProgress,
-                    modifier = GlanceModifier.defaultWeight().height(6.dp),
-                    color = GlanceTheme.colors.primary,
-                    backgroundColor = GlanceTheme.colors.surfaceVariant
+                    onPrimaryContainer = false,
+                    modifier = GlanceModifier.defaultWeight().height(6.dp)
                 )
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 Text(
@@ -803,6 +925,7 @@ private fun WideDashboardBody(
 @Composable
 private fun ExpandedDashboardBody(
     context: Context,
+    widgetHeightDp: Float,
     snapshot: DreamWidgetSnapshot,
     config: DreamWidgetDisplayConfig,
     numFmt: NumberFormat,
@@ -820,9 +943,17 @@ private fun ExpandedDashboardBody(
         fillWithoutSprite = fillWithoutSprite
     )
     val shownBanks = if (config.showBankSummary) snapshot.upcomingBanks.take(bankLimit) else emptyList()
-    val expandKpiToFill = fillWithoutSprite && showAnyKpi && (!config.showBankSummary || shownBanks.size <= 1)
-    val expandMilestoneToFill = fillWithoutSprite && showMilestone && !config.showBankSummary
-    val expandBanksToFill = fillWithoutSprite && config.showBankSummary && shownBanks.isNotEmpty()
+    val layoutSpec = DreamWidgetMilestoneLayoutSpec.resolve(
+        widgetHeightDp = widgetHeightDp,
+        showAnyKpi = showAnyKpi,
+        showMilestone = showMilestone,
+        showBankSummary = config.showBankSummary,
+        shownBanksCount = shownBanks.size,
+        fillWithoutSprite = fillWithoutSprite
+    )
+    val expandKpiToFill = layoutSpec.expandKpiToFill
+    val expandMilestoneToFill = layoutSpec.expandMilestoneToFill
+    val expandBanksToFill = layoutSpec.expandBanksToFill
 
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Column(
@@ -874,7 +1005,7 @@ private fun ExpandedDashboardBody(
                 }
             }
             if (showMilestone || config.showBankSummary || showSpritePlayground) {
-                Spacer(modifier = GlanceModifier.height(10.dp))
+                Spacer(modifier = GlanceModifier.height(layoutSpec.sectionGapDp.dp))
             }
         }
 
@@ -885,7 +1016,7 @@ private fun ExpandedDashboardBody(
                     .let { if (expandMilestoneToFill) it.defaultWeight() else it }
                     .cornerRadius(16.dp)
                     .background(GlanceTheme.colors.primaryContainer)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = layoutSpec.milestoneVerticalPaddingDp.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -898,7 +1029,7 @@ private fun ExpandedDashboardBody(
                             text = context.getString(R.string.widget_progress_label_fmt, pct),
                             style = TextStyle(
                                 color = GlanceTheme.colors.onPrimaryContainer,
-                                fontSize = if (expandMilestoneToFill) 14.sp else 12.sp,
+                                fontSize = layoutSpec.progressTitleSp.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             maxLines = 1,
@@ -913,7 +1044,7 @@ private fun ExpandedDashboardBody(
                             text = context.getString(R.string.widget_payoff_compact_fmt, payoff),
                             style = TextStyle(
                                 color = GlanceTheme.colors.onPrimaryContainer,
-                                fontSize = if (expandMilestoneToFill) 12.sp else 11.sp,
+                                fontSize = layoutSpec.progressSubtextSp.sp,
                                 fontWeight = FontWeight.Medium
                             ),
                             maxLines = 1
@@ -921,16 +1052,18 @@ private fun ExpandedDashboardBody(
                     }
                 }
                 if (config.showProgressBar) {
-                    Spacer(modifier = GlanceModifier.height(if (expandMilestoneToFill) 10.dp else 6.dp))
-                    LinearProgressIndicator(
+                    Spacer(modifier = GlanceModifier.height(layoutSpec.milestoneInnerGapDp.dp))
+                    WidgetZeroFlickerProgressBar(
+                        context = context,
                         progress = snapshot.overallProgress,
-                        modifier = GlanceModifier.fillMaxWidth().height(if (expandMilestoneToFill) 9.dp else 7.dp),
-                        color = GlanceTheme.colors.primary,
-                        backgroundColor = GlanceTheme.colors.surface
+                        onPrimaryContainer = true,
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .height(layoutSpec.progressBarHeightDp.dp)
                     )
                 }
                 if (config.showNextMonthFreed) {
-                    Spacer(modifier = GlanceModifier.height(if (expandMilestoneToFill) 10.dp else 6.dp))
+                    Spacer(modifier = GlanceModifier.height(layoutSpec.milestoneInnerGapDp.dp))
                     Text(
                         text = context.getString(
                             R.string.kpi_next_month_freed,
@@ -938,14 +1071,14 @@ private fun ExpandedDashboardBody(
                         ),
                         style = TextStyle(
                             color = GlanceTheme.colors.onPrimaryContainer,
-                            fontSize = if (expandMilestoneToFill) 12.sp else 11.sp
+                            fontSize = layoutSpec.progressSubtextSp.sp
                         ),
                         maxLines = 1
                     )
                 }
             }
             if (config.showBankSummary || showSpritePlayground) {
-                Spacer(modifier = GlanceModifier.height(10.dp))
+                Spacer(modifier = GlanceModifier.height(layoutSpec.sectionGapDp.dp))
             }
         }
 
@@ -1158,11 +1291,11 @@ private fun WidgetProgressMilestoneStrip(
                 maxLines = 1
             )
             Spacer(modifier = GlanceModifier.width(6.dp))
-            LinearProgressIndicator(
+            WidgetZeroFlickerProgressBar(
+                context = context,
                 progress = snapshot.overallProgress,
-                modifier = GlanceModifier.defaultWeight().height(6.dp),
-                color = GlanceTheme.colors.primary,
-                backgroundColor = GlanceTheme.colors.surface
+                onPrimaryContainer = true,
+                modifier = GlanceModifier.defaultWeight().height(6.dp)
             )
         }
         if (config.showEstimatedPayoff) {

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -206,10 +205,12 @@ fun CharityDonationFormDialog(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            // 固定捲動表單視口高度（小螢幕或鍵盤彈出時自動受限於父容器上限），
+            // 避免切換「常態定額／單筆捐款」展開或收合週期與扣款日欄位時，整張彈窗上下跳動。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 520.dp)
+                    .height(500.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

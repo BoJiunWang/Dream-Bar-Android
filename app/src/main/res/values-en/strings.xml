@@ -348,10 +348,11 @@
     <string name="mortgage_rate_modal_title">Update Rate Wind 🌬️</string>
     <string name="mortgage_rate_modal_subtitle">Add multi-stage rates or rate hikes/cuts — remaining interest recalculates automatically!</string>
     <string name="mortgage_rate_effective_period">Effective Period</string>
-    <string name="mortgage_rate_effective_period_hint">From month # (e.g., 37)</string>
+    <string name="mortgage_rate_effective_period_hint">e.g., 37</string>
     <string name="mortgage_rate_new_value">New Annual Rate (%)</string>
     <string name="mortgage_rate_label_field">Stage Label (e.g., Rate Hike / Year 4 Rate)</string>
     <string name="mortgage_rate_add_btn">Add Rate &amp; Recalculate</string>
+    <string name="mortgage_rate_duplicate_error">Period #%1$d at %2$s%% already exists.</string>
     <string name="mortgage_rate_history_title">Configured Rate Timeline</string>
     <string name="mortgage_rate_initial_item">From Month 1 (Initial): %1$s%%</string>
     <string name="mortgage_rate_segment_item">From Month %1$d: %2$s%%</string>

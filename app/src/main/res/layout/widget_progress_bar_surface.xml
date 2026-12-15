@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 靜態綁定 Drawable 的零閃爍進度條容器（2×2 精巧版用）：reapply 時僅呼叫 setImageLevel，level 相同為零重繪 NO-OP -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_progress_image_surface"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:contentDescription="@null"
+    android:scaleType="fitXY"
+    android:src="@drawable/bg_widget_progress_on_surface" />
