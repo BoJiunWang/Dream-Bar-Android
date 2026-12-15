@@ -15,6 +15,7 @@ import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
 import io.github.bojiunwang.dreambar.domain.model.DailySpritePool
 import io.github.bojiunwang.dreambar.domain.model.DailySpriteWhisper
+import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
@@ -65,6 +66,9 @@ class PreferencesRepository(private val context: Context) :
         val INCLUDE_MORTGAGES_IN_DASHBOARD = booleanPreferencesKey("include_mortgages_in_dashboard")
         val INCLUDE_DONATIONS_IN_DASHBOARD = booleanPreferencesKey("include_donations_in_dashboard")
         val MONTHLY_INCOME_BUDGET = longPreferencesKey("monthly_income_budget")
+        val CUSTOM_INCOME_CATEGORIES_JSON = stringPreferencesKey("custom_income_categories_json")
+        val INCLUDE_BONUS_IN_BURDEN_RATIO = booleanPreferencesKey("include_bonus_in_burden_ratio")
+        val LEGACY_INCOME_MIGRATED = booleanPreferencesKey("legacy_income_migrated")
         val DREAM_SPRITE_ENABLED = booleanPreferencesKey("dream_sprite_enabled")
         val AUTO_UPDATE_SPRITE_PROMPT = booleanPreferencesKey("auto_update_sprite_prompt")
         val SPRITE_PROMPT_CONFIG_JSON = stringPreferencesKey("sprite_prompt_config_json")
@@ -92,6 +96,8 @@ class PreferencesRepository(private val context: Context) :
         val includeMortgages = prefs[Keys.INCLUDE_MORTGAGES_IN_DASHBOARD] ?: false
         val includeDonations = prefs[Keys.INCLUDE_DONATIONS_IN_DASHBOARD] ?: false
         val monthlyBudget = prefs[Keys.MONTHLY_INCOME_BUDGET]?.takeIf { it > 0L }
+        val customIncomeCategories = decodeIncomeCategories(prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON])
+        val includeBonusInBurdenRatio = prefs[Keys.INCLUDE_BONUS_IN_BURDEN_RATIO] ?: false
         val spriteEnabled = prefs[Keys.DREAM_SPRITE_ENABLED] ?: true
         val autoUpdatePrompt = prefs[Keys.AUTO_UPDATE_SPRITE_PROMPT] ?: true
         val promptConfigJson = prefs[Keys.SPRITE_PROMPT_CONFIG_JSON]?.takeIf { it.isNotBlank() }
@@ -114,6 +120,8 @@ class PreferencesRepository(private val context: Context) :
             includeMortgagesInDashboard = includeMortgages,
             includeDonationsInDashboard = includeDonations,
             monthlyIncomeBudget = monthlyBudget,
+            customIncomeCategories = customIncomeCategories,
+            includeBonusInBurdenRatio = includeBonusInBurdenRatio,
             dreamSpriteEnabled = spriteEnabled,
             autoUpdateSpritePrompt = autoUpdatePrompt,
             spritePromptConfigJson = promptConfigJson,
@@ -221,6 +229,94 @@ class PreferencesRepository(private val context: Context) :
             } else {
                 prefs[Keys.MONTHLY_INCOME_BUDGET] = sanitized
             }
+        }
+    }
+
+    suspend fun setIncludeBonusInBurdenRatio(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.INCLUDE_BONUS_IN_BURDEN_RATIO] = enabled
+        }
+    }
+
+    suspend fun addCustomIncomeCategory(rawName: String) {
+        val cleaned = rawName.trim().take(IncomeCategory.MAX_CATEGORY_LENGTH)
+        if (cleaned.isEmpty() || !IncomeCategory.isCustom(cleaned)) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val current = decodeIncomeCategories(prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON]).toMutableList()
+            if (current.none { it.equals(cleaned, ignoreCase = true) }) {
+                current.add(cleaned)
+                prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON] = encodeCategories(current)
+            }
+        }
+    }
+
+    suspend fun renameCustomIncomeCategory(oldName: String, newRawName: String) {
+        val cleanedOld = oldName.trim()
+        val cleanedNew = newRawName.trim().take(IncomeCategory.MAX_CATEGORY_LENGTH)
+        if (cleanedOld.isEmpty() || cleanedNew.isEmpty() || !IncomeCategory.isCustom(cleanedNew)) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val current = decodeIncomeCategories(prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON]).toMutableList()
+            val idx = current.indexOfFirst { it.equals(cleanedOld, ignoreCase = true) }
+            if (idx >= 0) {
+                current[idx] = cleanedNew
+            } else if (current.none { it.equals(cleanedNew, ignoreCase = true) }) {
+                current.add(cleanedNew)
+            }
+            val deduplicated = current.distinctBy { it.lowercase() }
+            prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON] = encodeCategories(deduplicated)
+        }
+    }
+
+    suspend fun removeCustomIncomeCategory(name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val updated = decodeIncomeCategories(prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON])
+                .filterNot { it.equals(cleaned, ignoreCase = true) }
+            prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON] = encodeCategories(updated)
+        }
+    }
+
+    /**
+     * 僅在使用者尚未初始化自訂收入類別清單（例如新裝置登入雲端同步或匯入 JSON 備份）時回填，
+     * 避免後續使用者主動刪除的分類被自動覆寫回來。
+     */
+    suspend fun seedCustomIncomeCategoriesIfUnset(rawCategories: List<String>) {
+        val valid = rawCategories
+            .map { it.trim().take(IncomeCategory.MAX_CATEGORY_LENGTH) }
+            .filter { it.isNotEmpty() && IncomeCategory.isCustom(it) }
+            .distinctBy { it.lowercase() }
+        if (valid.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            if (prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON] == null) {
+                prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON] = encodeCategories(valid)
+            }
+        }
+    }
+
+    /**
+     * 匯入 JSON 備份時將備份檔內的自訂收入類別合併至本機清單（保留既有類別並去重）。
+     */
+    suspend fun mergeCustomIncomeCategories(rawCategories: List<String>) {
+        val incoming = rawCategories
+            .map { it.trim().take(IncomeCategory.MAX_CATEGORY_LENGTH) }
+            .filter { it.isNotEmpty() && IncomeCategory.isCustom(it) }
+        if (incoming.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val merged = (decodeIncomeCategories(prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON]) + incoming)
+                .distinctBy { it.lowercase() }
+            prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON] = encodeCategories(merged)
+        }
+    }
+
+    suspend fun isLegacyIncomeMigrated(): Boolean {
+        val prefs = context.appPreferencesDataStore.data.first()
+        return prefs[Keys.LEGACY_INCOME_MIGRATED] ?: false
+    }
+
+    suspend fun markLegacyIncomeMigrated() {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.LEGACY_INCOME_MIGRATED] = true
         }
     }
 
@@ -437,6 +533,21 @@ class PreferencesRepository(private val context: Context) :
                 for (i in 0 until arr.length()) {
                     val value = arr.optString(i, "").trim().take(40)
                     if (value.isNotEmpty() && InstallmentCategory.isCustom(value)) {
+                        add(value)
+                    }
+                }
+            }.distinctBy { it.lowercase() }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun decodeIncomeCategories(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val value = arr.optString(i, "").trim().take(IncomeCategory.MAX_CATEGORY_LENGTH)
+                    if (value.isNotEmpty() && IncomeCategory.isCustom(value)) {
                         add(value)
                     }
                 }

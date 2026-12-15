@@ -23,6 +23,10 @@
           "enum": ["zh-TW", "en", "system"],
           "description": "Preferred display language tag."
         },
+        "customIncomeCategoriesJson": {
+          "type": "string",
+          "description": "Optional JSON array string of user-defined custom income categories (0 to 4096 chars)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -462,6 +466,68 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "IncomeRecord": {
+      "title": "Income Record",
+      "description": "A user-defined fixed monthly income source (salary, part-time, side gig) or one-time occasional bonus record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display name of the income source or bonus (1 to 120 chars)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Income category key (built-in preset enum or user-defined custom label, 1 to 40 chars)."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["FIXED_MONTHLY", "ONE_TIME_BONUS"],
+          "description": "Whether the income recurs monthly or is a one-time occasional bonus."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Income amount in TWD (1 to 100,000,000)."
+        },
+        "receivedDate": {
+          "type": "string",
+          "description": "Effective or received date in YYYY-MM-DD format."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this fixed monthly income is currently active (always true for one-time bonus)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user notes (0 to 500 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "kind",
+        "amount",
+        "receivedDate",
+        "active",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -492,6 +558,10 @@
     "/users/{userId}/charityDonations/{donationId}": {
       "schema": { "$ref": "#/entities/CharityDonation" },
       "description": "Per-user recurring and one-time charity donations."
+    },
+    "/users/{userId}/incomeRecords/{incomeId}": {
+      "schema": { "$ref": "#/entities/IncomeRecord" },
+      "description": "Per-user multi-source fixed monthly income and one-time bonus records."
     }
   }
 }

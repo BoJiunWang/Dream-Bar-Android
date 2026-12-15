@@ -13,6 +13,7 @@ import io.github.bojiunwang.dreambar.core.handleFirestoreError
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
@@ -511,5 +512,85 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
             Result.failure(e)
         }
     }
+
+    /**
+     * 即時觀察已登入使用者的多元收入與獎金紀錄。僅在有效 UID 登入後呼叫。
+     */
+    fun observeIncomeRecords(expectedUid: String): Flow<List<IncomeRecord>> = flow {
+        val uid = requireUserId()
+        require(uid == expectedUid) { "Mismatched authenticated UID" }
+        val path = "users/$uid/incomeRecords"
+        emitAll(
+            db.collection("users").document(uid).collection("incomeRecords")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        FirestoreIncomeRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).map { it.toDomain() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertIncomeRecord(
+        record: IncomeRecord,
+        isNewHint: Boolean = false
+    ): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/incomeRecords/${record.id}"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(record.id)
+            val docRef = db.collection("users").document(uid)
+                .collection("incomeRecords").document(safeId)
+            docPath = docRef.path
+
+            val exists = if (isNewHint) false else docRef.get().await().exists()
+            if (exists) {
+                docRef.update(record.toFirestoreUpdateMap()).await()
+            } else {
+                docRef.set(record.toFirestoreCreateMap(uid)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (isNewHint) OperationType.CREATE else OperationType.WRITE,
+                docPath
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteIncomeRecord(recordId: String): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/incomeRecords/$recordId"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(recordId)
+            val docRef = db.collection("users").document(uid)
+                .collection("incomeRecords").document(safeId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
 }
+
 

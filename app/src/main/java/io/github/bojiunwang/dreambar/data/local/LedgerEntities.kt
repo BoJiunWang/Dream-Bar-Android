@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationJsonCodec
+import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageJsonCodec
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
@@ -15,6 +16,9 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
 import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DebtTriggerType
+import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
+import io.github.bojiunwang.dreambar.domain.model.IncomeKind
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
@@ -141,6 +145,21 @@ data class CharityDonationEntity(
     val amountHistoryJson: String,
     val pauseIntervalsJson: String,
     val reminderEnabled: Boolean,
+    val notes: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val ownerScope: String
+)
+
+@Entity(tableName = "income_records")
+data class IncomeRecordEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val category: String,
+    val kind: String,
+    val amount: Long,
+    val receivedDate: String,
+    val active: Boolean,
     val notes: String,
     val createdAt: Long,
     val updatedAt: Long,
@@ -435,4 +454,35 @@ fun CharityDonation.toEntity(ownerScope: String): CharityDonationEntity {
         ownerScope = ownerScope
     )
 }
+
+fun IncomeRecordEntity.toDomain(): IncomeRecord {
+    val parsedKind = IncomeKind.entries.firstOrNull { it.name == kind } ?: IncomeKind.FIXED_MONTHLY
+    return IncomeRecord(
+        id = id,
+        title = title,
+        category = IncomeCategory.normalizeForStorage(category),
+        kind = parsedKind,
+        amount = amount.coerceIn(1L, IncomeEngine.MAX_AMOUNT),
+        receivedDate = receivedDate.ifBlank { IncomeEngine.todayIsoString() },
+        active = active,
+        notes = notes,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+}
+
+fun IncomeRecord.toEntity(ownerScope: String): IncomeRecordEntity = IncomeRecordEntity(
+    id = id,
+    title = title.trim().take(120).ifEmpty { IncomeCategory.displayLabel(category, isEnglish = false) },
+    category = IncomeCategory.normalizeForStorage(category),
+    kind = kind.name,
+    amount = amount.coerceIn(1L, IncomeEngine.MAX_AMOUNT),
+    receivedDate = receivedDate.trim().take(20).ifEmpty { IncomeEngine.todayIsoString() },
+    active = active,
+    notes = notes.trim().take(500),
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    ownerScope = ownerScope
+)
+
 

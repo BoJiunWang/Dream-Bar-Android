@@ -6,6 +6,9 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
 import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
+import io.github.bojiunwang.dreambar.domain.model.IncomeKind
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
@@ -34,7 +37,9 @@ data class LedgerBackupPayload(
     val installments: List<InstallmentItem>,
     val bankSettings: List<BankSetting>,
     val mortgages: List<MortgageLoan> = emptyList(),
-    val charityDonations: List<CharityDonation> = emptyList()
+    val charityDonations: List<CharityDonation> = emptyList(),
+    val incomeRecords: List<IncomeRecord> = emptyList(),
+    val customIncomeCategories: List<String> = emptyList()
 )
 
 object ExportImportCodec {
@@ -117,16 +122,18 @@ object ExportImportCodec {
     }
 
     /**
-     * 匯出完整 JSON 備份（含分期紀錄、築巢房貸與銀行設定）。
+     * 匯出完整 JSON 備份（v5：含分期紀錄、築巢房貸、愛心捐款、多元收入來源、自訂收入類別與銀行設定）。
      */
     fun toJsonBackup(
         items: List<InstallmentItem>,
         bankSettings: List<BankSetting>,
         mortgages: List<MortgageLoan> = emptyList(),
-        charityDonations: List<CharityDonation> = emptyList()
+        charityDonations: List<CharityDonation> = emptyList(),
+        incomeRecords: List<IncomeRecord> = emptyList(),
+        customIncomeCategories: List<String> = emptyList()
     ): String {
         val root = JSONObject()
-        root.put("version", 4)
+        root.put("version", 5)
         root.put("exportedAt", LocalDateTime.now().format(ISO_DATETIME_FMT))
 
         val instArray = JSONArray()
@@ -221,11 +228,36 @@ object ExportImportCodec {
         }
         root.put("charityDonations", charityArray)
 
+        val incomeArray = JSONArray()
+        incomeRecords.forEach { income ->
+            incomeArray.put(
+                JSONObject().apply {
+                    put("id", income.id)
+                    put("title", income.title)
+                    put("category", IncomeCategory.normalizeForStorage(income.category))
+                    put("kind", income.kind.name)
+                    put("amount", income.amount)
+                    put("receivedDate", income.receivedDate)
+                    put("active", income.active)
+                    put("notes", income.notes)
+                }
+            )
+        }
+        root.put("incomeRecords", incomeArray)
+
+        val customIncomeCatArray = JSONArray()
+        customIncomeCategories
+            .map { it.trim().take(IncomeCategory.MAX_CATEGORY_LENGTH) }
+            .filter { it.isNotEmpty() && IncomeCategory.isCustom(it) }
+            .distinctBy { it.lowercase() }
+            .forEach { customIncomeCatArray.put(it) }
+        root.put("customIncomeCategories", customIncomeCatArray)
+
         return root.toString(2)
     }
 
     /**
-     * 還原 JSON 備份（向下相容 v1 無 firstPeriodAmount/interestRate 備份與純陣列格式）。
+     * 還原 JSON 備份（向下相容 v1~v4 備份與純陣列格式）。
      */
     fun parseJsonBackup(rawJson: String): Result<LedgerBackupPayload> = runCatching {
         val trimmed = rawJson.trim()
@@ -236,6 +268,8 @@ object ExportImportCodec {
         val bankSettings = mutableListOf<BankSetting>()
         val mortgages = mutableListOf<MortgageLoan>()
         val charityDonations = mutableListOf<CharityDonation>()
+        val incomeRecords = mutableListOf<IncomeRecord>()
+        val customIncomeCategories = mutableListOf<String>()
 
         fun parseInstallmentArray(arr: JSONArray) {
             for (i in 0 until arr.length()) {
@@ -422,13 +456,54 @@ object ExportImportCodec {
                     )
                 }
             }
+            root.optJSONArray("incomeRecords")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val amount = obj.optLong("amount", 0L)
+                    if (amount <= 0L) continue
+                    val normalizedCategory = IncomeCategory.normalizeForStorage(
+                        obj.optString("category", IncomeCategory.OTHER.name)
+                    )
+                    val title = obj.optString("title", "").trim().take(120)
+                        .ifEmpty { IncomeCategory.displayLabel(normalizedCategory, isEnglish = false) }
+                    val kind = IncomeKind.entries.firstOrNull {
+                        it.name == obj.optString("kind", IncomeKind.FIXED_MONTHLY.name)
+                    } ?: IncomeKind.FIXED_MONTHLY
+                    val id = obj.optString("id", "").takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) }
+                        ?: "inc_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                    incomeRecords.add(
+                        IncomeRecord(
+                            id = id,
+                            title = title,
+                            category = normalizedCategory,
+                            kind = kind,
+                            amount = amount.coerceIn(1L, IncomeEngine.MAX_AMOUNT),
+                            receivedDate = obj.optString("receivedDate", todayStr).ifBlank { todayStr }.take(20),
+                            active = obj.optBoolean("active", true),
+                            notes = obj.optString("notes", "").take(500),
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                }
+            }
+            root.optJSONArray("customIncomeCategories")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val cat = arr.optString(i, "").trim().take(IncomeCategory.MAX_CATEGORY_LENGTH)
+                    if (cat.isNotEmpty() && IncomeCategory.isCustom(cat)) {
+                        customIncomeCategories.add(cat)
+                    }
+                }
+            }
         }
 
         LedgerBackupPayload(
             installments = installments,
             bankSettings = bankSettings,
             mortgages = mortgages,
-            charityDonations = charityDonations
+            charityDonations = charityDonations,
+            incomeRecords = incomeRecords,
+            customIncomeCategories = customIncomeCategories.distinctBy { it.lowercase() }
         )
     }
 

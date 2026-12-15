@@ -273,6 +273,8 @@ data class AppPreferences(
     val includeMortgagesInDashboard: Boolean = false,
     val includeDonationsInDashboard: Boolean = false,
     val monthlyIncomeBudget: Long? = null,
+    val customIncomeCategories: List<String> = emptyList(),
+    val includeBonusInBurdenRatio: Boolean = false,
     val dreamSpriteEnabled: Boolean = true,
     val autoUpdateSpritePrompt: Boolean = true,
     val spritePromptConfigJson: String? = null,

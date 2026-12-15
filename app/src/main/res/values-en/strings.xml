@@ -676,4 +676,123 @@
     <string name="reminder_charity_due_tomorrow_title">Charity Donation Tomorrow: %1$s</string>
     <string name="reminder_charity_due_in_3_days_title">Charity Donation in 3 Days: %1$s</string>
     <string name="reminder_charity_due_body">%1$s: NT$%2$s via %3$s. Thank you for your ongoing kindness 💛</string>
+
+    <!-- Multi-Source Income & Custom Income Categories -->
+    <string name="income_cat_salary">Base Salary</string>
+    <string name="income_cat_part_time">Part-Time / Gig</string>
+    <string name="income_cat_bonus">Performance Bonus</string>
+    <string name="income_cat_year_end_bonus">Year-End Bonus</string>
+    <string name="income_cat_investment">Dividends &amp; Yield</string>
+    <string name="income_cat_other">Other Income</string>
+
+    <string name="income_kind_fixed">Fixed Monthly</string>
+    <string name="income_kind_bonus">One-Time Bonus</string>
+    <string name="income_filter_all">All</string>
+
+    <string name="income_dashboard_card_title">Income &amp; Monthly Burden</string>
+    <string name="income_dashboard_empty_hint">Track salary, part-time gigs, and bonuses to monitor monthly burden &amp; surplus</string>
+    <string name="income_dashboard_active_summary">%1$d active fixed source(s) · Effective %2$s/mo</string>
+    <string name="income_dashboard_fixed_badge">Fixed %1$s</string>
+    <string name="income_dashboard_bonus_badge">This mo +%1$s</string>
+    <string name="income_dashboard_burden_badge">Burden %1$d%%</string>
+    <string name="income_dashboard_surplus_label">Est. monthly surplus %1$s</string>
+    <string name="income_dashboard_deficit_label">Monthly outflow exceeds by %1$s</string>
+    <string name="income_dashboard_manage_btn">Manage</string>
+    <string name="income_dashboard_add_btn">Set Income</string>
+
+    <string name="income_include_bonus_toggle">Include This Month\'s Bonuses in Burden Ratio</string>
+    <string name="income_include_bonus_toggle_desc">Off: fixed monthly income only. On: adds this month\'s one-time bonuses</string>
+    <string name="income_effective_monthly_hint">Current burden baseline: %1$s/mo</string>
+
+    <string name="income_sheet_title">Income &amp; Custom Categories</string>
+    <string name="income_sheet_subtitle">Track fixed monthly pay, side gigs, and one-time bonuses</string>
+    <string name="income_sheet_tab_records">Income Records</string>
+    <string name="income_sheet_tab_categories">Categories</string>
+    <string name="income_metric_fixed">Fixed Monthly</string>
+    <string name="income_metric_month_bonus">This Month Bonus</string>
+    <string name="income_metric_year_bonus">YTD Bonus</string>
+    <string name="income_add_record_btn">Add Income Record</string>
+    <string name="income_empty_list_title">No Income Sources Yet</string>
+    <string name="income_empty_list_desc">Add your salary, part-time wages, or bonuses above, and create custom income categories anytime.</string>
+    <string name="income_paused_badge">Paused</string>
+    <string name="income_active_switch_cd">Toggle whether this fixed income counts toward monthly total</string>
+    <string name="income_edit_cd">Edit income record</string>
+    <string name="income_received_date_prefix">Received %1$s</string>
+
+    <string name="income_form_add_title">Add Income Record</string>
+    <string name="income_form_edit_title">Edit Income Record</string>
+    <string name="income_form_kind_label">Income Type</string>
+    <string name="income_form_category_label">Income Category</string>
+    <string name="income_form_add_custom_cat_chip">+ Custom</string>
+    <string name="income_form_custom_cat_input_label">New category (e.g., Delivery, Tutoring)</string>
+    <string name="income_form_custom_cat_add_btn">Add &amp; Select</string>
+    <string name="income_form_title_label">Title (Optional; defaults to category)</string>
+    <string name="income_form_title_placeholder">e.g., Main Salary, Weekend Gig, Q4 Bonus</string>
+    <string name="income_form_amount_label">Amount (NT$)</string>
+    <string name="income_form_date_label">Received Date (YYYY-MM-DD)</string>
+    <string name="income_form_date_today">Today</string>
+    <string name="income_form_date_yesterday">Yesterday</string>
+    <string name="income_form_date_month_start">1st of Month</string>
+    <string name="income_form_notes_label">Notes (Optional)</string>
+    <string name="income_form_validation_amount">Please enter an amount greater than 0</string>
+    <string name="income_form_validation_date">Please enter a valid date (YYYY-MM-DD)</string>
+
+    <string name="income_cat_manager_title">Custom Income Categories</string>
+    <string name="income_cat_manager_desc">Add, rename, or remove your own income categories alongside built-in presets (e.g., Tutoring, Delivery, Freelance).</string>
+    <string name="income_cat_input_label">New custom income category</string>
+    <string name="income_cat_empty_hint">No custom income categories yet. Enter a name above and tap Add.</string>
+    <string name="income_cat_builtin_label">Built-in Presets</string>
+    <string name="income_cat_usage_count">Used by %1$d record(s)</string>
+    <string name="income_cat_rename_cd">Rename category</string>
+    <string name="income_cat_rename_title">Rename Income Category</string>
+    <string name="income_cat_rename_desc">All existing records under \"%1$s\" will automatically update to the new name.</string>
+    <string name="income_cat_rename_input_label">New category name</string>
+    <string name="income_cat_delete_title">Delete Custom Category</string>
+    <string name="income_cat_delete_confirm_with_records">\"%1$s\" is used by %2$d income record(s). Deleting it keeps all amounts intact and reassigns those records to \"Other Income\". Continue?</string>
+    <string name="income_cat_delete_confirm_empty">Delete custom category \"%1$s\"?</string>
+
+    <string name="income_cat_err_empty">Please enter a category name</string>
+    <string name="income_cat_err_too_long">Category name must be 40 characters or fewer</string>
+    <string name="income_cat_err_builtin">This matches a built-in income category</string>
+    <string name="income_cat_err_duplicate">A custom category with this name already exists</string>
+    <string name="income_cat_err_limit">Custom category limit reached (30 max)</string>
+
+    <string name="income_saved_toast">Saved income \"%1$s\"</string>
+    <string name="income_deleted_toast">Deleted income \"%1$s\"</string>
+    <string name="income_cat_added_toast">Added income category \"%1$s\"</string>
+    <string name="income_cat_renamed_toast">Renamed category to \"%1$s\"</string>
+    <string name="income_cat_deleted_toast">Deleted income category \"%1$s\"</string>
+
+    <string name="tools_income_card_title">Multi-Source Income &amp; Categories</string>
+    <string name="tools_income_card_desc">Manage fixed salaries, part-time gigs, bonuses, and custom income categories</string>
+    <string name="sprite_budget_chip_with_bonus">Income %1$s (incl. bonus) · Burden %2$s%%</string>
+    <string name="sprite_budget_chip_fixed_plus_bonus">Fixed %1$s (+bonus) · Burden %2$s%%</string>
+    <string name="action_delete">Delete</string>
+
+    <!-- Bank-Grouped Reminder Notifications & Checklist Dialog -->
+    <string name="reminder_bank_group_title_today">%1$s · Due Today ✨</string>
+    <string name="reminder_bank_group_title_tomorrow">%1$s · Due Tomorrow</string>
+    <string name="reminder_bank_group_title_in_3_days">%1$s · Due in 3 Days</string>
+    <string name="reminder_bank_group_collapsed_multi">%1$d items · Total NT$%2$s (%3$s)</string>
+    <string name="reminder_bank_group_item_line_installment">• %1$s  NT$%2$s (%3$d left)</string>
+    <string name="reminder_bank_group_item_line_charity">• %1$s  NT$%2$s (Charity)</string>
+    <string name="reminder_bank_group_more_line">… +%1$d more, tap to view full list</string>
+    <string name="reminder_bank_group_summary_footer">%1$d items · Total NT$%2$s</string>
+    <string name="reminder_bank_unspecified">Unspecified Bank</string>
+    <string name="reminder_charity_fallback_group">Charity Donations</string>
+    <string name="reminder_item_joiner">, </string>
+    <string name="reminder_item_etc_suffix"> &amp; more</string>
+    <string name="reminder_dialog_lead_today">Due Today</string>
+    <string name="reminder_dialog_lead_tomorrow">Due Tomorrow</string>
+    <string name="reminder_dialog_lead_in_3_days">Due in 3 Days</string>
+    <string name="reminder_dialog_due_date_label">Due %1$s</string>
+    <string name="reminder_dialog_total_label">Total Due (%1$d items)</string>
+    <string name="reminder_dialog_test_preview_badge">Test Preview</string>
+    <string name="reminder_dialog_type_installment">Installment</string>
+    <string name="reminder_dialog_type_charity">Charity</string>
+    <string name="reminder_dialog_remaining_periods">%1$d periods left</string>
+    <string name="reminder_dialog_progress_periods">%1$d/%2$d left</string>
+    <string name="reminder_dialog_tap_hint">Tap any item to jump to its details</string>
+    <string name="reminder_dialog_open_bank_ledger">View Bank Ledger</string>
 </resources>
+
