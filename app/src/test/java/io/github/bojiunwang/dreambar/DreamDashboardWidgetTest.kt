@@ -404,15 +404,121 @@ class DreamDashboardWidgetTest {
             val remoteViews = DreamWidgetSpriteRenderer.buildWalkingRemoteViews(
                 context = context,
                 state = DreamWidgetSpriteState.DEFAULT,
-                sizeBucket = bucket
+                sizeBucket = bucket,
+                bubbleText = "悠閒散步中"
             )
             // 透過真正 RemoteViews.apply 驗證 XML 全部節點皆符合 Android @RemoteView 白名單
             val inflated = remoteViews.apply(context, parent)
+            val bubbleView = inflated.findViewById<android.widget.TextView>(R.id.widget_sprite_bubble_text)
+            val tapHintView = inflated.findViewById<android.widget.TextView>(R.id.widget_sprite_tap_hint)
             val flipper = inflated.findViewById<android.widget.ViewFlipper>(R.id.widget_sprite_flipper)
+            val startledLayer = inflated.findViewById<android.view.View>(R.id.widget_sprite_startled_layer)
+
+            assertNotNull("尺寸 $bucket 應包含對話氣泡 TextView", bubbleView)
+            assertEquals("悠閒散步中", bubbleView.text.toString())
+            assertEquals(
+                if (bucket == DreamWidgetSizeBucket.COMPACT_2X2) android.view.View.GONE else android.view.View.VISIBLE,
+                tapHintView.visibility
+            )
             assertNotNull("尺寸 $bucket 應包含原生 ViewFlipper", flipper)
             assertTrue("ViewFlipper 應啟用 autoStart 讓小精靈平時持續走動", flipper.isAutoStart)
             assertEquals("應包含 8 幀往返跑道畫面", 8, flipper.childCount)
+            assertEquals("平時應顯示散步 ViewFlipper", android.view.View.VISIBLE, flipper.visibility)
+            assertNotNull("尺寸 $bucket 應包含預綁定驚嚇層", startledLayer)
+            assertEquals("平時驚嚇層應為 INVISIBLE 以利零閃爍局部切換", android.view.View.INVISIBLE, startledLayer.visibility)
         }
+    }
+
+    @Test
+    fun spritePartialUpdate_reappliesStartleAndRecoveryInPlaceWithoutReinflating() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val parent = android.widget.FrameLayout(context)
+        val initialRemoteViews = DreamWidgetSpriteRenderer.buildWalkingRemoteViews(
+            context = context,
+            state = DreamWidgetSpriteState.DEFAULT,
+            sizeBucket = DreamWidgetSizeBucket.EXPANDED_4X4,
+            bubbleText = "施展圓夢星光魔法 ✦"
+        )
+        val inflated = initialRemoteViews.apply(context, parent)
+
+        // 點擊右側熱區：直接透過 partial RemoteViews.reapply 就地切換，不重建任何外部 View
+        val startlePartial = DreamWidgetSpriteRenderer.buildStartlePartialRemoteViews(
+            context = context,
+            targetZone = DreamWidgetSpriteState.ZONE_RIGHT,
+            startledBubbleText = "呀！嚇我一跳！💦"
+        )
+        startlePartial.reapply(context, inflated)
+
+        val bubbleView = inflated.findViewById<android.widget.TextView>(R.id.widget_sprite_bubble_text)
+        val flipper = inflated.findViewById<android.view.View>(R.id.widget_sprite_flipper)
+        val startledLayer = inflated.findViewById<android.view.View>(R.id.widget_sprite_startled_layer)
+        val startledLeft = inflated.findViewById<android.view.View>(R.id.widget_sprite_startled_left)
+        val startledCenter = inflated.findViewById<android.view.View>(R.id.widget_sprite_startled_center)
+        val startledRight = inflated.findViewById<android.view.View>(R.id.widget_sprite_startled_right)
+
+        assertEquals("呀！嚇我一跳！💦", bubbleView.text.toString())
+        assertEquals(android.view.View.INVISIBLE, flipper.visibility)
+        assertEquals(android.view.View.VISIBLE, startledLayer.visibility)
+        assertEquals(android.view.View.INVISIBLE, startledLeft.visibility)
+        assertEquals(android.view.View.INVISIBLE, startledCenter.visibility)
+        assertEquals(android.view.View.VISIBLE, startledRight.visibility)
+
+        // 1.5 秒後就地恢復散步
+        val recoverPartial = DreamWidgetSpriteRenderer.buildRecoverPartialRemoteViews(
+            context = context,
+            calmBubbleText = "沿著跑道繼續前進"
+        )
+        recoverPartial.reapply(context, inflated)
+
+        assertEquals("沿著跑道繼續前進", bubbleView.text.toString())
+        assertEquals(android.view.View.INVISIBLE, startledLayer.visibility)
+        assertEquals(android.view.View.VISIBLE, flipper.visibility)
+    }
+
+    @Test
+    fun spriteHighResolutionAndSizeResolver_supportCrisp4x4AndAdaptiveOptions() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val expandedPx = DreamWidgetSpriteRenderer.spriteResolutionPx(DreamWidgetSizeBucket.EXPANDED_4X4)
+        assertTrue("4×4 大尺寸小精靈解析度應至少 160px 確保清晰不模糊", expandedPx >= 160)
+
+        val strollBmp = DreamWidgetSpriteRenderer.renderSingleSpriteBitmap(
+            context = context,
+            action = WidgetSpriteAction.STROLL,
+            facingRight = true,
+            sizePx = expandedPx
+        )
+        val startledBmp = DreamWidgetSpriteRenderer.renderSingleSpriteBitmap(
+            context = context,
+            action = WidgetSpriteAction.STARTLED,
+            facingRight = true,
+            sizePx = expandedPx
+        )
+        assertEquals("散步與驚嚇小精靈應具備完全相同的正方形尺寸", strollBmp.width, startledBmp.width)
+        assertEquals("散步與驚嚇小精靈應具備完全相同的高度", strollBmp.height, startledBmp.height)
+        assertEquals(expandedPx, startledBmp.width)
+        strollBmp.recycle()
+        startledBmp.recycle()
+
+        // 驗證 SizeMode.Single 透過 AppWidgetOptions 解析 4×4 與 2×2 尺寸
+        val options4x4 = android.os.Bundle().apply {
+            putParcelableArrayList(
+                android.appwidget.AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                arrayListOf(android.util.SizeF(320f, 320f))
+            )
+        }
+        val resolved4x4 = io.github.bojiunwang.dreambar.widget.DreamWidgetSizeResolver.resolveSizeDp(context, options4x4)
+        assertNotNull(resolved4x4)
+        assertEquals(320f, resolved4x4!!.width.value, 0.1f)
+        assertEquals(320f, resolved4x4.height.value, 0.1f)
+
+        val options2x2 = android.os.Bundle().apply {
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 140)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140)
+        }
+        val resolved2x2 = io.github.bojiunwang.dreambar.widget.DreamWidgetSizeResolver.resolveSizeDp(context, options2x2)
+        assertNotNull(resolved2x2)
+        assertEquals(140f, resolved2x2!!.width.value, 0.1f)
+        assertEquals(140f, resolved2x2.height.value, 0.1f)
     }
 
     @Test

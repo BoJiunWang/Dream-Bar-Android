@@ -1,6 +1,10 @@
 package io.github.bojiunwang.dreambar.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.res.Configuration
+import android.os.Bundle
+import android.util.SizeF
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -18,6 +22,7 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
@@ -30,7 +35,6 @@ import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
-import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
@@ -64,11 +68,14 @@ import kotlin.math.roundToInt
 
 /**
  * 檔案層級：Widget / 夢想儀表板 Material You 自適應桌面小工具（Jetpack Glance 1.2）
- * 套用模式：Responsive Composition + Per-Widget Preferences State
- * 原生 API：Jetpack Glance (`GlanceAppWidget`, `SizeMode.Responsive`, `GlanceTheme`, `PreferencesGlanceStateDefinition`)
+ * 套用模式：Single-Target Adaptive Composition + Zero-Flicker Partial Update Support + Per-Widget Preferences State
+ * 原生 API：Jetpack Glance (`GlanceAppWidget`, `SizeMode.Single`, `GlanceTheme`)、Android `AppWidgetManager.getAppWidgetOptions`
  *
  * 為什麼這樣設計（Why）：
- * 1. 採用 `SizeMode.Responsive` 定義 2×2、4×2、4×4 三組斷點，一次交付三份對應佈局供系統桌面流暢縮放不閃爍。
+ * 1. 採用 `SizeMode.Single` 搭配即時解析 `AppWidgetManager.getAppWidgetOptions()`（及 `onAppWidgetOptionsChanged` 縮放更新）：
+ *    Android `AppWidgetManager.partiallyUpdateAppWidget()` 在 `SizeMode.Responsive`（多尺寸 `Map<SizeF, RemoteViews>`）
+ *    下會靜默失效；改為 `SizeMode.Single` 產出單一具體 `RemoteViews` 後，既能完整支援 2×2／4×2／4×4 自適應排版，
+ *    又能解鎖原生零閃爍局部更新，且只需傳輸當前 1 個尺寸的點陣圖，將 4×4 小精靈畫質提升至 160px！
  * 2. 全面透過 `GlanceTheme`（不寫死色碼）自動承接 Android Material You 系統動態桌布配色與深淺模式。
  * 3. 在 `provideGlance` 階段於 IO 執行緒一次性讀完本地 Room 資料，再於 `provideContent` 中依每張小工具獨立的
  *    `DreamWidgetDisplayConfig` 動態投影快照與重排畫面，確保長按重新設定或工具箱改模板時秒級生效。
@@ -77,9 +84,7 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
 
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(COMPACT_SIZE, WIDE_SIZE, EXPANDED_SIZE)
-    )
+    override val sizeMode: SizeMode = SizeMode.Single
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appContext = context.applicationContext
@@ -91,6 +96,11 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
         val dreamSpriteEnabled = appPrefs.dreamSpriteEnabled
         val includeDonations = appPrefs.includeDonationsInDashboard
         val otherCharityBankLabel = localizedContext.getString(R.string.charity_title)
+        val appWidgetId = try {
+            GlanceAppWidgetManager(appContext).getAppWidgetId(id)
+        } catch (_: Throwable) {
+            AppWidgetManager.INVALID_APPWIDGET_ID
+        }
 
         // 一次讀取當前帳號（或訪客）的 Room 資料，避免在 provideContent 中觸發任何 I/O
         val rawData = withContext(Dispatchers.IO) {
@@ -119,6 +129,22 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
             val prefs = currentState<Preferences>()
             val config = DreamWidgetStateKeys.readDisplayConfig(prefs, fallbackDefault = defaultConfig)
             val spriteState = DreamWidgetStateKeys.readSpriteState(prefs)
+            val liveSize = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                try {
+                    val options = AppWidgetManager.getInstance(appContext).getAppWidgetOptions(appWidgetId)
+                    DreamWidgetSizeResolver.resolveSizeDp(appContext, options)
+                } catch (_: Throwable) {
+                    null
+                }
+            } else {
+                null
+            }
+            val persistedSize = prefs[DreamWidgetStateKeys.WIDGET_WIDTH_DP]?.let { widthDp ->
+                prefs[DreamWidgetStateKeys.WIDGET_HEIGHT_DP]?.let { heightDp ->
+                    if (widthDp > 0 && heightDp > 0) DpSize(widthDp.dp, heightDp.dp) else null
+                }
+            }
+            val effectiveSize = liveSize ?: persistedSize ?: LocalSize.current
             val snapshot = DreamWidgetDataProvider.buildSnapshot(
                 installments = rawData.installments,
                 bankSettings = rawData.bankSettings,
@@ -134,6 +160,7 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
             GlanceTheme {
                 DreamDashboardWidgetContent(
                     context = localizedContext,
+                    widgetSize = effectiveSize,
                     snapshot = snapshot,
                     config = config,
                     dreamSpriteEnabled = dreamSpriteEnabled,
@@ -147,6 +174,47 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
         val COMPACT_SIZE = DpSize(130.dp, 130.dp)
         val WIDE_SIZE = DpSize(250.dp, 130.dp)
         val EXPANDED_SIZE = DpSize(250.dp, 250.dp)
+    }
+}
+
+/**
+ * 解析桌面小工具即時尺寸（dp）：
+ * 優先讀取 Android 12+ `OPTION_APPWIDGET_SIZES` 精確尺寸清單，並依螢幕方向退回 `MIN_WIDTH`／`MAX_HEIGHT`，
+ * 讓 `SizeMode.Single` 在 2×2／4×2／4×4 自由縮放時能精準判斷斷點。
+ */
+internal object DreamWidgetSizeResolver {
+
+    fun resolveSizeDp(context: Context, options: Bundle?): DpSize? {
+        if (options == null) return null
+        val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val sizes = options.getParcelableArrayList(
+            AppWidgetManager.OPTION_APPWIDGET_SIZES,
+            SizeF::class.java
+        )
+        if (!sizes.isNullOrEmpty()) {
+            val picked = when {
+                sizes.size == 1 -> sizes[0]
+                isLandscape -> sizes.maxBy { it.width }
+                else -> sizes.maxBy { it.height }
+            }
+            if (picked.width > 0f && picked.height > 0f) {
+                return DpSize(picked.width.dp, picked.height.dp)
+            }
+        }
+        val widthDp = if (isLandscape) {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+        } else {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        }
+        val heightDp = if (isLandscape) {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        } else {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        }
+        if (widthDp > 0 && heightDp > 0) {
+            return DpSize(widthDp.dp, heightDp.dp)
+        }
+        return null
     }
 }
 
@@ -164,14 +232,14 @@ private data class WidgetRawLedgerData(
 @Composable
 private fun DreamDashboardWidgetContent(
     context: Context,
+    widgetSize: DpSize,
     snapshot: DreamWidgetSnapshot,
     config: DreamWidgetDisplayConfig,
     dreamSpriteEnabled: Boolean,
     spriteState: DreamWidgetSpriteState
 ) {
-    val size = LocalSize.current
-    val isWide = size.width >= 230.dp
-    val isTall = size.height >= 220.dp
+    val isWide = widgetSize.width >= 230.dp
+    val isTall = widgetSize.height >= 220.dp
     val sizeBucket = when {
         isTall -> DreamWidgetSizeBucket.EXPANDED_4X4
         isWide -> DreamWidgetSizeBucket.WIDE_4X2
@@ -920,9 +988,11 @@ private fun ExpandedDashboardBody(
 }
 
 /**
- * 桌面小工具小精靈互動舞台卡片：
- * - 平時：透過系統原生 `ViewFlipper`（`AndroidRemoteViews`）持續在 5 個跑道點間來回散步、揮手、施展魔法與巡邏，零背景耗電！
- * - 被點到時：立即於點擊區域切換成「嚇一跳彈起」特寫（睜大眼＋驚嘆號＋小冷汗），1.8 秒後自動恢復散步，全程絕不開啟 App。
+ * 桌面小工具小精靈統一零閃爍互動舞台卡片：
+ * - 固定只渲染單一 `AndroidRemoteViews(widget_sprite_walk_flipper)`（內含氣泡文字、底部共享虛線跑道、
+ *   8 幀原生 `ViewFlipper` 自主散步與 3 區預綁定驚嚇層），Glance 樹結構永不切換。
+ * - 點擊左／中／右透明無波紋熱區時，由 `PokeWidgetSpriteAction` 透過 `partiallyUpdateAppWidget()`
+ *   就地切換可見度與台詞，1.5 秒後再就地恢復散步：全程不重建整張小工具、其他卡片 0 閃爍且絕不開啟 App。
  */
 @Composable
 private fun WidgetSpritePlaygroundCard(
@@ -930,10 +1000,9 @@ private fun WidgetSpritePlaygroundCard(
     spriteState: DreamWidgetSpriteState,
     snapshot: DreamWidgetSnapshot,
     sizeBucket: DreamWidgetSizeBucket,
-    onPokeSprite: Action,
+    @Suppress("UNUSED_PARAMETER") onPokeSprite: Action,
     modifier: GlanceModifier = GlanceModifier
 ) {
-    val isStartled = spriteState.action == WidgetSpriteAction.STARTLED
     val bubbleText = context.getString(spriteState.resolveBubbleRes(snapshot))
     val isCompact = sizeBucket == DreamWidgetSizeBucket.COMPACT_2X2
 
@@ -947,93 +1016,44 @@ private fun WidgetSpritePlaygroundCard(
         actionParametersOf(PokeWidgetSpriteAction.TARGET_ZONE_PARAM to DreamWidgetSpriteState.ZONE_RIGHT)
     )
 
-    // 全區域使用 bg_widget_no_ripple 消除 Glance 預設矩形點擊閃爍，讓互動回饋完全聚焦在小精靈瞬間嚇一跳的動作上
-    Column(
+    val stageRemoteViews = DreamWidgetSpriteRenderer.buildWalkingRemoteViews(
+        context = context,
+        state = spriteState,
+        sizeBucket = sizeBucket,
+        bubbleText = bubbleText
+    )
+
+    // 固定單一 AndroidRemoteViews + 三等分無波紋透明熱區：點擊與恢復全程就地更新，絕不閃爍其他區塊
+    Box(
         modifier = modifier
             .cornerRadius(16.dp)
             .background(GlanceTheme.colors.surfaceVariant)
-            .padding(horizontal = 8.dp, vertical = if (isCompact) 4.dp else 6.dp)
-            .clickable(onPokeSprite, rippleOverride = R.drawable.bg_widget_no_ripple),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 8.dp, vertical = if (isCompact) 4.dp else 6.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = bubbleText,
-                style = TextStyle(
-                    color = GlanceTheme.colors.primary,
-                    fontSize = if (isCompact) 10.sp else 11.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                maxLines = 1,
-                modifier = GlanceModifier.defaultWeight()
-            )
-            if (!isCompact) {
-                Spacer(modifier = GlanceModifier.width(4.dp))
-                Text(
-                    text = context.getString(R.string.widget_sprite_tap_hint),
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 9.sp
-                    ),
-                    maxLines = 1
-                )
-            }
-        }
-        Spacer(modifier = GlanceModifier.height(2.dp))
-        // 以 FrameLayout (Box) 疊加三等分無波紋透明點擊區：平時自動走動，點左／中／右立即在該側嚇一跳，不出現矩形色塊且不開啟 App
-        Box(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .defaultWeight(),
-            contentAlignment = Alignment.Center
-        ) {
-            if (isStartled) {
-                val startledBitmap = DreamWidgetSpriteRenderer.renderPlaygroundBitmap(
-                    context = context,
-                    state = spriteState,
-                    sizeBucket = sizeBucket
-                )
-                Image(
-                    provider = ImageProvider(startledBitmap),
-                    contentDescription = context.getString(R.string.widget_sprite_playground_cd),
-                    contentScale = ContentScale.Fit,
-                    modifier = GlanceModifier.fillMaxSize()
-                )
-            } else {
-                val walkRemoteViews = DreamWidgetSpriteRenderer.buildWalkingRemoteViews(
-                    context = context,
-                    state = spriteState,
-                    sizeBucket = sizeBucket
-                )
-                AndroidRemoteViews(
-                    remoteViews = walkRemoteViews,
-                    modifier = GlanceModifier.fillMaxSize()
-                )
-            }
-            Row(modifier = GlanceModifier.fillMaxSize()) {
-                Box(
-                    modifier = GlanceModifier
-                        .defaultWeight()
-                        .fillMaxHeight()
-                        .clickable(tapLeftAction, rippleOverride = R.drawable.bg_widget_no_ripple)
-                ) {}
-                Box(
-                    modifier = GlanceModifier
-                        .defaultWeight()
-                        .fillMaxHeight()
-                        .clickable(tapCenterAction, rippleOverride = R.drawable.bg_widget_no_ripple)
-                ) {}
-                Box(
-                    modifier = GlanceModifier
-                        .defaultWeight()
-                        .fillMaxHeight()
-                        .clickable(tapRightAction, rippleOverride = R.drawable.bg_widget_no_ripple)
-                ) {}
-            }
+        AndroidRemoteViews(
+            remoteViews = stageRemoteViews,
+            modifier = GlanceModifier.fillMaxSize()
+        )
+        Row(modifier = GlanceModifier.fillMaxSize()) {
+            Box(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .fillMaxHeight()
+                    .clickable(tapLeftAction, rippleOverride = R.drawable.bg_widget_no_ripple)
+            ) {}
+            Box(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .fillMaxHeight()
+                    .clickable(tapCenterAction, rippleOverride = R.drawable.bg_widget_no_ripple)
+            ) {}
+            Box(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .fillMaxHeight()
+                    .clickable(tapRightAction, rippleOverride = R.drawable.bg_widget_no_ripple)
+            ) {}
         }
     }
 }

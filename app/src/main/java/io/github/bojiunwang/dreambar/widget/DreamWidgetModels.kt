@@ -107,6 +107,8 @@ object DreamWidgetStateKeys {
     val SPRITE_LANE_INDEX = intPreferencesKey("dream_widget_sprite_lane_index")
     val SPRITE_FACING_RIGHT = booleanPreferencesKey("dream_widget_sprite_facing_right")
     val SPRITE_POKE_COUNT = intPreferencesKey("dream_widget_sprite_poke_count")
+    val WIDGET_WIDTH_DP = intPreferencesKey("dream_widget_width_dp")
+    val WIDGET_HEIGHT_DP = intPreferencesKey("dream_widget_height_dp")
 
     fun readDisplayConfig(
         prefs: Preferences,

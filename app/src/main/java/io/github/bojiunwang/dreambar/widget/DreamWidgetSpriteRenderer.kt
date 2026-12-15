@@ -11,6 +11,8 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import io.github.bojiunwang.dreambar.R
@@ -71,67 +73,198 @@ object DreamWidgetSpriteRenderer {
     }
 
     /**
-     * 建構可在系統桌面持續自主來回走動的原生 `ViewFlipper` RemoteViews（每 900ms 自動推進 1 幀，零背景耗電）：
-     * - 8 幀完整往返 5 個跑道位置（0→1→2→3→4→3→2→1），行進途中穿插揮手、星光魔法棒、城堡巡邏與跳躍打氣。
-     * - 單幀點陣圖尺寸嚴格控制在 64–84px 正方形（三組自適應尺寸總計約 510KB，遠低於 Binder 1MB 上限）。
+     * 依小工具尺寸分級決定正方形小精靈貼圖解析度：
+     * 搭配 `SizeMode.Single`（僅傳送當前 1 個尺寸）與重複影格 Bitmap 參考去重（單張小工具最多 7 張獨立 Bitmap），
+     * 可將 4×4 大尺寸解析度從 84px 提升至 160px（約 700KB，遠低於 Binder 1MB 上限），像素量提升 3.6 倍、徹底消除模糊！
+     */
+    internal fun spriteResolutionPx(sizeBucket: DreamWidgetSizeBucket): Int = when (sizeBucket) {
+        DreamWidgetSizeBucket.COMPACT_2X2 -> 112
+        DreamWidgetSizeBucket.WIDE_4X2 -> 128
+        DreamWidgetSizeBucket.EXPANDED_4X4 -> 160
+    }
+
+    /**
+     * 建構統一互動舞台 RemoteViews（頂部氣泡＋底部共享虛線跑道＋8 幀原生 `ViewFlipper` 散步＋3 區預綁定驚嚇層）：
+     * - 平時由系統桌面每 900ms 自動輪播 8 幀往返散步，零背景耗電。
+     * - 預先將高解析驚嚇 Bitmap 綁定至 `widget_sprite_startled_left/center/right`（共用同一份 Bitmap 參考不佔額外 Binder 體積），
+     *   讓使用者點擊或 1.5 秒恢復時可透過 `partiallyUpdateAppWidget` 就地切換可見度與台詞，達成 0 Bitmap 傳輸與 0 閃爍！
      */
     fun buildWalkingRemoteViews(
         context: Context,
         state: DreamWidgetSpriteState,
-        sizeBucket: DreamWidgetSizeBucket
+        sizeBucket: DreamWidgetSizeBucket,
+        bubbleText: String? = null
     ): RemoteViews {
-        val spritePx = when (sizeBucket) {
-            DreamWidgetSizeBucket.COMPACT_2X2 -> 64
-            DreamWidgetSizeBucket.WIDE_4X2 -> 72
-            DreamWidgetSizeBucket.EXPANDED_4X4 -> 84
-        }
+        val spritePx = spriteResolutionPx(sizeBucket)
         val altCycle = state.pokeCount % 2 == 1
-        val frameIds = intArrayOf(
-            R.id.widget_sprite_frame_0,
-            R.id.widget_sprite_frame_1,
-            R.id.widget_sprite_frame_2,
-            R.id.widget_sprite_frame_3,
-            R.id.widget_sprite_frame_4,
-            R.id.widget_sprite_frame_5,
-            R.id.widget_sprite_frame_6,
-            R.id.widget_sprite_frame_7
-        )
-        // 8 幀往返腳本：(動作, 面向右, 步行微跳係數)
-        val script = listOf(
-            Triple(WidgetSpriteAction.STROLL, true, 0.02f),
-            Triple(WidgetSpriteAction.STROLL, true, 0.08f),
-            Triple(if (altCycle) WidgetSpriteAction.HOP_CHEER else WidgetSpriteAction.PEEK_WAVE, true, 0.12f),
-            Triple(if (altCycle) WidgetSpriteAction.STROLL else WidgetSpriteAction.MAGIC_WAND, true, 0.06f),
-            Triple(WidgetSpriteAction.CASTLE_PATROL, true, 0.04f),
-            Triple(WidgetSpriteAction.STROLL, false, 0.08f),
-            Triple(if (altCycle) WidgetSpriteAction.MAGIC_WAND else WidgetSpriteAction.HOP_CHEER, false, 0.12f),
-            Triple(WidgetSpriteAction.STROLL, false, 0.02f)
-        )
         val palette = resolvePalette(context)
-        val views = RemoteViews(context.packageName, R.layout.widget_sprite_walk_flipper)
-        for (i in frameIds.indices) {
-            val (action, facingRight, liftRatio) = script[i]
-            val frameBmp = renderSingleSpriteBitmap(
+
+        // 重複動作共用同一份 Bitmap 實例（Android RemoteViews.BitmapCache 會依物件參考自動去重），
+        // 整組 8 幀散步 + 3 區驚嚇最多僅佔 7 張獨立 Bitmap，兼顧 160px 銳利畫質與 Binder 1MB 安全邊界
+        val strollRight = renderSingleSpriteBitmap(
+            palette = palette,
+            action = WidgetSpriteAction.STROLL,
+            facingRight = true,
+            stepLiftRatio = 0.05f,
+            sizePx = spritePx
+        )
+        val centerRight = renderSingleSpriteBitmap(
+            palette = palette,
+            action = if (altCycle) WidgetSpriteAction.HOP_CHEER else WidgetSpriteAction.PEEK_WAVE,
+            facingRight = true,
+            stepLiftRatio = 0.10f,
+            sizePx = spritePx
+        )
+        val rightMid = if (altCycle) {
+            strollRight
+        } else {
+            renderSingleSpriteBitmap(
                 palette = palette,
-                action = action,
-                facingRight = facingRight,
-                stepLiftRatio = liftRatio,
+                action = WidgetSpriteAction.MAGIC_WAND,
+                facingRight = true,
+                stepLiftRatio = 0.05f,
                 sizePx = spritePx
             )
-            views.setImageViewBitmap(frameIds[i], frameBmp)
         }
+        val patrolRight = renderSingleSpriteBitmap(
+            palette = palette,
+            action = WidgetSpriteAction.CASTLE_PATROL,
+            facingRight = true,
+            stepLiftRatio = 0.04f,
+            sizePx = spritePx
+        )
+        val strollLeft = renderSingleSpriteBitmap(
+            palette = palette,
+            action = WidgetSpriteAction.STROLL,
+            facingRight = false,
+            stepLiftRatio = 0.05f,
+            sizePx = spritePx
+        )
+        val centerLeft = renderSingleSpriteBitmap(
+            palette = palette,
+            action = if (altCycle) WidgetSpriteAction.MAGIC_WAND else WidgetSpriteAction.HOP_CHEER,
+            facingRight = false,
+            stepLiftRatio = 0.10f,
+            sizePx = spritePx
+        )
+        val startledSprite = renderSingleSpriteBitmap(
+            palette = palette,
+            action = WidgetSpriteAction.STARTLED,
+            facingRight = true,
+            stepLiftRatio = 0f,
+            sizePx = spritePx
+        )
+
+        val views = RemoteViews(context.packageName, R.layout.widget_sprite_walk_flipper)
+        val resolvedBubble = bubbleText ?: context.getString(state.action.bubbleRes)
+        val isCompact = sizeBucket == DreamWidgetSizeBucket.COMPACT_2X2
+        views.setTextViewText(R.id.widget_sprite_bubble_text, resolvedBubble)
+        views.setTextViewTextSize(
+            R.id.widget_sprite_bubble_text,
+            TypedValue.COMPLEX_UNIT_SP,
+            if (isCompact) 10f else 11f
+        )
+        views.setViewVisibility(
+            R.id.widget_sprite_tap_hint,
+            if (isCompact) View.GONE else View.VISIBLE
+        )
+
+        views.setImageViewBitmap(R.id.widget_sprite_frame_0, strollRight)
+        views.setImageViewBitmap(R.id.widget_sprite_frame_1, strollRight)
+        views.setImageViewBitmap(R.id.widget_sprite_frame_2, centerRight)
+        views.setImageViewBitmap(R.id.widget_sprite_frame_3, rightMid)
+        views.setImageViewBitmap(R.id.widget_sprite_frame_4, patrolRight)
+        views.setImageViewBitmap(R.id.widget_sprite_frame_5, strollLeft)
+        views.setImageViewBitmap(R.id.widget_sprite_frame_6, centerLeft)
+        views.setImageViewBitmap(R.id.widget_sprite_frame_7, strollLeft)
+
+        // 三區驚嚇槽位預先綁定與散步同尺寸的高解析驚嚇圖，確保點擊切換比例完全一致
+        views.setImageViewBitmap(R.id.widget_sprite_startled_left, startledSprite)
+        views.setImageViewBitmap(R.id.widget_sprite_startled_center, startledSprite)
+        views.setImageViewBitmap(R.id.widget_sprite_startled_right, startledSprite)
+
+        val isStartled = state.action == WidgetSpriteAction.STARTLED
+        val activeZone = state.currentZone()
+        views.setViewVisibility(
+            R.id.widget_sprite_flipper,
+            if (isStartled) View.INVISIBLE else View.VISIBLE
+        )
+        views.setViewVisibility(
+            R.id.widget_sprite_startled_layer,
+            if (isStartled) View.VISIBLE else View.INVISIBLE
+        )
+        views.setViewVisibility(
+            R.id.widget_sprite_startled_left,
+            if (isStartled && activeZone == DreamWidgetSpriteState.ZONE_LEFT) View.VISIBLE else View.INVISIBLE
+        )
+        views.setViewVisibility(
+            R.id.widget_sprite_startled_center,
+            if (isStartled && activeZone == DreamWidgetSpriteState.ZONE_CENTER) View.VISIBLE else View.INVISIBLE
+        )
+        views.setViewVisibility(
+            R.id.widget_sprite_startled_right,
+            if (isStartled && activeZone == DreamWidgetSpriteState.ZONE_RIGHT) View.VISIBLE else View.INVISIBLE
+        )
         return views
     }
 
     /**
-     * 繪製緊湊正方形單隻小精靈（含腳底柔和陰影與動作小道具），供 `ViewFlipper` 8 幀自主散步使用。
+     * 建構「點擊驚嚇」局部更新 RemoteViews（零 Bitmap、僅更新氣泡文字與舞台可見度）：
+     * 搭配 `AppWidgetManager.partiallyUpdateAppWidget()` 就地反應，絕不重建整張小工具、其他卡片 0 閃爍。
+     */
+    fun buildStartlePartialRemoteViews(
+        context: Context,
+        targetZone: Int?,
+        startledBubbleText: String
+    ): RemoteViews {
+        val safeZone = (targetZone ?: DreamWidgetSpriteState.ZONE_CENTER)
+            .coerceIn(DreamWidgetSpriteState.ZONE_LEFT, DreamWidgetSpriteState.ZONE_RIGHT)
+        return RemoteViews(context.packageName, R.layout.widget_sprite_walk_flipper).apply {
+            setTextViewText(R.id.widget_sprite_bubble_text, startledBubbleText)
+            setViewVisibility(R.id.widget_sprite_flipper, View.INVISIBLE)
+            setViewVisibility(R.id.widget_sprite_startled_layer, View.VISIBLE)
+            setViewVisibility(
+                R.id.widget_sprite_startled_left,
+                if (safeZone == DreamWidgetSpriteState.ZONE_LEFT) View.VISIBLE else View.INVISIBLE
+            )
+            setViewVisibility(
+                R.id.widget_sprite_startled_center,
+                if (safeZone == DreamWidgetSpriteState.ZONE_CENTER) View.VISIBLE else View.INVISIBLE
+            )
+            setViewVisibility(
+                R.id.widget_sprite_startled_right,
+                if (safeZone == DreamWidgetSpriteState.ZONE_RIGHT) View.VISIBLE else View.INVISIBLE
+            )
+        }
+    }
+
+    /**
+     * 建構「1.5 秒後自動恢復散步」局部更新 RemoteViews（零 Bitmap、就地切回 ViewFlipper 並更新日常台詞）。
+     */
+    fun buildRecoverPartialRemoteViews(
+        context: Context,
+        calmBubbleText: String
+    ): RemoteViews {
+        return RemoteViews(context.packageName, R.layout.widget_sprite_walk_flipper).apply {
+            setTextViewText(R.id.widget_sprite_bubble_text, calmBubbleText)
+            setViewVisibility(R.id.widget_sprite_startled_layer, View.INVISIBLE)
+            setViewVisibility(R.id.widget_sprite_startled_left, View.INVISIBLE)
+            setViewVisibility(R.id.widget_sprite_startled_center, View.INVISIBLE)
+            setViewVisibility(R.id.widget_sprite_startled_right, View.INVISIBLE)
+            setViewVisibility(R.id.widget_sprite_flipper, View.VISIBLE)
+        }
+    }
+
+    /**
+     * 繪製高解析正方形單隻小精靈（含腳底柔和陰影、驚嚇／散步動作與小道具），
+     * 供統一舞台中的 8 幀自主散步與 3 區驚嚇特寫共用，確保所有動作視覺比例完全一致。
      */
     internal fun renderSingleSpriteBitmap(
         context: Context,
         action: WidgetSpriteAction,
         facingRight: Boolean,
         stepLiftRatio: Float = 0f,
-        sizePx: Int = 72
+        sizePx: Int = 128
     ): Bitmap = renderSingleSpriteBitmap(
         palette = resolvePalette(context),
         action = action,
@@ -147,23 +280,33 @@ object DreamWidgetSpriteRenderer {
         stepLiftRatio: Float,
         sizePx: Int
     ): Bitmap {
-        val safeSize = sizePx.coerceIn(48, 128)
+        val safeSize = sizePx.coerceIn(48, 200)
         val bitmap = Bitmap.createBitmap(safeSize, safeSize, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val unit = safeSize * 0.72f
-        val groundY = safeSize * 0.88f
+        val unit = safeSize * 0.74f
+        val groundY = safeSize * 0.91f
         val cx = safeSize * 0.50f
         val extraHop = when (action) {
-            WidgetSpriteAction.HOP_CHEER -> unit * 0.11f
-            WidgetSpriteAction.MAGIC_WAND -> unit * 0.05f
+            WidgetSpriteAction.STARTLED -> unit * 0.10f
+            WidgetSpriteAction.HOP_CHEER -> unit * 0.09f
+            WidgetSpriteAction.MAGIC_WAND -> unit * 0.04f
             else -> 0f
         }
         val cy = groundY - unit * 0.36f - unit * stepLiftRatio - extraHop
 
-        // 地面柔和倒影（步伐抬起時影略微縮小，更有輕盈小跳步感）
-        val shadowScale = (1f - stepLiftRatio * 2.2f).coerceIn(0.62f, 1f)
+        // 地面柔和倒影（貼齊底部虛線跑道，驚嚇或跳起時影子縮小淡化呈現自然離地彈跳感）
+        val shadowScale = when {
+            action == WidgetSpriteAction.STARTLED -> 0.56f
+            action == WidgetSpriteAction.HOP_CHEER -> 0.72f
+            else -> (1f - stepLiftRatio * 2.2f).coerceIn(0.64f, 1f)
+        }
+        val shadowAlpha = when {
+            action == WidgetSpriteAction.STARTLED -> 24
+            stepLiftRatio > 0.07f -> 28
+            else -> 42
+        }
         val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(palette.primary, if (stepLiftRatio > 0.07f) 28 else 42)
+            color = withAlpha(palette.primary, shadowAlpha)
         }
         canvas.drawOval(
             RectF(
@@ -177,13 +320,17 @@ object DreamWidgetSpriteRenderer {
 
         canvas.save()
         val tiltDeg = when (action) {
+            WidgetSpriteAction.STARTLED -> if (facingRight) -8f else 8f
             WidgetSpriteAction.PEEK_WAVE -> if (facingRight) 8f else -8f
-            WidgetSpriteAction.STROLL -> if (facingRight) (4f + stepLiftRatio * 45f) else -(4f + stepLiftRatio * 45f)
+            WidgetSpriteAction.STROLL -> if (facingRight) (4f + stepLiftRatio * 40f) else -(4f + stepLiftRatio * 40f)
             WidgetSpriteAction.CASTLE_PATROL -> if (facingRight) 5f else -5f
             WidgetSpriteAction.HOP_CHEER -> if (facingRight) -5f else 5f
             else -> 0f
         }
         canvas.rotate(tiltDeg, cx, cy)
+        if (action == WidgetSpriteAction.STARTLED) {
+            canvas.scale(0.96f, 1.05f, cx, cy)
+        }
         if (!facingRight) {
             canvas.scale(-1f, 1f, cx, cy)
         }
@@ -195,7 +342,7 @@ object DreamWidgetSpriteRenderer {
             laneIndex = 2,
             facingRight = facingRight
         )
-        drawActionProps(canvas, cx, cy, unit * 0.85f, tempState, palette)
+        drawActionProps(canvas, cx, cy, unit * 0.78f, tempState, palette)
         return bitmap
     }
 
