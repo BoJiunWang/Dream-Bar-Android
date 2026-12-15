@@ -2,6 +2,7 @@ package io.github.bojiunwang.dreambar.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.os.Bundle
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
@@ -13,6 +14,8 @@ import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
+import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.core.LocaleHelper
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 檔案層級：Widget / 桌面小工具 Receiver、即時刷新 ActionCallback 與更新門面
@@ -39,6 +43,43 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class DreamDashboardWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = DreamDashboardGlanceWidget()
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        // SizeMode.Single 下使用者在桌面縮放小工具（2×2 ↔ 4×2 ↔ 4×4）時，將新尺寸寫入 Preferences 並立即重算版面與高解析小精靈
+        // 注意：super.onAppWidgetOptionsChanged 已由 GlanceAppWidgetReceiver 呼叫 goAsync()，此處不可重複呼叫以免拋出例外
+        val appContext = context.applicationContext
+        val resolvedSize = DreamWidgetSizeResolver.resolveSizeDp(appContext, newOptions)
+        resizeScope.launch {
+            try {
+                val glanceId = GlanceAppWidgetManager(appContext).getGlanceIdBy(appWidgetId)
+                SpriteStartleRecoveryScheduler.cancel(glanceId)
+                updateAppWidgetState(appContext, PreferencesGlanceStateDefinition, glanceId) { prefs ->
+                    prefs.toMutablePreferences().apply {
+                        if (resolvedSize != null) {
+                            this[DreamWidgetStateKeys.WIDGET_WIDTH_DP] = resolvedSize.width.value.toInt()
+                            this[DreamWidgetStateKeys.WIDGET_HEIGHT_DP] = resolvedSize.height.value.toInt()
+                        }
+                        this[DreamWidgetStateKeys.REFRESH_REVISION] = System.currentTimeMillis()
+                    }
+                }
+                DreamDashboardGlanceWidget().update(appContext, glanceId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // 略過尚未就緒的 widgetId
+            }
+        }
+    }
+
+    companion object {
+        private val resizeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
 }
 
 /**
@@ -116,10 +157,11 @@ class RefreshDreamWidgetAction : ActionCallback {
 }
 
 /**
- * 桌面小工具小精靈舞台點擊互動動作：
- * 1. 僅在桌面上即時更新小精靈狀態（絕不打開 App），點擊瞬間觸發「被點到的驚嚇感」（彈起＋驚嘆號＋冷汗）！
- * 2. 絕不在 `onAction()` 內 `delay()` 阻塞 Glance 動作佇列：更新完成即立刻返回，讓連續點擊每次都能即時反應；
- *    並交由 `SpriteStartleRecoveryScheduler` 於最後一次點擊 1.5 秒後平滑切回 8 幀自主散步巡邏模式。
+ * 桌面小工具小精靈舞台點擊互動動作（零閃爍原地局部更新版）：
+ * 1. 透過 `AppWidgetManager.partiallyUpdateAppWidget()` 僅就地切換 `widget_sprite_walk_flipper` 內部的
+ *    氣泡文字與驚嚇層可見度（0 張 Bitmap、不觸發 Glance 重建與整張小工具重繪），徹底消除點擊時其他卡片閃爍！
+ * 2. 絕不在 `onAction()` 內 `delay()` 阻塞 Glance 動作佇列：更新完成即立刻返回，連續點擊每次皆毫秒級反應，
+ *    並由 `SpriteStartleRecoveryScheduler` 於最後一次點擊 1.5 秒後同樣以 `partiallyUpdateAppWidget()` 無閃爍恢復散步。
  */
 class PokeWidgetSpriteAction : ActionCallback {
     override suspend fun onAction(
@@ -133,6 +175,47 @@ class PokeWidgetSpriteAction : ActionCallback {
             // 立刻取消先前的恢復計時，避免舊的恢復任務蓋掉剛剛的新點擊
             SpriteStartleRecoveryScheduler.cancel(glanceId)
 
+            val savedLanguage = LocaleHelper.getSavedLanguage(appContext)
+            val localizedContext = LocaleHelper.wrapContext(appContext, savedLanguage)
+            val appWidgetId = try {
+                GlanceAppWidgetManager(appContext).getAppWidgetId(glanceId)
+            } catch (_: Throwable) {
+                AppWidgetManager.INVALID_APPWIDGET_ID
+            }
+
+            if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                val appWidgetManager = AppWidgetManager.getInstance(appContext)
+                val startledBubble = localizedContext.getString(R.string.widget_sprite_bubble_startled)
+                val startlePartial = DreamWidgetSpriteRenderer.buildStartlePartialRemoteViews(
+                    context = localizedContext,
+                    targetZone = targetZone,
+                    startledBubbleText = startledBubble
+                )
+                appWidgetManager.partiallyUpdateAppWidget(appWidgetId, startlePartial)
+
+                val tapCount = calmCycleCounters
+                    .computeIfAbsent(appWidgetId) { AtomicInteger(0) }
+                    .incrementAndGet()
+
+                // 非阻塞背景排程：最後一次點擊經過 1.5 秒後若無新互動，同樣以零閃爍局部更新恢復自主散步
+                SpriteStartleRecoveryScheduler.schedule(
+                    key = glanceId,
+                    delayMs = STARTLE_RECOVERY_DELAY_MS
+                ) {
+                    val freshLang = LocaleHelper.getSavedLanguage(appContext)
+                    val freshLocalized = LocaleHelper.wrapContext(appContext, freshLang)
+                    val calmAction = WidgetSpriteAction.autonomousFromIndex(tapCount)
+                    val calmBubble = freshLocalized.getString(calmAction.bubbleRes)
+                    val recoverPartial = DreamWidgetSpriteRenderer.buildRecoverPartialRemoteViews(
+                        context = freshLocalized,
+                        calmBubbleText = calmBubble
+                    )
+                    appWidgetManager.partiallyUpdateAppWidget(appWidgetId, recoverPartial)
+                }
+                return
+            }
+
+            // 備援路徑（僅當 glanceId 尚未對應實體 appWidgetId 時使用）
             var startledPokeCount = -1
             updateAppWidgetState(appContext, PreferencesGlanceStateDefinition, glanceId) { prefs ->
                 val current = DreamWidgetStateKeys.readSpriteState(prefs)
@@ -142,10 +225,8 @@ class PokeWidgetSpriteAction : ActionCallback {
                     DreamWidgetStateKeys.writeSpriteState(this, startled)
                 }
             }
-            val widget = DreamDashboardGlanceWidget()
-            widget.update(appContext, glanceId)
+            DreamDashboardGlanceWidget().update(appContext, glanceId)
 
-            // 非阻塞背景排程：最後一次點擊經過 1.5 秒後若無新互動，再自動恢復自主散步
             val capturedCount = startledPokeCount
             SpriteStartleRecoveryScheduler.schedule(
                 key = glanceId,
@@ -177,6 +258,7 @@ class PokeWidgetSpriteAction : ActionCallback {
     companion object {
         val TARGET_ZONE_PARAM: ActionParameters.Key<Int> = ActionParameters.Key("sprite_target_zone")
         private const val STARTLE_RECOVERY_DELAY_MS = 1_500L
+        private val calmCycleCounters = ConcurrentHashMap<Int, AtomicInteger>()
     }
 }
 

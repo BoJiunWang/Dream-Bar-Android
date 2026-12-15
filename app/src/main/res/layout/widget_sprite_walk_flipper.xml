@@ -1,247 +1,357 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  桌面小工具小精靈自主走動舞台（純 @RemoteView 原生 ViewFlipper）：
-  不耗背景電量、不依賴 WorkManager，由系統桌面原生每 900ms 自動輪播 8 幀，
-  讓圓夢小精靈平時就會沿著 5 個跑道點（0→1→2→3→4→3→2→1）自在來回散步、揮手、施展魔法與舉旗巡邏！
-  注意：所有節點嚴格僅使用 Android @RemoteView 白名單元件（FrameLayout / ViewFlipper / LinearLayout / ImageView）。
+  桌面小工具圓夢小精靈「零閃爍統一互動舞台」（純 @RemoteView 白名單佈局）：
+  1. 頂部對話氣泡（widget_sprite_bubble_text）＋互動提示（widget_sprite_tap_hint）與下方舞台整合在同一份
+     RemoteViews 中，搭配 SizeMode.Single 讓點擊驚嚇與 1.5 秒自動恢復完全透過
+     AppWidgetManager.partiallyUpdateAppWidget() 就地切換文字與可見度（0 張 Bitmap、0 閃爍）。
+  2. 行走 8 幀（widget_sprite_flipper）與點擊驚嚇 3 區（widget_sprite_startled_layer）共用同一條底部
+     星光虛線跑道（widget_sprite_track_bg）、相同的 weightSum="6.6" / layout_weight="2.2" 比例與
+     layout_gravity="bottom" + adjustViewBounds="true" 底部貼齊規則，徹底消除「切換時尺寸縮小、
+     跑道位移至中間、大尺寸小精靈懸浮半空」等落差。
+  注意：所有節點嚴格僅使用 Android @RemoteView 白名單元件（LinearLayout / FrameLayout / ViewFlipper / ImageView / TextView）。
 -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:orientation="vertical">
 
-    <!-- 底部柔和星光虛線跑道 -->
-    <ImageView
-        android:id="@+id/widget_sprite_track_bg"
+    <!-- 頂部小精靈對話列：就地更新台詞絕不重繪卡片其他元件 -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_gravity="bottom"
-        android:layout_marginBottom="4dp"
-        android:contentDescription="@null"
-        android:scaleType="fitXY"
-        android:src="@drawable/bg_widget_sprite_track" />
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <!-- 原生自動輪播：8 幀完整往返跑道動畫（左→中→右→中→左） -->
-    <ViewFlipper
-        android:id="@+id/widget_sprite_flipper"
+        <TextView
+            android:id="@+id/widget_sprite_bubble_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:textColor="@color/splash_icon_primary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_sprite_tap_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:alpha="0.68"
+            android:maxLines="1"
+            android:paddingStart="4dp"
+            android:singleLine="true"
+            android:text="@string/widget_sprite_tap_hint"
+            android:textColor="@color/splash_icon_primary"
+            android:textSize="9sp" />
+    </LinearLayout>
+
+    <!-- 統一互動舞台容器：跑道、自主散步層與驚嚇特寫層完美重疊、共用同一條地面基準線 -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:autoStart="true"
-        android:flipInterval="900">
+        android:layout_height="0dp"
+        android:layout_marginTop="2dp"
+        android:layout_weight="1">
 
-        <!-- Frame 0：Lane 0（最左）向右起步散步 -->
+        <!-- 底部柔和星光虛線跑道（散步與驚嚇共用，絕不跳動位移） -->
+        <ImageView
+            android:id="@+id/widget_sprite_track_bg"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_gravity="bottom"
+            android:layout_marginBottom="4dp"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/bg_widget_sprite_track" />
+
+        <!-- 原生自動輪播：8 幀完整往返跑道動畫（左→中→右→中→左，零背景耗電） -->
+        <ViewFlipper
+            android:id="@+id/widget_sprite_flipper"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:autoStart="true"
+            android:flipInterval="900">
+
+            <!-- Frame 0：Lane 0（最左）向右起步散步 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:weightSum="6.6">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="0.2" />
+
+                <ImageView
+                    android:id="@+id/widget_sprite_frame_0"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_weight="2.2"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="4.2" />
+            </LinearLayout>
+
+            <!-- Frame 1：Lane 1（中左）向右輕快小步 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:weightSum="6.6">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1.2" />
+
+                <ImageView
+                    android:id="@+id/widget_sprite_frame_1"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_weight="2.2"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="3.2" />
+            </LinearLayout>
+
+            <!-- Frame 2：Lane 2（中央）停下來揮手或跳躍打氣 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:weightSum="6.6">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="2.2" />
+
+                <ImageView
+                    android:id="@+id/widget_sprite_frame_2"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_weight="2.2"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="2.2" />
+            </LinearLayout>
+
+            <!-- Frame 3：Lane 3（中右）揮魔法棒往右走 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:weightSum="6.6">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="3.2" />
+
+                <ImageView
+                    android:id="@+id/widget_sprite_frame_3"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_weight="2.2"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1.2" />
+            </LinearLayout>
+
+            <!-- Frame 4：Lane 4（最右）舉城堡小旗巡邏到達折返點 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:weightSum="6.6">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="4.2" />
+
+                <ImageView
+                    android:id="@+id/widget_sprite_frame_4"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_weight="2.2"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="0.2" />
+            </LinearLayout>
+
+            <!-- Frame 5：Lane 3（中右）轉身向左散步返航 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:weightSum="6.6">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="3.2" />
+
+                <ImageView
+                    android:id="@+id/widget_sprite_frame_5"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_weight="2.2"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1.2" />
+            </LinearLayout>
+
+            <!-- Frame 6：Lane 2（中央）向左途中小動作互動 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:weightSum="6.6">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="2.2" />
+
+                <ImageView
+                    android:id="@+id/widget_sprite_frame_6"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_weight="2.2"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="2.2" />
+            </LinearLayout>
+
+            <!-- Frame 7：Lane 1（中左）向左輕快回到起點 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="bottom"
+                android:orientation="horizontal"
+                android:weightSum="6.6">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1.2" />
+
+                <ImageView
+                    android:id="@+id/widget_sprite_frame_7"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:layout_weight="2.2"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="3.2" />
+            </LinearLayout>
+        </ViewFlipper>
+
+        <!--
+          點擊驚嚇特寫層（預綁定與散步完全同比例的高解析驚嚇 Bitmap，預設 INVISIBLE）：
+          與上方三等分點擊熱區（左／中／右）完全對齊，點擊瞬間透過 partiallyUpdateAppWidget
+          僅切換 visibility 與上方氣泡文字，不傳 Bitmap、不觸發 Glance 重建、零閃爍！
+        -->
         <LinearLayout
+            android:id="@+id/widget_sprite_startled_layer"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="bottom"
             android:orientation="horizontal"
+            android:visibility="invisible"
             android:weightSum="6.6">
 
-            <FrameLayout
+            <ImageView
+                android:id="@+id/widget_sprite_startled_left"
                 android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="0.2" />
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:layout_weight="2.2"
+                android:adjustViewBounds="true"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter"
+                android:visibility="invisible" />
 
             <ImageView
-                android:id="@+id/widget_sprite_frame_0"
+                android:id="@+id/widget_sprite_startled_center"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
                 android:layout_weight="2.2"
+                android:adjustViewBounds="true"
                 android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="4.2" />
-        </LinearLayout>
-
-        <!-- Frame 1：Lane 1（中左）向右輕快小步 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="bottom"
-            android:orientation="horizontal"
-            android:weightSum="6.6">
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1.2" />
+                android:scaleType="fitCenter"
+                android:visibility="invisible" />
 
             <ImageView
-                android:id="@+id/widget_sprite_frame_1"
+                android:id="@+id/widget_sprite_startled_right"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
                 android:layout_weight="2.2"
+                android:adjustViewBounds="true"
                 android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="3.2" />
+                android:scaleType="fitCenter"
+                android:visibility="invisible" />
         </LinearLayout>
-
-        <!-- Frame 2：Lane 2（中央）停下來揮手或跳躍打氣 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="bottom"
-            android:orientation="horizontal"
-            android:weightSum="6.6">
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="2.2" />
-
-            <ImageView
-                android:id="@+id/widget_sprite_frame_2"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="2.2"
-                android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="2.2" />
-        </LinearLayout>
-
-        <!-- Frame 3：Lane 3（中右）揮魔法棒往右走 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="bottom"
-            android:orientation="horizontal"
-            android:weightSum="6.6">
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="3.2" />
-
-            <ImageView
-                android:id="@+id/widget_sprite_frame_3"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="2.2"
-                android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1.2" />
-        </LinearLayout>
-
-        <!-- Frame 4：Lane 4（最右）舉城堡小旗巡邏到達折返點 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="bottom"
-            android:orientation="horizontal"
-            android:weightSum="6.6">
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="4.2" />
-
-            <ImageView
-                android:id="@+id/widget_sprite_frame_4"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="2.2"
-                android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="0.2" />
-        </LinearLayout>
-
-        <!-- Frame 5：Lane 3（中右）轉身向左散步返航 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="bottom"
-            android:orientation="horizontal"
-            android:weightSum="6.6">
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="3.2" />
-
-            <ImageView
-                android:id="@+id/widget_sprite_frame_5"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="2.2"
-                android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1.2" />
-        </LinearLayout>
-
-        <!-- Frame 6：Lane 2（中央）向左途中小動作互動 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="bottom"
-            android:orientation="horizontal"
-            android:weightSum="6.6">
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="2.2" />
-
-            <ImageView
-                android:id="@+id/widget_sprite_frame_6"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="2.2"
-                android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="2.2" />
-        </LinearLayout>
-
-        <!-- Frame 7：Lane 1（中左）向左輕快回到起點 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="bottom"
-            android:orientation="horizontal"
-            android:weightSum="6.6">
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1.2" />
-
-            <ImageView
-                android:id="@+id/widget_sprite_frame_7"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="2.2"
-                android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="3.2" />
-        </LinearLayout>
-    </ViewFlipper>
-</FrameLayout>
+    </FrameLayout>
+</LinearLayout>

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- 徹底消除點擊桌面小工具圓夢小精靈時其他卡片閃爍的問題（`DreamDashboardGlanceWidget`、`DreamDashboardWidgetReceiver`、`widget_sprite_walk_flipper.xml`）：改採 `SizeMode.Single`（搭配 `DreamWidgetSizeResolver` 與 `onAppWidgetOptionsChanged` 維持 2×2／4×2／4×4 自適應縮放）並將對話氣泡、底部共享虛線跑道、8 幀自主散步 `ViewFlipper` 與 3 區預綁定驚嚇層整合至單一穩定 `RemoteViews`，點擊驚嚇與 1.5 秒自動恢復全程透過 `AppWidgetManager.partiallyUpdateAppWidget()` 就地切換可見度與台詞（0 張 Bitmap、不觸發 Glance 重建）。
+- 修正大尺寸（4×4）桌面小工具小精靈模糊與點擊驚嚇動畫尺寸／位置落差的問題（`DreamWidgetSpriteRenderer`、`widget_sprite_walk_flipper.xml`）：透過單尺寸輸出與重複影格 Bitmap 參考去重將 4×4 小精靈解析度由 84px 提升至 160px（2×2 112px、4×2 128px，像素量提升 3.6 倍），並讓散步與驚嚇層共用完全相同的底部貼齊（`layout_gravity="bottom"` + `adjustViewBounds="true"`）與 `weightSum="6.6"` 比例，不再懸浮半空或造成虛線跑道位移縮放。
+
 ## [1.0.5.2] - 2026-12-14
 
 ### Changed
