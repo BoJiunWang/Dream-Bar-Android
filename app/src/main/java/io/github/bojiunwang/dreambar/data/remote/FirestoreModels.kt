@@ -8,6 +8,7 @@ import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationJsonCodec
+import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageJsonCodec
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
@@ -19,6 +20,9 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
 import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DebtTriggerType
+import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
+import io.github.bojiunwang.dreambar.domain.model.IncomeKind
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
@@ -580,4 +584,67 @@ fun CharityDonation.toFirestoreUpdateMap(): Map<String, Any> {
         "updatedAt" to FieldValue.serverTimestamp()
     )
 }
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreIncomeRecord(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val category: String = IncomeCategory.OTHER.name,
+    val kind: String = IncomeKind.FIXED_MONTHLY.name,
+    val amount: Long = 1L,
+    val receivedDate: String = "2026-01-01",
+    val active: Boolean = true,
+    val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): IncomeRecord {
+        val parsedKind = IncomeKind.entries.firstOrNull { it.name == kind } ?: IncomeKind.FIXED_MONTHLY
+        return IncomeRecord(
+            id = id,
+            title = title,
+            category = IncomeCategory.normalizeForStorage(category),
+            kind = parsedKind,
+            amount = amount.coerceIn(1L, IncomeEngine.MAX_AMOUNT),
+            receivedDate = receivedDate.ifBlank { IncomeEngine.todayIsoString() },
+            active = active,
+            notes = notes,
+            createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
+            updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
+        )
+    }
+}
+
+fun IncomeRecord.toFirestoreCreateMap(userId: String): Map<String, Any> {
+    val normalizedCategory = IncomeCategory.normalizeForStorage(category)
+    return mapOf(
+        "userId" to userId,
+        "title" to title.trim().take(120).ifEmpty { IncomeCategory.displayLabel(normalizedCategory, isEnglish = false) },
+        "category" to normalizedCategory,
+        "kind" to kind.name,
+        "amount" to amount.coerceIn(1L, IncomeEngine.MAX_AMOUNT),
+        "receivedDate" to receivedDate.trim().take(20).ifEmpty { IncomeEngine.todayIsoString() },
+        "active" to active,
+        "notes" to notes.trim().take(500),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}
+
+fun IncomeRecord.toFirestoreUpdateMap(): Map<String, Any> {
+    val normalizedCategory = IncomeCategory.normalizeForStorage(category)
+    return mapOf(
+        "title" to title.trim().take(120).ifEmpty { IncomeCategory.displayLabel(normalizedCategory, isEnglish = false) },
+        "category" to normalizedCategory,
+        "kind" to kind.name,
+        "amount" to amount.coerceIn(1L, IncomeEngine.MAX_AMOUNT),
+        "receivedDate" to receivedDate.trim().take(20).ifEmpty { IncomeEngine.todayIsoString() },
+        "active" to active,
+        "notes" to notes.trim().take(500),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}
+
 

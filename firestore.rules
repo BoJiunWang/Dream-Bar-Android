@@ -39,6 +39,7 @@ service cloud.firestore {
              (!('globalReminderEnabled' in data) || data.globalReminderEnabled is bool) &&
              (!('themeMode' in data) || (data.themeMode is string && data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'])) &&
              (!('languageTag' in data) || (data.languageTag is string && data.languageTag in ['zh-TW', 'en', 'system'])) &&
+             (!('customIncomeCategoriesJson' in data) || (data.customIncomeCategoriesJson is string && data.customIncomeCategoriesJson.size() <= 4096)) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -270,6 +271,33 @@ service cloud.firestore {
              data.updatedAt <= request.time;
     }
 
+    function isValidIncomeRecord(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 120 &&
+             data.category is string &&
+             isValidCategory(data.category) &&
+             data.kind is string &&
+             data.kind in ['FIXED_MONTHLY', 'ONE_TIME_BONUS'] &&
+             data.amount is int &&
+             data.amount >= 1 &&
+             data.amount <= 100000000 &&
+             data.receivedDate is string &&
+             data.receivedDate.size() >= 1 &&
+             data.receivedDate.size() <= 20 &&
+             data.active is bool &&
+             data.notes is string &&
+             data.notes.size() <= 500 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -282,6 +310,7 @@ service cloud.firestore {
                          'globalReminderEnabled',
                          'themeMode',
                          'languageTag',
+                         'customIncomeCategoriesJson',
                          'createdAt',
                          'updatedAt'
                        ]) &&
@@ -296,6 +325,7 @@ service cloud.firestore {
                          'globalReminderEnabled',
                          'themeMode',
                          'languageTag',
+                         'customIncomeCategoriesJson',
                          'updatedAt'
                        ]);
 
@@ -658,6 +688,57 @@ service cloud.firestore {
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(donationId);
+      }
+
+      match /incomeRecords/{incomeId} {
+        allow get: if isOwner(userId) && isValidId(incomeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(incomeId) &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'title',
+                           'category',
+                           'kind',
+                           'amount',
+                           'receivedDate',
+                           'active',
+                           'notes',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'title',
+                           'category',
+                           'kind',
+                           'amount',
+                           'receivedDate',
+                           'active',
+                           'notes',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidIncomeRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(incomeId) &&
+                         isValidIncomeRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title',
+                           'category',
+                           'kind',
+                           'amount',
+                           'receivedDate',
+                           'active',
+                           'notes',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(incomeId);
       }
     }
   }

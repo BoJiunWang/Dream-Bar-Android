@@ -24,9 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
@@ -55,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
+import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
@@ -71,6 +75,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChip
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
+import io.github.bojiunwang.dreambar.ui.components.IncomeSheetTab
 import io.github.bojiunwang.dreambar.ui.components.InteractiveDonutChartCard
 import io.github.bojiunwang.dreambar.ui.components.ProgressiveCastleCanvas
 import io.github.bojiunwang.dreambar.ui.components.RemainingBalanceAreaChartCard
@@ -92,7 +97,7 @@ import kotlin.math.roundToLong
  * - 銀行彙整列用官方 ListItem（leading / headline / supporting / trailing），不再 Card + Row 手拼。
  * - 五階 Surface Container 色階拉開 KPI 卡片與圖表層次，搭配 Shape-Morphing 按鈕與端點進度條。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun DashboardScreen(
     uiState: LedgerUiState,
@@ -104,6 +109,8 @@ fun DashboardScreen(
     onToggleIncludeMortgages: (Boolean) -> Unit = {},
     onToggleIncludeDonations: (Boolean) -> Unit = {},
     onOpenCharityTab: () -> Unit = {},
+    onOpenIncomeSheet: (IncomeSheetTab) -> Unit = {},
+    onToggleIncludeBonusInBurden: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
@@ -404,6 +411,147 @@ fun DashboardScreen(
                                 .weight(1f)
                                 .fillMaxHeight()
                         )
+                    }
+                }
+            }
+
+            // 3.4 多元收入與月負擔比獨立摘要卡（支援每月固定薪資／打工兼職與不定期獎金管理）
+            item(key = "income_summary_card") {
+                val ip = uiState.incomePortfolio
+                val effectiveIncome = ip.effectiveMonthlyIncome
+                val burdenPct = IncomeEngine.calculateBurdenPercent(
+                    monthlyDueTotal = summary.monthlyDueTotal,
+                    effectiveMonthlyIncome = effectiveIncome
+                )
+                val surplusDelta = effectiveIncome - summary.monthlyDueTotal
+
+                ExpressiveCard(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.testTag("dashboard_income_card")
+                ) {
+                    ExpressiveSectionHeader(
+                        icon = Icons.Default.AccountBalanceWallet,
+                        title = stringResource(R.string.income_dashboard_card_title),
+                        subtitle = if (!ip.hasAnyIncome) {
+                            stringResource(R.string.income_dashboard_empty_hint)
+                        } else {
+                            stringResource(
+                                R.string.income_dashboard_active_summary,
+                                ip.activeFixedCount,
+                                "NT$${numFmt.format(effectiveIncome)}"
+                            )
+                        },
+                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        trailing = {
+                            ExpressiveButton(
+                                onClick = { onOpenIncomeSheet(IncomeSheetTab.RECORDS) },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier.testTag("dashboard_manage_income_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (ip.hasAnyIncome) R.string.income_dashboard_manage_btn
+                                        else R.string.income_dashboard_add_btn
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    )
+
+                    if (ip.hasAnyIncome) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ExpressiveBadge(
+                                text = stringResource(
+                                    R.string.income_dashboard_fixed_badge,
+                                    "NT$${numFmt.format(ip.fixedMonthlyTotal)}"
+                                ),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                textStyle = MaterialTheme.typography.labelMedium.tabular(),
+                                horizontalPadding = 10.dp,
+                                verticalPadding = 6.dp
+                            )
+                            if (ip.currentMonthBonusTotal > 0L) {
+                                ExpressiveBadge(
+                                    text = stringResource(
+                                        R.string.income_dashboard_bonus_badge,
+                                        "NT$${numFmt.format(ip.currentMonthBonusTotal)}"
+                                    ),
+                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    textStyle = MaterialTheme.typography.labelMedium.tabular(),
+                                    horizontalPadding = 10.dp,
+                                    verticalPadding = 6.dp
+                                )
+                            }
+                            if (burdenPct != null) {
+                                val burdenContainer = when {
+                                    burdenPct < 35 -> MaterialTheme.semanticColors.paidOffContainer
+                                    burdenPct <= 55 -> MaterialTheme.semanticColors.almostDoneContainer
+                                    else -> MaterialTheme.colorScheme.errorContainer
+                                }
+                                val burdenContent = when {
+                                    burdenPct < 35 -> MaterialTheme.semanticColors.onPaidOffContainer
+                                    burdenPct <= 55 -> MaterialTheme.semanticColors.onAlmostDoneContainer
+                                    else -> MaterialTheme.colorScheme.onErrorContainer
+                                }
+                                ExpressiveBadge(
+                                    text = stringResource(
+                                        R.string.income_dashboard_burden_badge,
+                                        burdenPct
+                                    ),
+                                    containerColor = burdenContainer,
+                                    contentColor = burdenContent,
+                                    textStyle = MaterialTheme.typography.labelMedium.tabular(),
+                                    horizontalPadding = 10.dp,
+                                    verticalPadding = 6.dp,
+                                    modifier = Modifier.testTag("dashboard_income_burden_badge")
+                                )
+                            }
+                        }
+
+                        if (effectiveIncome > 0L) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = if (surplusDelta >= 0L) {
+                                    stringResource(
+                                        R.string.income_dashboard_surplus_label,
+                                        "NT$${numFmt.format(surplusDelta)}"
+                                    )
+                                } else {
+                                    stringResource(
+                                        R.string.income_dashboard_deficit_label,
+                                        "NT$${numFmt.format(-surplusDelta)}"
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = if (surplusDelta >= 0L) {
+                                    paidOffColor
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                }
+                            )
+                        }
+
+                        if (ip.hasCurrentMonthBonus) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ExpressiveSwitchRow(
+                                title = stringResource(R.string.income_include_bonus_toggle),
+                                subtitle = stringResource(R.string.income_include_bonus_toggle_desc),
+                                checked = ip.includeBonusInBurdenRatio,
+                                onCheckedChange = onToggleIncludeBonusInBurden,
+                                switchModifier = Modifier.testTag("dashboard_include_bonus_switch")
+                            )
+                        }
                     }
                 }
             }

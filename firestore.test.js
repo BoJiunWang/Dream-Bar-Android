@@ -634,3 +634,154 @@ test("Owner can CRUD charityDonations with pause/resume and amount adjustments w
   await assertSucceeds(charityCol.doc("charity_once").delete());
 });
 
+function validIncomeRecordPayload(uid, overrides = {}) {
+  const now = new Date(Date.now() - 5000);
+  return {
+    userId: uid,
+    title: "本業月薪",
+    category: "SALARY",
+    kind: "FIXED_MONTHLY",
+    amount: 65000,
+    receivedDate: "2026-12-05",
+    active: true,
+    notes: "每月 5 號入帳",
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+test("Owner can CRUD incomeRecords with custom categories and bonus kinds while blocking unauth, invalid payloads, and cross-user access", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const incomeCol = aliceDb.collection("users").doc(ALICE_UID).collection("incomeRecords");
+
+  // Unauthenticated access denied
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("incomeRecords").get()
+  );
+  await assertFails(
+    unauthDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("incomeRecords")
+      .doc("inc_unauth")
+      .set(validIncomeRecordPayload(ALICE_UID))
+  );
+
+  // Empty list query succeeds
+  await assertSucceeds(incomeCol.get());
+
+  // Valid fixed monthly salary create
+  await assertSucceeds(
+    incomeCol.doc("inc_salary").set(validIncomeRecordPayload(ALICE_UID))
+  );
+
+  // Valid one-time bonus with custom category
+  await assertSucceeds(
+    incomeCol.doc("inc_bonus").set(
+      validIncomeRecordPayload(ALICE_UID, {
+        title: "週末外送打工",
+        category: "外送兼職",
+        kind: "ONE_TIME_BONUS",
+        amount: 8500,
+        receivedDate: "2026-12-12",
+        active: true,
+        notes: "連假加給",
+      })
+    )
+  );
+
+  // Partial update toggling active state and renaming custom category
+  await assertSucceeds(
+    incomeCol.doc("inc_salary").update({
+      active: false,
+      amount: 70000,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    incomeCol.doc("inc_bonus").update({
+      category: "接案設計",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Reject invalid payloads: id leak, ghost field, amount <= 0, amount > max, invalid kind, blank title, empty/too-long category, non-bool active, future timestamp
+  await assertFails(
+    incomeCol.doc("inc_id").set(validIncomeRecordPayload(ALICE_UID, { id: "inc_id" }))
+  );
+  await assertFails(
+    incomeCol.doc("inc_ghost").set(validIncomeRecordPayload(ALICE_UID, { isActive: true }))
+  );
+  await assertFails(
+    incomeCol.doc("inc_zero").set(validIncomeRecordPayload(ALICE_UID, { amount: 0 }))
+  );
+  await assertFails(
+    incomeCol.doc("inc_overflow").set(validIncomeRecordPayload(ALICE_UID, { amount: 100000001 }))
+  );
+  await assertFails(
+    incomeCol.doc("inc_bad_kind").set(validIncomeRecordPayload(ALICE_UID, { kind: "WEEKLY" }))
+  );
+  await assertFails(
+    incomeCol.doc("inc_blank_title").set(validIncomeRecordPayload(ALICE_UID, { title: "" }))
+  );
+  await assertFails(
+    incomeCol.doc("inc_empty_cat").set(validIncomeRecordPayload(ALICE_UID, { category: "" }))
+  );
+  await assertFails(
+    incomeCol.doc("inc_long_cat").set(validIncomeRecordPayload(ALICE_UID, { category: "x".repeat(41) }))
+  );
+  await assertFails(
+    incomeCol.doc("inc_bad_active").set(validIncomeRecordPayload(ALICE_UID, { active: "yes" }))
+  );
+  await assertFails(
+    incomeCol.doc("inc_future").set(
+      validIncomeRecordPayload(ALICE_UID, {
+        createdAt: new Date(Date.now() + 60000),
+        updatedAt: new Date(Date.now() + 60000),
+      })
+    )
+  );
+
+  // Reject immutable userId / createdAt tampering on update
+  await assertFails(
+    incomeCol.doc("inc_salary").update({
+      userId: BOB_UID,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    incomeCol.doc("inc_salary").update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Cross-user isolation blocks Bob
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("incomeRecords").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("incomeRecords").doc("inc_salary").get()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("incomeRecords")
+      .doc("inc_salary")
+      .update({ amount: 1, updatedAt: new Date(Date.now() - 500) })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("incomeRecords").doc("inc_salary").delete()
+  );
+
+  // Owner read & delete succeed
+  await assertSucceeds(incomeCol.get());
+  await assertSucceeds(incomeCol.doc("inc_salary").delete());
+  await assertSucceeds(incomeCol.doc("inc_bonus").delete());
+});
+
+

@@ -221,6 +221,7 @@ data class SpriteLedgerSnapshot(
     val bankSettings: List<BankSetting> = emptyList(),
     val mortgagePortfolio: MortgagePortfolioSummary,
     val charityPortfolio: CharityPortfolioSummary = CharityPortfolioSummary(),
+    val incomePortfolio: IncomePortfolioSummary = IncomePortfolioSummary(),
     val monthlyIncomeBudget: Long?,
     val language: AppLanguage,
     val todayDate: LocalDate = LocalDate.now(),
@@ -238,10 +239,17 @@ data class SpriteLedgerSnapshot(
             mortgagePortfolio.totalMonthlyPayment +
             charityPortfolio.monthlyEquivalentRecurringTotal
 
-    /** 若使用者有選填月收入，計算月繳負擔比（百分比，0.0..999.0）；未填則回傳 null */
+    /** 實際用於計算負擔比的月收入（優先採用多元收入摘要之有效月收入，兼容舊版單筆月預算） */
+    val effectiveMonthlyIncomeForBurden: Long?
+        get() = when {
+            incomePortfolio.hasAnyIncome -> incomePortfolio.effectiveMonthlyIncome.takeIf { it > 0L }
+            else -> monthlyIncomeBudget?.takeIf { it > 0L }
+        }
+
+    /** 若使用者有設定收入，計算月繳負擔比（百分比，0.0..999.0）；未填則回傳 null */
     val monthlyBurdenRatioPercent: Double?
         get() {
-            val income = monthlyIncomeBudget?.takeIf { it > 0L } ?: return null
+            val income = effectiveMonthlyIncomeForBurden ?: return null
             return (totalMonthlyOutflow.toDouble() / income.toDouble()) * 100.0
         }
 

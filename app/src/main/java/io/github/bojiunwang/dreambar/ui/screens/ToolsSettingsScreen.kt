@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -90,6 +91,7 @@ import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
 import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.remote.UpdateErrorType
 import io.github.bojiunwang.dreambar.domain.engine.ExportImportCodec
+import io.github.bojiunwang.dreambar.domain.engine.ReminderScheduleEngine
 import io.github.bojiunwang.dreambar.domain.engine.SpriteStyleGuard
 import io.github.bojiunwang.dreambar.domain.engine.StyleRejectionReason
 import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
@@ -99,6 +101,7 @@ import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
@@ -125,14 +128,18 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitch
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveTextField
+import io.github.bojiunwang.dreambar.ui.components.IncomeSheetTab
 import io.github.bojiunwang.dreambar.ui.components.spriteVoiceStyleLabelRes
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
+import io.github.bojiunwang.dreambar.ui.theme.tabular
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
 import io.github.bojiunwang.dreambar.widget.DreamDashboardWidgetUpdater
 import io.github.bojiunwang.dreambar.widget.DreamWidgetConfigActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.NumberFormat
+import java.util.Locale
 
 /**
  * 檔案層級：UI / 匯出、繳款提醒、Google 帳號同步與外觀雙語設定畫面（ToolsSettingsScreen - M3 Expressive 版本）
@@ -173,7 +180,10 @@ fun ToolsSettingsScreen(
     onImportBanks: (List<BankSetting>) -> Unit,
     onImportMortgages: (List<MortgageLoan>) -> Unit = {},
     onImportCharityDonations: (List<CharityDonation>) -> Unit = {},
+    onImportIncomeRecords: (List<IncomeRecord>, List<String>) -> Unit = { _, _ -> },
     onToggleIncludeDonations: (Boolean) -> Unit = {},
+    onOpenIncomeSheet: (IncomeSheetTab) -> Unit = {},
+    onToggleIncludeBonusInBurden: (Boolean) -> Unit = {},
     onDreamSpriteToggle: (Boolean) -> Unit = {},
     onMonthlyIncomeBudgetSave: (Long?) -> Unit = {},
     spritePromptSyncState: SpritePromptSyncState = SpritePromptSyncState.Idle,
@@ -189,6 +199,7 @@ fun ToolsSettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
 
     var includeSheetsFormulas by remember { mutableStateOf(true) }
     var pasteInput by remember { mutableStateOf("") }
@@ -196,9 +207,6 @@ fun ToolsSettingsScreen(
     var newCategoryInput by remember { mutableStateOf("") }
     var categoryDuplicateError by remember { mutableStateOf(false) }
     var pendingDeleteCategory by remember { mutableStateOf<String?>(null) }
-    var monthlyBudgetInput by remember(preferences.monthlyIncomeBudget) {
-        mutableStateOf(preferences.monthlyIncomeBudget?.toString().orEmpty())
-    }
     var customStyleInput by remember(preferences.customSpriteStyleNote) {
         mutableStateOf(preferences.customSpriteStyleNote)
     }
@@ -211,7 +219,12 @@ fun ToolsSettingsScreen(
     ) { granted ->
         hasNotifPerm = granted
         if (granted) {
-            NotificationHelper.sendTestNotification(context)
+            val previewGroup = ReminderScheduleEngine.buildTestPreviewGroup(
+                installments = uiState.installments,
+                bankSettings = uiState.bankSettings,
+                isEnglish = preferences.language == AppLanguage.EN
+            )
+            NotificationHelper.sendTestNotification(context, previewGroup)
             onShowMessage(context.getString(R.string.reminder_test_sent))
         }
     }
@@ -244,9 +257,13 @@ fun ToolsSettingsScreen(
                     if (payload.charityDonations.isNotEmpty()) {
                         onImportCharityDonations(payload.charityDonations)
                     }
+                    if (payload.incomeRecords.isNotEmpty() || payload.customIncomeCategories.isNotEmpty()) {
+                        onImportIncomeRecords(payload.incomeRecords, payload.customIncomeCategories)
+                    }
                     val totalImported = payload.installments.size +
                         payload.mortgages.size +
-                        payload.charityDonations.size
+                        payload.charityDonations.size +
+                        payload.incomeRecords.size
                     if (totalImported > 0) {
                         onShowMessage(context.getString(R.string.import_success_msg, totalImported))
                     } else {
@@ -528,7 +545,12 @@ fun ToolsSettingsScreen(
                             } else {
                                 ExpressiveButton(
                                     onClick = {
-                                        val sent = NotificationHelper.sendTestNotification(context)
+                                        val previewGroup = ReminderScheduleEngine.buildTestPreviewGroup(
+                                            installments = uiState.installments,
+                                            bankSettings = uiState.bankSettings,
+                                            isEnglish = preferences.language == AppLanguage.EN
+                                        )
+                                        val sent = NotificationHelper.sendTestNotification(context, previewGroup)
                                         if (sent) {
                                             onShowMessage(context.getString(R.string.reminder_test_sent))
                                         }
@@ -733,6 +755,124 @@ fun ToolsSettingsScreen(
                     }
                 }
                 }
+
+                // 1-5. 多元收入來源與自訂收入類別管理卡
+                item(key = "income_management_card") {
+                    val ip = uiState.incomePortfolio
+                    ExpressiveCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.testTag("tools_income_card")
+                    ) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.AccountBalanceWallet,
+                            title = stringResource(R.string.tools_income_card_title),
+                            subtitle = stringResource(R.string.tools_income_card_desc),
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        if (ip.hasAnyIncome) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ExpressiveBadge(
+                                    text = stringResource(
+                                        R.string.income_dashboard_fixed_badge,
+                                        "NT$${numFmt.format(ip.fixedMonthlyTotal)}"
+                                    ),
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    textStyle = MaterialTheme.typography.labelMedium.tabular(),
+                                    horizontalPadding = 10.dp,
+                                    verticalPadding = 6.dp
+                                )
+                                if (ip.currentMonthBonusTotal > 0L) {
+                                    ExpressiveBadge(
+                                        text = stringResource(
+                                            R.string.income_dashboard_bonus_badge,
+                                            "NT$${numFmt.format(ip.currentMonthBonusTotal)}"
+                                        ),
+                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        textStyle = MaterialTheme.typography.labelMedium.tabular(),
+                                        horizontalPadding = 10.dp,
+                                        verticalPadding = 6.dp
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+
+                        if (uiState.customIncomeCategories.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                uiState.customIncomeCategories.forEach { cat ->
+                                    ExpressiveBadge(
+                                        text = cat,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        horizontalPadding = 10.dp,
+                                        verticalPadding = 5.dp
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+
+                        if (ip.hasCurrentMonthBonus) {
+                            ExpressiveSwitchRow(
+                                title = stringResource(R.string.income_include_bonus_toggle),
+                                subtitle = stringResource(R.string.income_include_bonus_toggle_desc),
+                                checked = ip.includeBonusInBurdenRatio,
+                                onCheckedChange = onToggleIncludeBonusInBurden,
+                                switchModifier = Modifier.testTag("tools_include_bonus_switch")
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ExpressiveButton(
+                                onClick = { onOpenIncomeSheet(IncomeSheetTab.RECORDS) },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tools_manage_income_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.income_dashboard_manage_btn),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            ExpressiveButton(
+                                onClick = { onOpenIncomeSheet(IncomeSheetTab.CATEGORIES) },
+                                variant = ExpressiveButtonVariant.OUTLINED,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tools_manage_income_categories_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.income_sheet_tab_categories),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // =========================================================================
@@ -770,37 +910,52 @@ fun ToolsSettingsScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ExpressiveTextField(
-                            value = monthlyBudgetInput,
-                            onValueChange = { raw ->
-                                monthlyBudgetInput = raw.filter { it.isDigit() }.take(9)
-                            },
-                            label = stringResource(R.string.sprite_budget_input_label),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tools_monthly_budget_input")
-                        )
-                        ExpressiveButton(
-                            onClick = {
-                                val parsed = monthlyBudgetInput.toLongOrNull()?.takeIf { it > 0L }
-                                onMonthlyIncomeBudgetSave(parsed)
-                                onShowMessage(context.getString(R.string.sprite_settings_budget_saved))
-                            },
-                            variant = ExpressiveButtonVariant.TONAL,
-                            size = ExpressiveButtonSize.SMALL,
-                            modifier = Modifier.testTag("tools_monthly_budget_save_btn")
+                    val effectiveIncome = uiState.incomePortfolio.effectiveMonthlyIncome
+                        .takeIf { uiState.incomePortfolio.hasAnyIncome }
+                        ?: preferences.monthlyIncomeBudget
+                    ExpressiveSurfacePanel(shape = MaterialTheme.shapes.large) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = stringResource(R.string.action_save),
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.income_dashboard_card_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (effectiveIncome != null && effectiveIncome > 0L) {
+                                        stringResource(
+                                            R.string.income_effective_monthly_hint,
+                                            "NT$${numFmt.format(effectiveIncome)}"
+                                        )
+                                    } else {
+                                        stringResource(R.string.income_dashboard_empty_hint)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            ExpressiveButton(
+                                onClick = { onOpenIncomeSheet(IncomeSheetTab.RECORDS) },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier.testTag("tools_sprite_manage_income_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (effectiveIncome != null && effectiveIncome > 0L) {
+                                            R.string.income_dashboard_manage_btn
+                                        } else {
+                                            R.string.income_dashboard_add_btn
+                                        }
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
 
@@ -1594,7 +1749,9 @@ fun ToolsSettingsScreen(
                                             items = uiState.installments,
                                             bankSettings = uiState.bankSettings,
                                             mortgages = uiState.mortgages,
-                                            charityDonations = uiState.charityDonations
+                                            charityDonations = uiState.charityDonations,
+                                            incomeRecords = uiState.incomeRecords,
+                                            customIncomeCategories = preferences.customIncomeCategories
                                         )
                                         ShareCardRenderer.shareTextFile(
                                             context = context,
@@ -1606,7 +1763,8 @@ fun ToolsSettingsScreen(
                                     enabled = uiState.installments.isNotEmpty() ||
                                         uiState.bankSettings.isNotEmpty() ||
                                         uiState.mortgages.isNotEmpty() ||
-                                        uiState.charityDonations.isNotEmpty(),
+                                        uiState.charityDonations.isNotEmpty() ||
+                                        uiState.incomeRecords.isNotEmpty(),
                                     variant = ExpressiveButtonVariant.TONAL,
                                     hasStartIcon = true,
                                     modifier = Modifier

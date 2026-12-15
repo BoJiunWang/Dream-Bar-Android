@@ -22,10 +22,12 @@ import io.github.bojiunwang.dreambar.core.LocaleHelper
 import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.local.toDomain
-import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
 import io.github.bojiunwang.dreambar.domain.engine.ReminderScheduleEngine
+import io.github.bojiunwang.dreambar.domain.model.BankReminderGroup
 import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.ReminderEntryType
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
+import io.github.bojiunwang.dreambar.domain.model.ReminderNotificationEntry
 import kotlinx.coroutines.flow.first
 import java.text.NumberFormat
 import java.time.Duration
@@ -37,17 +39,21 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * 檔案層級：System / Android 原生排程通知層（minSdk 36 + java.time）
- * 套用模式：Adapter Pattern（封裝 WorkManager 與 NotificationManager）
- * 原生 API：WorkManager PeriodicWorkRequest、NotificationChannel、java.time.ZonedDateTime
+ * 檔案層級：System / Android 原生排程通知層（minSdk 36 + java.time + 同銀行彙整通知）
+ * 套用模式：Adapter Pattern（封裝 WorkManager、NotificationManager 與 InboxStyle／BigTextStyle）
+ * 原生 API：WorkManager PeriodicWorkRequest、NotificationChannel、NotificationCompat.InboxStyle、java.time.ZonedDateTime
  *
  * 為什麼這樣設計（Why）：
- * 以 minSdk 36 原生 API 搭配不可變 java.time 取代舊版 Calendar 與過時 SDK_INT 判斷；
- * 通知金額使用 `item.currentPeriodAmount` 以精準反映首期餘數或利息差異，並同步支援愛心公益常態扣款提醒。
+ * 1. 同銀行在同一繳款提醒日若逐筆發送通知，會在系統通知欄產生大量重複卡片；
+ *    改為同銀行彙整成單一條通知，以「銀行名稱＋提醒時機」作為標題、將所有到期子項目條列於內文
+ *   （單筆採 `BigTextStyle`、多筆採 Android 原生 `InboxStyle` 逐行列舉並附總筆數／合計金額頁尾）。
+ * 2. 點擊通知透過 `ReminderNotificationContract` 攜帶該銀行完整提醒清單進入 `MainActivity`，
+ *    直接彈出清單 Dialog 供使用者一次檢視與核對。
  */
 object NotificationHelper {
     const val CHANNEL_ID = "installment_payment_reminders"
     private const val PREFS_DISPATCHED = "dispatched_reminder_keys"
+    private const val MAX_INBOX_VISIBLE_LINES = 5
 
     fun ensureChannel(context: Context) {
         val channel = NotificationChannel(
@@ -79,6 +85,159 @@ object NotificationHelper {
         ContextCompat.getColor(context, R.color.splash_icon_primary)
     } catch (_: Throwable) {
         FALLBACK_ACCENT_COLOR
+    }
+
+    /**
+     * 將 [BankReminderGroup] 格式化為通知標題、收合摘要與展開條列內容，便於發送與單元測試驗證。
+     */
+    internal data class FormattedBankNotification(
+        val title: String,
+        val collapsedText: String,
+        val inboxLines: List<String>,
+        val summaryFooter: String
+    )
+
+    internal fun formatBankReminderNotification(
+        context: Context,
+        group: BankReminderGroup
+    ): FormattedBankNotification {
+        val fmt = NumberFormat.getNumberInstance(Locale.US)
+        val title = when (group.leadDay) {
+            ReminderLeadDay.ON_DUE_DAY ->
+                context.getString(R.string.reminder_bank_group_title_today, group.bankName)
+            ReminderLeadDay.ONE_DAY_BEFORE ->
+                context.getString(R.string.reminder_bank_group_title_tomorrow, group.bankName)
+            ReminderLeadDay.THREE_DAYS_BEFORE ->
+                context.getString(R.string.reminder_bank_group_title_in_3_days, group.bankName)
+        }
+
+        val entryLines = group.entries.map { entry -> formatEntryLine(context, entry, fmt) }
+        val inboxLines = if (entryLines.size <= MAX_INBOX_VISIBLE_LINES) {
+            entryLines
+        } else {
+            val remainingCount = entryLines.size - MAX_INBOX_VISIBLE_LINES
+            entryLines.take(MAX_INBOX_VISIBLE_LINES) +
+                context.getString(R.string.reminder_bank_group_more_line, remainingCount)
+        }
+
+        val summaryFooter = context.getString(
+            R.string.reminder_bank_group_summary_footer,
+            group.entryCount,
+            fmt.format(group.totalAmount)
+        )
+
+        val collapsedText = if (group.entries.size == 1) {
+            val only = group.entries.first()
+            when (only.type) {
+                ReminderEntryType.INSTALLMENT -> context.getString(
+                    R.string.reminder_due_body,
+                    only.title,
+                    fmt.format(only.amount),
+                    only.remainingPeriods ?: 0
+                )
+                ReminderEntryType.CHARITY_DONATION -> context.getString(
+                    R.string.reminder_charity_due_body,
+                    only.title,
+                    fmt.format(only.amount),
+                    only.subtitle.ifBlank { group.bankName }
+                )
+            }
+        } else {
+            val joiner = context.getString(R.string.reminder_item_joiner)
+            val previewNames = buildString {
+                append(group.entries.take(2).joinToString(joiner) { it.title })
+                if (group.entries.size > 2) {
+                    append(context.getString(R.string.reminder_item_etc_suffix))
+                }
+            }
+            context.getString(
+                R.string.reminder_bank_group_collapsed_multi,
+                group.entryCount,
+                fmt.format(group.totalAmount),
+                previewNames
+            )
+        }
+
+        return FormattedBankNotification(
+            title = title,
+            collapsedText = collapsedText,
+            inboxLines = inboxLines,
+            summaryFooter = summaryFooter
+        )
+    }
+
+    private fun formatEntryLine(
+        context: Context,
+        entry: ReminderNotificationEntry,
+        fmt: NumberFormat
+    ): String = when (entry.type) {
+        ReminderEntryType.INSTALLMENT -> context.getString(
+            R.string.reminder_bank_group_item_line_installment,
+            entry.title,
+            fmt.format(entry.amount),
+            entry.remainingPeriods ?: 0
+        )
+        ReminderEntryType.CHARITY_DONATION -> context.getString(
+            R.string.reminder_bank_group_item_line_charity,
+            entry.title,
+            fmt.format(entry.amount)
+        )
+    }
+
+    /**
+     * 發送「同銀行單條彙整通知」：
+     * - 標題為銀行名稱與提醒時機
+     * - 子項目條列於內文（多筆使用原生 `InboxStyle`，單筆使用 `BigTextStyle`）
+     * - 點擊後攜帶完整 `BankReminderGroup` 進入 `MainActivity` 並以 Dialog 呈現清單
+     */
+    fun sendBankReminderGroupNotification(
+        context: Context,
+        group: BankReminderGroup,
+        notificationId: Int = ReminderNotificationContract.notificationIdFor(group)
+    ): Boolean {
+        if (group.entries.isEmpty()) return false
+        if (!hasNotificationPermission(context)) return false
+        ensureChannel(context)
+
+        val formatted = formatBankReminderNotification(context, group)
+        val launchIntent = ReminderNotificationContract.createLaunchIntent(context, group)
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_ledger)
+            .setColor(resolveNotificationAccentColor(context))
+            .setContentTitle(formatted.title)
+            .setContentText(formatted.collapsedText)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+
+        if (group.entries.size == 1) {
+            builder.setStyle(
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(formatted.title)
+                    .bigText(formatted.collapsedText)
+            )
+        } else {
+            val inboxStyle = NotificationCompat.InboxStyle()
+                .setBigContentTitle(formatted.title)
+                .setSummaryText(formatted.summaryFooter)
+            formatted.inboxLines.forEach { line -> inboxStyle.addLine(line) }
+            builder.setStyle(inboxStyle)
+        }
+
+        return try {
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+            true
+        } catch (e: SecurityException) {
+            CrashReporter.recordNonFatal("ReminderNotificationSecurity", e)
+            false
+        }
     }
 
     fun sendNotification(
@@ -120,12 +279,23 @@ object NotificationHelper {
         }
     }
 
-    fun sendTestNotification(context: Context): Boolean {
-        return sendNotification(
+    /**
+     * 發送測試通知：若傳入 [previewGroup] 則以同銀行彙整樣式發送，點擊可直接預覽 App 內清單 Dialog；
+     * 未傳入時亦會發送一筆雙語範例彙整通知供即時體驗。
+     */
+    fun sendTestNotification(
+        context: Context,
+        previewGroup: BankReminderGroup? = null
+    ): Boolean {
+        val group = previewGroup ?: ReminderScheduleEngine.buildTestPreviewGroup(
+            installments = emptyList(),
+            bankSettings = emptyList(),
+            isEnglish = context.resources.configuration.locales[0]?.language == "en"
+        )
+        return sendBankReminderGroupNotification(
             context = context,
-            notificationId = 9001,
-            title = context.getString(R.string.test_notif_title),
-            body = context.getString(R.string.test_notif_body)
+            group = group,
+            notificationId = 9001
         )
     }
 
@@ -196,95 +366,55 @@ class PaymentReminderWorker(
 
             if (items.isEmpty() && charityDonations.isEmpty()) return Result.success()
 
-            val bankMap = dao.getAllBankSettingsForReminder()
+            val bankSettings = dao.getAllBankSettingsForReminder()
                 .map { it.toDomain() }
-                .filter { it.bankName.isNotBlank() }
-                .associateBy { it.bankName.trim().lowercase() }
 
             val today = LocalDate.now()
             val dateKey = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
             val enabledLeadDays = prefs.reminderLeadDays.ifEmpty { ReminderLeadDay.DEFAULT_SET }
-
             val localizedContext = LocaleHelper.wrapContext(applicationContext, prefs.language)
-            val fmt = NumberFormat.getNumberInstance(Locale.US)
-            items.forEachIndexed { idx, item ->
-                val configuredDue = bankMap[item.bankName.trim().lowercase()]?.paymentDueDay ?: item.billingDay
-                // 委派純領域引擎計算跨月／月底收斂後的剩餘天數並比對工具箱多選時機
-                val matchedLead = ReminderScheduleEngine.matchLeadDay(
-                    today = today,
-                    configuredDueDay = configuredDue,
-                    enabledLeadDays = enabledLeadDays
-                ) ?: return@forEachIndexed
 
-                val dedupKey = "${dateKey}_${item.id}_${matchedLead.dispatchTag}"
-                if (NotificationHelper.wasDispatchedToday(applicationContext, dedupKey)) {
-                    return@forEachIndexed
-                }
-
-                val title = when (matchedLead) {
-                    ReminderLeadDay.ON_DUE_DAY ->
-                        localizedContext.getString(R.string.reminder_due_today_title, item.bankName)
-                    ReminderLeadDay.ONE_DAY_BEFORE ->
-                        localizedContext.getString(R.string.reminder_due_tomorrow_title, item.bankName)
-                    ReminderLeadDay.THREE_DAYS_BEFORE ->
-                        localizedContext.getString(R.string.reminder_due_in_3_days_title, item.bankName)
-                }
-                val body = localizedContext.getString(
-                    R.string.reminder_due_body,
-                    item.itemName,
-                    fmt.format(item.currentPeriodAmount),
-                    item.remainingPeriods
-                )
-
-                if (NotificationHelper.sendNotification(localizedContext, 3000 + idx, title, body)) {
-                    NotificationHelper.markDispatched(applicationContext, dedupKey)
-                }
-            }
-
-            // 愛心公益常態定額扣款提醒（共用全域多選提前天數設定）
-            charityDonations.forEachIndexed { idx, donation ->
-                val (matchedLead, upcomingDate) = CharityDonationEngine.matchReminderLeadDay(
-                    donation = donation,
-                    today = today,
-                    enabledLeadDays = enabledLeadDays
-                ) ?: return@forEachIndexed
-
-                val dedupKey = "${dateKey}_charity_${donation.id}_${matchedLead.dispatchTag}"
-                if (NotificationHelper.wasDispatchedToday(applicationContext, dedupKey)) {
-                    return@forEachIndexed
-                }
-
-                val title = when (matchedLead) {
-                    ReminderLeadDay.ON_DUE_DAY ->
-                        localizedContext.getString(R.string.reminder_charity_due_today_title, donation.organizationName)
-                    ReminderLeadDay.ONE_DAY_BEFORE ->
-                        localizedContext.getString(R.string.reminder_charity_due_tomorrow_title, donation.organizationName)
-                    ReminderLeadDay.THREE_DAYS_BEFORE ->
-                        localizedContext.getString(R.string.reminder_charity_due_in_3_days_title, donation.organizationName)
-                }
-                val channelLabel = donation.bankName.trim().ifBlank {
-                    when (donation.paymentMethod) {
-                        CharityPaymentMethod.CREDIT_CARD ->
-                            localizedContext.getString(R.string.charity_method_credit_card)
-                        CharityPaymentMethod.BANK_TRANSFER ->
-                            localizedContext.getString(R.string.charity_method_bank_transfer)
-                        CharityPaymentMethod.OTHER ->
-                            localizedContext.getString(R.string.charity_method_other)
+            // 依「銀行名稱＋提醒時機」將當日所有命中的分期與愛心扣款彙整為逐銀行單條通知
+            val groupedReminders = ReminderScheduleEngine.groupDueRemindersByBank(
+                installments = items,
+                bankSettings = bankSettings,
+                charityDonations = charityDonations,
+                today = today,
+                enabledLeadDays = enabledLeadDays,
+                unspecifiedBankLabel = localizedContext.getString(R.string.reminder_bank_unspecified),
+                charityFallbackGroupLabel = localizedContext.getString(R.string.reminder_charity_fallback_group),
+                charityChannelLabelProvider = { donation ->
+                    donation.bankName.trim().ifBlank {
+                        when (donation.paymentMethod) {
+                            CharityPaymentMethod.CREDIT_CARD ->
+                                localizedContext.getString(R.string.charity_method_credit_card)
+                            CharityPaymentMethod.BANK_TRANSFER ->
+                                localizedContext.getString(R.string.charity_method_bank_transfer)
+                            CharityPaymentMethod.OTHER ->
+                                localizedContext.getString(R.string.charity_method_other)
+                        }
                     }
+                },
+                alreadyDispatchedPredicate = { dedupKey ->
+                    NotificationHelper.wasDispatchedToday(applicationContext, dedupKey)
                 }
-                val dueAmount = CharityDonationEngine.amountForMonth(
-                    donation,
-                    java.time.YearMonth.from(upcomingDate)
-                )
-                val body = localizedContext.getString(
-                    R.string.reminder_charity_due_body,
-                    donation.organizationName,
-                    fmt.format(dueAmount),
-                    channelLabel
-                )
+            )
 
-                if (NotificationHelper.sendNotification(localizedContext, 5000 + idx, title, body)) {
-                    NotificationHelper.markDispatched(applicationContext, dedupKey)
+            groupedReminders.forEach { group ->
+                val sent = NotificationHelper.sendBankReminderGroupNotification(
+                    context = localizedContext,
+                    group = group
+                )
+                if (sent) {
+                    group.entries.forEach { entry ->
+                        val dedupKey = ReminderScheduleEngine.entryDedupKey(
+                            dateKey = dateKey,
+                            type = entry.type,
+                            entryId = entry.id,
+                            leadDay = group.leadDay
+                        )
+                        NotificationHelper.markDispatched(applicationContext, dedupKey)
+                    }
                 }
             }
             Result.success()

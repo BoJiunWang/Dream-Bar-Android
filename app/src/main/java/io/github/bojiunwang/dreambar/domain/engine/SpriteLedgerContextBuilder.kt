@@ -577,13 +577,37 @@ object SpriteLedgerContextBuilder {
             }
         }
 
-        // 6. 月收入與負擔比
-        val income = snapshot.monthlyIncomeBudget
+        // 6. 月收入（含多元固定收入、本月／年度不定期獎金）與負擔比
+        val ip = snapshot.incomePortfolio
+        val income = snapshot.effectiveMonthlyIncomeForBurden
         val charityMonthlyEq = cp.monthlyEquivalentRecurringTotal
         val charityPart = if (charityMonthlyEq > 0L) {
             ", CharityRecurringEq=NT$${fmt.format(charityMonthlyEq)}"
         } else {
             ""
+        }
+        if (ip.hasAnyIncome) {
+            val bonusPolicy = if (ip.includeBonusInBurdenRatio) {
+                "included in current month burden ratio"
+            } else {
+                "excluded from monthly burden ratio (fixed income only)"
+            }
+            val topCats = ip.categoryBreakdown.take(5).joinToString(", ") { entry ->
+                val label = io.github.bojiunwang.dreambar.domain.model.IncomeCategory.displayLabel(
+                    entry.category,
+                    isEnglish = isEn
+                )
+                "$label=NT$${fmt.format(entry.totalAmount)}(${entry.recordCount})"
+            }
+            sb.appendLine(
+                "Multi-Source Income Portfolio: fixedMonthlyTotal=NT$${fmt.format(ip.fixedMonthlyTotal)} " +
+                    "(activeFixed=${ip.activeFixedCount}, pausedFixed=${ip.pausedFixedCount}), " +
+                    "currentMonthBonus=NT$${fmt.format(ip.currentMonthBonusTotal)}, " +
+                    "currentYearBonusYTD=NT$${fmt.format(ip.currentYearBonusTotal)}, " +
+                    "effectiveMonthlyIncome=NT$${fmt.format(ip.effectiveMonthlyIncome)} " +
+                    "(bonus policy: $bonusPolicy)." +
+                    if (topCats.isNotEmpty()) " Top categories: $topCats." else ""
+            )
         }
         if (income != null && income > 0L) {
             val ratio = snapshot.monthlyBurdenRatioPercent ?: 0.0
@@ -604,7 +628,7 @@ object SpriteLedgerContextBuilder {
                 "Installments=${instShare}%, DreamNest=${100 - instShare}%"
             }
             sb.appendLine(
-                "Monthly Income/Budget: NT$${fmt.format(income)} | " +
+                "Effective Monthly Income/Budget: NT$${fmt.format(income)} | " +
                     "Combined Monthly Outflow (Installments + Dream Nest${if (charityMonthlyEq > 0L) " + Charity Recurring" else ""}): NT$${fmt.format(snapshot.totalMonthlyOutflow)} " +
                     "($shareDetail) | " +
                     "Burden Ratio: ${String.format(Locale.US, "%.1f", ratio)}%"

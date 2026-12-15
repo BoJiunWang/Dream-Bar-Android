@@ -98,20 +98,26 @@ import io.github.bojiunwang.dreambar.data.repository.RepositoryCoachLearningStor
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
+import io.github.bojiunwang.dreambar.domain.model.BankReminderGroup
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.ReminderEntryType
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
+import io.github.bojiunwang.dreambar.system.ReminderNotificationContract
 import io.github.bojiunwang.dreambar.system.ReminderScheduler
 import io.github.bojiunwang.dreambar.ui.components.AppUpdateDialog
+import io.github.bojiunwang.dreambar.ui.components.BankReminderChecklistDialog
 import io.github.bojiunwang.dreambar.ui.components.BankSettingsDialog
 import io.github.bojiunwang.dreambar.ui.components.CharityAdjustAmountDialog
 import io.github.bojiunwang.dreambar.ui.components.CharityDonationFormDialog
 import io.github.bojiunwang.dreambar.ui.components.DreamSpriteOverlay
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveFab
+import io.github.bojiunwang.dreambar.ui.components.IncomeManagementSheet
+import io.github.bojiunwang.dreambar.ui.components.IncomeSheetTab
 import io.github.bojiunwang.dreambar.ui.components.InstallmentFormDialog
 import io.github.bojiunwang.dreambar.ui.components.MortgageDetailDialog
 import io.github.bojiunwang.dreambar.ui.components.MortgageFormDialog
@@ -193,6 +199,7 @@ class MainActivity : ComponentActivity() {
     private var isInitialPreferencesReady = false
 
     private val pendingWidgetActionState = mutableStateOf<Pair<Long, DreamWidgetLaunchAction>?>(null)
+    private val pendingReminderGroupState = mutableStateOf<Pair<Long, BankReminderGroup>?>(null)
 
     override fun attachBaseContext(newBase: Context) {
         val savedLanguage = LocaleHelper.getSavedLanguage(newBase)
@@ -207,12 +214,14 @@ class MainActivity : ComponentActivity() {
         configureMaterialYouSplashScreen()
         CrashReporter.initialize(this)
         enableEdgeToEdge()
-        captureWidgetIntentAction(intent)
+        captureLaunchIntents(intent)
 
         setContent {
             InstallmentLedgerRoot(
                 pendingWidgetAction = pendingWidgetActionState.value,
                 onWidgetActionConsumed = { pendingWidgetActionState.value = null },
+                pendingReminderGroup = pendingReminderGroupState.value,
+                onReminderGroupConsumed = { pendingReminderGroupState.value = null },
                 onInitialPreferencesReady = { isInitialPreferencesReady = true }
             )
         }
@@ -221,12 +230,16 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        captureWidgetIntentAction(intent)
+        captureLaunchIntents(intent)
     }
 
-    private fun captureWidgetIntentAction(intent: Intent?) {
-        val action = DreamWidgetIntentContract.parseAction(intent) ?: return
-        pendingWidgetActionState.value = SystemClock.elapsedRealtimeNanos() to action
+    private fun captureLaunchIntents(intent: Intent?) {
+        DreamWidgetIntentContract.parseAction(intent)?.let { action ->
+            pendingWidgetActionState.value = SystemClock.elapsedRealtimeNanos() to action
+        }
+        ReminderNotificationContract.parseFromIntent(intent)?.let { group ->
+            pendingReminderGroupState.value = SystemClock.elapsedRealtimeNanos() to group
+        }
     }
 
     /**
@@ -301,6 +314,8 @@ class MainActivity : ComponentActivity() {
 private fun InstallmentLedgerRoot(
     pendingWidgetAction: Pair<Long, DreamWidgetLaunchAction>? = null,
     onWidgetActionConsumed: () -> Unit = {},
+    pendingReminderGroup: Pair<Long, BankReminderGroup>? = null,
+    onReminderGroupConsumed: () -> Unit = {},
     onInitialPreferencesReady: () -> Unit = {}
 ) {
     val baseContext = LocalContext.current
@@ -428,6 +443,8 @@ private fun InstallmentLedgerRoot(
                 isSigningIn = isSigningIn,
                 pendingWidgetAction = pendingWidgetAction,
                 onWidgetActionConsumed = onWidgetActionConsumed,
+                pendingReminderGroup = pendingReminderGroup,
+                onReminderGroupConsumed = onReminderGroupConsumed,
                 onGoogleSignInClick = {
                     isSigningIn = true
                     AuthManager.onGoogleSignInClicked(
@@ -479,6 +496,8 @@ private fun MainAppScaffold(
     isSigningIn: Boolean,
     pendingWidgetAction: Pair<Long, DreamWidgetLaunchAction>?,
     onWidgetActionConsumed: () -> Unit,
+    pendingReminderGroup: Pair<Long, BankReminderGroup>?,
+    onReminderGroupConsumed: () -> Unit,
     onGoogleSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     onLanguageApplied: (AppLanguage) -> Unit
@@ -510,12 +529,13 @@ private fun MainAppScaffold(
             ?: bundledPromptConfig
     }
 
-    // 獨立計算純分期摘要，並帶入銀行設定、築巢房貸、愛心公益摘要、自訂語氣風格、學習畫像與遠端 Prompt
+    // 獨立計算純分期摘要，並帶入銀行設定、築巢房貸、愛心公益摘要、多元收入摘要、自訂語氣風格、學習畫像與遠端 Prompt
     val spriteSnapshot = remember(
         uiState.installments,
         uiState.bankSettings,
         uiState.mortgagePortfolio,
         uiState.charityPortfolio,
+        uiState.incomePortfolio,
         preferences.monthlyIncomeBudget,
         preferences.language,
         activePromptConfig,
@@ -528,6 +548,11 @@ private fun MainAppScaffold(
             bankSettings = uiState.bankSettings,
             includeMortgages = false
         )
+        val effectiveIncome = if (uiState.incomePortfolio.hasAnyIncome) {
+            uiState.incomePortfolio.effectiveMonthlyIncome.takeIf { it > 0L }
+        } else {
+            preferences.monthlyIncomeBudget
+        }
         SpriteLedgerSnapshot(
             installmentMonthlyDue = installmentOnlySummary.monthlyDueTotal,
             installmentRemainingDebt = installmentOnlySummary.remainingDebtTotal,
@@ -540,7 +565,8 @@ private fun MainAppScaffold(
             bankSettings = uiState.bankSettings,
             mortgagePortfolio = uiState.mortgagePortfolio,
             charityPortfolio = uiState.charityPortfolio,
-            monthlyIncomeBudget = preferences.monthlyIncomeBudget,
+            incomePortfolio = uiState.incomePortfolio,
+            monthlyIncomeBudget = effectiveIncome,
             language = preferences.language,
             promptConfig = activePromptConfig,
             voiceStyle = preferences.spriteVoiceStyle,
@@ -582,6 +608,9 @@ private fun MainAppScaffold(
     var editingCharity by remember { mutableStateOf<CharityDonation?>(null) }
     var initialCharityKind by remember { mutableStateOf(CharityDonationKind.RECURRING) }
     var adjustAmountCharity by remember { mutableStateOf<CharityDonation?>(null) }
+    var showIncomeSheet by remember { mutableStateOf(false) }
+    var initialIncomeSheetTab by remember { mutableStateOf(IncomeSheetTab.RECORDS) }
+    var activeReminderChecklist by remember { mutableStateOf<BankReminderGroup?>(null) }
     var highlightedInstallmentId by remember { mutableStateOf<String?>(null) }
     var highlightedMortgageId by remember { mutableStateOf<String?>(null) }
     // 新增築巢計劃或提前還款會觸發慶祝動畫彈窗（獨立 Dialog Window），先暫存 Toast 訊息並待動畫關閉後再顯示
@@ -648,6 +677,12 @@ private fun MainAppScaffold(
             }
         }
         onWidgetActionConsumed()
+    }
+
+    LaunchedEffect(pendingReminderGroup) {
+        val group = pendingReminderGroup?.second ?: return@LaunchedEffect
+        activeReminderChecklist = group
+        onReminderGroupConsumed()
     }
 
     // 帳本、銀行設定、房貸、愛心公益、語言、小精靈開關或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
@@ -863,7 +898,12 @@ private fun MainAppScaffold(
                                 onTimelineRangeChange = ledgerViewModel::updateTimelineRange,
                                 onToggleIncludeMortgages = ledgerViewModel::setIncludeMortgagesInDashboard,
                                 onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
-                                onOpenCharityTab = { currentDestination = AppDestination.CHARITY }
+                                onOpenCharityTab = { currentDestination = AppDestination.CHARITY },
+                                onOpenIncomeSheet = { tab ->
+                                    initialIncomeSheetTab = tab
+                                    showIncomeSheet = true
+                                },
+                                onToggleIncludeBonusInBurden = ledgerViewModel::setIncludeBonusInBurdenRatio
                             )
 
                             AppDestination.LEDGER -> LedgerScreen(
@@ -1012,7 +1052,15 @@ private fun MainAppScaffold(
                                 onImportCharityDonations = { donations ->
                                     ledgerViewModel.importCharityDonations(donations) {}
                                 },
+                                onImportIncomeRecords = { records, customCats ->
+                                    ledgerViewModel.importIncomeRecords(records, customCats) {}
+                                },
                                 onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
+                                onOpenIncomeSheet = { tab ->
+                                    initialIncomeSheetTab = tab
+                                    showIncomeSheet = true
+                                },
+                                onToggleIncludeBonusInBurden = ledgerViewModel::setIncludeBonusInBurdenRatio,
                                 onDreamSpriteToggle = ledgerViewModel::setDreamSpriteEnabled,
                                 onMonthlyIncomeBudgetSave = ledgerViewModel::setMonthlyIncomeBudget,
                                 spritePromptSyncState = spritePromptSyncState,
@@ -1080,6 +1128,10 @@ private fun MainAppScaffold(
                         context.getString(R.string.sprite_settings_budget_saved)
                     )
                 }
+            },
+            onOpenIncomeSheet = {
+                initialIncomeSheetTab = IncomeSheetTab.RECORDS
+                showIncomeSheet = true
             },
             onSelectVoiceStyle = { style ->
                 ledgerViewModel.setSpriteVoiceStyle(style)
@@ -1343,6 +1395,90 @@ private fun MainAppScaffold(
                         )
                     }
                 }
+            }
+        )
+    }
+
+    if (showIncomeSheet) {
+        IncomeManagementSheet(
+            portfolio = uiState.incomePortfolio,
+            customIncomeCategories = uiState.customIncomeCategories,
+            isEnglish = isEnglish,
+            initialTab = initialIncomeSheetTab,
+            onDismiss = { showIncomeSheet = false },
+            onSaveIncomeRecord = { record, isNew ->
+                ledgerViewModel.saveIncomeRecord(record, isNew) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.income_saved_toast, record.title)
+                        )
+                    }
+                }
+            },
+            onToggleIncomeActive = ledgerViewModel::toggleIncomeRecordActive,
+            onDeleteIncomeRecord = { record ->
+                ledgerViewModel.deleteIncomeRecord(record.id)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.income_deleted_toast, record.title)
+                    )
+                }
+            },
+            onToggleIncludeBonusInBurden = ledgerViewModel::setIncludeBonusInBurdenRatio,
+            onAddCustomCategory = { catName ->
+                ledgerViewModel.addCustomIncomeCategory(catName)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.income_cat_added_toast, catName)
+                    )
+                }
+            },
+            onRenameCustomCategory = { oldName, newName ->
+                ledgerViewModel.renameCustomIncomeCategory(oldName, newName)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.income_cat_renamed_toast, newName)
+                    )
+                }
+            },
+            onDeleteCustomCategory = { catName ->
+                ledgerViewModel.removeCustomIncomeCategory(catName)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.income_cat_deleted_toast, catName)
+                    )
+                }
+            }
+        )
+    }
+
+    val activeChecklistGroup = activeReminderChecklist
+    if (activeChecklistGroup != null) {
+        BankReminderChecklistDialog(
+            group = activeChecklistGroup,
+            onDismiss = { activeReminderChecklist = null },
+            onSelectEntry = { entry ->
+                activeReminderChecklist = null
+                when (entry.type) {
+                    ReminderEntryType.INSTALLMENT -> {
+                        if (!activeChecklistGroup.isTestPreview && uiState.installments.any { it.id == entry.id }) {
+                            handleFocusRecord(TargetRecordType.INSTALLMENT, entry.id)
+                        } else if (uiState.installments.any { it.id == entry.id }) {
+                            handleFocusRecord(TargetRecordType.INSTALLMENT, entry.id)
+                        } else {
+                            currentDestination = AppDestination.LEDGER
+                        }
+                    }
+                    ReminderEntryType.CHARITY_DONATION -> {
+                        currentDestination = AppDestination.CHARITY
+                    }
+                }
+            },
+            onOpenBankInLedger = { bankName ->
+                activeReminderChecklist = null
+                ledgerViewModel.clearLedgerFiltersForFocus()
+                ledgerViewModel.updateSelectedBank(bankName)
+                currentDestination = AppDestination.LEDGER
             }
         )
     }

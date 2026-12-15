@@ -16,6 +16,7 @@ import io.github.bojiunwang.dreambar.data.repository.LedgerRepository
 import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
+import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
 import io.github.bojiunwang.dreambar.system.ApkInstallLaunchResult
@@ -38,6 +39,10 @@ import io.github.bojiunwang.dreambar.domain.model.CharityStatusFilter
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.FinancialSummary
+import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
+import io.github.bojiunwang.dreambar.domain.model.IncomeKind
+import io.github.bojiunwang.dreambar.domain.model.IncomePortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
@@ -62,6 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -97,6 +103,9 @@ data class LedgerUiState(
     val charityPortfolio: CharityPortfolioSummary = CharityDonationEngine.calculatePortfolio(emptyList()),
     val charityFilter: CharityStatusFilter = CharityStatusFilter.ALL,
     val includeDonationsInDashboard: Boolean = false,
+    val incomeRecords: List<IncomeRecord> = emptyList(),
+    val incomePortfolio: IncomePortfolioSummary = IncomeEngine.summarize(emptyList(), false),
+    val customIncomeCategories: List<String> = emptyList(),
     val availableBanks: List<String> = emptyList(),
     val customCategories: List<String> = emptyList(),
     val summary: FinancialSummary = FinancialSummaryCalculator.calculateSummary(emptyList(), emptyList()),
@@ -148,6 +157,7 @@ class LedgerViewModel(
     private val localBankSettingsFlow = repository.observeLocalBankSettings(currentUid)
     private val localMortgagesFlow = repository.observeLocalMortgages(currentUid)
     private val localCharityDonationsFlow = repository.observeLocalCharityDonations(currentUid)
+    private val localIncomeRecordsFlow = repository.observeLocalIncomeRecords(currentUid)
 
     val coachProfile: StateFlow<UserFinancialCoachProfile> = repository
         .observeLocalAiCoachProfile(currentUid)
@@ -169,7 +179,8 @@ class LedgerViewModel(
         val items: List<InstallmentItem>,
         val banks: List<BankSetting>,
         val mortgages: List<MortgageLoan>,
-        val charityDonations: List<CharityDonation>
+        val charityDonations: List<CharityDonation>,
+        val incomeRecords: List<IncomeRecord>
     )
 
     val uiState: StateFlow<LedgerUiState> = combine(
@@ -177,9 +188,10 @@ class LedgerViewModel(
             localInstallmentsFlow,
             localBankSettingsFlow,
             localMortgagesFlow,
-            localCharityDonationsFlow
-        ) { items, banks, mortgages, charityDonations ->
-            CoreDataBundle(items, banks, mortgages, charityDonations)
+            localCharityDonationsFlow,
+            localIncomeRecordsFlow
+        ) { items, banks, mortgages, charityDonations, incomeRecords ->
+            CoreDataBundle(items, banks, mortgages, charityDonations, incomeRecords)
         },
         _filters,
         preferencesRepository.preferencesFlow,
@@ -192,9 +204,14 @@ class LedgerViewModel(
         val banks = core.banks
         val mortgages = core.mortgages
         val charityDonations = core.charityDonations
+        val incomeRecords = core.incomeRecords
         val mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(mortgages)
         val charityPortfolio = CharityDonationEngine.calculatePortfolio(
             donations = charityDonations
+        )
+        val incomePortfolio = IncomeEngine.summarize(
+            records = incomeRecords,
+            includeBonusInBurdenRatio = prefs.includeBonusInBurdenRatio
         )
         val includeMortgages = prefs.includeMortgagesInDashboard
         val includeDonations = prefs.includeDonationsInDashboard
@@ -231,6 +248,17 @@ class LedgerViewModel(
                     }
                 }
         }
+        val seenIncomeCategories = LinkedHashSet<String>()
+        val customIncomeCategories = buildList {
+            prefs.customIncomeCategories
+                .map { it.trim() }
+                .filter { IncomeCategory.isCustom(it) }
+                .forEach { cat ->
+                    if (seenIncomeCategories.add(cat.lowercase())) {
+                        add(cat)
+                    }
+                }
+        }
         val filtered = applyFiltersAndSort(items, filters, banks)
 
         LedgerUiState(
@@ -244,6 +272,9 @@ class LedgerViewModel(
             charityPortfolio = charityPortfolio,
             charityFilter = filters.charityFilter,
             includeDonationsInDashboard = includeDonations,
+            incomeRecords = incomeRecords,
+            incomePortfolio = incomePortfolio,
+            customIncomeCategories = customIncomeCategories,
             availableBanks = availableBanks,
             customCategories = customCategories,
             summary = summary,
@@ -272,6 +303,7 @@ class LedgerViewModel(
             refreshGuestMigrationCount()
         }
         runAutoSettlementOnce()
+        runLegacyIncomeMigrationOnce()
     }
 
     /**
@@ -336,6 +368,23 @@ class LedgerViewModel(
                     .collect { /* synced into Room cache */ }
             }
             launch {
+                repository.observeRemoteIncomeRecordsAndCache(uid)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val root = firestoreError ?: error
+                        CrashReporter.recordNonFatal("FirestoreIncomeSync", root)
+                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                    }
+                    .collect { syncedRecords ->
+                        if (syncedRecords.isNotEmpty()) {
+                            preferencesRepository.mergeCustomIncomeCategories(syncedRecords.map { it.category })
+                        }
+                    }
+            }
+            launch {
                 repository.observeRemoteAiInteractionLogsAndCache(uid)
                     .catch { error ->
                         val firestoreError = generateSequence(error) { it.cause }
@@ -386,6 +435,37 @@ class LedgerViewModel(
                         }
                     }
                 }
+        }
+    }
+
+    /**
+     * 舊版單一月收入預算（`monthlyIncomeBudget`）一次性無痛自動轉移為「每月固定本業薪資」紀錄，
+     * 並在新裝置同步時自動回填既有紀錄使用到的自訂收入類別，確保使用者舊設定不遺失。
+     */
+    private fun runLegacyIncomeMigrationOnce() {
+        viewModelScope.launch {
+            runCatching {
+                val existingRecords = localIncomeRecordsFlow.first()
+                if (existingRecords.isNotEmpty()) {
+                    preferencesRepository.seedCustomIncomeCategoriesIfUnset(existingRecords.map { it.category })
+                    if (!preferencesRepository.isLegacyIncomeMigrated()) {
+                        preferencesRepository.markLegacyIncomeMigrated()
+                    }
+                    return@launch
+                }
+                if (preferencesRepository.isLegacyIncomeMigrated()) return@launch
+                val prefs = preferencesRepository.preferencesFlow.first()
+                preferencesRepository.markLegacyIncomeMigrated()
+                val legacyBudget = prefs.monthlyIncomeBudget?.takeIf { it > 0L } ?: return@launch
+                val migrated = IncomeEngine.createLegacyMigratedSalary(
+                    legacyMonthlyBudget = legacyBudget,
+                    isEnglish = prefs.language == AppLanguage.EN
+                )
+                repository.upsertIncomeRecord(currentUid, migrated, isNew = true)
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                CrashReporter.recordNonFatal("LegacyIncomeMigration", err)
+            }
         }
     }
 
@@ -963,6 +1043,143 @@ class LedgerViewModel(
 
     fun setMonthlyIncomeBudget(amount: Long?) {
         viewModelScope.launch { preferencesRepository.setMonthlyIncomeBudget(amount) }
+    }
+
+    fun setIncludeBonusInBurdenRatio(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setIncludeBonusInBurdenRatio(enabled) }
+    }
+
+    /**
+     * 新增或更新單筆收入紀錄（每月固定收入／單筆不定期獎金），並自動正規化欄位與同步自訂收入類別。
+     */
+    fun saveIncomeRecord(
+        record: IncomeRecord,
+        isNew: Boolean,
+        onSaved: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val normalizedCategory = IncomeCategory.normalizeForStorage(record.category)
+            val normalized = record.copy(
+                id = record.id.ifBlank { "inc_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
+                title = record.title.trim().take(120),
+                amount = record.amount.coerceIn(1L, IncomeEngine.MAX_AMOUNT),
+                kind = record.kind,
+                category = normalizedCategory,
+                receivedDate = record.receivedDate.takeIf { IncomeEngine.parseLocalDateOrNull(it) != null }
+                    ?: IncomeEngine.todayIsoString(),
+                active = if (record.kind == IncomeKind.FIXED_MONTHLY) record.active else true,
+                notes = record.notes.trim().take(500),
+                createdAt = if (isNew) now else record.createdAt,
+                updatedAt = now
+            )
+            if (IncomeCategory.isCustom(normalizedCategory)) {
+                preferencesRepository.addCustomIncomeCategory(normalizedCategory)
+            }
+            if (!preferencesRepository.isLegacyIncomeMigrated()) {
+                preferencesRepository.markLegacyIncomeMigrated()
+            }
+            val res = repository.upsertIncomeRecord(currentUid, normalized, isNew = isNew)
+            res.onFailure {
+                CrashReporter.recordNonFatal("SaveIncomeRecord", it)
+                _syncError.value = it.localizedMessage
+            }
+            onSaved()
+        }
+    }
+
+    /**
+     * 快速切換每月固定收入的啟用／暫停狀態（例如暫時停掉打工兼職時，保留紀錄但不計入目前月收入）。
+     */
+    fun toggleIncomeRecordActive(record: IncomeRecord, active: Boolean) {
+        if (!record.isFixedMonthly) return
+        saveIncomeRecord(record.copy(active = active), isNew = false)
+    }
+
+    fun deleteIncomeRecord(recordId: String) {
+        viewModelScope.launch {
+            val res = repository.deleteIncomeRecord(currentUid, recordId)
+            res.onFailure { _syncError.value = it.localizedMessage }
+        }
+    }
+
+    fun addCustomIncomeCategory(rawName: String) {
+        val cleaned = rawName.trim().take(IncomeCategory.MAX_CATEGORY_LENGTH)
+        if (!IncomeCategory.isCustom(cleaned)) return
+        viewModelScope.launch {
+            preferencesRepository.addCustomIncomeCategory(cleaned)
+        }
+    }
+
+    /**
+     * 重新命名自訂收入類別，並原子性地連帶更新所有引用舊類別名稱的收入紀錄。
+     */
+    fun renameCustomIncomeCategory(oldName: String, newName: String) {
+        val cleanedOld = oldName.trim()
+        val cleanedNew = newName.trim().take(IncomeCategory.MAX_CATEGORY_LENGTH)
+        if (cleanedOld.isEmpty() || !IncomeCategory.isCustom(cleanedNew)) return
+        viewModelScope.launch {
+            preferencesRepository.renameCustomIncomeCategory(cleanedOld, cleanedNew)
+            val affected = IncomeEngine.recordsAffectedByCategoryRename(
+                records = uiState.value.incomeRecords,
+                oldCategory = cleanedOld,
+                newCategory = cleanedNew
+            )
+            if (affected.isNotEmpty()) {
+                val res = repository.upsertIncomeRecords(currentUid, affected)
+                res.onFailure {
+                    CrashReporter.recordNonFatal("RenameCustomIncomeCategory", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+        }
+    }
+
+    /**
+     * 刪除自訂收入類別，並安全將引用此類別的歷史收入紀錄歸類回預設「其他收入」，不遺失任何金額。
+     */
+    fun removeCustomIncomeCategory(name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch {
+            preferencesRepository.removeCustomIncomeCategory(cleaned)
+            val affected = IncomeEngine.recordsAffectedByCategoryDelete(
+                records = uiState.value.incomeRecords,
+                deletedCategory = cleaned
+            )
+            if (affected.isNotEmpty()) {
+                val res = repository.upsertIncomeRecords(currentUid, affected)
+                res.onFailure {
+                    CrashReporter.recordNonFatal("DeleteCustomIncomeCategory", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+        }
+    }
+
+    fun importIncomeRecords(
+        records: List<IncomeRecord>,
+        customCategories: List<String> = emptyList(),
+        onImported: (Int) -> Unit = {}
+    ) {
+        if (records.isEmpty() && customCategories.isEmpty()) return
+        viewModelScope.launch {
+            val allCustomCats = buildList {
+                addAll(customCategories)
+                records.forEach { add(it.category) }
+            }
+            if (allCustomCats.isNotEmpty()) {
+                preferencesRepository.mergeCustomIncomeCategories(allCustomCats)
+            }
+            if (records.isNotEmpty()) {
+                if (!preferencesRepository.isLegacyIncomeMigrated()) {
+                    preferencesRepository.markLegacyIncomeMigrated()
+                }
+                val res = repository.upsertIncomeRecords(currentUid, records)
+                res.onFailure { _syncError.value = it.localizedMessage }
+            }
+            onImported(records.size)
+        }
     }
 
     fun setDreamSpriteEnabled(enabled: Boolean) {

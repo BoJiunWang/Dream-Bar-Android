@@ -304,6 +304,11 @@ object DebtInsightTriggerEngine {
                 .append(cp.monthlyEquivalentRecurringTotal).append(':')
                 .append(cp.lifetimeTotalAmount).append(':')
                 .append(cp.currentStreakMonths).append(';')
+            val ip = snapshot.incomePortfolio
+            append("inc:").append(ip.fixedMonthlyTotal).append(':')
+                .append(ip.currentMonthBonusTotal).append(':')
+                .append(ip.includeBonusInBurdenRatio).append(':')
+                .append(ip.records.size).append(';')
         }
         return runCatching {
             val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
@@ -380,7 +385,7 @@ object DebtInsightTriggerEngine {
         val freed = item.currentPeriodAmount
         val beforeOutflow = snapshot.totalMonthlyOutflow
         val afterOutflow = (beforeOutflow - freed).coerceAtLeast(0L)
-        val income = snapshot.monthlyIncomeBudget?.takeIf { it > 0L }
+        val income = snapshot.effectiveMonthlyIncomeForBurden
         return WhatIfScenario.InstallmentPayoffPreview(
             itemId = item.id,
             itemName = item.itemName,
@@ -410,7 +415,7 @@ object DebtInsightTriggerEngine {
         }
         val beforeOutflow = snapshot.totalMonthlyOutflow
         val afterOutflow = beforeOutflow + monthlyDelta
-        val income = snapshot.monthlyIncomeBudget?.takeIf { it > 0L }
+        val income = snapshot.effectiveMonthlyIncomeForBurden
         val payoffYm = YearMonth.from(snapshot.todayDate).plusMonths(safePeriods.toLong()).format(YM_FMT)
         return WhatIfScenario.NewInstallmentStressTest(
             simulatedTotalAmount = safeTotal,

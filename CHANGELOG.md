@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 新增「多元收入來源與自訂收入類別管理」（`IncomeModels`、`IncomeEngine`、`IncomeManagementSheet`）：支援記錄多筆「每月固定收入」（本業月薪、打工兼職、接案等，並提供單筆啟用／暫停開關）與「單筆不定期獎金」（附入帳日期快速選擇、自動彙總本月／今年累積獎金），並內建 6 種雙語預設收入類別與完整自訂收入類別 CRUD（含表單內即時 `+ 自訂類別`、更名自動連帶更新歷史紀錄、刪除安全改歸類「其他收入」不遺失金額）。
+- 總覽頁（`DashboardScreen`）新增「多元收入與月負擔比摘要卡」、工具箱（`ToolsSettingsScreen`）新增「多元收入與自訂收入類別管理卡」，並升級圓夢小精靈面板（`DreamSpriteOverlay`）收入徽章直通完整收入管理表單；提供獨立開關讓使用者自由選擇是否將本月單筆獎金併入月負擔比（預設僅以固定月收計算）。
+- 完成 Room v5→v6 無損資料庫遷移（`income_records`）、DataStore 自訂收入類別與負擔比開關儲存、舊版單一月收入預算一次性無痛自動轉移為固定本業薪資紀錄、JSON v5 完整備份還原（向下相容 v1–v4）、Firebase Firestore 雲端即時同步與零信任安全規則（`/users/{userId}/incomeRecords/{incomeId}`，通過模擬器 10/10 安全規則測試），並將多元收入與獎金明細整合進圓夢小精靈 AI 上下文與帳本指紋。
+- 新增 `IncomeManagementEngineTest` 單元測試，驗證固定收入／暫停來源／本月與年度獎金彙總、負擔比開關、自訂類別驗證與更名／刪除連帶處理、舊月預算自動遷移、JSON v5／v4 備份還原與 AI 上下文指紋。
+- 新增點擊繳款提醒通知自動開啟 App 內「同銀行繳款提醒清單 Dialog（`BankReminderChecklistDialog`）」：展示銀行標題、提醒時機與繳款日徽章、本次合計總金額卡片與可捲動子項目清單；點擊單筆分期可直達帳本並高亮定位、點擊愛心項目直達愛心公益頁，並提供「前往該銀行帳單」一鍵篩選按鈕；新增 `BankReminderGroupingTest` 驗證同銀行歸戶、Intent 序列化與雙語格式化。
+
+### Changed
+- 升級每日繳款提醒通知為「同銀行單條彙整通知」（`ReminderModels`、`ReminderScheduleEngine`、`ReminderNotificationContract`、`ReminderWorker`）：將同銀行同一提醒時機（前 3 天／前 1 天／當天）的所有到期分期與綁定同銀行的常態愛心扣款合併為 1 則通知，以「銀行名稱＋提醒時機」作為標題、透過 Android 原生 `InboxStyle` 將所有子項目與金額條列於內文（超過 5 筆自動顯示剩餘筆數提示與合計金額頁尾），並為每間銀行配置獨立通知 ID 與專屬 `Uri` 避免 `PendingIntent` 互相覆蓋；工具箱「發送測試通知」同步改發同銀行彙整預覽通知供即時點擊體驗清單 Dialog。
+
 ### Fixed
 - 徹底消除點擊桌面小工具圓夢小精靈時其他卡片閃爍的問題（`DreamDashboardGlanceWidget`、`DreamDashboardWidgetReceiver`、`widget_sprite_walk_flipper.xml`）：改採 `SizeMode.Single`（搭配 `DreamWidgetSizeResolver` 與 `onAppWidgetOptionsChanged` 維持 2×2／4×2／4×4 自適應縮放）並將對話氣泡、底部共享虛線跑道、8 幀自主散步 `ViewFlipper` 與 3 區預綁定驚嚇層整合至單一穩定 `RemoteViews`，點擊驚嚇與 1.5 秒自動恢復全程透過 `AppWidgetManager.partiallyUpdateAppWidget()` 就地切換可見度與台詞（0 張 Bitmap、不觸發 Glance 重建）。
 - 修正大尺寸（4×4）桌面小工具小精靈模糊與點擊驚嚇動畫尺寸／位置落差的問題（`DreamWidgetSpriteRenderer`、`widget_sprite_walk_flipper.xml`）：透過單尺寸輸出與重複影格 Bitmap 參考去重將 4×4 小精靈解析度由 84px 提升至 160px（2×2 112px、4×2 128px，像素量提升 3.6 倍），並讓散步與驚嚇層共用完全相同的底部貼齊（`layout_gravity="bottom"` + `adjustViewBounds="true"`）與 `weightSum="6.6"` 比例，不再懸浮半空或造成虛線跑道位移縮放。

@@ -9,6 +9,7 @@ import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CoachLearningStore
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
@@ -32,12 +33,14 @@ interface LedgerRepository {
     fun observeLocalBankSettings(uid: String?): Flow<List<BankSetting>>
     fun observeLocalMortgages(uid: String?): Flow<List<MortgageLoan>>
     fun observeLocalCharityDonations(uid: String?): Flow<List<CharityDonation>>
+    fun observeLocalIncomeRecords(uid: String?): Flow<List<IncomeRecord>>
     fun observeLocalAiInteractionLogs(uid: String?): Flow<List<AiInteractionLog>>
     fun observeLocalAiCoachProfile(uid: String?): Flow<UserFinancialCoachProfile>
     fun observeRemoteInstallmentsAndCache(uid: String): Flow<List<InstallmentItem>>
     fun observeRemoteBankSettingsAndCache(uid: String): Flow<List<BankSetting>>
     fun observeRemoteMortgagesAndCache(uid: String): Flow<List<MortgageLoan>>
     fun observeRemoteCharityDonationsAndCache(uid: String): Flow<List<CharityDonation>>
+    fun observeRemoteIncomeRecordsAndCache(uid: String): Flow<List<IncomeRecord>>
     fun observeRemoteAiInteractionLogsAndCache(uid: String): Flow<List<AiInteractionLog>>
     fun observeRemoteAiCoachProfileAndCache(uid: String): Flow<UserFinancialCoachProfile?>
     suspend fun getGuestInstallmentCount(): Int
@@ -52,6 +55,9 @@ interface LedgerRepository {
     suspend fun upsertCharityDonation(uid: String?, donation: CharityDonation, isNew: Boolean = false): Result<Unit>
     suspend fun upsertCharityDonations(uid: String?, donations: List<CharityDonation>): Result<Unit>
     suspend fun deleteCharityDonation(uid: String?, donationId: String): Result<Unit>
+    suspend fun upsertIncomeRecord(uid: String?, record: IncomeRecord, isNew: Boolean = false): Result<Unit>
+    suspend fun upsertIncomeRecords(uid: String?, records: List<IncomeRecord>): Result<Unit>
+    suspend fun deleteIncomeRecord(uid: String?, recordId: String): Result<Unit>
     suspend fun getAiInteractionLogsOnce(uid: String?): List<AiInteractionLog>
     suspend fun getAiCoachProfileOnce(uid: String?): UserFinancialCoachProfile
     suspend fun recordAiInteraction(
@@ -81,6 +87,9 @@ class HybridLedgerRepository(
 
     override fun observeLocalCharityDonations(uid: String?): Flow<List<CharityDonation>> =
         dao.observeCharityDonations(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
+
+    override fun observeLocalIncomeRecords(uid: String?): Flow<List<IncomeRecord>> =
+        dao.observeIncomeRecords(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
 
     override fun observeLocalAiInteractionLogs(uid: String?): Flow<List<AiInteractionLog>> =
         dao.observeAiInteractionLogs(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
@@ -116,6 +125,13 @@ class HybridLedgerRepository(
         }
     }
 
+    override fun observeRemoteIncomeRecordsAndCache(uid: String): Flow<List<IncomeRecord>> {
+        val remoteSource = remote ?: return emptyFlow()
+        return remoteSource.observeIncomeRecords(uid).onEach { cloudRecords ->
+            dao.replaceIncomeRecordsForScope(uid, cloudRecords.map { it.toEntity(uid) })
+        }
+    }
+
     override fun observeRemoteAiInteractionLogsAndCache(uid: String): Flow<List<AiInteractionLog>> {
         val remoteSource = remote ?: return emptyFlow()
         return remoteSource.observeAiInteractionLogs(uid).onEach { cloudLogs ->
@@ -137,7 +153,8 @@ class HybridLedgerRepository(
     override suspend fun getGuestInstallmentCount(): Int {
         return dao.getInstallmentsOnce(LedgerDatabase.GUEST_SCOPE).size +
             dao.getMortgagesOnce(LedgerDatabase.GUEST_SCOPE).size +
-            dao.getCharityDonationsOnce(LedgerDatabase.GUEST_SCOPE).size
+            dao.getCharityDonationsOnce(LedgerDatabase.GUEST_SCOPE).size +
+            dao.getIncomeRecordsOnce(LedgerDatabase.GUEST_SCOPE).size
     }
 
     override suspend fun upsertInstallment(
@@ -299,6 +316,51 @@ class HybridLedgerRepository(
         return Result.success(Unit)
     }
 
+    override suspend fun upsertIncomeRecord(
+        uid: String?,
+        record: IncomeRecord,
+        isNew: Boolean
+    ): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.upsertIncomeRecord(record.toEntity(scope))
+        val remoteSource = remote
+        if (!uid.isNullOrBlank() && remoteSource != null) {
+            return remoteSource.upsertIncomeRecord(record, isNewHint = isNew)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun upsertIncomeRecords(
+        uid: String?,
+        records: List<IncomeRecord>
+    ): Result<Unit> {
+        if (records.isEmpty()) return Result.success(Unit)
+        val scope = scopeFor(uid)
+        dao.upsertIncomeRecords(records.map { it.toEntity(scope) })
+        val remoteSource = remote
+        if (!uid.isNullOrBlank() && remoteSource != null) {
+            var lastFailure: Throwable? = null
+            for (record in records) {
+                val res = remoteSource.upsertIncomeRecord(record, isNewHint = false)
+                if (res.isFailure) {
+                    lastFailure = res.exceptionOrNull()
+                }
+            }
+            if (lastFailure != null) return Result.failure(lastFailure)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun deleteIncomeRecord(uid: String?, recordId: String): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.deleteIncomeRecord(recordId, scope)
+        val remoteSource = remote
+        if (!uid.isNullOrBlank() && remoteSource != null) {
+            return remoteSource.deleteIncomeRecord(recordId)
+        }
+        return Result.success(Unit)
+    }
+
     override suspend fun getAiInteractionLogsOnce(uid: String?): List<AiInteractionLog> =
         dao.getAiInteractionLogsOnce(scopeFor(uid)).map { it.toDomain() }
 
@@ -345,6 +407,7 @@ class HybridLedgerRepository(
             val guestBanks = dao.getBankSettingsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestMortgages = dao.getMortgagesOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestDonations = dao.getCharityDonationsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
+            val guestIncomes = dao.getIncomeRecordsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestAiLogs = dao.getAiInteractionLogsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestCoachProfile = dao.getAiCoachProfileOnce(LedgerDatabase.GUEST_SCOPE)?.toDomain()
 
@@ -379,6 +442,14 @@ class HybridLedgerRepository(
                 dao.upsertCharityDonation(donation.toEntity(uid))
                 migratedCount++
             }
+            for (income in guestIncomes) {
+                val res = remoteSource.upsertIncomeRecord(income, isNewHint = false)
+                if (res.isFailure) {
+                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Income record migration failed"))
+                }
+                dao.upsertIncomeRecord(income.toEntity(uid))
+                migratedCount++
+            }
             for (log in guestAiLogs) {
                 val res = remoteSource.upsertAiInteractionLog(log)
                 if (res.isSuccess) {
@@ -395,6 +466,7 @@ class HybridLedgerRepository(
             dao.deleteAllBankSettingsForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAllMortgagesForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAllCharityDonationsForScope(LedgerDatabase.GUEST_SCOPE)
+            dao.deleteAllIncomeRecordsForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAllAiInteractionLogsForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAiCoachProfileForScope(LedgerDatabase.GUEST_SCOPE)
             Result.success(migratedCount)

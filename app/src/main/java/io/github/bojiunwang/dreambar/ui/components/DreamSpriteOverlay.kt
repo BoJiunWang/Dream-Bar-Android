@@ -131,6 +131,7 @@ fun DreamSpriteOverlay(
     onNextCachedWhisper: () -> Unit,
     onRetryInsight: () -> Unit,
     onSaveMonthlyBudget: (Long?) -> Unit,
+    onOpenIncomeSheet: () -> Unit = {},
     onSelectVoiceStyle: (SpriteVoiceStyle) -> Unit = {},
     onFollowUpChipClick: (SpriteFollowUpChip) -> Unit = {},
     onFocusRecord: (TargetRecordType, String) -> Unit = { _, _ -> },
@@ -251,6 +252,7 @@ fun DreamSpriteOverlay(
                 onNextCachedWhisper = onNextCachedWhisper,
                 onRetry = onRetryInsight,
                 onSaveMonthlyBudget = onSaveMonthlyBudget,
+                onOpenIncomeSheet = onOpenIncomeSheet,
                 onSelectVoiceStyle = onSelectVoiceStyle,
                 onFollowUpChipClick = onFollowUpChipClick,
                 onFocusRecord = onFocusRecord,
@@ -352,6 +354,7 @@ private fun DreamSpriteWhisperBubble(
     onNextCachedWhisper: () -> Unit,
     onRetry: () -> Unit,
     onSaveMonthlyBudget: (Long?) -> Unit,
+    onOpenIncomeSheet: () -> Unit,
     onSelectVoiceStyle: (SpriteVoiceStyle) -> Unit,
     onFollowUpChipClick: (SpriteFollowUpChip) -> Unit,
     onFocusRecord: (TargetRecordType, String) -> Unit,
@@ -365,12 +368,8 @@ private fun DreamSpriteWhisperBubble(
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val scrollState = rememberScrollState()
-    var showBudgetEditor by remember { mutableStateOf(false) }
     var showLearningDialog by remember { mutableStateOf(false) }
     var whatIfRevealNonce by remember { mutableIntStateOf(0) }
-    var budgetDraft by remember(snapshot.monthlyIncomeBudget) {
-        mutableStateOf(snapshot.monthlyIncomeBudget?.toString().orEmpty())
-    }
 
     val bubbleScope = rememberCoroutineScope()
 
@@ -753,14 +752,28 @@ private fun DreamSpriteWhisperBubble(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                val income = snapshot.monthlyIncomeBudget
+                val ip = snapshot.incomePortfolio
+                val income = snapshot.effectiveMonthlyIncomeForBurden
                 val ratio = snapshot.monthlyBurdenRatioPercent
                 val budgetBadgeText = if (income != null && ratio != null) {
-                    stringResource(
-                        R.string.sprite_budget_chip_set,
-                        "NT$${numFmt.format(income)}",
-                        String.format(Locale.US, "%.0f", ratio)
-                    )
+                    val ratioStr = String.format(Locale.US, "%.0f", ratio)
+                    when {
+                        ip.hasCurrentMonthBonus && ip.includeBonusInBurdenRatio -> stringResource(
+                            R.string.sprite_budget_chip_with_bonus,
+                            "NT$${numFmt.format(income)}",
+                            ratioStr
+                        )
+                        ip.hasCurrentMonthBonus -> stringResource(
+                            R.string.sprite_budget_chip_fixed_plus_bonus,
+                            "NT$${numFmt.format(income)}",
+                            ratioStr
+                        )
+                        else -> stringResource(
+                            R.string.sprite_budget_chip_set,
+                            "NT$${numFmt.format(income)}",
+                            ratioStr
+                        )
+                    }
                 } else {
                     stringResource(R.string.sprite_budget_chip_unset)
                 }
@@ -780,7 +793,7 @@ private fun DreamSpriteWhisperBubble(
                     containerColor = budgetContainerColor,
                     contentColor = budgetContentColor,
                     leadingIcon = Icons.Default.AccountBalanceWallet,
-                    onClick = { showBudgetEditor = !showBudgetEditor },
+                    onClick = onOpenIncomeSheet,
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .testTag("sprite_budget_chip")
@@ -847,37 +860,6 @@ private fun DreamSpriteWhisperBubble(
                 }
             }
 
-            // 5. 選填月收入／預算快設折疊區
-            CompatCapturedAnimatedVisibility(visible = showBudgetEditor) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ExpressiveTextField(
-                        value = budgetDraft,
-                        onValueChange = { budgetDraft = it.filter { ch -> ch.isDigit() }.take(9) },
-                        label = stringResource(R.string.sprite_budget_input_label),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("sprite_budget_input")
-                    )
-                    ExpressiveButton(
-                        onClick = {
-                            onSaveMonthlyBudget(budgetDraft.toLongOrNull()?.takeIf { it > 0L })
-                            showBudgetEditor = false
-                        },
-                        variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.SMALL,
-                        modifier = Modifier.testTag("sprite_budget_save_btn")
-                    ) {
-                        Text(stringResource(R.string.action_save))
-                    }
-                }
-            }
         }
     }
 

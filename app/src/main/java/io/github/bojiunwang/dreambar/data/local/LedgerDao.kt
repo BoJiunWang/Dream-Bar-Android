@@ -172,5 +172,35 @@ interface LedgerDao {
             upsertCharityDonations(entities)
         }
     }
+
+    @Query("SELECT * FROM income_records WHERE ownerScope = :ownerScope ORDER BY updatedAt DESC")
+    fun observeIncomeRecords(ownerScope: String): Flow<List<IncomeRecordEntity>>
+
+    @Query("SELECT * FROM income_records WHERE ownerScope = :ownerScope ORDER BY updatedAt DESC")
+    suspend fun getIncomeRecordsOnce(ownerScope: String): List<IncomeRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertIncomeRecord(entity: IncomeRecordEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertIncomeRecords(entities: List<IncomeRecordEntity>)
+
+    @Query("DELETE FROM income_records WHERE id = :id AND ownerScope = :ownerScope")
+    suspend fun deleteIncomeRecord(id: String, ownerScope: String)
+
+    @Query("DELETE FROM income_records WHERE ownerScope = :ownerScope")
+    suspend fun deleteAllIncomeRecordsForScope(ownerScope: String)
+
+    @Transaction
+    suspend fun replaceIncomeRecordsForScope(
+        ownerScope: String,
+        entities: List<IncomeRecordEntity>
+    ) {
+        deleteAllIncomeRecordsForScope(ownerScope)
+        if (entities.isNotEmpty()) {
+            upsertIncomeRecords(entities)
+        }
+    }
 }
+
 
