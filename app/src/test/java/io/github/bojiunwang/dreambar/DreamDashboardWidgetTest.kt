@@ -82,7 +82,8 @@ class DreamDashboardWidgetTest {
             showNextMonthFreed = true,
             showBankSummary = true,
             includeMortgages = true,
-            showQuickActions = false
+            showQuickActions = false,
+            followAppTheme = true
         )
 
         val decodedJson = DreamWidgetDisplayConfig.fromJsonString(custom.toJsonString())
@@ -92,7 +93,11 @@ class DreamDashboardWidgetTest {
         val inherited = DreamWidgetStateKeys.readDisplayConfig(emptyPrefs, fallbackDefault = custom)
         assertEquals("未獨立初始化的小工具應繼承工具箱預設模板", custom, inherited)
 
-        val perWidgetOverride = custom.copy(showRemainingDebt = true, showQuickActions = true)
+        val perWidgetOverride = custom.copy(
+            showRemainingDebt = true,
+            showQuickActions = true,
+            followAppTheme = false
+        )
         DreamWidgetStateKeys.writeDisplayConfig(emptyPrefs, perWidgetOverride)
         val restored = DreamWidgetStateKeys.readDisplayConfig(
             prefs = emptyPrefs,
@@ -650,5 +655,85 @@ class DreamDashboardWidgetTest {
         )
         assertTrue(soloMilestone.expandMilestoneToFill)
         assertTrue(soloMilestone.useHeroMilestoneStyle)
+    }
+
+    @Test
+    fun widgetThemeResolver_mapsFollowAppThemeAcrossModesAndInflatesThemedRemoteViews() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val parent = android.widget.FrameLayout(context)
+
+        // 1. 關閉跟隨 App 主題：保留系統 Material You 預設（colorProviders = null）
+        val systemDefault = io.github.bojiunwang.dreambar.widget.DreamWidgetThemeResolver.resolve(
+            context = context,
+            followAppTheme = false,
+            themeMode = io.github.bojiunwang.dreambar.domain.model.ThemeMode.DARK,
+            dynamicColorEnabled = false
+        )
+        assertFalse(systemDefault.useCustomColors)
+        assertEquals(null, systemDefault.colorProviders)
+
+        // 2. 開啟跟隨 App 主題 + 純粹霜白鎖定深色：day/night 皆應鎖定為 DarkColors
+        val lockedDark = io.github.bojiunwang.dreambar.widget.DreamWidgetThemeResolver.resolve(
+            context = context,
+            followAppTheme = true,
+            themeMode = io.github.bojiunwang.dreambar.domain.model.ThemeMode.DARK,
+            dynamicColorEnabled = false
+        )
+        assertTrue(lockedDark.useCustomColors)
+        assertNotNull(lockedDark.colorProviders)
+        assertEquals(lockedDark.progressFillLight, lockedDark.progressFillDark)
+        assertEquals(lockedDark.spriteTextLight, lockedDark.spriteTextDark)
+
+        // 3. 開啟跟隨 App 主題 + 純粹霜白鎖定淺色：day/night 皆應鎖定為 LightColors 且與深色不同
+        val lockedLight = io.github.bojiunwang.dreambar.widget.DreamWidgetThemeResolver.resolve(
+            context = context,
+            followAppTheme = true,
+            themeMode = io.github.bojiunwang.dreambar.domain.model.ThemeMode.LIGHT,
+            dynamicColorEnabled = false
+        )
+        assertTrue(lockedLight.useCustomColors)
+        assertEquals(lockedLight.progressFillLight, lockedLight.progressFillDark)
+        assertNotEquals(lockedLight.progressFillLight, lockedDark.progressFillDark)
+
+        // 4. 開啟跟隨 App 主題 + 純粹霜白跟隨系統深淺：day 與 night 應保留不同色彩以利桌面原生切換
+        val systemFrost = io.github.bojiunwang.dreambar.widget.DreamWidgetThemeResolver.resolve(
+            context = context,
+            followAppTheme = true,
+            themeMode = io.github.bojiunwang.dreambar.domain.model.ThemeMode.SYSTEM,
+            dynamicColorEnabled = false
+        )
+        assertTrue(systemFrost.useCustomColors)
+        assertNotEquals(systemFrost.progressFillLight, systemFrost.progressFillDark)
+        assertNotEquals(systemFrost.progressTrackLightOnPrimary, systemFrost.progressTrackDarkOnPrimary)
+
+        // 5. 驗證「跟隨 App 主題」模式下的零閃爍進度條 RemoteViews 可正常 inflate 與 reapply（非原生 ProgressBar）
+        val themedProgressRv = io.github.bojiunwang.dreambar.widget.DreamWidgetProgressBarFactory.buildRemoteViews(
+            context = context,
+            progress = 0.72f,
+            onPrimaryContainer = true,
+            themeSpec = lockedDark
+        )
+        val themedProgressView = themedProgressRv.apply(context, parent)
+        val trackImage = themedProgressView.findViewById<android.widget.ImageView>(R.id.widget_progress_track_themed)
+        val fillImage = themedProgressView.findViewById<android.widget.ImageView>(R.id.widget_progress_fill_themed)
+        assertNotNull("主題進度條底軌應以 ImageView 呈現", trackImage)
+        assertNotNull("主題進度條填滿層應以 ImageView + ClipDrawable 呈現", fillImage)
+        assertEquals(7_200, fillImage.drawable.level)
+        themedProgressRv.reapply(context, themedProgressView)
+        assertEquals(7_200, fillImage.drawable.level)
+
+        // 6. 驗證「跟隨 App 主題」模式下的小精靈互動舞台 RemoteViews 可正常套用主題文字與跑道色
+        val themedSpriteRv = DreamWidgetSpriteRenderer.buildWalkingRemoteViews(
+            context = context,
+            state = DreamWidgetSpriteState.DEFAULT,
+            sizeBucket = DreamWidgetSizeBucket.WIDE_4X2,
+            bubbleText = "跟隨深色主題巡邏中",
+            themeSpec = lockedDark
+        )
+        val themedSpriteView = themedSpriteRv.apply(context, parent)
+        val bubbleTextView = themedSpriteView.findViewById<android.widget.TextView>(R.id.widget_sprite_bubble_text)
+        assertNotNull(bubbleTextView)
+        assertEquals("跟隨深色主題巡邏中", bubbleTextView.text.toString())
+        assertEquals(lockedDark.spriteTextLight, bubbleTextView.currentTextColor)
     }
 }

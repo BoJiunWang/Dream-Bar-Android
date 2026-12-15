@@ -31,7 +31,8 @@ data class DreamWidgetDisplayConfig(
     val showNextMonthFreed: Boolean = false,
     val showBankSummary: Boolean = true,
     val includeMortgages: Boolean = false,
-    val showQuickActions: Boolean = true
+    val showQuickActions: Boolean = true,
+    val followAppTheme: Boolean = false
 ) {
     /**
      * 計算目前已啟用的主要內容區塊數（不含口徑開關與頂部快捷鈕），
@@ -62,6 +63,7 @@ data class DreamWidgetDisplayConfig(
         put("showBankSummary", showBankSummary)
         put("includeMortgages", includeMortgages)
         put("showQuickActions", showQuickActions)
+        put("followAppTheme", followAppTheme)
     }.toString()
 
     companion object {
@@ -79,7 +81,8 @@ data class DreamWidgetDisplayConfig(
                     showNextMonthFreed = obj.optBoolean("showNextMonthFreed", false),
                     showBankSummary = obj.optBoolean("showBankSummary", true),
                     includeMortgages = obj.optBoolean("includeMortgages", false),
-                    showQuickActions = obj.optBoolean("showQuickActions", true)
+                    showQuickActions = obj.optBoolean("showQuickActions", true),
+                    followAppTheme = obj.optBoolean("followAppTheme", false)
                 ).ensureAtLeastOneSectionEnabled()
             } catch (_: Throwable) {
                 DEFAULT
@@ -102,6 +105,7 @@ object DreamWidgetStateKeys {
     val SHOW_BANK_SUMMARY = booleanPreferencesKey("dream_widget_show_bank_summary")
     val INCLUDE_MORTGAGES = booleanPreferencesKey("dream_widget_include_mortgages")
     val SHOW_QUICK_ACTIONS = booleanPreferencesKey("dream_widget_show_quick_actions")
+    val FOLLOW_APP_THEME = booleanPreferencesKey("dream_widget_follow_app_theme")
     val REFRESH_REVISION = longPreferencesKey("dream_widget_refresh_revision")
     val SPRITE_ACTION_INDEX = intPreferencesKey("dream_widget_sprite_action_index")
     val SPRITE_LANE_INDEX = intPreferencesKey("dream_widget_sprite_lane_index")
@@ -125,7 +129,8 @@ object DreamWidgetStateKeys {
             showNextMonthFreed = prefs[SHOW_NEXT_MONTH_FREED] ?: fallbackDefault.showNextMonthFreed,
             showBankSummary = prefs[SHOW_BANK_SUMMARY] ?: fallbackDefault.showBankSummary,
             includeMortgages = prefs[INCLUDE_MORTGAGES] ?: fallbackDefault.includeMortgages,
-            showQuickActions = prefs[SHOW_QUICK_ACTIONS] ?: fallbackDefault.showQuickActions
+            showQuickActions = prefs[SHOW_QUICK_ACTIONS] ?: fallbackDefault.showQuickActions,
+            followAppTheme = prefs[FOLLOW_APP_THEME] ?: fallbackDefault.followAppTheme
         ).ensureAtLeastOneSectionEnabled()
     }
 
@@ -143,6 +148,7 @@ object DreamWidgetStateKeys {
         prefs[SHOW_BANK_SUMMARY] = safe.showBankSummary
         prefs[INCLUDE_MORTGAGES] = safe.includeMortgages
         prefs[SHOW_QUICK_ACTIONS] = safe.showQuickActions
+        prefs[FOLLOW_APP_THEME] = safe.followAppTheme
         prefs[REFRESH_REVISION] = System.currentTimeMillis()
     }
 

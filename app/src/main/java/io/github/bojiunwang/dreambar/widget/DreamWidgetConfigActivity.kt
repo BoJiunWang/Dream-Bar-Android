@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -39,6 +41,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -82,11 +85,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.core.LocaleHelper
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
+import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.ui.components.DreamSpriteMascot
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
@@ -160,7 +166,7 @@ class DreamWidgetConfigActivity : ComponentActivity() {
                 DreamWidgetConfigScreen(
                     appWidgetId = appWidgetId,
                     isTemplateMode = isTemplateMode,
-                    dreamSpriteEnabled = preferences.dreamSpriteEnabled,
+                    appPreferences = preferences,
                     onBack = { finish() },
                     onSavedWidget = { savedWidgetId ->
                         setResult(
@@ -184,7 +190,7 @@ class DreamWidgetConfigActivity : ComponentActivity() {
     }
 }
 
-private enum class WidgetPreviewSize {
+internal enum class WidgetPreviewSize {
     COMPACT_2X2,
     WIDE_4X2,
     EXPANDED_4X4
@@ -192,13 +198,14 @@ private enum class WidgetPreviewSize {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DreamWidgetConfigScreen(
+internal fun DreamWidgetConfigScreen(
     appWidgetId: Int,
     isTemplateMode: Boolean,
-    dreamSpriteEnabled: Boolean,
+    appPreferences: AppPreferences,
     onBack: () -> Unit,
     onSavedWidget: (Int) -> Unit
 ) {
+    val dreamSpriteEnabled = appPreferences.dreamSpriteEnabled
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -316,15 +323,24 @@ private fun DreamWidgetConfigScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .padding(14.dp),
+                                .padding(horizontal = 10.dp, vertical = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            DreamWidgetLivePreviewCard(
-                                snapshot = snapshot,
-                                config = config,
-                                previewSize = previewSize,
-                                dreamSpriteEnabled = dreamSpriteEnabled
-                            )
+                            // 即時預覽同步反映「跟隨 App 主題設定」開關：開啟套用 App 深淺與動態取色；關閉呈系統 Material You
+                            InstallmentLedgerTheme(
+                                themeMode = if (config.followAppTheme) appPreferences.themeMode else ThemeMode.SYSTEM,
+                                dynamicColor = if (config.followAppTheme) appPreferences.dynamicColorEnabled else true,
+                                latinFont = appPreferences.latinFont,
+                                cjkFont = appPreferences.cjkFont,
+                                language = appPreferences.language
+                            ) {
+                                DreamWidgetLivePreviewCard(
+                                    snapshot = snapshot,
+                                    config = config,
+                                    previewSize = previewSize,
+                                    dreamSpriteEnabled = dreamSpriteEnabled
+                                )
+                            }
                         }
                     }
                 }
@@ -437,6 +453,14 @@ private fun DreamWidgetConfigScreen(
                             onCheckedChange = { config = config.copy(showQuickActions = it) },
                             switchModifier = Modifier.testTag("widget_toggle_quick_actions")
                         )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.widget_toggle_follow_app_theme_title),
+                            subtitle = stringResource(R.string.widget_toggle_follow_app_theme_desc),
+                            checked = config.followAppTheme,
+                            onCheckedChange = { config = config.copy(followAppTheme = it) },
+                            modifier = Modifier.testTag("widget_toggle_follow_app_theme")
+                        )
                         if (isTemplateMode) {
                             Spacer(modifier = Modifier.height(8.dp))
                             ExpressiveSwitchRow(
@@ -541,7 +565,7 @@ private fun DreamWidgetConfigScreen(
  * - 關閉圓夢小精靈（或無剩餘空間）：自動延展已啟用區塊填滿整張卡片，不留突兀空白。
  */
 @Composable
-private fun DreamWidgetLivePreviewCard(
+internal fun DreamWidgetLivePreviewCard(
     snapshot: DreamWidgetSnapshot,
     config: DreamWidgetDisplayConfig,
     previewSize: WidgetPreviewSize,
@@ -559,17 +583,20 @@ private fun DreamWidgetLivePreviewCard(
         snapshot = snapshot,
         dreamSpriteEnabled = dreamSpriteEnabled
     )
-    // 預覽固定真實小工具比例高度，清楚對比「小精靈互動舞台」與「延展填滿空間」兩種效果
+    // 預覽高度策略：
+    // - 顯示小精靈舞台時（啟用區塊少、空間充裕），採固定高度讓底部跑道舞台透過 weight(1f) 自然展開；
+    // - 未顯示小精靈時，採 heightIn(min = ...) 保留真實小工具比例下限且允許隨大字體／完整區塊自然長高，
+    //   徹底避免 4×2 預覽在開啟所有資訊列或大字體時壓扁 KPI 卡片導致金額數字垂直裁切。
     val cardSizeModifier = when (previewSize) {
         WidgetPreviewSize.COMPACT_2X2 -> Modifier
             .width(196.dp)
-            .height(196.dp)
+            .let { if (showSpritePlayground) it.height(206.dp) else it.heightIn(min = 196.dp) }
         WidgetPreviewSize.WIDE_4X2 -> Modifier
             .fillMaxWidth()
-            .height(186.dp)
+            .let { if (showSpritePlayground) it.height(210.dp) else it.heightIn(min = 196.dp) }
         WidgetPreviewSize.EXPANDED_4X4 -> Modifier
             .fillMaxWidth()
-            .height(328.dp)
+            .let { if (showSpritePlayground) it.height(336.dp) else it.heightIn(min = 328.dp) }
     }
     val isWide = previewSize != WidgetPreviewSize.COMPACT_2X2
     val isTall = previewSize == WidgetPreviewSize.EXPANDED_4X4
@@ -582,8 +609,9 @@ private fun DreamWidgetLivePreviewCard(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(if (isWide) 14.dp else 12.dp)
+                .fillMaxWidth()
+                .then(if (showSpritePlayground) Modifier.fillMaxHeight() else Modifier)
+                .padding(if (isTall) 14.dp else 12.dp)
         ) {
             // 標題列
             Row(
@@ -657,18 +685,18 @@ private fun DreamWidgetLivePreviewCard(
             val showMilestone = config.showProgressBar || config.showEstimatedPayoff || config.showNextMonthFreed
             val shouldShowBanks = config.showBankSummary &&
                 (isTall || !showAnyKpi || (isWide && !showMilestone))
-            // 未開啟小精靈（或無額外空間）時，自動分配 weight 讓現有區塊自然延展填滿整張卡片
+            // 未開啟小精靈時卡片高度採 heightIn(min) 自然延展（不套用 weight(1f) 硬擠高度），
+            // 並於單獨顯示 KPI／進度卡時給予舒適最小高度，確保 2×2／4×2／4×4 絕不裁切任何金額數字
             val fillSpace = !showSpritePlayground
-            val expandKpi = fillSpace && showAnyKpi && (!shouldShowBanks || !isTall)
-            val expandMilestone = fillSpace && showMilestone && (!shouldShowBanks || !isTall)
-            val expandBanks = fillSpace && shouldShowBanks
+            val soloKpiTile = fillSpace && showAnyKpi && !showMilestone && !shouldShowBanks
+            val soloMilestoneCard = fillSpace && showMilestone && !showAnyKpi && !shouldShowBanks
 
             if (showAnyKpi) {
                 if (isWide) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(if (expandKpi) Modifier.weight(1f) else Modifier),
+                            .height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (config.showMonthlyDue) {
@@ -677,9 +705,11 @@ private fun DreamWidgetLivePreviewCard(
                                 value = "NT$${numFmt.format(snapshot.monthlyDueTotal)}",
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                valueTestTag = "widget_preview_monthly_due_value",
                                 modifier = Modifier
                                     .weight(1f)
-                                    .then(if (expandKpi) Modifier.fillMaxHeight() else Modifier)
+                                    .fillMaxHeight()
+                                    .then(if (soloKpiTile) Modifier.heightIn(min = 104.dp) else Modifier)
                             )
                         }
                         if (config.showRemainingDebt) {
@@ -688,9 +718,11 @@ private fun DreamWidgetLivePreviewCard(
                                 value = "NT$${numFmt.format(snapshot.remainingDebtTotal)}",
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
+                                valueTestTag = "widget_preview_remaining_debt_value",
                                 modifier = Modifier
                                     .weight(1f)
-                                    .then(if (expandKpi) Modifier.fillMaxHeight() else Modifier)
+                                    .fillMaxHeight()
+                                    .then(if (soloKpiTile) Modifier.heightIn(min = 104.dp) else Modifier)
                             )
                         }
                     }
@@ -706,9 +738,10 @@ private fun DreamWidgetLivePreviewCard(
                             } else {
                                 null
                             },
+                            valueTestTag = "widget_preview_monthly_due_value",
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .then(if (expandKpi) Modifier.weight(1f) else Modifier)
+                                .then(if (soloKpiTile) Modifier.heightIn(min = 104.dp) else Modifier)
                         )
                     } else if (config.showRemainingDebt) {
                         PreviewKpiTile(
@@ -716,9 +749,10 @@ private fun DreamWidgetLivePreviewCard(
                             value = "NT$${numFmt.format(snapshot.remainingDebtTotal)}",
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurface,
+                            valueTestTag = "widget_preview_remaining_debt_value",
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .then(if (expandKpi) Modifier.weight(1f) else Modifier)
+                                .then(if (soloKpiTile) Modifier.heightIn(min = 104.dp) else Modifier)
                         )
                     }
                 }
@@ -731,12 +765,11 @@ private fun DreamWidgetLivePreviewCard(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (expandMilestone) Modifier.weight(1f) else Modifier)
+                        .then(if (soloMilestoneCard) Modifier.heightIn(min = 96.dp) else Modifier)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(if (expandMilestone) Modifier.fillMaxHeight() else Modifier)
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -817,18 +850,14 @@ private fun DreamWidgetLivePreviewCard(
                 }
                 val banksToShow = snapshot.upcomingBanks.take(limit)
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (expandBanks) Modifier.weight(1f) else Modifier),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     banksToShow.forEach { bank ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(if (expandBanks) Modifier.weight(1f) else Modifier)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1108,6 +1137,7 @@ private fun PreviewKpiTile(
     containerColor: androidx.compose.ui.graphics.Color,
     contentColor: androidx.compose.ui.graphics.Color,
     secondaryLine: String? = null,
+    valueTestTag: String? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -1118,7 +1148,7 @@ private fun PreviewKpiTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Text(
@@ -1129,21 +1159,42 @@ private fun PreviewKpiTile(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
+            // 採用 TextAutoSize.StepBased（不鎖定固定 lineHeight 與 softWrap=false），
+            // 在窄版 4×2 預覽與大額 7 位數金額下自動平滑縮放字級，完整顯示不截斷
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium.tabular().copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMedium.tabular().copy(
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = TextUnit.Unspecified
+                ),
                 color = contentColor,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = 10.sp,
+                    maxFontSize = 16.sp,
+                    stepSize = 0.5.sp
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (valueTestTag != null) Modifier.testTag(valueTestTag) else Modifier)
             )
             if (secondaryLine != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = secondaryLine,
-                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    style = MaterialTheme.typography.labelSmall.tabular().copy(
+                        lineHeight = TextUnit.Unspecified
+                    ),
                     color = contentColor.copy(alpha = 0.85f),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(
+                        minFontSize = 9.sp,
+                        maxFontSize = 11.sp,
+                        stepSize = 0.5.sp
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
