@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  桌面小工具「跟隨 App 主題」模式專用零閃爍進度條填滿層（水平 ClipDrawable）：
+  透過 setImageLevel(0..10000) 控制進度比例並由 setColorInt("setColorFilter") 套用 App primary 色，
+  避免原生 ProgressBar 在 partiallyUpdateAppWidget 時閃爍。
+-->
+<clip xmlns:android="http://schemas.android.com/apk/res/android"
+    android:clipOrientation="horizontal"
+    android:gravity="start">
+    <shape android:shape="rectangle">
+        <corners android:radius="999dp" />
+        <solid android:color="#FFFFFFFF" />
+    </shape>
+</clip>

@@ -6,7 +6,10 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.util.SizeF
 import android.widget.RemoteViews
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,6 +34,7 @@ import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.color.ColorProviders
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -44,6 +48,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.material3.ColorProviders
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
@@ -56,6 +61,9 @@ import io.github.bojiunwang.dreambar.core.LocaleHelper
 import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.local.toDomain
+import io.github.bojiunwang.dreambar.domain.model.ThemeMode
+import io.github.bojiunwang.dreambar.ui.theme.DarkColors
+import io.github.bojiunwang.dreambar.ui.theme.LightColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -157,15 +165,38 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
                 updatedTimeText = rawData.updatedTimeText
             )
 
-            GlanceTheme {
-                DreamDashboardWidgetContent(
-                    context = localizedContext,
-                    widgetSize = effectiveSize,
-                    snapshot = snapshot,
-                    config = config,
-                    dreamSpriteEnabled = dreamSpriteEnabled,
-                    spriteState = spriteState
-                )
+            val themeSpec = DreamWidgetThemeResolver.resolve(
+                context = appContext,
+                followAppTheme = config.followAppTheme,
+                themeMode = appPrefs.themeMode,
+                dynamicColorEnabled = appPrefs.dynamicColorEnabled
+            )
+
+            // 依每張小工具的 followAppTheme 決定採用 App 主題色盤（純粹霜白／鎖定深淺／App 動態色）或跟隨系統 Material You
+            if (themeSpec.colorProviders != null) {
+                GlanceTheme(colors = themeSpec.colorProviders) {
+                    DreamDashboardWidgetContent(
+                        context = localizedContext,
+                        widgetSize = effectiveSize,
+                        snapshot = snapshot,
+                        config = config,
+                        dreamSpriteEnabled = dreamSpriteEnabled,
+                        spriteState = spriteState,
+                        themeSpec = themeSpec
+                    )
+                }
+            } else {
+                GlanceTheme {
+                    DreamDashboardWidgetContent(
+                        context = localizedContext,
+                        widgetSize = effectiveSize,
+                        snapshot = snapshot,
+                        config = config,
+                        dreamSpriteEnabled = dreamSpriteEnabled,
+                        spriteState = spriteState,
+                        themeSpec = themeSpec
+                    )
+                }
             }
         }
     }
@@ -219,12 +250,91 @@ internal object DreamWidgetSizeResolver {
 }
 
 /**
+ * 桌面小工具主題色彩解析規格：
+ * 為什麼需要獨立解析器：
+ * 1. 當使用者關閉 `followAppTheme` 時，維持原生 `GlanceTheme`（不帶自訂 colors）與系統動態色 XML 資源，
+ *    讓桌面小工具自然融入系統桌布 Material You 與系統深淺模式。
+ * 2. 當使用者開啟 `followAppTheme` 時，同步承接 App 的 `themeMode`（跟隨系統／淺色／深色）與
+ *    `dynamicColorEnabled`（純粹霜白主題 vs 系統動態取色），並為 `AndroidRemoteViews`（零閃爍進度條、
+ *    小精靈氣泡與星光跑道）產出原生 API 31+ `(notNight, night)` 雙色對，即使系統切換深淺模式也能即時同步。
+ */
+internal data class DreamWidgetThemeSpec(
+    val useCustomColors: Boolean,
+    val colorProviders: ColorProviders?,
+    val progressTrackLightOnPrimary: Int = 0,
+    val progressTrackDarkOnPrimary: Int = 0,
+    val progressTrackLightOnSurface: Int = 0,
+    val progressTrackDarkOnSurface: Int = 0,
+    val progressFillLight: Int = 0,
+    val progressFillDark: Int = 0,
+    val spriteTextLight: Int = 0,
+    val spriteTextDark: Int = 0,
+    val spriteTrackLight: Int = 0,
+    val spriteTrackDark: Int = 0,
+    val activePrimary: Int = 0,
+    val activePrimaryContainer: Int = 0,
+    val activeTertiary: Int = 0
+) {
+    companion object {
+        val SYSTEM_DEFAULT = DreamWidgetThemeSpec(
+            useCustomColors = false,
+            colorProviders = null
+        )
+    }
+}
+
+internal object DreamWidgetThemeResolver {
+
+    fun resolve(
+        context: Context,
+        followAppTheme: Boolean,
+        themeMode: ThemeMode,
+        dynamicColorEnabled: Boolean
+    ): DreamWidgetThemeSpec {
+        if (!followAppTheme) return DreamWidgetThemeSpec.SYSTEM_DEFAULT
+
+        val lightBase = if (dynamicColorEnabled) dynamicLightColorScheme(context) else LightColors
+        val darkBase = if (dynamicColorEnabled) dynamicDarkColorScheme(context) else DarkColors
+
+        // 鎖定淺色時 day/night 皆取 lightBase；鎖定深色時皆取 darkBase；跟隨系統時各取其色讓桌面原生切換
+        val effectiveLight = if (themeMode == ThemeMode.DARK) darkBase else lightBase
+        val effectiveDark = if (themeMode == ThemeMode.LIGHT) lightBase else darkBase
+
+        val isSystemNightNow =
+            (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val activeScheme = if (isSystemNightNow) effectiveDark else effectiveLight
+
+        return DreamWidgetThemeSpec(
+            useCustomColors = true,
+            colorProviders = ColorProviders(
+                light = effectiveLight,
+                dark = effectiveDark
+            ),
+            progressTrackLightOnPrimary = effectiveLight.surface.toArgb(),
+            progressTrackDarkOnPrimary = effectiveDark.surface.toArgb(),
+            progressTrackLightOnSurface = effectiveLight.surfaceVariant.toArgb(),
+            progressTrackDarkOnSurface = effectiveDark.surfaceVariant.toArgb(),
+            progressFillLight = effectiveLight.primary.toArgb(),
+            progressFillDark = effectiveDark.primary.toArgb(),
+            spriteTextLight = effectiveLight.primary.toArgb(),
+            spriteTextDark = effectiveDark.primary.toArgb(),
+            spriteTrackLight = effectiveLight.primary.copy(alpha = 0.35f).toArgb(),
+            spriteTrackDark = effectiveDark.primary.copy(alpha = 0.42f).toArgb(),
+            activePrimary = activeScheme.primary.toArgb(),
+            activePrimaryContainer = activeScheme.primaryContainer.toArgb(),
+            activeTertiary = activeScheme.tertiary.toArgb()
+        )
+    }
+}
+
+/**
  * 桌面小工具「零閃爍」進度條工廠（ImageView + ClipDrawable + setImageLevel）：
  * 為什麼不用 Glance `LinearProgressIndicator`（Android 原生 `ProgressBar`）：
  * 當使用者點擊小精靈觸發 `AppWidgetManager.partiallyUpdateAppWidget()` 時，系統桌面會重套（reapply）
  * 小工具的 `RemoteViews`；原生 `ProgressBar` 每次 reapply 都會重跑 `setIndeterminate(false)` 與
- * `setProgressTintList()` 導致進度條短暫閃爍。改用靜態綁定 Material You 動態色 `<clip>` Drawable 的
- * `ImageView`，在相同進度下 `setImageLevel(level)` 為 100% 零重繪 NO-OP，徹底根除閃爍。
+ * `setProgressTintList()` 導致進度條短暫閃爍。改用靜態綁定 `<clip>` Drawable 的 `ImageView`，
+ * 在相同進度下 `setImageLevel(level)` 為 100% 零重繪 NO-OP，並於「跟隨 App 主題」時透過 API 31+
+ * `setColorInt("setColorFilter", light, dark)` 同步套用 App 主題色彩，兼顧零閃爍與高對比主題一致性。
  */
 internal object DreamWidgetProgressBarFactory {
     const val MAX_DRAWABLE_LEVEL = 10_000
@@ -235,8 +345,32 @@ internal object DreamWidgetProgressBarFactory {
     fun buildRemoteViews(
         context: Context,
         progress: Float,
-        onPrimaryContainer: Boolean
+        onPrimaryContainer: Boolean,
+        themeSpec: DreamWidgetThemeSpec = DreamWidgetThemeSpec.SYSTEM_DEFAULT
     ): RemoteViews {
+        val level = toDrawableLevel(progress)
+        if (themeSpec.useCustomColors) {
+            val trackLight = if (onPrimaryContainer) {
+                themeSpec.progressTrackLightOnPrimary
+            } else {
+                themeSpec.progressTrackLightOnSurface
+            }
+            val trackDark = if (onPrimaryContainer) {
+                themeSpec.progressTrackDarkOnPrimary
+            } else {
+                themeSpec.progressTrackDarkOnSurface
+            }
+            return RemoteViews(context.packageName, R.layout.widget_progress_bar_themed).apply {
+                setColorInt(R.id.widget_progress_track_themed, "setColorFilter", trackLight, trackDark)
+                setColorInt(
+                    R.id.widget_progress_fill_themed,
+                    "setColorFilter",
+                    themeSpec.progressFillLight,
+                    themeSpec.progressFillDark
+                )
+                setInt(R.id.widget_progress_fill_themed, "setImageLevel", level)
+            }
+        }
         val layoutRes = if (onPrimaryContainer) {
             R.layout.widget_progress_bar_primary_container
         } else {
@@ -248,7 +382,7 @@ internal object DreamWidgetProgressBarFactory {
             R.id.widget_progress_image_surface
         }
         return RemoteViews(context.packageName, layoutRes).apply {
-            setInt(viewId, "setImageLevel", toDrawableLevel(progress))
+            setInt(viewId, "setImageLevel", level)
         }
     }
 }
@@ -325,12 +459,14 @@ private fun WidgetZeroFlickerProgressBar(
     context: Context,
     progress: Float,
     onPrimaryContainer: Boolean,
+    themeSpec: DreamWidgetThemeSpec,
     modifier: GlanceModifier = GlanceModifier
 ) {
     val progressRemoteViews = DreamWidgetProgressBarFactory.buildRemoteViews(
         context = context,
         progress = progress,
-        onPrimaryContainer = onPrimaryContainer
+        onPrimaryContainer = onPrimaryContainer,
+        themeSpec = themeSpec
     )
     AndroidRemoteViews(
         remoteViews = progressRemoteViews,
@@ -356,7 +492,8 @@ private fun DreamDashboardWidgetContent(
     snapshot: DreamWidgetSnapshot,
     config: DreamWidgetDisplayConfig,
     dreamSpriteEnabled: Boolean,
-    spriteState: DreamWidgetSpriteState
+    spriteState: DreamWidgetSpriteState,
+    themeSpec: DreamWidgetThemeSpec
 ) {
     val isWide = widgetSize.width >= 230.dp
     val isTall = widgetSize.height >= 220.dp
@@ -418,6 +555,7 @@ private fun DreamDashboardWidgetContent(
                 showSpritePlayground = showSpritePlayground,
                 spriteState = spriteState,
                 snapshot = snapshot,
+                themeSpec = themeSpec,
                 onQuickAdd = quickAddAction,
                 onPokeSprite = pokeSpriteAction
             )
@@ -430,6 +568,7 @@ private fun DreamDashboardWidgetContent(
                 numFmt = numFmt,
                 showSpritePlayground = showSpritePlayground,
                 spriteState = spriteState,
+                themeSpec = themeSpec,
                 onOpenDashboard = openDashboardAction,
                 onPokeSprite = pokeSpriteAction
             )
@@ -441,6 +580,7 @@ private fun DreamDashboardWidgetContent(
                 numFmt = numFmt,
                 showSpritePlayground = showSpritePlayground,
                 spriteState = spriteState,
+                themeSpec = themeSpec,
                 onOpenDashboard = openDashboardAction,
                 onPokeSprite = pokeSpriteAction
             )
@@ -452,6 +592,7 @@ private fun DreamDashboardWidgetContent(
                 numFmt = numFmt,
                 showSpritePlayground = showSpritePlayground,
                 spriteState = spriteState,
+                themeSpec = themeSpec,
                 onOpenDashboard = openDashboardAction,
                 onPokeSprite = pokeSpriteAction
             )
@@ -581,6 +722,7 @@ private fun WidgetEmptyBody(
     showSpritePlayground: Boolean,
     spriteState: DreamWidgetSpriteState,
     snapshot: DreamWidgetSnapshot,
+    themeSpec: DreamWidgetThemeSpec,
     onQuickAdd: Action,
     onPokeSprite: Action
 ) {
@@ -624,6 +766,7 @@ private fun WidgetEmptyBody(
                 spriteState = spriteState,
                 snapshot = snapshot,
                 sizeBucket = sizeBucket,
+                themeSpec = themeSpec,
                 onPokeSprite = onPokeSprite,
                 modifier = GlanceModifier.fillMaxWidth().defaultWeight()
             )
@@ -644,6 +787,7 @@ private fun CompactDashboardBody(
     numFmt: NumberFormat,
     showSpritePlayground: Boolean,
     spriteState: DreamWidgetSpriteState,
+    themeSpec: DreamWidgetThemeSpec,
     onOpenDashboard: Action,
     onPokeSprite: Action
 ) {
@@ -727,6 +871,7 @@ private fun CompactDashboardBody(
                     context = context,
                     progress = snapshot.overallProgress,
                     onPrimaryContainer = false,
+                    themeSpec = themeSpec,
                     modifier = GlanceModifier.defaultWeight().height(6.dp)
                 )
                 Spacer(modifier = GlanceModifier.width(6.dp))
@@ -790,6 +935,7 @@ private fun CompactDashboardBody(
                 spriteState = spriteState,
                 snapshot = snapshot,
                 sizeBucket = DreamWidgetSizeBucket.COMPACT_2X2,
+                themeSpec = themeSpec,
                 onPokeSprite = onPokeSprite,
                 modifier = GlanceModifier.fillMaxWidth().defaultWeight()
             )
@@ -810,6 +956,7 @@ private fun WideDashboardBody(
     numFmt: NumberFormat,
     showSpritePlayground: Boolean,
     spriteState: DreamWidgetSpriteState,
+    themeSpec: DreamWidgetThemeSpec,
     onOpenDashboard: Action,
     onPokeSprite: Action
 ) {
@@ -881,6 +1028,7 @@ private fun WideDashboardBody(
                 snapshot = snapshot,
                 config = config,
                 numFmt = numFmt,
+                themeSpec = themeSpec,
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .let { if (expandMilestoneToFill) it.defaultWeight() else it }
@@ -910,6 +1058,7 @@ private fun WideDashboardBody(
                 spriteState = spriteState,
                 snapshot = snapshot,
                 sizeBucket = DreamWidgetSizeBucket.WIDE_4X2,
+                themeSpec = themeSpec,
                 onPokeSprite = onPokeSprite,
                 modifier = GlanceModifier.fillMaxWidth().defaultWeight()
             )
@@ -931,6 +1080,7 @@ private fun ExpandedDashboardBody(
     numFmt: NumberFormat,
     showSpritePlayground: Boolean,
     spriteState: DreamWidgetSpriteState,
+    themeSpec: DreamWidgetThemeSpec,
     onOpenDashboard: Action,
     onPokeSprite: Action
 ) {
@@ -1057,6 +1207,7 @@ private fun ExpandedDashboardBody(
                         context = context,
                         progress = snapshot.overallProgress,
                         onPrimaryContainer = true,
+                        themeSpec = themeSpec,
                         modifier = GlanceModifier
                             .fillMaxWidth()
                             .height(layoutSpec.progressBarHeightDp.dp)
@@ -1113,6 +1264,7 @@ private fun ExpandedDashboardBody(
                 spriteState = spriteState,
                 snapshot = snapshot,
                 sizeBucket = DreamWidgetSizeBucket.EXPANDED_4X4,
+                themeSpec = themeSpec,
                 onPokeSprite = onPokeSprite,
                 modifier = GlanceModifier.fillMaxWidth().defaultWeight()
             )
@@ -1133,6 +1285,7 @@ private fun WidgetSpritePlaygroundCard(
     spriteState: DreamWidgetSpriteState,
     snapshot: DreamWidgetSnapshot,
     sizeBucket: DreamWidgetSizeBucket,
+    themeSpec: DreamWidgetThemeSpec,
     @Suppress("UNUSED_PARAMETER") onPokeSprite: Action,
     modifier: GlanceModifier = GlanceModifier
 ) {
@@ -1153,7 +1306,8 @@ private fun WidgetSpritePlaygroundCard(
         context = context,
         state = spriteState,
         sizeBucket = sizeBucket,
-        bubbleText = bubbleText
+        bubbleText = bubbleText,
+        themeSpec = themeSpec
     )
 
     // 固定單一 AndroidRemoteViews + 三等分無波紋透明熱區：點擊與恢復全程就地更新，絕不閃爍其他區塊
@@ -1252,11 +1406,17 @@ private fun WidgetKpiCard(
             maxLines = 1
         )
         Spacer(modifier = GlanceModifier.height(3.dp))
+        // 依金額字串長度自適應微調字級，避免 7 位數以上大額待解鎖金額在 4×2 寬版小工具右側被截斷
+        val adaptiveFontSp = when {
+            value.length >= 12 -> (valueSizeSp - 4).coerceAtLeast(12)
+            value.length >= 10 -> (valueSizeSp - 2).coerceAtLeast(13)
+            else -> valueSizeSp
+        }
         Text(
             text = value,
             style = TextStyle(
                 color = valueColor,
-                fontSize = valueSizeSp.sp,
+                fontSize = adaptiveFontSp.sp,
                 fontWeight = FontWeight.Bold
             ),
             maxLines = 1
@@ -1270,6 +1430,7 @@ private fun WidgetProgressMilestoneStrip(
     snapshot: DreamWidgetSnapshot,
     config: DreamWidgetDisplayConfig,
     numFmt: NumberFormat,
+    themeSpec: DreamWidgetThemeSpec,
     modifier: GlanceModifier = GlanceModifier
 ) {
     Row(
@@ -1295,6 +1456,7 @@ private fun WidgetProgressMilestoneStrip(
                 context = context,
                 progress = snapshot.overallProgress,
                 onPrimaryContainer = true,
+                themeSpec = themeSpec,
                 modifier = GlanceModifier.defaultWeight().height(6.dp)
             )
         }

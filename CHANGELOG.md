@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 桌面小工具設定頁（`DreamWidgetConfigActivity`）與每張小工具獨立配置（`DreamWidgetDisplayConfig.followAppTheme`）新增「跟隨 App 主題設定」開關：開啟後小工具本體（`GlanceTheme`）、零閃爍進度條（`widget_progress_bar_themed.xml` + API 31+ `RemoteViews.setColorInt`）與圓夢小精靈舞台皆會即時同步套用 App 的深淺模式（跟隨系統／淺色／深色）與動態取色／純粹霜白主題，關閉則維持跟隨系統預設 Material You 動態色；同步於 `MainActivity` 監聽 `themeMode` 與 `dynamicColorEnabled` 變更即時刷新已擺放的桌面小工具，並於設定頁即時預覽卡所見即所得呈現切換效果。
+
+### Fixed
+- 修正小工具設定頁「即時預覽 4×2」畫面中「本月夢想投入」與「待解鎖金額」數字遭垂直裁切或水平截斷顯示不全的問題（`DreamWidgetConfigActivity`、`DreamWidgetLivePreviewCard`、`PreviewKpiTile`、`DreamDashboardGlanceWidget`）：調整 4×2 預覽高度與外框內距、避免 2×2／4×2 進度卡與 KPI 同時搶佔 50% 高度權重，並於 `PreviewKpiTile` 套用 `TextAutoSize.StepBased`（搭配 `softWrap = false`）與真實 Glance `WidgetKpiCard` 長金額自適應字級；新增 `WidgetConfigAndPreviewUiTest` 與擴充 `DreamDashboardWidgetTest` 驗證。
+
 ## [1.0.5.4] - 2026-12-15
 
 ### Changed

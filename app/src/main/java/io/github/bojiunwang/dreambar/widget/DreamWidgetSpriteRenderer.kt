@@ -49,10 +49,25 @@ object DreamWidgetSpriteRenderer {
         val trackColor: Int
     )
 
-    private fun resolvePalette(context: Context): Palette {
-        val primary = safeColor(context, R.color.splash_icon_primary, 0xFF141D2B.toInt())
-        val primaryContainer = safeColor(context, R.color.splash_icon_background, 0xFFC9DBF2.toInt())
-        val tertiary = safeColor(context, R.color.splash_icon_accent, 0xFF186475.toInt())
+    private fun resolvePalette(
+        context: Context,
+        themeSpec: DreamWidgetThemeSpec = DreamWidgetThemeSpec.SYSTEM_DEFAULT
+    ): Palette {
+        val primary = if (themeSpec.useCustomColors) {
+            themeSpec.activePrimary
+        } else {
+            safeColor(context, R.color.splash_icon_primary, 0xFF141D2B.toInt())
+        }
+        val primaryContainer = if (themeSpec.useCustomColors) {
+            themeSpec.activePrimaryContainer
+        } else {
+            safeColor(context, R.color.splash_icon_background, 0xFFC9DBF2.toInt())
+        }
+        val tertiary = if (themeSpec.useCustomColors) {
+            themeSpec.activeTertiary
+        } else {
+            safeColor(context, R.color.splash_icon_accent, 0xFF186475.toInt())
+        }
         return Palette(
             primary = primary,
             primaryContainer = primaryContainer,
@@ -89,15 +104,16 @@ object DreamWidgetSpriteRenderer {
      * - 預先將高解析驚嚇 Bitmap 綁定至 `widget_sprite_startled_left/center/right`（共用同一份 Bitmap 參考不佔額外 Binder 體積），
      *   讓使用者點擊或 1.5 秒恢復時可透過 `partiallyUpdateAppWidget` 就地切換可見度與台詞，達成 0 Bitmap 傳輸與 0 閃爍！
      */
-    fun buildWalkingRemoteViews(
+    internal fun buildWalkingRemoteViews(
         context: Context,
         state: DreamWidgetSpriteState,
         sizeBucket: DreamWidgetSizeBucket,
-        bubbleText: String? = null
+        bubbleText: String? = null,
+        themeSpec: DreamWidgetThemeSpec = DreamWidgetThemeSpec.SYSTEM_DEFAULT
     ): RemoteViews {
         val spritePx = spriteResolutionPx(sizeBucket)
         val altCycle = state.pokeCount % 2 == 1
-        val palette = resolvePalette(context)
+        val palette = resolvePalette(context, themeSpec)
 
         // 重複動作共用同一份 Bitmap 實例（Android RemoteViews.BitmapCache 會依物件參考自動去重），
         // 整組 8 幀散步 + 3 區驚嚇最多僅佔 7 張獨立 Bitmap，兼顧 160px 銳利畫質與 Binder 1MB 安全邊界
@@ -168,6 +184,27 @@ object DreamWidgetSpriteRenderer {
             R.id.widget_sprite_tap_hint,
             if (isCompact) View.GONE else View.VISIBLE
         )
+        // 開啟「跟隨 App 主題」時，透過 API 31+ setColorInt 同步套用氣泡文字與星光跑道的深淺對比色
+        if (themeSpec.useCustomColors) {
+            views.setColorInt(
+                R.id.widget_sprite_bubble_text,
+                "setTextColor",
+                themeSpec.spriteTextLight,
+                themeSpec.spriteTextDark
+            )
+            views.setColorInt(
+                R.id.widget_sprite_tap_hint,
+                "setTextColor",
+                themeSpec.spriteTextLight,
+                themeSpec.spriteTextDark
+            )
+            views.setColorInt(
+                R.id.widget_sprite_track_bg,
+                "setColorFilter",
+                themeSpec.spriteTrackLight,
+                themeSpec.spriteTrackDark
+            )
+        }
 
         views.setImageViewBitmap(R.id.widget_sprite_frame_0, strollRight)
         views.setImageViewBitmap(R.id.widget_sprite_frame_1, strollRight)

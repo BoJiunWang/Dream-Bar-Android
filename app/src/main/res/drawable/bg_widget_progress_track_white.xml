@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  桌面小工具「跟隨 App 主題」模式專用零閃爍進度條底軌（純白膠囊底圖）：
+  搭配 RemoteViews.setColorInt(id, "setColorFilter", lightArgb, darkArgb) 動態套用 App 深淺與霜白／動態色，
+  且維持 ImageView 零閃爍特性。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="999dp" />
+    <solid android:color="#FFFFFFFF" />
+</shape>

@@ -561,6 +561,8 @@
     <string name="widget_toggle_mortgages_desc">Include your Dream Nest progress in this widget\'s totals</string>
     <string name="widget_toggle_quick_actions_title">Show Header Quick Actions</string>
     <string name="widget_toggle_quick_actions_desc">Show Refresh and Add Dream buttons in the header</string>
+    <string name="widget_toggle_follow_app_theme_title">Follow App Theme</string>
+    <string name="widget_toggle_follow_app_theme_desc">Sync widget light/dark mode and dynamic color with the app; turn off to follow system Material You</string>
     <string name="widget_apply_all_existing_title">Apply to All Placed Widgets</string>
     <string name="widget_apply_all_existing_desc">Also update all Dream Dashboard widgets already on your home screen</string>
     <string name="widget_config_apply_btn">Apply &amp; Update Widget</string>

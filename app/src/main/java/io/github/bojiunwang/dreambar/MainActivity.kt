@@ -686,7 +686,7 @@ private fun MainAppScaffold(
         onReminderGroupConsumed()
     }
 
-    // 帳本、銀行設定、房貸、愛心公益、語言、小精靈開關或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
+    // 帳本、銀行設定、房貸、愛心公益、語言、主題設定、小精靈開關或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
     LaunchedEffect(
         uiState.installments,
         uiState.bankSettings,
@@ -694,6 +694,8 @@ private fun MainAppScaffold(
         uiState.charityDonations,
         preferences.includeDonationsInDashboard,
         preferences.language,
+        preferences.themeMode,
+        preferences.dynamicColorEnabled,
         preferences.dreamSpriteEnabled,
         userEmail
     ) {

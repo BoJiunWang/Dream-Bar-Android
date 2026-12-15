@@ -78,7 +78,7 @@ fun expressiveChartPalette(): List<Color> {
     ) + supplemental
 }
 
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = LightPrimary,
     onPrimary = LightOnPrimary,
     primaryContainer = LightPrimaryContainer,
@@ -129,7 +129,7 @@ private val LightColors = lightColorScheme(
     onTertiaryFixedVariant = OnTertiaryFixedVariant
 )
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = DarkPrimary,
     onPrimary = DarkOnPrimary,
     primaryContainer = DarkPrimaryContainer,
