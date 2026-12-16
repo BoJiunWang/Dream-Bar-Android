@@ -1,6 +1,8 @@
 package io.github.bojiunwang.dreambar
 
 import android.content.Context
+import android.content.res.Configuration
+import java.util.Locale
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -155,5 +157,47 @@ class ToolsSettingsGroupingAndCopyTest {
         assertTrue(toolboxGroupLedger.isNotBlank())
         assertTrue(toolboxGroupReminders.isNotBlank())
         assertTrue(toolboxGroupSystem.isNotBlank())
+    }
+
+    /**
+     * 鎖定小精靈中英文名稱與相關提示文案統一為「圓夢小精靈／Dream Sprite」，
+     * 避免日後新增字串時再度混用「城堡小精靈／Castle Sprite」。
+     */
+    @Test
+    fun spriteNamingStaysUnifiedInZhAndEn() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val zhSpriteStrings = listOf(
+            baseContext.getString(R.string.sprite_name),
+            baseContext.getString(R.string.sprite_fab_cd),
+            baseContext.getString(R.string.sprite_thinking_hint),
+            baseContext.getString(R.string.sprite_settings_title),
+            baseContext.getString(R.string.sprite_settings_toggle),
+            baseContext.getString(R.string.toolbox_group_ai),
+            baseContext.getString(R.string.widget_sprite_playground_cd)
+        )
+        zhSpriteStrings.forEach { text ->
+            assertFalse("中文小精靈文案不應殘留「城堡小精靈」：$text", text.contains("城堡小精靈"))
+            assertTrue("中文小精靈文案應統一使用「圓夢小精靈」：$text", text.contains("圓夢小精靈"))
+        }
+
+        // 切換 Configuration locale 至英文，驗證 values-en/strings.xml 同步統一為 Dream Sprite
+        val enConfig = Configuration(baseContext.resources.configuration).apply {
+            setLocale(Locale.ENGLISH)
+        }
+        val enContext = baseContext.createConfigurationContext(enConfig)
+        val enSpriteStrings = listOf(
+            enContext.getString(R.string.sprite_name),
+            enContext.getString(R.string.sprite_fab_cd),
+            enContext.getString(R.string.sprite_thinking_hint),
+            enContext.getString(R.string.sprite_settings_title),
+            enContext.getString(R.string.sprite_settings_toggle),
+            enContext.getString(R.string.toolbox_group_ai),
+            enContext.getString(R.string.widget_sprite_playground_cd)
+        )
+        enSpriteStrings.forEach { text ->
+            assertFalse("英文小精靈文案不應殘留 Castle Sprite：$text", text.contains("Castle Sprite", ignoreCase = true))
+            assertFalse("英文小精靈文案不應殘留 castle Dream Sprite：$text", text.contains("castle Dream Sprite", ignoreCase = true))
+            assertTrue("英文小精靈文案應統一使用 Dream Sprite：$text", text.contains("Dream Sprite"))
+        }
     }
 }

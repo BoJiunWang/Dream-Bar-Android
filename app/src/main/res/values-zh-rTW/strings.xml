@@ -410,7 +410,7 @@
 
     <!-- Dream Sprite Gemini AI Companion (圓夢小精靈) -->
     <string name="sprite_name">圓夢小精靈</string>
-    <string name="sprite_fab_cd">輕觸城堡小精靈聽一段深度財務悄悄話</string>
+    <string name="sprite_fab_cd">輕觸圓夢小精靈聽一段深度財務悄悄話</string>
     <string name="sprite_status_thinking">正在深入翻閱帳本與銀行帳單…</string>
     <string name="sprite_daily_quota_badge">今日 %1$d/%2$d</string>
     <string name="sprite_daily_carousel_badge">輪播 %1$d/%2$d ✨</string>
@@ -425,7 +425,7 @@
     <string name="sprite_budget_chip_unset">選填月收入・算負擔比</string>
     <string name="sprite_budget_chip_set">月預算 %1$s · 負擔比 %2$s%%</string>
     <string name="sprite_budget_input_label">每月收入／預算（選填，NT$）</string>
-    <string name="sprite_thinking_hint">城堡小精靈正在幫你深度細算</string>
+    <string name="sprite_thinking_hint">圓夢小精靈正在幫你深度細算</string>
     <string name="sprite_thinking_deep_hint">正在綜合今日銀行結帳／扣款日、各銀行待解鎖進度與築夢旅程…</string>
     <string name="sprite_hear_another_btn">再聽一段</string>
     <string name="sprite_rotate_next_btn">下一句輪播</string>

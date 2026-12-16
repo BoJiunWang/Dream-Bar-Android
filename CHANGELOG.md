@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- 統一 App 中英文小精靈稱呼文案為「圓夢小精靈／Dream Sprite」（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`）：將 `sprite_fab_cd` 與 `sprite_thinking_hint` 由「城堡小精靈／Castle Sprite／castle Dream Sprite」調整為「圓夢小精靈／Dream Sprite」，並於 `ToolsSettingsGroupingAndCopyTest` 新增回歸驗證。
+
 ## [1.0.5.5] - 2026-12-16
 
 ### Added
