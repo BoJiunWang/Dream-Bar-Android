@@ -413,8 +413,7 @@ fun ExpressiveTextField(
  * 對齊、最小高度與單雙行間距，之後 M3 規格調整時自動跟上；非互動列用不帶 onClick 的 overload，
  * 動作（刪除、編輯）留在 trailing 內各自的按鈕，TalkBack 不會多出一個無作用的可點目標。
  *
- * 透過 [M3CompatListItem] 轉接 `m3Sdk37`（M3 1.5+ trailing `content`）與 `m3Legacy`（M3 1.5.0-alpha17
- * `headlineContent`），確保雙 SDK 環境皆零錯誤編譯。
+ * 透過 [M3CompatListItem] 統一封裝 Material 3 1.6 無棄用警告之 `ListItem(..., content = ...)` 簽章。
  */
 @Composable
 fun ExpressiveListRow(

@@ -9,36 +9,15 @@ plugins {
   alias(libs.plugins.firebase.crashlytics)
 }
 
-val useSdk37 = providers.gradleProperty("useSdk37").orNull?.toBooleanStrictOrNull()
-  ?: run {
-    val sdkDirFromProps = providers
-      .fileContents(rootProject.layout.projectDirectory.file("local.properties"))
-      .asText
-      .orNull
-      ?.lineSequence()
-      ?.firstOrNull { it.startsWith("sdk.dir=") }
-      ?.substringAfter("sdk.dir=")
-      ?.replace("\\:", ":")
-      ?.replace("\\\\", "\\")
-      ?.trim()
-    val sdkDir = sdkDirFromProps
-      ?: providers.environmentVariable("ANDROID_HOME").orNull
-      ?: providers.environmentVariable("ANDROID_SDK_ROOT").orNull
-    sdkDir != null && file("$sdkDir/platforms/android-37.2").isDirectory
-  }
-
 android {
   namespace = "io.github.bojiunwang.dreambar"
-  if (useSdk37) {
-    compileSdk { version = release(37) { minorApiLevel = 2 } }
-  } else {
-    compileSdk { version = release(36) { minorApiLevel = 1 } }
-  }
+  compileSdk { version = release(37) { minorApiLevel = 2 } }
 
   defaultConfig {
     applicationId = "io.github.bojiunwang.dreambar"
-    minSdk = if (useSdk37) 36 else 35
-    targetSdk = if (useSdk37) 37 else 36
+    // compileSdk 37.2 僅影響編譯期 API；minSdk 維持 35 以相容 API 35 雲端模擬器與 Android 15+ 裝置
+    minSdk = 35
+    targetSdk = 37
     versionCode = 15
     versionName = "1.0.5.5"
 
@@ -51,7 +30,6 @@ android {
 
   sourceSets {
     getByName("main") {
-      kotlin.directories.add(if (useSdk37) "src/m3Sdk37/java" else "src/m3Legacy/java")
       // 將專案根目錄 prompts/ 打包為 APK 內建 assets，讓 dream_sprite_prompt.json 成為出廠預設與遠端熱更新的單一真相源
       assets.directories.add("../prompts")
     }
@@ -119,9 +97,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
-  implementation(
-    if (useSdk37) platform(libs.androidx.compose.bom.sdk37) else platform(libs.androidx.compose.bom)
-  )
+  implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
@@ -131,23 +107,15 @@ dependencies {
   // implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
-  implementation(
-    if (useSdk37) libs.androidx.compose.material3.sdk37 else libs.androidx.compose.material3
-  )
+  implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
-  implementation(if (useSdk37) libs.androidx.core.ktx.sdk37 else libs.androidx.core.ktx)
+  implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.datastore.preferences)
-  implementation(
-    if (useSdk37) libs.androidx.lifecycle.runtime.compose.sdk37 else libs.androidx.lifecycle.runtime.compose
-  )
-  implementation(
-    if (useSdk37) libs.androidx.lifecycle.runtime.ktx.sdk37 else libs.androidx.lifecycle.runtime.ktx
-  )
-  implementation(
-    if (useSdk37) libs.androidx.lifecycle.viewmodel.compose.sdk37 else libs.androidx.lifecycle.viewmodel.compose
-  )
+  implementation(libs.androidx.lifecycle.runtime.compose)
+  implementation(libs.androidx.lifecycle.runtime.ktx)
+  implementation(libs.androidx.lifecycle.viewmodel.compose)
   // implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
@@ -178,9 +146,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
-  androidTestImplementation(
-    if (useSdk37) platform(libs.androidx.compose.bom.sdk37) else platform(libs.androidx.compose.bom)
-  )
+  androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)

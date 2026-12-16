@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- 全專案統一為單一 Android SDK 37.2 建置路線並移除 `useSdk37` 條件分支與 `m3Legacy`／`m3Sdk37` 雙軌 sourceSet（`app/build.gradle.kts`、`gradle/libs.versions.toml`、`Material3VersionCompat.kt` 併回 `src/main`、`.github/workflows/dependabot-ci.yml`、`.github/workflows/release-apk.yml`）：統一採用 `compileSdk = 37.2`、`targetSdk = 37` 與最新 `composeBom 2026.12.00`、`material3 1.6.0-alpha02`、`core-ktx 1.19.1`、`lifecycle 2.11.1`，同時將 `minSdk` 維持為 `35`（Android 15）以兼顧 API 35 雲端預覽模擬器安裝相容性（`AGENTS.md`、`LocaleHelper.kt`）。
 - 依 `useSdk37` 為 `core-ktx` 與 `lifecycle-*` 建立雙 SDK 依賴分支（`gradle/libs.versions.toml`、`app/build.gradle.kts`）：`useSdk37 = true`（SDK 37.2）採用最新 `core-ktx 1.19.1` 與 `lifecycle 2.11.1`，`useSdk37 = false`（SDK 36.1）維持 `core-ktx 1.18.0`、`lifecycle 2.10.0` 並將 `androidx-compose-material3` 更新至最後相容版 `1.5.0-alpha18`，雙邊同步升級共用 `credentials 1.6.0` 與 `androidx.test:core/runner 1.7.0`。
 
 ## [1.0.5.5] - 2026-12-16
