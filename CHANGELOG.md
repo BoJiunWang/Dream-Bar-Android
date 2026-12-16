@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- 更新 `AGENTS.md` 版控與收尾流程規範：明訂嚴禁本機直接合併或直推 `main`，改為一律從獨立 `git worktree` 分支推上遠端建立 GitHub PR，待 `Android Build & Test` CI 檢查通過後再由 PR 合併回 `main` 並清理 worktree。
 - 統一 App 中英文小精靈稱呼文案為「圓夢小精靈／Dream Sprite」（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`）：將 `sprite_fab_cd` 與 `sprite_thinking_hint` 由「城堡小精靈／Castle Sprite／castle Dream Sprite」調整為「圓夢小精靈／Dream Sprite」，並於 `ToolsSettingsGroupingAndCopyTest` 新增回歸驗證。
 - 調整小工具設定頁（`DreamWidgetConfigActivity`）分組排版與主題設定文案（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`）：將「納入『築巢進度』統計」移入「選擇要顯示的儀表板項目」卡片內，為「顯示頂部快速操作鈕／跟隨 App 主題設定」卡片補上「外觀與操作設定」群組標題，並將主題描述更新為即時同步深淺模式與系統動態配色；同步更新 `WidgetConfigAndPreviewUiTest`。
 

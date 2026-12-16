@@ -31,7 +31,10 @@
 1. **Git Worktree 平行開發模式**：
    - 主目錄保持在乾淨的 `main`（或 `develop`）分支，禁止直接在主分支開發。
    - 每個新功能皆透過 `git worktree add ../<project>-<branch> -b <type>/<name>` 建立獨立工作樹（如 `feat/new-feature`），合併後以 `git worktree remove` 清理。
-2. **標準 Git Workflow**：採用 Feature Branch Workflow，Commit 訊息遵循 Conventional Commits（`feat:`、`fix:`、`refactor:`、`docs:`），並同步更新 `CHANGELOG.md`。
+2. **標準 Git & Pull Request Workflow（嚴禁直推或本機直併 `main`）**：
+   - 採用 **Feature Branch + GitHub Pull Request** 流程，Commit 訊息遵循 Conventional Commits（`feat:`、`fix:`、`refactor:`、`docs:`、`chore:`），並同步更新 `CHANGELOG.md`。
+   - **禁止直接在本機 merge 回 `main` 或直接 `git push origin main` 繞過分支保護規則與 CI 檢查**。
+   - 收尾時必須將獨立工作樹分支推上遠端（`git push -u origin <branch>`），並透過 `gh pr create` 建立對 `main` 的 Pull Request；待 GitHub Actions `Android Build & Test` 狀態檢查通過後，再由 PR 合併回 `main`（可使用 `gh pr merge` / `--auto`），最後同步本地 `main`（`git pull --ff-only`）並執行 `git worktree remove` 清理工作樹與分支。
 3. **Commit 與 Push 前強制資安檢查（嚴禁 Private Key 上傳）**：
    - **絕對禁止**將任何私鑰、憑證、金鑰或敏感設定送上 Git（包含 `*.jks`、`*.keystore`、`keystore.properties`、`local.properties`、`secrets.properties`、`*.pem`、`*.p12`、`*.key`、`.env`、硬編碼 API Keys / Secrets）。
    - 專案根目錄必須維護嚴格的 `.gitignore`；每次 `git commit` 與 `git push` 前，**必須先檢查 `git status` 與 `git diff --staged`**。
@@ -82,4 +85,4 @@
 2. **UI/UX 規劃**：調用 `ui-ux-pro-max` skill，依 M3 Expressive 最高原則規劃畫面與雙語排版。
 3. **查證與分支**：透過 `Context7 MCP` 查證最新套件與 API，建立對應的 `git worktree` 分支並更新依賴／權限／語系檔。
 4. **實作與教學**：撰寫完整程式碼並落實新手教學級 KDoc 註解。
-5. **收尾與資安檢查**：更新 `CHANGELOG.md`，並在 Commit / Push 前執行 `git status` 與 `git diff --staged` 檢查，確保無任何 Private Key 或敏感資訊外洩。
+5. **收尾、資安檢查與 PR 合併**：更新 `CHANGELOG.md`，並在 Commit / Push 前執行 `git status` 與 `git diff --staged` 檢查，確保無任何 Private Key 或敏感資訊外洩；確認測試通過後將 worktree 分支推上遠端並建立 GitHub PR，待 `Android Build & Test` CI 通過後由 PR 合併回 `main`，再同步本地 `main` 並清理 worktree。
