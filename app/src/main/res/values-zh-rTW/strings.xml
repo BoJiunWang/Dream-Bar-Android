@@ -318,7 +318,7 @@
     <string name="mortgage_field_start_date">撥款起始日</string>
     <string name="mortgage_field_payment_day">每月扣款日 (1–31)</string>
     <string name="mortgage_field_method">攤還方式</string>
-    <string name="mortgage_field_bank_actual">銀行目前實際應繳月付金（選填，用來捉蟲對帳）</string>
+    <string name="mortgage_field_bank_actual">銀行實際扣款月付金（選填，用來捉蟲對帳）</string>
     <string name="mortgage_field_notes">築巢筆記（選填）</string>
     <string name="mortgage_form_preview_title">即時築巢試算預覽</string>
     <string name="mortgage_form_preview_monthly">試算首期添磚金：%1$s / 月</string>
@@ -329,7 +329,7 @@
     <!-- Prepayment Modal (丟大招提前還本) -->
     <string name="mortgage_prepay_title">丟大招提前還本 ⚡</string>
     <string name="mortgage_prepay_subtitle">多還一點本金，直接把銀行的利息小費砍掉！</string>
-    <string name="mortgage_prepay_amount">提前清償本金 (NT$)</string>
+    <string name="mortgage_prepay_amount">提前還本金額 (NT$)</string>
     <string name="mortgage_prepay_period">生效期數</string>
     <string name="mortgage_prepay_period_hint">第幾期</string>
     <string name="mortgage_prepay_strategy_label">重算策略</string>
@@ -359,7 +359,7 @@
 
     <!-- Bank Statement Reconciliation Radar (帳單捉蟲雷達) -->
     <string name="mortgage_reconcile_title">帳單捉蟲雷達 🔎</string>
-    <string name="mortgage_reconcile_subtitle">填上銀行帳單真正的應繳金額，馬上比對公式差額並抓出銀行計息秘密！</string>
+    <string name="mortgage_reconcile_subtitle">填上銀行帳單實際扣款金額，馬上比對公式差額並抓出銀行計息秘密！</string>
     <string name="mortgage_reconcile_loan_level_label">銀行目前每月實際扣款金額 (NT$)</string>
     <string name="mortgage_reconcile_period_section">或針對特定單期帳單精準覆寫校正</string>
     <string name="mortgage_reconcile_period_num">對帳期數</string>
@@ -500,7 +500,7 @@
     <string name="sprite_learning_pref_persona">偏好人設：%1$s</string>
     <string name="sprite_learning_pref_emergency">偏好存預備金 %1$d 次</string>
     <string name="sprite_learning_pref_prepay">偏好築巢加速 %1$d 次</string>
-    <string name="sprite_learning_pref_clear_inst">偏好先圓夢計畫 %1$d 次</string>
+    <string name="sprite_learning_pref_clear_inst">偏好優先解鎖夢想 %1$d 次</string>
     <string name="sprite_learning_pref_treat">適度犒賞自己 %1$d 次</string>
     <string name="sprite_learning_pref_shorten">還本愛縮短期數 %1$d 次</string>
     <string name="sprite_learning_pref_reduce">還本愛降低月付 %1$d 次</string>
@@ -549,7 +549,7 @@
     <string name="widget_bank_due_day_unset">扣款日未設</string>
     <string name="widget_config_title">自訂桌面小工具</string>
     <string name="widget_config_template_title">桌面小工具預設顯示</string>
-    <string name="widget_config_preview_title">即時預覽（跟隨系統動態配色）</string>
+    <string name="widget_config_preview_title">即時預覽（所見即所得）</string>
     <string name="widget_config_sections_title">選擇要顯示的儀表板項目</string>
     <string name="widget_toggle_monthly_due_desc">顯示當月夢想投入總額</string>
     <string name="widget_toggle_remaining_debt_desc">顯示尚待解鎖之總金額</string>
@@ -593,7 +593,7 @@
     <!-- 愛心公益（常態定額捐款與單筆捐款） -->
     <string name="nav_charity">愛心</string>
     <string name="charity_title">愛心公益</string>
-    <string name="charity_subtitle">常態定額行善、連續月數與扣款提醒</string>
+    <string name="charity_subtitle">常態定額行善、累積微光與暖心扣款提醒 💛</string>
     <string name="charity_add">新增愛心捐款</string>
     <string name="charity_dashboard_card_title">愛心公益</string>
     <string name="charity_dashboard_toggle">計入本月夢想投入與帳單</string>
@@ -602,7 +602,7 @@
     <string name="charity_dashboard_lifetime_total">累積行善 %1$s</string>
     <string name="charity_dashboard_active_streak">常態 %1$d 筆 · 連續 %2$d 個月</string>
     <string name="charity_dashboard_active_only">常態進行中 %1$d 筆</string>
-    <string name="charity_dashboard_empty_hint">記錄常態定額或單筆捐款，輕鬆追蹤累積善款與連續行善月數</string>
+    <string name="charity_dashboard_empty_hint">記錄常態定額或單筆捐款，輕鬆追蹤累積善款與連續行善月數 💛</string>
     <string name="charity_dashboard_open_tab">前往管理</string>
     <string name="charity_tools_section_title">愛心公益與總覽整合</string>
     <string name="charity_hero_lifetime_label">累積行善總額</string>
@@ -620,7 +620,7 @@
     <string name="charity_empty_title">還沒有愛心公益紀錄</string>
     <string name="charity_empty_desc">記錄每月的定期定額認養或單次捐款，輕鬆掌握扣款提醒、累積總額與連續行善月數。</string>
     <string name="charity_empty_add_recurring">新增常態定額</string>
-    <string name="charity_empty_add_one_time">記一筆單次捐款</string>
+    <string name="charity_empty_add_one_time">記一筆單筆捐款</string>
     <string name="charity_filter_empty">此篩選分類目前沒有符合的捐款紀錄</string>
     <string name="charity_kind_recurring">常態定額</string>
     <string name="charity_kind_one_time">單筆捐款</string>
@@ -678,7 +678,7 @@
     <string name="charity_form_payment_method_label">付款方式</string>
     <string name="charity_form_bank_label">扣款銀行／信用卡（選填）</string>
     <string name="charity_form_bank_placeholder">例：玉山銀行、國泰世華</string>
-    <string name="charity_form_bank_due_day_synced">已自動跟隨「%1$s」信用卡扣款日（每月 %2$d 號）</string>
+    <string name="charity_form_bank_due_day_synced">已自動跟隨「%1$s」信用卡扣款日（每月 %2$d 日）</string>
     <string name="charity_form_reminder_label">開啟扣款提醒</string>
     <string name="charity_form_reminder_desc">依工具箱設定的提前天數發送通知並匯出至行事曆</string>
     <string name="charity_form_notes_label">備註／收據資訊（選填）</string>
@@ -806,9 +806,9 @@
     <string name="reminder_charity_fallback_group">愛心公益</string>
     <string name="reminder_item_joiner">、</string>
     <string name="reminder_item_etc_suffix">等</string>
-    <string name="reminder_dialog_lead_today">今日繳款</string>
-    <string name="reminder_dialog_lead_tomorrow">明日繳款</string>
-    <string name="reminder_dialog_lead_in_3_days">3 天後繳款</string>
+    <string name="reminder_dialog_lead_today">今日圓夢扣款</string>
+    <string name="reminder_dialog_lead_tomorrow">明日圓夢扣款</string>
+    <string name="reminder_dialog_lead_in_3_days">3 天後圓夢扣款</string>
     <string name="reminder_dialog_due_date_label">繳款日 %1$s</string>
     <string name="reminder_dialog_total_label">本期合計（共 %1$d 筆）</string>
     <string name="reminder_dialog_test_preview_badge">測試通知預覽</string>

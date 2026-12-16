@@ -423,7 +423,7 @@
     <string name="sprite_lens_burden_title">Monthly Burden &amp; Bank Schedule ⚖️</string>
     <string name="sprite_lens_dream_title">Dream Achievement &amp; Castle Progress 🏰</string>
     <string name="sprite_budget_chip_unset">Optional Monthly Income · Calc Ratio</string>
-    <string name="sprite_budget_chip_set">Budget %1$s · Load %2$s%%</string>
+    <string name="sprite_budget_chip_set">Budget %1$s · Burden %2$s%%</string>
     <string name="sprite_budget_input_label">Monthly Income / Budget (Optional, NT$)</string>
     <string name="sprite_thinking_hint">Castle Sprite is deeply analyzing</string>
     <string name="sprite_thinking_deep_hint">Checking today\'s bank closing/due dates, left-to-unlock items, and dream journey…</string>
@@ -549,7 +549,7 @@
     <string name="widget_bank_due_day_unset">Due day unset</string>
     <string name="widget_config_title">Customize Widget</string>
     <string name="widget_config_template_title">Default Widget Layout</string>
-    <string name="widget_config_preview_title">Live Preview (System Dynamic Color)</string>
+    <string name="widget_config_preview_title">Live Preview</string>
     <string name="widget_config_sections_title">Choose Dashboard Sections</string>
     <string name="widget_toggle_monthly_due_desc">Show this month\'s total dream fuel</string>
     <string name="widget_toggle_remaining_debt_desc">Show total amount left to unlock</string>
@@ -593,7 +593,7 @@
     <!-- Charity Donations (Recurring & One-Time Giving) -->
     <string name="nav_charity">Charity</string>
     <string name="charity_title">Charity Giving</string>
-    <string name="charity_subtitle">Recurring giving, kindness streaks &amp; due reminders</string>
+    <string name="charity_subtitle">Recurring kindness, streaks &amp; gentle due reminders 💛</string>
     <string name="charity_add">Add Charity Donation</string>
     <string name="charity_dashboard_card_title">Charity Giving</string>
     <string name="charity_dashboard_toggle">Include in Monthly Fuel &amp; Bills</string>
@@ -602,7 +602,7 @@
     <string name="charity_dashboard_lifetime_total">Lifetime %1$s</string>
     <string name="charity_dashboard_active_streak">%1$d recurring · %2$d-mo streak</string>
     <string name="charity_dashboard_active_only">%1$d active recurring</string>
-    <string name="charity_dashboard_empty_hint">Track recurring or one-time donations, lifetime totals, and giving streaks</string>
+    <string name="charity_dashboard_empty_hint">Track recurring or one-time donations, lifetime totals, and giving streaks 💛</string>
     <string name="charity_dashboard_open_tab">Manage</string>
     <string name="charity_tools_section_title">Charity &amp; Dashboard Integration</string>
     <string name="charity_hero_lifetime_label">Lifetime Giving</string>
@@ -814,7 +814,7 @@
     <string name="reminder_dialog_test_preview_badge">Test Preview</string>
     <string name="reminder_dialog_type_installment">Dream Plan</string>
     <string name="reminder_dialog_type_charity">Charity</string>
-    <string name="reminder_dialog_remaining_periods">%1$d periods left</string>
+    <string name="reminder_dialog_remaining_periods">%1$d periods to go</string>
     <string name="reminder_dialog_progress_periods">%1$d/%2$d left</string>
     <string name="reminder_dialog_tap_hint">Tap any item to jump to its details</string>
     <string name="reminder_dialog_open_bank_ledger">View Bank Dreams</string>
