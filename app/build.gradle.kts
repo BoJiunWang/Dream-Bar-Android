@@ -137,11 +137,17 @@ dependencies {
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
-  implementation(libs.androidx.core.ktx)
+  implementation(if (useSdk37) libs.androidx.core.ktx.sdk37 else libs.androidx.core.ktx)
   implementation(libs.androidx.datastore.preferences)
-  implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.lifecycle.runtime.ktx)
-  implementation(libs.androidx.lifecycle.viewmodel.compose)
+  implementation(
+    if (useSdk37) libs.androidx.lifecycle.runtime.compose.sdk37 else libs.androidx.lifecycle.runtime.compose
+  )
+  implementation(
+    if (useSdk37) libs.androidx.lifecycle.runtime.ktx.sdk37 else libs.androidx.lifecycle.runtime.ktx
+  )
+  implementation(
+    if (useSdk37) libs.androidx.lifecycle.viewmodel.compose.sdk37 else libs.androidx.lifecycle.viewmodel.compose
+  )
   // implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
