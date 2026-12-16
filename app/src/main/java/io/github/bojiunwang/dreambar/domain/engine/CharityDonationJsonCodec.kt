@@ -88,4 +88,31 @@ object CharityDonationJsonCodec {
             }.sortedBy { it.pausedFrom }
         }.getOrDefault(emptyList())
     }
+
+    /**
+     * 將自訂扣款月份清單（例如 `[1, 8, 12]`）正規化（過濾 1..12、去重、遞增排序）後序列化為 JSON 陣列字串。
+     */
+    fun encodeCustomMonths(months: List<Int>): String {
+        val array = JSONArray()
+        months.filter { it in 1..12 }.distinct().sorted().forEach { month ->
+            array.put(month)
+        }
+        return array.toString()
+    }
+
+    /**
+     * 將 JSON 陣列字串還原為正規化後的自訂扣款月份清單（容錯忽略非法數值與損毀資料）。
+     */
+    fun decodeCustomMonths(raw: String?): List<Int> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val m = array.optInt(i, -1)
+                    if (m in 1..12) add(m)
+                }
+            }.distinct().sorted()
+        }.getOrDefault(emptyList())
+    }
 }

@@ -1358,6 +1358,7 @@ private fun MainAppScaffold(
             initialDonation = editingCharity,
             initialKind = initialCharityKind,
             existingBanks = uiState.availableBanks,
+            bankSettings = uiState.bankSettings,
             onDismiss = { showCharityForm = false },
             onSave = { donation, isNew ->
                 ledgerViewModel.saveCharityDonation(donation, isNew) {

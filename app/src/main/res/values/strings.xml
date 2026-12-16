@@ -627,6 +627,21 @@
     <string name="charity_freq_monthly">每月</string>
     <string name="charity_freq_quarterly">每季</string>
     <string name="charity_freq_yearly">每年</string>
+    <string name="charity_freq_custom_months">自訂月份</string>
+    <string-array name="charity_month_short_labels">
+        <item>1月</item>
+        <item>2月</item>
+        <item>3月</item>
+        <item>4月</item>
+        <item>5月</item>
+        <item>6月</item>
+        <item>7月</item>
+        <item>8月</item>
+        <item>9月</item>
+        <item>10月</item>
+        <item>11月</item>
+        <item>12月</item>
+    </string-array>
     <string name="charity_method_credit_card">信用卡扣款</string>
     <string name="charity_method_bank_transfer">銀行轉帳</string>
     <string name="charity_method_other">其他方式</string>
@@ -656,9 +671,14 @@
     <string name="charity_form_start_date_label">起始捐款日</string>
     <string name="charity_form_donation_date_label">捐款日期</string>
     <string name="charity_form_deduction_day_label">每期扣款日（1～31）</string>
+    <string name="charity_form_deduction_day_linked_label">信用卡扣款日</string>
+    <string name="charity_form_custom_months_label">選擇扣款月份（可複選）</string>
+    <string name="charity_form_custom_months_summary">每年扣款 %1$d 次：%2$s</string>
+    <string name="charity_form_custom_months_min_hint">至少須保留 1 個扣款月份</string>
     <string name="charity_form_payment_method_label">付款方式</string>
     <string name="charity_form_bank_label">扣款銀行／信用卡（選填）</string>
     <string name="charity_form_bank_placeholder">例：玉山銀行、國泰世華</string>
+    <string name="charity_form_bank_due_day_synced">已自動跟隨「%1$s」信用卡扣款日（每月 %2$d 號）</string>
     <string name="charity_form_reminder_label">開啟扣款提醒</string>
     <string name="charity_form_reminder_desc">依工具箱設定的提前天數發送通知並匯出至行事曆</string>
     <string name="charity_form_notes_label">備註／收據資訊（選填）</string>

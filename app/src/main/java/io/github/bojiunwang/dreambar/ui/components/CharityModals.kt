@@ -19,7 +19,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -30,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -46,7 +51,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
+import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
@@ -76,7 +83,23 @@ fun charityFrequencyLabel(frequency: CharityDonationFrequency): String = when (f
     CharityDonationFrequency.MONTHLY -> stringResource(R.string.charity_freq_monthly)
     CharityDonationFrequency.QUARTERLY -> stringResource(R.string.charity_freq_quarterly)
     CharityDonationFrequency.YEARLY -> stringResource(R.string.charity_freq_yearly)
+    CharityDonationFrequency.CUSTOM_MONTHS -> stringResource(R.string.charity_freq_custom_months)
     CharityDonationFrequency.ONE_TIME -> stringResource(R.string.charity_kind_one_time)
+}
+
+/**
+ * 卡片與摘要專用的週期顯示文案：自訂月份顯示實際勾選月份（如「1、8、12 月」／「Jan, Aug, Dec」），
+ * 其餘固定週期回傳標準週期標籤（每月／每季／每年）。
+ */
+@Composable
+fun charityScheduleFrequencyDisplay(donation: CharityDonation): String {
+    if (donation.frequency != CharityDonationFrequency.CUSTOM_MONTHS) {
+        return charityFrequencyLabel(donation.frequency)
+    }
+    val isEnglish = LocalConfiguration.current.locales.get(0)?.language == "en"
+    val fallbackMonth = CharityDonationEngine.parseLocalDate(donation.startDate)?.monthValue ?: 1
+    val effectiveMonths = CharityDonationEngine.effectiveCustomMonths(donation, fallbackMonth)
+    return CharityDonationEngine.formatCustomMonthsSummary(effectiveMonths, isEnglish)
 }
 
 @Composable
@@ -87,7 +110,7 @@ fun charityPaymentMethodLabel(method: CharityPaymentMethod): String = when (meth
 }
 
 /**
- * 新增或編輯愛心公益捐款彈窗（同時支援常態定額與單筆捐款，含銀行快選列與原生日期選擇器）。
+ * 新增或編輯愛心公益捐款彈窗（支援常態定額含自訂月份複選、單筆捐款、信用卡銀行扣款日自動同步與原生日期選擇器）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,6 +118,7 @@ fun CharityDonationFormDialog(
     initialDonation: CharityDonation?,
     initialKind: CharityDonationKind = CharityDonationKind.RECURRING,
     existingBanks: List<String>,
+    bankSettings: List<BankSetting> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (CharityDonation, Boolean) -> Unit
 ) {
@@ -106,6 +130,15 @@ fun CharityDonationFormDialog(
     val today = remember { LocalDate.now() }
     val todayStr = remember(today) { today.format(DateTimeFormatter.ISO_LOCAL_DATE) }
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
+    val isEnglish = LocalConfiguration.current.locales.get(0)?.language == "en"
+    val monthShortLabels = stringArrayResource(R.array.charity_month_short_labels)
+
+    // 合併既有銀行名稱與銀行帳單設定名稱，確保已設定信用卡繳款日的銀行一律出現在快選列中
+    val mergedBanks = remember(existingBanks, bankSettings) {
+        (bankSettings.map { it.bankName.trim() } + existingBanks.map { it.trim() })
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+    }
 
     var isSaving by remember(initialDonation) { mutableStateOf(false) }
     var orgName by remember(initialDonation) { mutableStateOf(initialDonation?.organizationName.orEmpty()) }
@@ -116,11 +149,24 @@ fun CharityDonationFormDialog(
         mutableStateOf(initialDonation?.amount?.toString() ?: "500")
     }
     var frequency by remember(initialDonation) {
-        mutableStateOf(initialDonation?.frequency ?: CharityDonationFrequency.MONTHLY)
+        mutableStateOf(
+            initialDonation?.frequency?.takeUnless { it == CharityDonationFrequency.ONE_TIME }
+                ?: CharityDonationFrequency.MONTHLY
+        )
     }
     var startDate by remember(initialDonation) {
         mutableStateOf(initialDonation?.startDate?.ifBlank { todayStr } ?: todayStr)
     }
+    val initialStartMonth = remember(initialDonation, today) {
+        CharityDonationEngine.parseLocalDate(initialDonation?.startDate)?.monthValue ?: today.monthValue
+    }
+    var customMonths by remember(initialDonation, initialStartMonth) {
+        mutableStateOf(
+            initialDonation?.normalizedCustomMonths?.ifEmpty { listOf(initialStartMonth) }
+                ?: listOf(initialStartMonth)
+        )
+    }
+    var showCustomMonthMinHint by remember { mutableStateOf(false) }
     var deductionDayText by remember(initialDonation) {
         mutableStateOf((initialDonation?.deductionDay ?: today.dayOfMonth).toString())
     }
@@ -135,11 +181,44 @@ fun CharityDonationFormDialog(
     var showValidationError by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
+    // 當「信用卡扣款」搭配已設定繳款日的銀行時，自動連動並鎖定為該銀行信用卡的扣款日
+    val matchedBankSetting = remember(paymentMethod, bankName, bankSettings) {
+        if (paymentMethod == CharityPaymentMethod.CREDIT_CARD && bankName.isNotBlank()) {
+            AutoSettlementEngine.findBankSetting(bankName, bankSettings)
+        } else {
+            null
+        }
+    }
+    val isBankDueDayLinked = kind == CharityDonationKind.RECURRING && matchedBankSetting != null
+
+    LaunchedEffect(isBankDueDayLinked, matchedBankSetting?.paymentDueDay) {
+        val syncedDay = matchedBankSetting?.paymentDueDay?.coerceIn(1, 31)
+        if (isBankDueDayLinked && syncedDay != null) {
+            deductionDayText = syncedDay.toString()
+        }
+    }
+
     val parsedAmount = amountText.replace(",", "").trim().toLongOrNull()
     val parsedDay = deductionDayText.trim().toIntOrNull()?.coerceIn(1, 31) ?: today.dayOfMonth
+    val effectiveDeductionDay = if (isBankDueDayLinked) {
+        matchedBankSetting.paymentDueDay.coerceIn(1, 31)
+    } else {
+        parsedDay
+    }
+    val normalizedCustomMonths = remember(customMonths, startDate, today) {
+        val fallbackMonth = CharityDonationEngine.parseLocalDate(startDate)?.monthValue ?: today.monthValue
+        customMonths.filter { it in 1..12 }.distinct().sorted().ifEmpty { listOf(fallbackMonth) }
+    }
 
-    // 即時試算常態定額預估年捐與下次扣款日
-    val livePreview = remember(kind, parsedAmount, frequency, startDate, parsedDay) {
+    // 即時試算常態定額預估年捐與下次扣款日（含自訂月份與銀行信用卡扣款日連動）
+    val livePreview = remember(
+        kind,
+        parsedAmount,
+        frequency,
+        startDate,
+        effectiveDeductionDay,
+        normalizedCustomMonths
+    ) {
         if (kind != CharityDonationKind.RECURRING || parsedAmount == null || parsedAmount <= 0L) {
             null
         } else {
@@ -148,6 +227,7 @@ fun CharityDonationFormDialog(
                 CharityDonationFrequency.MONTHLY -> safeAmt * 12L
                 CharityDonationFrequency.QUARTERLY -> safeAmt * 4L
                 CharityDonationFrequency.YEARLY -> safeAmt
+                CharityDonationFrequency.CUSTOM_MONTHS -> safeAmt * normalizedCustomMonths.size.toLong()
                 CharityDonationFrequency.ONE_TIME -> safeAmt
             }
             val draft = CharityDonation(
@@ -156,7 +236,12 @@ fun CharityDonationFormDialog(
                 kind = CharityDonationKind.RECURRING,
                 amount = safeAmt,
                 frequency = frequency,
-                deductionDay = parsedDay,
+                customMonths = if (frequency == CharityDonationFrequency.CUSTOM_MONTHS) {
+                    normalizedCustomMonths
+                } else {
+                    emptyList()
+                },
+                deductionDay = effectiveDeductionDay,
                 startDate = startDate.ifBlank { todayStr },
                 status = CharityDonationStatus.ACTIVE
             )
@@ -269,7 +354,7 @@ fun CharityDonationFormDialog(
                         .testTag("charity_form_amount_input")
                 )
 
-                // 常態定額專屬設定：週期與扣款日
+                // 常態定額專屬設定：週期與自訂扣款月份
                 if (kind == CharityDonationKind.RECURRING) {
                     Text(
                         text = stringResource(R.string.charity_form_freq_label),
@@ -277,14 +362,93 @@ fun CharityDonationFormDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     ExpressiveConnectedButtonGroup(
-                        items = CharityDonationFrequency.entries,
+                        items = CharityDonationFrequency.recurringOptions,
                         selectedItem = frequency,
-                        onItemSelected = { frequency = it },
+                        onItemSelected = { selectedFreq ->
+                            frequency = selectedFreq
+                            showCustomMonthMinHint = false
+                            if (selectedFreq == CharityDonationFrequency.CUSTOM_MONTHS && customMonths.isEmpty()) {
+                                val fallbackMonth = CharityDonationEngine.parseLocalDate(startDate)?.monthValue
+                                    ?: today.monthValue
+                                customMonths = listOf(fallbackMonth)
+                            }
+                        },
                         labelProvider = { freq -> charityFrequencyLabel(freq) },
                         tagProvider = { freq -> "charity_freq_${freq.name.lowercase()}" },
                         equalWeights = true,
                         onElevatedSurface = true
                     )
+
+                    if (frequency == CharityDonationFrequency.CUSTOM_MONTHS) {
+                        val selectedMonthSet = remember(customMonths) { customMonths.toSet() }
+                        val monthRows = remember { listOf(listOf(1, 2, 3, 4), listOf(5, 6, 7, 8), listOf(9, 10, 11, 12)) }
+                        val toggleMonth: (Int) -> Unit = { month ->
+                            if (month in selectedMonthSet) {
+                                if (selectedMonthSet.size > 1) {
+                                    customMonths = (selectedMonthSet - month).sorted()
+                                    showCustomMonthMinHint = false
+                                } else {
+                                    showCustomMonthMinHint = true
+                                }
+                            } else {
+                                customMonths = (selectedMonthSet + month).sorted()
+                                showCustomMonthMinHint = false
+                            }
+                        }
+
+                        ExpressiveSurfacePanel(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            shape = MaterialTheme.shapes.large,
+                            contentPadding = PaddingValues(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("charity_custom_months_panel")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.charity_form_custom_months_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                monthRows.forEach { rowMonths ->
+                                    ExpressiveMultiSelectButtonGroup(
+                                        items = rowMonths,
+                                        selectedItems = selectedMonthSet,
+                                        onItemToggle = toggleMonth,
+                                        labelProvider = { m ->
+                                            monthShortLabels.getOrElse(m - 1) { "$m" }
+                                        },
+                                        tagProvider = { m -> "charity_custom_month_$m" },
+                                        equalWeights = true,
+                                        showCheckmarkWhenSelected = false,
+                                        onElevatedSurface = true
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.charity_form_custom_months_summary,
+                                    normalizedCustomMonths.size,
+                                    CharityDonationEngine.formatCustomMonthsSummary(normalizedCustomMonths, isEnglish)
+                                ),
+                                style = MaterialTheme.typography.labelMedium.tabular(),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.testTag("charity_custom_months_summary")
+                            )
+                            if (showCustomMonthMinHint) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.charity_form_custom_months_min_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.testTag("charity_custom_months_min_hint")
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // 起始日／捐款日 + 扣款日並排
@@ -326,11 +490,31 @@ fun CharityDonationFormDialog(
 
                     if (kind == CharityDonationKind.RECURRING) {
                         ExpressiveTextField(
-                            value = deductionDayText,
+                            value = if (isBankDueDayLinked) effectiveDeductionDay.toString() else deductionDayText,
                             onValueChange = { raw ->
-                                deductionDayText = raw.filter { it.isDigit() }.take(2)
+                                if (!isBankDueDayLinked) {
+                                    deductionDayText = raw.filter { it.isDigit() }.take(2)
+                                }
                             },
-                            label = stringResource(R.string.charity_form_deduction_day_label),
+                            label = stringResource(
+                                if (isBankDueDayLinked) {
+                                    R.string.charity_form_deduction_day_linked_label
+                                } else {
+                                    R.string.charity_form_deduction_day_label
+                                }
+                            ),
+                            readOnly = isBankDueDayLinked,
+                            trailingIcon = if (isBankDueDayLinked) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Link,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
                                 .weight(0.85f)
@@ -366,14 +550,47 @@ fun CharityDonationFormDialog(
                         .testTag("charity_form_bank_input")
                 )
 
-                if (existingBanks.isNotEmpty()) {
+                if (mergedBanks.isNotEmpty()) {
                     ExpressiveSelectChipRow(
-                        items = existingBanks,
+                        items = mergedBanks,
                         isSelected = { bank -> bankName.trim().equals(bank, ignoreCase = true) },
                         labelProvider = { bank -> bank },
                         onItemClick = { bank -> bankName = bank },
                         tagProvider = { bank -> "charity_form_bank_chip_$bank" }
                     )
+                }
+
+                if (isBankDueDayLinked) {
+                    ExpressiveSurfacePanel(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("charity_form_bank_due_day_hint")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CreditCard,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.charity_form_bank_due_day_synced,
+                                    matchedBankSetting.bankName,
+                                    effectiveDeductionDay
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
                 }
 
                 if (kind == CharityDonationKind.RECURRING) {
@@ -461,7 +678,7 @@ fun CharityDonationFormDialog(
                         }
                         isSaving = true
                         val resolvedDay = if (kind == CharityDonationKind.RECURRING) {
-                            parsedDay
+                            effectiveDeductionDay
                         } else {
                             runCatching { LocalDate.parse(startDate).dayOfMonth }.getOrDefault(today.dayOfMonth)
                         }
@@ -479,12 +696,21 @@ fun CharityDonationFormDialog(
                         } else {
                             CharityDonationFrequency.ONE_TIME
                         }
+                        val resolvedCustomMonths = if (
+                            kind == CharityDonationKind.RECURRING &&
+                            resolvedFrequency == CharityDonationFrequency.CUSTOM_MONTHS
+                        ) {
+                            normalizedCustomMonths
+                        } else {
+                            emptyList()
+                        }
                         val result = CharityDonation(
                             id = draftId,
                             organizationName = trimmedOrg,
                             kind = kind,
                             amount = validAmount.coerceIn(1L, CharityDonationEngine.MAX_AMOUNT),
                             frequency = resolvedFrequency,
+                            customMonths = resolvedCustomMonths,
                             deductionDay = resolvedDay.coerceIn(1, 31),
                             startDate = startDate.ifBlank { todayStr },
                             status = resolvedStatus,
@@ -529,7 +755,7 @@ fun CharityDonationFormDialog(
                         datePickerState.selectedDateMillis?.let { millis ->
                             val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
                             startDate = picked.format(DateTimeFormatter.ISO_LOCAL_DATE)
-                            if (isNew) {
+                            if (isNew && !isBankDueDayLinked) {
                                 deductionDayText = picked.dayOfMonth.toString()
                             }
                         }

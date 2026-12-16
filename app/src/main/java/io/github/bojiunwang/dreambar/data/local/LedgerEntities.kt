@@ -144,6 +144,7 @@ data class CharityDonationEntity(
     val pausedSince: String?,
     val amountHistoryJson: String,
     val pauseIntervalsJson: String,
+    val customMonthsJson: String = "[]",
     val reminderEnabled: Boolean,
     val notes: String,
     val createdAt: Long,
@@ -407,6 +408,11 @@ fun CharityDonationEntity.toDomain(): CharityDonation {
         pausedSince = pausedSince?.takeIf { it.isNotBlank() },
         amountHistory = CharityDonationJsonCodec.decodeAmountHistory(amountHistoryJson),
         pauseIntervals = CharityDonationJsonCodec.decodePauseIntervals(pauseIntervalsJson),
+        customMonths = if (parsedKind == CharityDonationKind.RECURRING && parsedFreq == CharityDonationFrequency.CUSTOM_MONTHS) {
+            CharityDonationJsonCodec.decodeCustomMonths(customMonthsJson)
+        } else {
+            emptyList()
+        },
         reminderEnabled = reminderEnabled,
         notes = notes,
         createdAt = createdAt,
@@ -447,6 +453,11 @@ fun CharityDonation.toEntity(ownerScope: String): CharityDonationEntity {
         },
         amountHistoryJson = CharityDonationJsonCodec.encodeAmountHistory(amountHistory),
         pauseIntervalsJson = CharityDonationJsonCodec.encodePauseIntervals(pauseIntervals),
+        customMonthsJson = if (kind == CharityDonationKind.RECURRING && safeFrequency == CharityDonationFrequency.CUSTOM_MONTHS) {
+            CharityDonationJsonCodec.encodeCustomMonths(customMonths)
+        } else {
+            "[]"
+        },
         reminderEnabled = reminderEnabled,
         notes = notes.trim().take(500),
         createdAt = createdAt,

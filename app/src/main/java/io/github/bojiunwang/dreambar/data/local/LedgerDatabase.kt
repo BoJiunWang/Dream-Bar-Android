@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CharityDonationEntity::class,
         IncomeRecordEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -180,6 +180,14 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE charity_donations ADD COLUMN customMonthsJson TEXT NOT NULL DEFAULT '[]'"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: LedgerDatabase? = null
 
@@ -195,7 +203,8 @@ abstract class LedgerDatabase : RoomDatabase() {
                         MIGRATION_2_3,
                         MIGRATION_3_4,
                         MIGRATION_4_5,
-                        MIGRATION_5_6
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
                     )
                     .build()
                     .also { INSTANCE = it }

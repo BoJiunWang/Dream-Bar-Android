@@ -4,6 +4,7 @@ import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
 import io.github.bojiunwang.dreambar.domain.engine.ExportImportCodec
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
+import io.github.bojiunwang.dreambar.domain.engine.ReminderScheduleEngine
 import io.github.bojiunwang.dreambar.domain.engine.SpriteLedgerContextBuilder
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
@@ -423,5 +424,154 @@ class CharityDonationEngineTest {
         assertTrue(digest.contains("台灣世界展望會"))
         assertTrue(digest.contains("in 2 days"))
         assertTrue(digest.contains("500"))
+    }
+
+    @Test
+    fun customMonthsScheduleComputesOccurrencesNextDateBackupAndIcsCorrectly() {
+        val custom = CharityDonation(
+            id = "c_custom_1",
+            organizationName = "兒福聯盟",
+            kind = CharityDonationKind.RECURRING,
+            frequency = CharityDonationFrequency.CUSTOM_MONTHS,
+            customMonths = listOf(12, 1, 8, 8), // 未排序且重複，驗證自動正規化為 [1, 8, 12]
+            amount = 1200L,
+            startDate = "2026-01-10",
+            deductionDay = 20,
+            paymentMethod = CharityPaymentMethod.BANK_TRANSFER,
+            bankName = "玉山銀行",
+            reminderEnabled = true
+        )
+
+        assertEquals(listOf(1, 8, 12), custom.normalizedCustomMonths)
+        assertEquals(3600L, custom.estimatedAnnualAmount)
+        assertEquals(300L, CharityDonationEngine.monthlyEquivalentAmount(custom))
+        assertEquals("1、8、12 月", CharityDonationEngine.formatCustomMonthsSummary(custom.normalizedCustomMonths, isEnglish = false))
+        assertEquals("Jan, Aug, Dec", CharityDonationEngine.formatCustomMonthsSummary(custom.normalizedCustomMonths, isEnglish = true))
+
+        // 截至 2026-09-01 僅應實現 1/20 與 8/20 兩筆
+        val occurrences = CharityDonationEngine.generateRealizedOccurrences(custom, LocalDate.of(2026, 9, 1))
+        assertEquals(
+            listOf(LocalDate.of(2026, 1, 20), LocalDate.of(2026, 8, 20)),
+            occurrences.map { it.date }
+        )
+
+        // 下次扣款日：2026-09-01 → 2026-12-20；2026-12-21 → 跨年至 2027-01-20
+        assertEquals(LocalDate.of(2026, 12, 20), CharityDonationEngine.nextDeductionDate(custom, LocalDate.of(2026, 9, 1)))
+        assertEquals(LocalDate.of(2027, 1, 20), CharityDonationEngine.nextDeductionDate(custom, LocalDate.of(2026, 12, 21)))
+
+        // 當月預定扣款僅於 1、8、12 月計入
+        assertEquals(1200L, CharityDonationEngine.scheduledRecurringAmountInMonth(custom, YearMonth.of(2026, 8)))
+        assertEquals(0L, CharityDonationEngine.scheduledRecurringAmountInMonth(custom, YearMonth.of(2026, 9)))
+
+        // JSON 備份還原保留 customMonths
+        val json = ExportImportCodec.toJsonBackup(
+            items = emptyList(),
+            bankSettings = emptyList(),
+            mortgages = emptyList(),
+            charityDonations = listOf(custom)
+        )
+        val restored = ExportImportCodec.parseJsonBackup(json).getOrThrow().charityDonations.single()
+        assertEquals(CharityDonationFrequency.CUSTOM_MONTHS, restored.frequency)
+        assertEquals(listOf(1, 8, 12), restored.normalizedCustomMonths)
+
+        // .ics 匯出輸出標準 RFC 5545 FREQ=YEARLY;BYMONTH=1,8,12
+        val ics = ExportImportCodec.toIcsCalendar(
+            items = emptyList(),
+            bankSettings = emptyList(),
+            today = LocalDate.of(2026, 9, 1),
+            reminderLeadDays = setOf(ReminderLeadDay.ON_DUE_DAY),
+            charityDonations = listOf(custom)
+        )
+        assertTrue(ics.contains("RRULE:FREQ=YEARLY;BYMONTH=1,8,12"))
+        assertTrue(ics.contains("DTSTART:20261220T090000"))
+    }
+
+    @Test
+    fun creditCardCharitySyncsDeductionDayToBankSettingAcrossPortfolioRemindersAndIcs() {
+        val bankSettings = listOf(
+            BankSetting(
+                id = "b_esun",
+                bankName = "玉山銀行",
+                statementClosingDay = 10,
+                paymentDueDay = 25
+            )
+        )
+        val creditCardDonation = CharityDonation(
+            id = "c_cc_sync",
+            organizationName = "家扶基金會",
+            kind = CharityDonationKind.RECURRING,
+            frequency = CharityDonationFrequency.MONTHLY,
+            amount = 1000L,
+            startDate = "2026-01-05",
+            deductionDay = 5, // 故意設成與銀行不同的舊值，驗證引擎強制跟隨銀行信用卡扣款日 25 號
+            paymentMethod = CharityPaymentMethod.CREDIT_CARD,
+            bankName = "玉山銀行",
+            reminderEnabled = true
+        )
+        val transferDonation = CharityDonation(
+            id = "c_transfer_keep",
+            organizationName = "創世基金會",
+            kind = CharityDonationKind.RECURRING,
+            frequency = CharityDonationFrequency.MONTHLY,
+            amount = 600L,
+            startDate = "2026-01-05",
+            deductionDay = 8, // 銀行轉帳不應跟隨信用卡扣款日
+            paymentMethod = CharityPaymentMethod.BANK_TRANSFER,
+            bankName = "玉山銀行",
+            reminderEnabled = true
+        )
+
+        val portfolio = CharityDonationEngine.calculatePortfolio(
+            donations = listOf(creditCardDonation, transferDonation),
+            selectedYear = 2026,
+            referenceDate = LocalDate.of(2026, 4, 10),
+            bankSettings = bankSettings
+        )
+        val ccComputed = portfolio.items.first { it.donation.id == "c_cc_sync" }
+        val transferComputed = portfolio.items.first { it.donation.id == "c_transfer_keep" }
+
+        assertEquals(25, ccComputed.donation.deductionDay)
+        assertEquals(LocalDate.of(2026, 4, 25), ccComputed.nextDeductionDate)
+        assertEquals(8, transferComputed.donation.deductionDay)
+        assertEquals(LocalDate.of(2026, 5, 8), transferComputed.nextDeductionDate)
+
+        // 提醒排程應於 4/25（玉山信用卡繳款日）觸發並與玉山分期歸在同一組通知
+        val installment = InstallmentItem(
+            id = "inst_esun_1",
+            itemName = "耳機",
+            bankName = "玉山銀行",
+            totalAmount = 6000L,
+            totalPeriods = 6,
+            remainingPeriods = 3,
+            amountPerPeriod = 1000L,
+            billingDay = 25,
+            purchaseDate = "2026-01-01",
+            category = InstallmentCategory.ELECTRONICS.name,
+            reminderEnabled = true
+        )
+        val remindersOn25 = ReminderScheduleEngine.groupDueRemindersByBank(
+            installments = listOf(installment),
+            bankSettings = bankSettings,
+            charityDonations = listOf(creditCardDonation, transferDonation),
+            today = LocalDate.of(2026, 4, 25),
+            enabledLeadDays = setOf(ReminderLeadDay.ON_DUE_DAY),
+            unspecifiedBankLabel = "未指定銀行",
+            charityFallbackGroupLabel = "愛心公益"
+        )
+        assertEquals(1, remindersOn25.size)
+        assertEquals("玉山銀行", remindersOn25.single().bankName)
+        assertEquals("2026-04-25", remindersOn25.single().dueDateIso)
+        assertEquals(2, remindersOn25.single().entryCount)
+        assertEquals(2000L, remindersOn25.single().totalAmount)
+
+        // .ics 匯出亦應以 4/25 作為起始扣款日
+        val ics = ExportImportCodec.toIcsCalendar(
+            items = emptyList(),
+            bankSettings = bankSettings,
+            today = LocalDate.of(2026, 4, 10),
+            reminderLeadDays = setOf(ReminderLeadDay.ON_DUE_DAY),
+            charityDonations = listOf(creditCardDonation)
+        )
+        assertTrue(ics.contains("DTSTART:20260425T090000"))
     }
 }

@@ -387,8 +387,12 @@
         },
         "frequency": {
           "type": "string",
-          "enum": ["MONTHLY", "QUARTERLY", "YEARLY", "ONE_TIME"],
+          "enum": ["MONTHLY", "QUARTERLY", "YEARLY", "CUSTOM_MONTHS", "ONE_TIME"],
           "description": "Billing frequency for recurring donations."
+        },
+        "customMonthsJson": {
+          "type": "string",
+          "description": "Optional JSON array of custom deduction months (1 to 12, e.g. [1,8,12]) used when frequency is CUSTOM_MONTHS."
         },
         "amount": {
           "type": "integer",
@@ -400,7 +404,7 @@
         },
         "deductionDay": {
           "type": "integer",
-          "description": "Scheduled monthly/quarterly/yearly deduction day (1 to 31)."
+          "description": "Scheduled monthly/quarterly/yearly/custom-months deduction day (1 to 31); synced with BankSetting.paymentDueDay for credit-card donations matching a configured bank."
         },
         "paymentMethod": {
           "type": "string",

@@ -32,12 +32,25 @@ enum class CharityDonationFrequency(val intervalMonths: Int) {
     /** 每年固定扣款（每 12 個月一次） */
     YEARLY(12),
 
+    /** 自訂特定月份扣款（例如 1、8、12 月，由 [CharityDonation.customMonths] 指定 1..12） */
+    CUSTOM_MONTHS(0),
+
     /** 單筆不重複 */
-    ONE_TIME(0)
+    ONE_TIME(0);
+
+    companion object {
+        /** 常態定額表單顯示之週期選項（排除僅供單筆捐款使用的 ONE_TIME） */
+        val recurringOptions: List<CharityDonationFrequency> = listOf(
+            MONTHLY,
+            QUARTERLY,
+            YEARLY,
+            CUSTOM_MONTHS
+        )
+    }
 }
 
 enum class CharityPaymentMethod {
-    /** 信用卡定期定額（可綁定銀行以併入帳單彙整） */
+    /** 信用卡定期定額（可綁定銀行以併入帳單彙整，且扣款日自動跟隨該銀行信用卡繳款日） */
     CREDIT_CARD,
 
     /** 銀行帳戶自動轉帳／匯款 */
@@ -100,10 +113,10 @@ data class CharityDonation(
     val amount: Long,
     /** 常態捐款為起捐日，單筆捐款為實際捐款日（YYYY-MM-DD） */
     val startDate: String,
-    /** 常態每月／每季／每年扣款日（1..31，遇小月自動收斂至月底） */
+    /** 常態每月／每季／每年／自訂月份扣款日（1..31，遇小月自動收斂至月底；信用卡綁定已設定銀行時自動跟隨銀行繳款日） */
     val deductionDay: Int = 15,
     val paymentMethod: CharityPaymentMethod = CharityPaymentMethod.CREDIT_CARD,
-    /** 選填：扣款銀行名稱，供開啟「計入本月應繳與帳單」時歸入對應銀行列 */
+    /** 選填：扣款銀行名稱，供開啟「計入本月應繳與帳單」時歸入對應銀行列，並於信用卡扣款時連動銀行扣款日 */
     val bankName: String = "",
     val status: CharityDonationStatus = if (kind == CharityDonationKind.ONE_TIME) {
         CharityDonationStatus.COMPLETED
@@ -114,6 +127,8 @@ data class CharityDonation(
     val pausedSince: String? = null,
     val amountHistory: List<CharityAmountChange> = emptyList(),
     val pauseIntervals: List<CharityPauseInterval> = emptyList(),
+    /** 僅於 [frequency] == [CharityDonationFrequency.CUSTOM_MONTHS] 使用：自訂扣款月份清單（1..12，如 [1, 8, 12]） */
+    val customMonths: List<Int> = emptyList(),
     val reminderEnabled: Boolean = true,
     val notes: String = "",
     val createdAt: Long = System.currentTimeMillis(),
@@ -123,6 +138,10 @@ data class CharityDonation(
     val isActiveRecurring: Boolean get() = isRecurring && status == CharityDonationStatus.ACTIVE
     val isPausedRecurring: Boolean get() = isRecurring && status == CharityDonationStatus.PAUSED
 
+    /** 正規化後的自訂月份清單（去重、限縮 1..12 並由小到大排序） */
+    val normalizedCustomMonths: List<Int>
+        get() = customMonths.filter { it in 1..12 }.distinct().sorted()
+
     /** 以現行定額估算之年化愛心金額（供新增表單與卡片預覽） */
     val estimatedAnnualAmount: Long
         get() = when {
@@ -130,6 +149,8 @@ data class CharityDonation(
             frequency == CharityDonationFrequency.MONTHLY -> amount * 12L
             frequency == CharityDonationFrequency.QUARTERLY -> amount * 4L
             frequency == CharityDonationFrequency.YEARLY -> amount
+            frequency == CharityDonationFrequency.CUSTOM_MONTHS ->
+                amount * normalizedCustomMonths.size.coerceAtLeast(1).toLong()
             else -> amount
         }
 }
