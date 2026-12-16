@@ -28,15 +28,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
 /**
- * 檔案層級：UI / Compose 1.13+ 與 Material 3 1.6（SDK 37.2）API 相容轉接層
- * 套用模式：Adapter Pattern（依 Gradle `useSdk37` 切換 `m3Sdk37` / `m3Legacy` sourceSet）
+ * 檔案層級：UI / Compose 1.13+ 與 Material 3 1.6（SDK 37.2）API 統一適配層
+ * 套用模式：Facade / Adapter Pattern（集中封裝 Compose 1.13 與 Material 3 1.6 實驗性 API）
  *
  * 為什麼這樣設計（Why）：
- * 本機與 CI 環境使用 Android SDK 37.2 + Compose BOM `2026.12.00` + Material 3 `1.6.0-alpha02`，
- * 可完整啟用 Compose 1.13 跨視窗模糊（`blurBehindRadius`）、`CapturedAnimatedVisibility`、
- * M3 1.6 `FadeThroughNavigationTransitions` 以及無棄用警告的 `ListItem(..., content = ...)`
- * 與 `rememberBottomSheetState`；透過獨立 sourceSet 隔離版本差異，讓主程式碼不必散落條件判斷，
- * 同時確保 AI Studio 的 SDK 36.1 預覽環境可由 `m3Legacy` 無縫對等編譯。
+ * 全專案統一採用 Android SDK 37.2 + Compose BOM `2026.12.00` + Material 3 `1.6.0-alpha02`，
+ * 集中啟用 Compose 1.13 跨視窗模糊（`blurBehindRadius`）、`CapturedAnimatedVisibility`、
+ * M3 1.6 `FadeThroughNavigationTransitions` 以及無棄用警告的 `ListItem(..., content = ...)`、
+ * `rememberBottomSheetState` 與 `rememberSliderState`，讓各畫面呼叫端保持簡潔一致的介面。
  */
 
 /**

@@ -104,4 +104,4 @@ jobs:
       - name: Run unit tests and assemble Debug APK (SDK 37)
         run: |
           chmod +x ./gradlew
-          ./gradlew testDebugUnitTest assembleDebug -PuseSdk37=true --no-daemon
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon

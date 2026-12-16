@@ -144,7 +144,7 @@ jobs:
             echo "Using Release Upload Keystore from GitHub Secrets..."
             decode_b64_env RELEASE_KEYSTORE_BASE64 my-upload-key.jks
             export KEYSTORE_PATH="${GITHUB_WORKSPACE}/my-upload-key.jks"
-            ./gradlew assembleRelease -PuseSdk37=true --no-daemon
+            ./gradlew assembleRelease --no-daemon
             APK_SRC="app/build/outputs/apk/release/app-release.apk"
           else
             if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
@@ -165,7 +165,7 @@ jobs:
                 -validity 10000 \
                 -dname "CN=Android Debug,O=Android,C=US"
             fi
-            ./gradlew assembleDebug -PuseSdk37=true --no-daemon
+            ./gradlew assembleDebug --no-daemon
             APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
           fi
 

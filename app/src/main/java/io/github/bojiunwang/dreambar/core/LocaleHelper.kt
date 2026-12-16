@@ -9,12 +9,12 @@ import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import java.util.Locale
 
 /**
- * 檔案層級：Core / 雙語語系與 Context 包裝輔助層（minSdk 36 原生 LocaleManager）
+ * 檔案層級：Core / 雙語語系與 Context 包裝輔助層（minSdk 35 原生 LocaleManager）
  * 套用模式：Facade Pattern
  * 原生 API：android.app.LocaleManager、Context.createConfigurationContext、SharedPreferences
  *
  * 為什麼這樣設計（Why）：
- * minSdk 36 原生保證具備系統 Per-App LocaleManager，免除舊版 SDK_INT 分支；
+ * minSdk 35 原生保證具備系統 Per-App LocaleManager（API 33+），免除舊版 SDK_INT 分支；
  * 同時於 MainActivity.attachBaseContext() 包裝基底 Context，確保所有 Dialog 與 DropdownMenu
  * 共享一致語系且不破壞 ComponentActivity 的 ActivityResultRegistryOwner。
  */

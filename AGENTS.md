@@ -13,7 +13,7 @@
    - **嚴禁憑過時記憶臆測或編造 API**；若查詢結果顯示某元件屬於實驗性 API（如 `@OptIn(ExperimentalMaterial3ExpressiveApi::class)`），須依文件正確標註並在註解中向新手說明。
 
 ## Tech Stack (嚴格遵守)
-- **目標平台與 SDK**：`compileSdk = 37`、`targetSdk = 37`（Android 17）、`minSdk = 36`（Android 16），無須撰寫針對舊版 Android 的相容性樣板程式碼（Legacy Compat Boilerplate）
+- **目標平台與 SDK**：`compileSdk = 37`（`37.2`）、`targetSdk = 37`（Android 17）、`minSdk = 35`（Android 15，相容雲端預覽模擬器），無須撰寫針對更舊版 Android 的相容性樣板程式碼（Legacy Compat Boilerplate）
 - **語言**：Kotlin (最新版本)
 - **UI 框架**：Jetpack Compose + **Material Design 3 Expressive**（啟用 `MaterialExpressiveTheme`、Dynamic Color、深色模式與原生 Edge-to-Edge 佈局）
 - **非同步與響應式**：Kotlin Coroutines & Flow (`StateFlow` / `SharedFlow`)
