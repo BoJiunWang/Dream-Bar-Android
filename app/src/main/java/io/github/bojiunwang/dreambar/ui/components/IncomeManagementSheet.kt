@@ -1,8 +1,10 @@
 package io.github.bojiunwang.dreambar.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -29,6 +32,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -36,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +49,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -63,16 +71,18 @@ import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import java.text.NumberFormat
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.Locale
 
 /**
  * 檔案層級：UI / 多元收入與自訂收入類別管理底部工作表（IncomeManagementSheet）
  * 套用模式：Composite Pattern + State Hoisting（無狀態 UI 由上層 ViewModel 驅動）
- * 原生 API：Material 3 Expressive ModalBottomSheet + ConnectedButtonGroup + FilterChip
+ * 原生 API：Material 3 Expressive ModalBottomSheet + ConnectedButtonGroup + FilterChip + DatePickerDialog
  *
  * 為什麼這樣設計（Why）：
- * 將「收入來源列表（固定月收 / 單筆獎金）」、「新增／編輯表單（含行內即時新增自訂類別）」與
+ * 將「收入來源列表（固定月收 / 單筆收入）」、「新增／編輯表單（含行內即時新增自訂類別與 M3 DatePicker）」與
  * 「自訂收入類別完整 CRUD（新增、重新命名連帶更新、刪除安全轉移）」整合在同一座統一入口，
  * 讓使用者從總覽卡片、工具箱或圓夢小精靈點進來皆享有一致流暢的體驗，且免去多個跳轉頁面。
  */
@@ -420,51 +430,67 @@ internal fun IncomeManagementSheetContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Row(
+                // 將標籤與錯誤訊息抽離至輸入列外，確保輸入框本體與右側「新增」按鈕共用完全一致的水平中軸線
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Top
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    ExpressiveTextField(
-                        value = newCategoryInput,
-                        onValueChange = {
-                            newCategoryInput = it.take(IncomeCategory.MAX_CATEGORY_LENGTH)
-                            categoryValidationError = null
-                        },
-                        label = stringResource(R.string.income_cat_input_label),
-                        isError = categoryValidationError != null,
-                        supportingText = categoryValidationError?.let { validationMessage(it) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("income_custom_category_input")
+                    Text(
+                        text = stringResource(R.string.income_cat_input_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    ExpressiveButton(
-                        onClick = {
-                            when (val check = IncomeEngine.validateCategoryName(newCategoryInput, customIncomeCategories)) {
-                                is IncomeCategoryValidationResult.Valid -> {
-                                    onAddCustomCategory(check.normalizedName)
-                                    newCategoryInput = ""
-                                    categoryValidationError = null
-                                }
-                                else -> {
-                                    categoryValidationError = check
-                                }
-                            }
-                        },
-                        enabled = newCategoryInput.isNotBlank(),
-                        variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.SMALL,
-                        hasStartIcon = true,
-                        modifier = Modifier
-                            .padding(top = 6.dp)
-                            .testTag("income_add_custom_category_btn")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
+                        ExpressiveTextField(
+                            value = newCategoryInput,
+                            onValueChange = {
+                                newCategoryInput = it.take(IncomeCategory.MAX_CATEGORY_LENGTH)
+                                categoryValidationError = null
+                            },
+                            placeholder = stringResource(R.string.income_cat_input_label),
+                            isError = categoryValidationError != null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("income_custom_category_input")
+                        )
+                        ExpressiveButton(
+                            onClick = {
+                                when (val check = IncomeEngine.validateCategoryName(newCategoryInput, customIncomeCategories)) {
+                                    is IncomeCategoryValidationResult.Valid -> {
+                                        onAddCustomCategory(check.normalizedName)
+                                        newCategoryInput = ""
+                                        categoryValidationError = null
+                                    }
+                                    else -> {
+                                        categoryValidationError = check
+                                    }
+                                }
+                            },
+                            enabled = newCategoryInput.isNotBlank(),
+                            variant = ExpressiveButtonVariant.FILLED,
+                            size = ExpressiveButtonSize.SMALL,
+                            hasStartIcon = true,
+                            modifier = Modifier.testTag("income_add_custom_category_btn")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.custom_category_add_btn),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                    categoryValidationError?.let { err ->
                         Text(
-                            text = stringResource(R.string.custom_category_add_btn),
-                            maxLines = 1,
-                            softWrap = false
+                            text = validationMessage(err),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(start = 12.dp)
                         )
                     }
                 }
@@ -815,7 +841,7 @@ private fun IncomeRecordItemCard(
 /**
  * 新增／編輯收入紀錄表單（內建「+ 自訂類別」行內快速建立，輸入完馬上選取不中斷流程）。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun IncomeRecordFormDialog(
     initialRecord: IncomeRecord?,
@@ -841,8 +867,12 @@ fun IncomeRecordFormDialog(
         mutableStateOf(initialRecord?.amount?.toString().orEmpty())
     }
     var receivedDateInput by remember(initialRecord) {
-        mutableStateOf(initialRecord?.receivedDate ?: IncomeEngine.todayIsoString(today))
+        mutableStateOf(
+            initialRecord?.receivedDate?.takeIf { it.isNotBlank() }
+                ?: IncomeEngine.todayIsoString(today)
+        )
     }
+    var showDatePicker by remember { mutableStateOf(false) }
     var notesInput by remember(initialRecord) {
         mutableStateOf(initialRecord?.notes.orEmpty())
     }
@@ -873,7 +903,7 @@ fun IncomeRecordFormDialog(
         },
         text = {
             // 固定捲動表單視口高度（於小螢幕或鍵盤彈出時自動受限於父容器上限），
-            // 避免切換「每月固定／單筆獎金」或展開「＋自訂類別」時讓整顆 AlertDialog 上下跳動。
+            // 避免切換「每月固定／單筆收入」或展開「＋自訂類別」時讓整顆 AlertDialog 上下跳動。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -881,7 +911,7 @@ fun IncomeRecordFormDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. 收入型態切換（每月固定 / 單筆獎金）
+                // 1. 收入型態切換（每月固定 / 單筆收入）
                 Text(
                     text = stringResource(R.string.income_form_kind_label),
                     style = MaterialTheme.typography.labelLarge,
@@ -949,52 +979,67 @@ fun IncomeRecordFormDialog(
                     )
                 }
 
-                // 行內快速建立自訂類別輸入框
+                // 行內快速建立自訂類別輸入框（標籤與錯誤提示置於列外，讓輸入框與右側按鈕嚴格水平置中）
                 AnimatedVisibility(visible = showInlineCategoryCreator) {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Top
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        ExpressiveTextField(
-                            value = inlineCategoryInput,
-                            onValueChange = {
-                                inlineCategoryInput = it.take(IncomeCategory.MAX_CATEGORY_LENGTH)
-                                inlineCategoryError = null
-                            },
-                            label = stringResource(R.string.income_form_custom_cat_input_label),
-                            isError = inlineCategoryError != null,
-                            supportingText = inlineCategoryError?.let { validationMessage(it) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("income_form_inline_cat_input")
+                        Text(
+                            text = stringResource(R.string.income_form_custom_cat_input_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        ExpressiveButton(
-                            onClick = {
-                                when (val res = IncomeEngine.validateCategoryName(inlineCategoryInput, allCustomOptions)) {
-                                    is IncomeCategoryValidationResult.Valid -> {
-                                        onAddCustomCategoryInline(res.normalizedName)
-                                        selectedCategory = res.normalizedName
-                                        inlineCategoryInput = ""
-                                        inlineCategoryError = null
-                                        showInlineCategoryCreator = false
-                                    }
-                                    else -> {
-                                        inlineCategoryError = res
-                                    }
-                                }
-                            },
-                            enabled = inlineCategoryInput.isNotBlank(),
-                            variant = ExpressiveButtonVariant.TONAL,
-                            size = ExpressiveButtonSize.SMALL,
-                            modifier = Modifier
-                                .padding(top = 6.dp)
-                                .testTag("income_form_inline_cat_confirm_btn")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            ExpressiveTextField(
+                                value = inlineCategoryInput,
+                                onValueChange = {
+                                    inlineCategoryInput = it.take(IncomeCategory.MAX_CATEGORY_LENGTH)
+                                    inlineCategoryError = null
+                                },
+                                placeholder = stringResource(R.string.income_form_custom_cat_input_label),
+                                isError = inlineCategoryError != null,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("income_form_inline_cat_input")
+                            )
+                            ExpressiveButton(
+                                onClick = {
+                                    when (val res = IncomeEngine.validateCategoryName(inlineCategoryInput, allCustomOptions)) {
+                                        is IncomeCategoryValidationResult.Valid -> {
+                                            onAddCustomCategoryInline(res.normalizedName)
+                                            selectedCategory = res.normalizedName
+                                            inlineCategoryInput = ""
+                                            inlineCategoryError = null
+                                            showInlineCategoryCreator = false
+                                        }
+                                        else -> {
+                                            inlineCategoryError = res
+                                        }
+                                    }
+                                },
+                                enabled = inlineCategoryInput.isNotBlank(),
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier.testTag("income_form_inline_cat_confirm_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.income_form_custom_cat_add_btn),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                        inlineCategoryError?.let { err ->
                             Text(
-                                text = stringResource(R.string.income_form_custom_cat_add_btn),
-                                maxLines = 1,
-                                softWrap = false
+                                text = validationMessage(err),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(start = 12.dp)
                             )
                         }
                     }
@@ -1026,55 +1071,33 @@ fun IncomeRecordFormDialog(
                         .testTag("income_form_title_input")
                 )
 
-                // 5. 單筆獎金專屬：入帳日期快選與 ISO 輸入
+                // 5. 單筆收入專屬：原生 Material 3 DatePickerDialog 入帳日期選擇器
                 AnimatedVisibility(visible = kind == IncomeKind.ONE_TIME_BONUS) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState())
-                        ) {
-                            val todayStr = IncomeEngine.todayIsoString(today)
-                            val yesterdayStr = IncomeEngine.todayIsoString(today.minusDays(1))
-                            val firstOfMonthStr = IncomeEngine.todayIsoString(today.withDayOfMonth(1))
-                            ExpressiveSelectChip(
-                                label = stringResource(R.string.income_form_date_today),
-                                selected = receivedDateInput == todayStr,
-                                onClick = {
-                                    receivedDateInput = todayStr
-                                    formErrorRes = null
-                                },
-                                showCheckmark = false
-                            )
-                            ExpressiveSelectChip(
-                                label = stringResource(R.string.income_form_date_yesterday),
-                                selected = receivedDateInput == yesterdayStr,
-                                onClick = {
-                                    receivedDateInput = yesterdayStr
-                                    formErrorRes = null
-                                },
-                                showCheckmark = false
-                            )
-                            ExpressiveSelectChip(
-                                label = stringResource(R.string.income_form_date_month_start),
-                                selected = receivedDateInput == firstOfMonthStr,
-                                onClick = {
-                                    receivedDateInput = firstOfMonthStr
-                                    formErrorRes = null
-                                },
-                                showCheckmark = false
-                            )
-                        }
+                    val dateLabel = stringResource(R.string.income_form_date_label)
+                    Box(modifier = Modifier.fillMaxWidth()) {
                         ExpressiveTextField(
                             value = receivedDateInput,
-                            onValueChange = {
-                                receivedDateInput = it.take(20)
-                                formErrorRes = null
-                            },
-                            label = stringResource(R.string.income_form_date_label),
+                            onValueChange = {},
+                            label = dateLabel,
+                            readOnly = true,
                             isError = formErrorRes == R.string.income_form_validation_date,
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarMonth,
+                                    contentDescription = dateLabel
+                                )
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("income_form_date_input")
+                        )
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clip(MaterialTheme.shapes.small)
+                                .semantics { contentDescription = dateLabel }
+                                .clickable(role = Role.Button) { showDatePicker = true }
+                                .testTag("income_form_date_picker_btn")
                         )
                     }
                 }
@@ -1152,6 +1175,47 @@ fun IncomeRecordFormDialog(
             }
         }
     )
+
+    // 原生 Material 3 DatePickerDialog：以 UTC 毫秒與 LocalDate 互轉，避免時區偏移跨日
+    if (showDatePicker) {
+        val initialMillis = remember(receivedDateInput) {
+            (IncomeEngine.parseLocalDateOrNull(receivedDateInput) ?: today)
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli()
+        }
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                ExpressiveButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                            receivedDateInput = IncomeEngine.todayIsoString(picked)
+                            formErrorRes = null
+                        }
+                        showDatePicker = false
+                    },
+                    variant = ExpressiveButtonVariant.TEXT,
+                    modifier = Modifier.testTag("income_form_date_picker_confirm_btn")
+                ) {
+                    Text(stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                ExpressiveButton(
+                    onClick = { showDatePicker = false },
+                    variant = ExpressiveButtonVariant.TEXT,
+                    modifier = Modifier.testTag("income_form_date_picker_cancel_btn")
+                ) {
+                    Text(stringResource(R.string.ledger_cancel))
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 }
 
 @Composable

@@ -545,53 +545,69 @@ fun ToolsSettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            ExpressiveTextField(
-                                value = newCategoryInput,
-                                onValueChange = {
-                                    newCategoryInput = it.take(40)
-                                    categoryDuplicateError = false
-                                },
-                                label = stringResource(R.string.custom_category_input_label),
-                                isError = categoryDuplicateError,
-                                supportingText = stringResource(R.string.custom_category_exists_hint)
-                                    .takeIf { categoryDuplicateError },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("custom_category_input")
+                            Text(
+                                text = stringResource(R.string.custom_category_input_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            ExpressiveButton(
-                                onClick = {
-                                    val cleaned = newCategoryInput.trim().take(40)
-                                    if (cleaned.isEmpty()) return@ExpressiveButton
-                                    val isPreset = InstallmentCategory.findPresetOrNull(cleaned) != null
-                                    val alreadyExists = preferences.customCategories.any {
-                                        it.equals(cleaned, ignoreCase = true)
-                                    }
-                                    if (isPreset || alreadyExists) {
-                                        categoryDuplicateError = true
-                                    } else {
-                                        onAddCustomCategory(cleaned)
-                                        newCategoryInput = ""
-                                        categoryDuplicateError = false
-                                    }
-                                },
-                                enabled = newCategoryInput.isNotBlank(),
-                                variant = ExpressiveButtonVariant.FILLED,
-                                size = ExpressiveButtonSize.SMALL,
-                                hasStartIcon = true,
-                                modifier = Modifier.testTag("add_custom_category_btn")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                ExpressiveTextField(
+                                    value = newCategoryInput,
+                                    onValueChange = {
+                                        newCategoryInput = it.take(40)
+                                        categoryDuplicateError = false
+                                    },
+                                    placeholder = stringResource(R.string.custom_category_input_label),
+                                    isError = categoryDuplicateError,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("custom_category_input")
+                                )
+                                ExpressiveButton(
+                                    onClick = {
+                                        val cleaned = newCategoryInput.trim().take(40)
+                                        if (cleaned.isEmpty()) return@ExpressiveButton
+                                        val isPreset = InstallmentCategory.findPresetOrNull(cleaned) != null
+                                        val alreadyExists = preferences.customCategories.any {
+                                            it.equals(cleaned, ignoreCase = true)
+                                        }
+                                        if (isPreset || alreadyExists) {
+                                            categoryDuplicateError = true
+                                        } else {
+                                            onAddCustomCategory(cleaned)
+                                            newCategoryInput = ""
+                                            categoryDuplicateError = false
+                                        }
+                                    },
+                                    enabled = newCategoryInput.isNotBlank(),
+                                    variant = ExpressiveButtonVariant.FILLED,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    hasStartIcon = true,
+                                    modifier = Modifier.testTag("add_custom_category_btn")
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.custom_category_add_btn),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                            if (categoryDuplicateError) {
                                 Text(
-                                    text = stringResource(R.string.custom_category_add_btn),
-                                    maxLines = 1,
-                                    softWrap = false
+                                    text = stringResource(R.string.custom_category_exists_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(start = 12.dp)
                                 )
                             }
                         }
@@ -1237,52 +1253,68 @@ fun ToolsSettingsScreen(
                             StyleRejectionReason.CODING_OR_OFF_TOPIC -> stringResource(R.string.sprite_style_error_offtopic)
                             null -> null
                         }
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.Top
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            ExpressiveTextField(
-                                value = customStyleInput,
-                                onValueChange = { raw ->
-                                    customStyleInput = raw.take(SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH)
-                                    customStyleRejection = null
-                                },
-                                label = stringResource(R.string.sprite_style_custom_label),
-                                placeholder = stringResource(R.string.sprite_style_custom_placeholder),
-                                isError = rejectionText != null,
-                                supportingText = rejectionText ?: stringResource(R.string.sprite_style_guard_hint),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("sprite_custom_style_input")
+                            Text(
+                                text = stringResource(R.string.sprite_style_custom_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            ExpressiveButton(
-                                onClick = {
-                                    onSaveCustomSpriteStyleNote(customStyleInput) { result ->
-                                        when (result) {
-                                            is StyleValidationResult.Valid -> {
-                                                customStyleInput = result.sanitizedText
-                                                customStyleRejection = null
-                                                onShowMessage(context.getString(R.string.sprite_style_saved_toast))
-                                            }
-                                            is StyleValidationResult.Rejected -> {
-                                                customStyleRejection = result.reason
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ExpressiveTextField(
+                                    value = customStyleInput,
+                                    onValueChange = { raw ->
+                                        customStyleInput = raw.take(SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH)
+                                        customStyleRejection = null
+                                    },
+                                    placeholder = stringResource(R.string.sprite_style_custom_placeholder),
+                                    isError = rejectionText != null,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("sprite_custom_style_input")
+                                )
+                                ExpressiveButton(
+                                    onClick = {
+                                        onSaveCustomSpriteStyleNote(customStyleInput) { result ->
+                                            when (result) {
+                                                is StyleValidationResult.Valid -> {
+                                                    customStyleInput = result.sanitizedText
+                                                    customStyleRejection = null
+                                                    onShowMessage(context.getString(R.string.sprite_style_saved_toast))
+                                                }
+                                                is StyleValidationResult.Rejected -> {
+                                                    customStyleRejection = result.reason
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                                variant = ExpressiveButtonVariant.TONAL,
-                                size = ExpressiveButtonSize.SMALL,
-                                modifier = Modifier
-                                    .padding(top = 6.dp)
-                                    .testTag("sprite_custom_style_save_btn")
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.action_save),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                    },
+                                    variant = ExpressiveButtonVariant.TONAL,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    modifier = Modifier.testTag("sprite_custom_style_save_btn")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.action_save),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
+                            Text(
+                                text = rejectionText ?: stringResource(R.string.sprite_style_guard_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (rejectionText != null) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(start = 12.dp)
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
