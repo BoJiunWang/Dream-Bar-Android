@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-- 全專案統一為單一 Android SDK 37.2 建置路線並移除 `useSdk37` 條件分支與 `m3Legacy`／`m3Sdk37` 雙軌 sourceSet（`app/build.gradle.kts`、`gradle/libs.versions.toml`、`Material3VersionCompat.kt` 併回 `src/main`、`.github/workflows/dependabot-ci.yml`、`.github/workflows/release-apk.yml`）：統一採用 `compileSdk = 37.2`、`targetSdk = 37` 與最新 `composeBom 2026.12.00`、`material3 1.6.0-alpha02`、`core-ktx 1.19.1`、`lifecycle 2.11.1`，同時將 `minSdk` 維持為 `35`（Android 15）以兼顧 API 35 雲端預覽模擬器安裝相容性（`AGENTS.md`、`LocaleHelper.kt`）。
-- 依 `useSdk37` 為 `core-ktx` 與 `lifecycle-*` 建立雙 SDK 依賴分支（`gradle/libs.versions.toml`、`app/build.gradle.kts`）：`useSdk37 = true`（SDK 37.2）採用最新 `core-ktx 1.19.1` 與 `lifecycle 2.11.1`，`useSdk37 = false`（SDK 36.1）維持 `core-ktx 1.18.0`、`lifecycle 2.10.0` 並將 `androidx-compose-material3` 更新至最後相容版 `1.5.0-alpha18`，雙邊同步升級共用 `credentials 1.6.0` 與 `androidx.test:core/runner 1.7.0`。
-
 ## [1.0.5.5] - 2026-12-16
 
 ### Added
@@ -20,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - 應用程式版號調整為 `1.0.5.5`（維持 `versionCode = 15`，`app/build.gradle.kts`）。
+- 全專案統一為單一 Android SDK 37.2 建置路線並移除 `useSdk37` 條件分支與 `m3Legacy`／`m3Sdk37` 雙軌 sourceSet（`app/build.gradle.kts`、`gradle/libs.versions.toml`、`Material3VersionCompat.kt` 併回 `src/main`、`.github/workflows/dependabot-ci.yml`、`.github/workflows/release-apk.yml`）：統一採用 `compileSdk = 37.2`、`targetSdk = 37` 與最新正式版套件（`core-ktx 1.19.1`、`lifecycle 2.11.1`、`composeBom 2026.12.00`、`credentials 1.6.0`、`androidx.test:core/runner 1.7.0`）搭配 `material3 1.6.0-alpha02`，同時將 `minSdk` 維持為 `35`（Android 15）以兼顧 API 35 雲端預覽模擬器安裝相容性（`AGENTS.md`、`LocaleHelper.kt`）。
 - 全面盤點並統一全站中英文正向圓夢文案與跨功能一致性（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`、`ExportImportCodec.kt`）：
   - 統一日期與稱呼口徑：將愛心銀行連動提示「號」改為「日」、空態「單次捐款」統一為「單筆捐款」、同銀行提醒清單改為「今日／明日／3 天後圓夢扣款」、小精靈學習標籤改為「偏好優先解鎖夢想」、英文 `Load` 統一為 `Burden`、`periods left` 統一為 `periods to go`。
   - 清除殘留生硬詞彙：將築巢進度「提前清償本金」與「應繳月付金／應繳金額」改為正向的「提前還本金額」與「實際扣款金額」，`.ics` 行事曆事件同步改為 `[圓夢進度]`／「本期夢想投入」／「圓夢推進日」，並更新 `widget_config_preview_title` 以符合跟隨 App 主題設定後的即時預覽行為；同步更新 `ToolsSettingsGroupingAndCopyTest` 鎖定版號與文案回歸。
