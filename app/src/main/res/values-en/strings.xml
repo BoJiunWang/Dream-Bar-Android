@@ -410,7 +410,7 @@
 
     <!-- Dream Sprite Gemini AI Companion -->
     <string name="sprite_name">Dream Sprite</string>
-    <string name="sprite_fab_cd">Tap the castle Dream Sprite for a deep financial whisper</string>
+    <string name="sprite_fab_cd">Tap the Dream Sprite for a deep financial whisper</string>
     <string name="sprite_status_thinking">Analyzing your ledger &amp; bank schedule…</string>
     <string name="sprite_daily_quota_badge">Today %1$d/%2$d</string>
     <string name="sprite_daily_carousel_badge">Loop %1$d/%2$d ✨</string>
@@ -425,7 +425,7 @@
     <string name="sprite_budget_chip_unset">Optional Monthly Income · Calc Ratio</string>
     <string name="sprite_budget_chip_set">Budget %1$s · Burden %2$s%%</string>
     <string name="sprite_budget_input_label">Monthly Income / Budget (Optional, NT$)</string>
-    <string name="sprite_thinking_hint">Castle Sprite is deeply analyzing</string>
+    <string name="sprite_thinking_hint">Dream Sprite is deeply analyzing</string>
     <string name="sprite_thinking_deep_hint">Checking today\'s bank closing/due dates, left-to-unlock items, and dream journey…</string>
     <string name="sprite_hear_another_btn">Hear Another</string>
     <string name="sprite_rotate_next_btn">Next Whisper</string>
