@@ -71,8 +71,8 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChip
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
-import io.github.bojiunwang.dreambar.ui.components.charityFrequencyLabel
 import io.github.bojiunwang.dreambar.ui.components.charityPaymentMethodLabel
+import io.github.bojiunwang.dreambar.ui.components.charityScheduleFrequencyDisplay
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
@@ -534,7 +534,7 @@ private fun CharityDonationItemCard(
                     text = if (isRecurring) {
                         stringResource(
                             R.string.charity_card_deduction_schedule,
-                            charityFrequencyLabel(donation.frequency),
+                            charityScheduleFrequencyDisplay(donation),
                             donation.deductionDay
                         )
                     } else {

@@ -221,6 +221,14 @@ object ExportImportCodec {
                     }
                     put("amountHistoryJson", CharityDonationJsonCodec.encodeAmountHistory(donation.amountHistory))
                     put("pauseIntervalsJson", CharityDonationJsonCodec.encodePauseIntervals(donation.pauseIntervals))
+                    put(
+                        "customMonthsJson",
+                        if (donation.isRecurring && donation.frequency == CharityDonationFrequency.CUSTOM_MONTHS) {
+                            CharityDonationJsonCodec.encodeCustomMonths(donation.customMonths)
+                        } else {
+                            "[]"
+                        }
+                    )
                     put("reminderEnabled", donation.reminderEnabled)
                     put("notes", donation.notes)
                 }
@@ -448,6 +456,11 @@ object ExportImportCodec {
                             pausedSince = obj.optString("pausedSince", "").trim().take(20).ifEmpty { null },
                             amountHistory = CharityDonationJsonCodec.decodeAmountHistory(obj.optString("amountHistoryJson", "[]")),
                             pauseIntervals = CharityDonationJsonCodec.decodePauseIntervals(obj.optString("pauseIntervalsJson", "[]")),
+                            customMonths = if (kind == CharityDonationKind.RECURRING && parsedFreq == CharityDonationFrequency.CUSTOM_MONTHS) {
+                                CharityDonationJsonCodec.decodeCustomMonths(obj.optString("customMonthsJson", "[]"))
+                            } else {
+                                emptyList()
+                            },
                             reminderEnabled = obj.optBoolean("reminderEnabled", true),
                             notes = obj.optString("notes", "").take(500),
                             createdAt = now,
@@ -630,16 +643,21 @@ object ExportImportCodec {
             sb.appendLine("END:VEVENT")
         }
 
-        // 常態進行中愛心公益捐款同步匯出至行事曆（依每月／每季／每年設定 RRULE 與對應 VALARM）
+        // 常態進行中愛心公益捐款同步匯出至行事曆（依每月／每季／每年／自訂月份設定 RRULE 與對應 VALARM，信用卡自動對齊銀行扣款日）
         charityDonations
             .filter { it.isActiveRecurring && it.reminderEnabled }
-            .forEach { donation ->
+            .forEach { rawDonation ->
+                val donation = CharityDonationEngine.applyBankCreditCardDueDay(rawDonation, bankSettings)
                 val nextDate = CharityDonationEngine.nextDeductionDate(donation, today) ?: return@forEach
                 val dateStr = nextDate.format(ICS_DATE_FMT)
                 val rrule = when (donation.frequency) {
                     CharityDonationFrequency.MONTHLY -> "FREQ=MONTHLY"
                     CharityDonationFrequency.QUARTERLY -> "FREQ=MONTHLY;INTERVAL=3"
                     CharityDonationFrequency.YEARLY -> "FREQ=YEARLY"
+                    CharityDonationFrequency.CUSTOM_MONTHS -> {
+                        val months = CharityDonationEngine.effectiveCustomMonths(donation, nextDate.monthValue)
+                        "FREQ=YEARLY;BYMONTH=${months.joinToString(",")}"
+                    }
                     CharityDonationFrequency.ONE_TIME -> return@forEach
                 }
                 val dueAmount = CharityDonationEngine.amountForMonth(
@@ -647,6 +665,15 @@ object ExportImportCodec {
                     java.time.YearMonth.from(nextDate)
                 )
                 val bankSuffix = donation.bankName.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()
+                val scheduleDesc = if (donation.frequency == CharityDonationFrequency.CUSTOM_MONTHS) {
+                    val monthsLabel = CharityDonationEngine.formatCustomMonthsSummary(
+                        CharityDonationEngine.effectiveCustomMonths(donation, nextDate.monthValue),
+                        isEnglish = false
+                    )
+                    "$monthsLabel ${donation.deductionDay} 日"
+                } else {
+                    "每月/期 ${donation.deductionDay} 日"
+                }
                 sb.appendLine("BEGIN:VEVENT")
                 sb.appendLine("UID:charity-${donation.id}@dream-bar.app")
                 sb.appendLine("DTSTAMP:$dtStamp")
@@ -654,7 +681,7 @@ object ExportImportCodec {
                 sb.appendLine("DTEND:${dateStr}T093000")
                 sb.appendLine("RRULE:$rrule")
                 sb.appendLine("SUMMARY:[愛心捐款] ${donation.organizationName}$bankSuffix (NT$$dueAmount)")
-                sb.appendLine("DESCRIPTION:受贈機構：${donation.organizationName}\\n定額金額：NT$$dueAmount\\n扣款日：每月/期 ${donation.deductionDay} 日")
+                sb.appendLine("DESCRIPTION:受贈機構：${donation.organizationName}\\n定額金額：NT$$dueAmount\\n扣款日：$scheduleDesc")
                 orderedLeadDays.forEach { leadDay ->
                     val alarmDescription = when (leadDay) {
                         ReminderLeadDay.THREE_DAYS_BEFORE -> "3 天後為 ${donation.organizationName} 愛心捐款扣款日"

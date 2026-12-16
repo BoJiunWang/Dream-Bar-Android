@@ -142,11 +142,12 @@ object ReminderScheduleEngine {
                 )
             }
 
-        // 2. 收集今日命中的愛心公益常態定額扣款（若指定了銀行，會自然併入同銀行通知；未指定銀行則歸入愛心公益群組）
+        // 2. 收集今日命中的愛心公益常態定額扣款（信用卡指定銀行時先自動對齊銀行信用卡扣款日，確保與同銀行分期同日彙整通知）
         charityDonations
             .distinctBy { it.id }
             .filter { it.isActiveRecurring && it.reminderEnabled }
-            .forEach { donation ->
+            .forEach { rawDonation ->
+                val donation = CharityDonationEngine.applyBankCreditCardDueDay(rawDonation, bankSettings)
                 val (matchedLead, upcomingDate) = CharityDonationEngine.matchReminderLeadDay(
                     donation = donation,
                     today = today,

@@ -240,7 +240,7 @@ service cloud.firestore {
              data.kind is string &&
              data.kind in ['RECURRING', 'ONE_TIME'] &&
              data.frequency is string &&
-             data.frequency in ['MONTHLY', 'QUARTERLY', 'YEARLY', 'ONE_TIME'] &&
+             data.frequency in ['MONTHLY', 'QUARTERLY', 'YEARLY', 'CUSTOM_MONTHS', 'ONE_TIME'] &&
              data.amount is int &&
              data.amount >= 1 &&
              data.amount <= 100000000 &&
@@ -262,6 +262,7 @@ service cloud.firestore {
              data.amountHistoryJson.size() <= 16384 &&
              data.pauseIntervalsJson is string &&
              data.pauseIntervalsJson.size() <= 16384 &&
+             (!('customMonthsJson' in data) || (data.customMonthsJson is string && data.customMonthsJson.size() <= 128)) &&
              data.reminderEnabled is bool &&
              data.notes is string &&
              data.notes.size() <= 500 &&
@@ -657,6 +658,7 @@ service cloud.firestore {
                            'pausedSince',
                            'amountHistoryJson',
                            'pauseIntervalsJson',
+                           'customMonthsJson',
                            'reminderEnabled',
                            'notes',
                            'createdAt',
@@ -682,6 +684,7 @@ service cloud.firestore {
                            'pausedSince',
                            'amountHistoryJson',
                            'pauseIntervalsJson',
+                           'customMonthsJson',
                            'reminderEnabled',
                            'notes',
                            'updatedAt'

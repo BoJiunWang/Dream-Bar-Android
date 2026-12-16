@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- 愛心公益常態捐款新增「自訂月份（`CharityDonationFrequency.CUSTOM_MONTHS`）」扣款週期：表單支援以 12 個月 M3 Expressive 多選群組自由勾選任意扣款月份（例如 1、8、12 月，並防呆至少保留 1 個月），同步完成排程演算、卡片摘要顯示、Room v6→v7 無損遷移（`customMonthsJson`）、Firestore 雲端同步與安全規則更新、JSON 備份還原、RFC 5545 `.ics` 行事曆（`RRULE:FREQ=YEARLY;BYMONTH=...`）與 AI 小精靈上下文整合。
+- 愛心公益常態捐款支援「信用卡銀行扣款日自動跟隨」：選擇「信用卡扣款」並指定已設定繳款日的銀行時，表單扣款日將自動帶入並鎖定為該銀行信用卡的 `paymentDueDay`（顯示連動提示，切換為銀行轉帳或其他方式即恢復手動編輯）；銀行設定頁日後修改該銀行信用卡扣款日時亦會自動同步既有關聯捐款，且彙總引擎、同銀行繳款提醒、`.ics` 行事曆與桌面小工具全面以銀行信用卡扣款日為單一真相源；新增 `CharityFormBehaviorUiTest` 並擴充 `CharityDonationEngineTest` 驗證。
 - 桌面小工具設定頁（`DreamWidgetConfigActivity`）與每張小工具獨立配置（`DreamWidgetDisplayConfig.followAppTheme`）新增「跟隨 App 主題設定」開關：開啟後小工具本體（`GlanceTheme`）、零閃爍進度條（`widget_progress_bar_themed.xml` + API 31+ `RemoteViews.setColorInt`）與圓夢小精靈舞台皆會即時同步套用 App 的深淺模式（跟隨系統／淺色／深色）與動態取色／純粹霜白主題，關閉則維持跟隨系統預設 Material You 動態色；同步於 `MainActivity` 監聽 `themeMode` 與 `dynamicColorEnabled` 變更即時刷新已擺放的桌面小工具，並於設定頁即時預覽卡所見即所得呈現切換效果。
 
 ### Changed

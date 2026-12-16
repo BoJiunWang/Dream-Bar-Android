@@ -103,7 +103,8 @@ object DreamWidgetDataProvider {
         val charityPortfolio = if (includeDonations && charityDonations.isNotEmpty()) {
             CharityDonationEngine.calculatePortfolio(
                 donations = charityDonations,
-                referenceDate = referenceDate
+                referenceDate = referenceDate,
+                bankSettings = bankSettings
             )
         } else {
             null

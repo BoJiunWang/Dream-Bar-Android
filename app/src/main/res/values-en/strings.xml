@@ -627,6 +627,21 @@
     <string name="charity_freq_monthly">Monthly</string>
     <string name="charity_freq_quarterly">Quarterly</string>
     <string name="charity_freq_yearly">Yearly</string>
+    <string name="charity_freq_custom_months">Custom</string>
+    <string-array name="charity_month_short_labels">
+        <item>Jan</item>
+        <item>Feb</item>
+        <item>Mar</item>
+        <item>Apr</item>
+        <item>May</item>
+        <item>Jun</item>
+        <item>Jul</item>
+        <item>Aug</item>
+        <item>Sep</item>
+        <item>Oct</item>
+        <item>Nov</item>
+        <item>Dec</item>
+    </string-array>
     <string name="charity_method_credit_card">Credit Card</string>
     <string name="charity_method_bank_transfer">Bank Transfer</string>
     <string name="charity_method_other">Other</string>
@@ -656,9 +671,14 @@
     <string name="charity_form_start_date_label">Start Date</string>
     <string name="charity_form_donation_date_label">Donation Date</string>
     <string name="charity_form_deduction_day_label">Deduction Day (1–31)</string>
+    <string name="charity_form_deduction_day_linked_label">Card Due Day</string>
+    <string name="charity_form_custom_months_label">Deduction Months (Multi-Select)</string>
+    <string name="charity_form_custom_months_summary">%1$d×/yr: %2$s</string>
+    <string name="charity_form_custom_months_min_hint">Select at least 1 deduction month</string>
     <string name="charity_form_payment_method_label">Payment Method</string>
     <string name="charity_form_bank_label">Bank / Card (Optional)</string>
     <string name="charity_form_bank_placeholder">e.g., E.SUN Bank, CTBC</string>
+    <string name="charity_form_bank_due_day_synced">Synced to %1$s credit card due day (Day %2$d)</string>
     <string name="charity_form_reminder_label">Enable Due Reminders</string>
     <string name="charity_form_reminder_desc">Notify using global reminder lead days &amp; include in .ics export</string>
     <string name="charity_form_notes_label">Notes / Receipt Info (Optional)</string>

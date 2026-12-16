@@ -1,5 +1,6 @@
 package io.github.bojiunwang.dreambar.domain.engine
 
+import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.CharityAmountChange
 import io.github.bojiunwang.dreambar.domain.model.CharityAnnualTaxSummary
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
@@ -10,12 +11,15 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonationOccurrence
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
 import io.github.bojiunwang.dreambar.domain.model.CharityOrgAnnualBreakdown
 import io.github.bojiunwang.dreambar.domain.model.CharityPauseInterval
+import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.CharityPortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.Month
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -58,6 +62,65 @@ object CharityDonationEngine {
      */
     fun effectiveDeductionDate(yearMonth: YearMonth, deductionDay: Int): LocalDate =
         ReminderScheduleEngine.effectiveDueDate(yearMonth, deductionDay)
+
+    /**
+     * 依銀行信用卡設定解析該筆愛心捐款的「實際有效扣款日」：
+     * - 僅當付款方式為「信用卡扣款（[CharityPaymentMethod.CREDIT_CARD]）」且指定銀行已於 `bankSettings` 設定帳單繳款日時，
+     *   扣款日自動跟隨該銀行的 `paymentDueDay`（與信用卡分期帳單一致）。
+     * - 若為銀行轉帳／其他方式，或該銀行尚未設定信用卡繳款日，則保留原本的 `fallbackDeductionDay`。
+     */
+    fun resolveBankLinkedDeductionDay(
+        paymentMethod: CharityPaymentMethod,
+        bankName: String,
+        fallbackDeductionDay: Int,
+        bankSettings: List<BankSetting>
+    ): Int {
+        val safeFallback = fallbackDeductionDay.coerceIn(1, 31)
+        if (paymentMethod != CharityPaymentMethod.CREDIT_CARD || bankName.isBlank() || bankSettings.isEmpty()) {
+            return safeFallback
+        }
+        val matchedBank = AutoSettlementEngine.findBankSetting(bankName, bankSettings)
+        return matchedBank?.paymentDueDay?.coerceIn(1, 31) ?: safeFallback
+    }
+
+    /**
+     * 若該筆常態捐款採信用卡扣款且匹配已設定銀行，回傳已同步為銀行信用卡扣款日的 [CharityDonation] 副本；
+     * 供彙總引擎、提醒排程、ICS 行事曆與桌面小工具共用單一真相源，避免銀行改期後出現資料落差。
+     */
+    fun applyBankCreditCardDueDay(
+        donation: CharityDonation,
+        bankSettings: List<BankSetting>
+    ): CharityDonation {
+        if (!donation.isRecurring || bankSettings.isEmpty()) return donation
+        val effectiveDay = resolveBankLinkedDeductionDay(
+            paymentMethod = donation.paymentMethod,
+            bankName = donation.bankName,
+            fallbackDeductionDay = donation.deductionDay,
+            bankSettings = bankSettings
+        )
+        return if (effectiveDay == donation.deductionDay) donation else donation.copy(deductionDay = effectiveDay)
+    }
+
+    /**
+     * 取得自訂月份週期的實際生效月份集合（若清單意外為空，優雅降級為起捐月份避免無扣款或異常）。
+     */
+    fun effectiveCustomMonths(donation: CharityDonation, fallbackMonth: Int): List<Int> =
+        donation.normalizedCustomMonths.ifEmpty { listOf(fallbackMonth.coerceIn(1, 12)) }
+
+    /**
+     * 格式化自訂扣款月份摘要（例：繁中「1、8、12 月」、英文「Jan, Aug, Dec」）。
+     */
+    fun formatCustomMonthsSummary(months: List<Int>, isEnglish: Boolean): String {
+        val sorted = months.filter { it in 1..12 }.distinct().sorted()
+        if (sorted.isEmpty()) return ""
+        return if (isEnglish) {
+            sorted.joinToString(", ") { monthNum ->
+                Month.of(monthNum).getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+            }
+        } else {
+            "${sorted.joinToString("、")} 月"
+        }
+    }
 
     /**
      * 判斷 [targetMonth] 是否為該筆常態捐款的扣款月份（對齊起始月份與月／季／年週期）。
@@ -138,10 +201,37 @@ object CharityDonationEngine {
             )
         }
 
-        val step = donation.frequency.intervalMonths.coerceAtLeast(1)
         val startMonth = YearMonth.from(start)
         val endMonth = YearMonth.from(throughDate)
         val results = mutableListOf<CharityDonationOccurrence>()
+
+        if (donation.frequency == CharityDonationFrequency.CUSTOM_MONTHS) {
+            val targetMonths = effectiveCustomMonths(donation, start.monthValue).toHashSet()
+            var cursorMonth = startMonth
+            while (!cursorMonth.isAfter(endMonth)) {
+                if (cursorMonth.monthValue in targetMonths) {
+                    val deductionDate = effectiveDeductionDate(cursorMonth, donation.deductionDay)
+                    if (!deductionDate.isBefore(start) &&
+                        !deductionDate.isAfter(throughDate) &&
+                        !isPausedOn(donation, deductionDate)
+                    ) {
+                        results += CharityDonationOccurrence(
+                            donationId = donation.id,
+                            organizationName = donation.organizationName,
+                            date = deductionDate,
+                            amount = amountForMonth(donation, cursorMonth),
+                            kind = CharityDonationKind.RECURRING,
+                            bankName = donation.bankName.trim(),
+                            paymentMethod = donation.paymentMethod
+                        )
+                    }
+                }
+                cursorMonth = cursorMonth.plusMonths(1L)
+            }
+            return results
+        }
+
+        val step = donation.frequency.intervalMonths.coerceAtLeast(1)
 
         // 若起捐日當月之扣款日早於起捐日，首期自然落在下一個有效週期月（月繳即次月）
         val firstMonthDeduction = effectiveDeductionDate(startMonth, donation.deductionDay)
@@ -181,8 +271,26 @@ object CharityDonationEngine {
     ): LocalDate? {
         if (!donation.isActiveRecurring) return null
         val start = parseLocalDate(donation.startDate) ?: return null
-        val step = donation.frequency.intervalMonths.coerceAtLeast(1)
         val startMonth = YearMonth.from(start)
+        val todayMonth = YearMonth.from(today)
+
+        if (donation.frequency == CharityDonationFrequency.CUSTOM_MONTHS) {
+            val targetMonths = effectiveCustomMonths(donation, start.monthValue).toHashSet()
+            var cursorMonth = if (todayMonth.isAfter(startMonth)) todayMonth else startMonth
+            // 最多向前掃描 36 個月（3 年）以涵蓋跨年與任意自訂月份組合
+            repeat(36) {
+                if (cursorMonth.monthValue in targetMonths) {
+                    val candidate = effectiveDeductionDate(cursorMonth, donation.deductionDay)
+                    if (!candidate.isBefore(today) && !candidate.isBefore(start) && !isPausedOn(donation, candidate)) {
+                        return candidate
+                    }
+                }
+                cursorMonth = cursorMonth.plusMonths(1L)
+            }
+            return null
+        }
+
+        val step = donation.frequency.intervalMonths.coerceAtLeast(1)
         val firstMonthDeduction = effectiveDeductionDate(startMonth, donation.deductionDay)
         val anchorMonth = if (firstMonthDeduction.isBefore(start)) {
             startMonth.plusMonths(1L)
@@ -190,7 +298,6 @@ object CharityDonationEngine {
             startMonth
         }
 
-        val todayMonth = YearMonth.from(today)
         var cursorMonth = if (anchorMonth.isBefore(todayMonth)) {
             val monthsDiff = ChronoUnit.MONTHS.between(anchorMonth, todayMonth)
             val stepsPassed = monthsDiff / step.toLong()
@@ -211,7 +318,7 @@ object CharityDonationEngine {
     }
 
     /**
-     * 判斷 [today] 是否命中該常態捐款已啟用的提醒時機（支援月／季／年實際下次扣款日）。
+     * 判斷 [today] 是否命中該常態捐款已啟用的提醒時機（支援月／季／年／自訂月份實際下次扣款日）。
      */
     fun matchReminderLeadDay(
         donation: CharityDonation,
@@ -237,6 +344,16 @@ object CharityDonationEngine {
         if (!donation.isActiveRecurring) return 0L
         val start = parseLocalDate(donation.startDate) ?: return 0L
         val startMonth = YearMonth.from(start)
+
+        if (donation.frequency == CharityDonationFrequency.CUSTOM_MONTHS) {
+            if (referenceMonth.isBefore(startMonth)) return 0L
+            val targetMonths = effectiveCustomMonths(donation, start.monthValue)
+            if (referenceMonth.monthValue !in targetMonths) return 0L
+            val deductionDate = effectiveDeductionDate(referenceMonth, donation.deductionDay)
+            if (deductionDate.isBefore(start) || isPausedOn(donation, deductionDate)) return 0L
+            return amountForMonth(donation, referenceMonth)
+        }
+
         val firstMonthDeduction = effectiveDeductionDate(startMonth, donation.deductionDay)
         val anchorMonth = if (firstMonthDeduction.isBefore(start)) {
             startMonth.plusMonths(1L)
@@ -250,7 +367,7 @@ object CharityDonationEngine {
     }
 
     /**
-     * 計算常態捐款的折算月均金額（季繳÷3、年繳÷12，供小精靈評估真實固定現金流負擔）。
+     * 計算常態捐款的折算月均金額（月繳=1x、季繳÷3、年繳÷12、自訂月份=年次數÷12，供小精靈評估真實固定現金流負擔）。
      */
     fun monthlyEquivalentAmount(
         donation: CharityDonation,
@@ -262,6 +379,10 @@ object CharityDonationEngine {
             CharityDonationFrequency.MONTHLY -> currentAmt
             CharityDonationFrequency.QUARTERLY -> (currentAmt / 3.0).roundToLong()
             CharityDonationFrequency.YEARLY -> (currentAmt / 12.0).roundToLong()
+            CharityDonationFrequency.CUSTOM_MONTHS -> {
+                val perYear = donation.normalizedCustomMonths.size.coerceIn(1, 12)
+                (currentAmt * perYear / 12.0).roundToLong()
+            }
             CharityDonationFrequency.ONE_TIME -> 0L
         }
     }
@@ -362,16 +483,19 @@ object CharityDonationEngine {
 
     /**
      * 計算完整愛心公益組合摘要（包含每筆計算結果、歷史累積、連續月數與年度報稅彙整）。
+     * 若傳入 [bankSettings]，信用卡常態捐款會自動套用對應銀行之信用卡扣款日作為單一真相源。
      */
     fun calculatePortfolio(
         donations: List<CharityDonation>,
         selectedYear: Int = LocalDate.now().year,
-        referenceDate: LocalDate = LocalDate.now()
+        referenceDate: LocalDate = LocalDate.now(),
+        bankSettings: List<BankSetting> = emptyList()
     ): CharityPortfolioSummary {
         val referenceMonth = YearMonth.from(referenceDate)
         val allOccurrences = mutableListOf<CharityDonationOccurrence>()
 
-        val computedItems = donations.map { donation ->
+        val computedItems = donations.map { rawDonation ->
+            val donation = applyBankCreditCardDueDay(rawDonation, bankSettings)
             val realized = generateRealizedOccurrences(donation, throughDate = referenceDate)
             allOccurrences += realized
             val scheduledThisMonth = scheduledRecurringAmountInMonth(donation, referenceMonth)

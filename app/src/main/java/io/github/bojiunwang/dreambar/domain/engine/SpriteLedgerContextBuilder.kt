@@ -568,8 +568,15 @@ object SpriteLedgerContextBuilder {
             cp.items.take(8).forEach { computed ->
                 val d = computed.donation
                 val nextStr = computed.nextDeductionDate?.toString() ?: "N/A"
+                val customMonthsTag = if (d.frequency == io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency.CUSTOM_MONTHS &&
+                    d.normalizedCustomMonths.isNotEmpty()
+                ) {
+                    " | customMonths=${d.normalizedCustomMonths.joinToString(",")}"
+                } else {
+                    ""
+                }
                 sb.appendLine(
-                    "- ${d.organizationName} | kind=${d.kind.name} | freq=${d.frequency.name} | status=${d.status.name} | " +
+                    "- ${d.organizationName} | kind=${d.kind.name} | freq=${d.frequency.name}$customMonthsTag | status=${d.status.name} | " +
                         "amount=NT$${fmt.format(d.amount)} | lifetimeOrgTotal=NT$${fmt.format(computed.cumulativeAmount)} | " +
                         "nextDeduction=$nextStr" +
                         (d.bankName.trim().takeIf { it.isNotEmpty() }?.let { " | bank=$it" }.orEmpty())

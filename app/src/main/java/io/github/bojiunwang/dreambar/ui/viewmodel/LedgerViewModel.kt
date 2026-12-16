@@ -207,7 +207,8 @@ class LedgerViewModel(
         val incomeRecords = core.incomeRecords
         val mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(mortgages)
         val charityPortfolio = CharityDonationEngine.calculatePortfolio(
-            donations = charityDonations
+            donations = charityDonations,
+            bankSettings = banks
         )
         val incomePortfolio = IncomeEngine.summarize(
             records = incomeRecords,
@@ -708,6 +709,24 @@ class LedgerViewModel(
             )
             val res = repository.upsertBankSetting(currentUid, normalized, isNew = isNew)
             res.onFailure { _syncError.value = it.localizedMessage }
+
+            // 若該銀行已綁定「信用卡常態愛心捐款」，同步將該些捐款的扣款日更新為最新銀行信用卡繳款日
+            val affectedCharityDonations = uiState.value.charityDonations
+                .filter { donation ->
+                    donation.isRecurring &&
+                        donation.paymentMethod == io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod.CREDIT_CARD &&
+                        donation.bankName.trim().equals(normalized.bankName.trim(), ignoreCase = true) &&
+                        donation.deductionDay != normalized.paymentDueDay
+                }
+                .map { donation ->
+                    donation.copy(
+                        deductionDay = normalized.paymentDueDay,
+                        updatedAt = now
+                    )
+                }
+            if (affectedCharityDonations.isNotEmpty()) {
+                repository.upsertCharityDonations(currentUid, affectedCharityDonations)
+            }
         }
     }
 
@@ -969,14 +988,35 @@ class LedgerViewModel(
                     CharityDonationStatus.ACTIVE
                 }
             }
+            val trimmedBank = donation.bankName.trim().take(60)
+            val effectiveDeductionDay = if (donation.kind == CharityDonationKind.RECURRING) {
+                CharityDonationEngine.resolveBankLinkedDeductionDay(
+                    paymentMethod = donation.paymentMethod,
+                    bankName = trimmedBank,
+                    fallbackDeductionDay = donation.deductionDay,
+                    bankSettings = uiState.value.bankSettings
+                )
+            } else {
+                donation.deductionDay.coerceIn(1, 31)
+            }
+            val safeCustomMonths = if (donation.kind == CharityDonationKind.RECURRING &&
+                donation.frequency == io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency.CUSTOM_MONTHS
+            ) {
+                val fallbackMonth = CharityDonationEngine.parseLocalDate(donation.startDate)?.monthValue
+                    ?: java.time.LocalDate.now().monthValue
+                CharityDonationEngine.effectiveCustomMonths(donation, fallbackMonth)
+            } else {
+                emptyList()
+            }
             val normalized = donation.copy(
                 id = donation.id.ifBlank { "chr_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
                 organizationName = donation.organizationName.trim().take(120),
                 amount = donation.amount.coerceIn(1L, CharityDonationEngine.MAX_AMOUNT),
-                deductionDay = donation.deductionDay.coerceIn(1, 31),
+                deductionDay = effectiveDeductionDay,
                 status = safeStatus,
                 pausedSince = if (safeStatus == CharityDonationStatus.PAUSED) donation.pausedSince else null,
-                bankName = donation.bankName.trim().take(60),
+                bankName = trimmedBank,
+                customMonths = safeCustomMonths,
                 notes = donation.notes.trim().take(500),
                 reminderEnabled = if (donation.kind == CharityDonationKind.RECURRING) donation.reminderEnabled else false,
                 createdAt = if (isNew) now else donation.createdAt,

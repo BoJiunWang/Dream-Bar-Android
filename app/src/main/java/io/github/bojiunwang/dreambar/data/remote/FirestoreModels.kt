@@ -443,6 +443,7 @@ data class FirestoreCharityDonation(
     val pausedSince: String = "",
     val amountHistoryJson: String = "[]",
     val pauseIntervalsJson: String = "[]",
+    val customMonthsJson: String = "[]",
     val reminderEnabled: Boolean = true,
     val notes: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -497,6 +498,11 @@ data class FirestoreCharityDonation(
             },
             amountHistory = CharityDonationJsonCodec.decodeAmountHistory(amountHistoryJson),
             pauseIntervals = CharityDonationJsonCodec.decodePauseIntervals(pauseIntervalsJson),
+            customMonths = if (parsedKind == CharityDonationKind.RECURRING && safeFreq == CharityDonationFrequency.CUSTOM_MONTHS) {
+                CharityDonationJsonCodec.decodeCustomMonths(customMonthsJson)
+            } else {
+                emptyList()
+            },
             reminderEnabled = reminderEnabled,
             notes = notes,
             createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
@@ -539,6 +545,11 @@ fun CharityDonation.toFirestoreCreateMap(userId: String): Map<String, Any> {
         "pausedSince" to safePausedSince,
         "amountHistoryJson" to CharityDonationJsonCodec.encodeAmountHistory(amountHistory).take(16384),
         "pauseIntervalsJson" to CharityDonationJsonCodec.encodePauseIntervals(pauseIntervals).take(16384),
+        "customMonthsJson" to if (kind == CharityDonationKind.RECURRING && safeFrequency == CharityDonationFrequency.CUSTOM_MONTHS) {
+            CharityDonationJsonCodec.encodeCustomMonths(customMonths).take(128)
+        } else {
+            "[]"
+        },
         "reminderEnabled" to reminderEnabled,
         "notes" to notes.trim().take(500),
         "createdAt" to FieldValue.serverTimestamp(),
@@ -579,6 +590,11 @@ fun CharityDonation.toFirestoreUpdateMap(): Map<String, Any> {
         "pausedSince" to safePausedSince,
         "amountHistoryJson" to CharityDonationJsonCodec.encodeAmountHistory(amountHistory).take(16384),
         "pauseIntervalsJson" to CharityDonationJsonCodec.encodePauseIntervals(pauseIntervals).take(16384),
+        "customMonthsJson" to if (kind == CharityDonationKind.RECURRING && safeFrequency == CharityDonationFrequency.CUSTOM_MONTHS) {
+            CharityDonationJsonCodec.encodeCustomMonths(customMonths).take(128)
+        } else {
+            "[]"
+        },
         "reminderEnabled" to reminderEnabled,
         "notes" to notes.trim().take(500),
         "updatedAt" to FieldValue.serverTimestamp()
