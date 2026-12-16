@@ -106,6 +106,7 @@ import io.github.bojiunwang.dreambar.domain.model.ReminderEntryType
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
+import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.system.ReminderNotificationContract
 import io.github.bojiunwang.dreambar.system.ReminderScheduler
 import io.github.bojiunwang.dreambar.ui.components.AppUpdateDialog
@@ -349,11 +350,22 @@ private fun InstallmentLedgerRoot(
 
     // 直接收集 DataStore（不用帶預設值的 state），避免首幀預設 SYSTEM 誤觸發夜間模式切換
     // 每次建立 Activity 都會進來；ThemeModeHelper 以紀錄值比對，相同模式不重複呼叫系統
+    // 外觀設定（深淺模式／動態配色／小精靈／語言）異動時亦立即透過應用層級 Scope 同步刷新桌面小工具，不被 Activity 重建取消
     LaunchedEffect(preferencesRepository) {
         preferencesRepository.preferencesFlow
-            .map { it.themeMode }
+            .map { prefs ->
+                WidgetAppearanceKey(
+                    themeMode = prefs.themeMode,
+                    dynamicColorEnabled = prefs.dynamicColorEnabled,
+                    dreamSpriteEnabled = prefs.dreamSpriteEnabled,
+                    language = prefs.language
+                )
+            }
             .distinctUntilChanged()
-            .collect { ThemeModeHelper.applyThemeMode(appContext, it) }
+            .collect { appearance ->
+                ThemeModeHelper.applyThemeMode(appContext, appearance.themeMode)
+                DreamDashboardWidgetUpdater.launchUpdateAll(appContext)
+            }
     }
 
     val firebaseAuth = remember(appContext) {
@@ -686,17 +698,13 @@ private fun MainAppScaffold(
         onReminderGroupConsumed()
     }
 
-    // 帳本、銀行設定、房貸、愛心公益、語言、主題設定、小精靈開關或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
+    // 帳本、銀行設定、房貸、愛心公益或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
     LaunchedEffect(
         uiState.installments,
         uiState.bankSettings,
         uiState.mortgages,
         uiState.charityDonations,
         preferences.includeDonationsInDashboard,
-        preferences.language,
-        preferences.themeMode,
-        preferences.dynamicColorEnabled,
-        preferences.dreamSpriteEnabled,
         userEmail
     ) {
         delay(250L)
@@ -1502,3 +1510,13 @@ private fun MainAppScaffold(
         )
     }
 }
+
+/**
+ * 封裝會影響桌面小工具外觀的 App 偏好鍵值，用於 `distinctUntilChanged()` 即時觸發零延遲小工具刷新。
+ */
+private data class WidgetAppearanceKey(
+    val themeMode: ThemeMode,
+    val dynamicColorEnabled: Boolean,
+    val dreamSpriteEnabled: Boolean,
+    val language: AppLanguage
+)

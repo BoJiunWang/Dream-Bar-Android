@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - 統一 App 中英文小精靈稱呼文案為「圓夢小精靈／Dream Sprite」（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`）：將 `sprite_fab_cd` 與 `sprite_thinking_hint` 由「城堡小精靈／Castle Sprite／castle Dream Sprite」調整為「圓夢小精靈／Dream Sprite」，並於 `ToolsSettingsGroupingAndCopyTest` 新增回歸驗證。
+- 調整小工具設定頁（`DreamWidgetConfigActivity`）分組排版與主題設定文案（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`）：將「納入『築巢進度』統計」移入「選擇要顯示的儀表板項目」卡片內，為「顯示頂部快速操作鈕／跟隨 App 主題設定」卡片補上「外觀與操作設定」群組標題，並將主題描述更新為即時同步深淺模式與系統動態配色；同步更新 `WidgetConfigAndPreviewUiTest`。
+
+### Fixed
+- 修正桌面小工具開啟「跟隨 App 主題設定」後，於 App 內切換「動態配色」或「深淺模式（跟隨系統／淺色／深色）」未能即時同步變色之問題（`DreamDashboardGlanceWidget`、`PreferencesRepository`、`DreamDashboardWidgetReceiver`、`MainActivity`）：將 `preferencesFlow`、`defaultWidgetConfigFlow` 與依 `REFRESH_REVISION` 驅動的帳本資料改於 Glance `provideContent` 組合內以 `collectAsState`／`produceState` 響應式訂閱，避免 Active `AppWidgetSession`（約 45 秒）期間 `widget.update()` 未重跑 `provideGlance` 而持續沿用舊偏好快照；同步新增應用層級 `DreamDashboardWidgetUpdater.launchUpdateAll()` 並於 `MainActivity` 套用深淺模式後零延遲立即觸發刷新，避免 `UiModeManager` 重建 Activity 時取消原有 `delay(250L)` 刷新協程；於 `DreamDashboardWidgetTest` 補上動態配色與深淺模式色盤解析及響應式偏好流驗證。
 
 ## [1.0.5.5] - 2026-12-16
 
