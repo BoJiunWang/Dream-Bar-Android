@@ -626,13 +626,13 @@ object ExportImportCodec {
             sb.appendLine("DTSTART:${dateStr}T090000")
             sb.appendLine("DTEND:${dateStr}T093000")
             sb.appendLine("RRULE:FREQ=MONTHLY;COUNT=${item.remainingPeriods.coerceAtLeast(1)}")
-            sb.appendLine("SUMMARY:[分期繳款] ${item.bankName} - ${item.itemName} (NT$${item.currentPeriodAmount})")
-            sb.appendLine("DESCRIPTION:銀行：${item.bankName}\\n項目：${item.itemName}\\n本期金額：NT$${item.currentPeriodAmount}\\n剩餘期數：${item.remainingPeriods}/${item.totalPeriods}")
+            sb.appendLine("SUMMARY:[圓夢進度] ${item.bankName} - ${item.itemName} (NT$${item.currentPeriodAmount})")
+            sb.appendLine("DESCRIPTION:銀行：${item.bankName}\\n夢想項目：${item.itemName}\\n本期夢想投入：NT$${item.currentPeriodAmount}\\n尚餘期數：${item.remainingPeriods}/${item.totalPeriods}")
             orderedLeadDays.forEach { leadDay ->
                 val alarmDescription = when (leadDay) {
-                    ReminderLeadDay.THREE_DAYS_BEFORE -> "3 天後為 ${item.bankName} 分期繳款日"
-                    ReminderLeadDay.ONE_DAY_BEFORE -> "明日為 ${item.bankName} 分期繳款日"
-                    ReminderLeadDay.ON_DUE_DAY -> "今日為 ${item.bankName} 分期繳款日"
+                    ReminderLeadDay.THREE_DAYS_BEFORE -> "3 天後為 ${item.bankName} 圓夢推進日"
+                    ReminderLeadDay.ONE_DAY_BEFORE -> "明日為 ${item.bankName} 圓夢推進日"
+                    ReminderLeadDay.ON_DUE_DAY -> "今日為 ${item.bankName} 圓夢推進日"
                 }
                 sb.appendLine("BEGIN:VALARM")
                 sb.appendLine("TRIGGER:${leadDay.icsTrigger}")

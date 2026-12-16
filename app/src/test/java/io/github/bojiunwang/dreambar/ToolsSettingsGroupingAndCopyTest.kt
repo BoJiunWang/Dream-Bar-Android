@@ -95,7 +95,7 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("settings_auth_badge").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("check_update_btn").fetchSemanticsNodes().isEmpty())
 
-        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.0.5.4 版號
+        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.0.5.5 版號
         composeRule.onNodeWithTag("toolbox_cat_system").performScrollTo().performClick()
         composeRule.onNodeWithTag("toolbox_cat_system").assertIsSelected()
         composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("check_update_btn"))
@@ -132,7 +132,7 @@ class ToolsSettingsGroupingAndCopyTest {
 
     @Test
     fun versionAndPositiveDreamBarStringsStayUnified() {
-        assertEquals("1.0.5.4", BuildConfig.VERSION_NAME)
+        assertEquals("1.0.5.5", BuildConfig.VERSION_NAME)
         assertEquals(15, BuildConfig.VERSION_CODE)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -141,11 +141,17 @@ class ToolsSettingsGroupingAndCopyTest {
         val toolboxGroupLedger = context.getString(R.string.toolbox_group_ledger)
         val toolboxGroupReminders = context.getString(R.string.toolbox_group_reminders)
         val toolboxGroupSystem = context.getString(R.string.toolbox_group_system)
+        val prepayAmountLabel = context.getString(R.string.mortgage_prepay_amount)
+        val charityDueSynced = context.getString(R.string.charity_form_bank_due_day_synced, "玉山銀行", 25)
+        val reminderLeadToday = context.getString(R.string.reminder_dialog_lead_today)
 
         assertFalse("進度摘要應避免負面「尚欠」字眼", activeCountText.contains("尚欠"))
         assertTrue(activeCountText.contains("集氣中"))
         assertTrue(activeCountText.contains("已圓夢"))
         assertEquals("待解鎖金額", remainingDebtLabel)
+        assertFalse("築巢提前還本不應殘留「清償」字眼", prepayAmountLabel.contains("清償"))
+        assertTrue("愛心銀行扣款日應統一使用「日」而非「號」", charityDueSynced.contains("25 日"))
+        assertEquals("今日圓夢扣款", reminderLeadToday)
         assertTrue(toolboxGroupLedger.isNotBlank())
         assertTrue(toolboxGroupReminders.isNotBlank())
         assertTrue(toolboxGroupSystem.isNotBlank())
