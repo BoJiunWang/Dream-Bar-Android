@@ -497,6 +497,16 @@ class PreferencesRepository(private val context: Context) :
     }
 
     /**
+     * 持續觀察桌面小工具的預設顯示設定模板。
+     * 為什麼需要 Flow：Jetpack Glance 在 Active `AppWidgetSession` 期間呼叫 `update()` 只會重組 `provideContent`，
+     * 不會重跑 `provideGlance()`；提供 Flow 讓小工具可在組合階段即時反應預設模板變動。
+     */
+    val defaultWidgetConfigFlow: Flow<DreamWidgetDisplayConfig> =
+        context.appPreferencesDataStore.data.map { prefs ->
+            DreamWidgetDisplayConfig.fromJsonString(prefs[Keys.WIDGET_DEFAULT_CONFIG_JSON])
+        }
+
+    /**
      * 讀取桌面小工具的預設顯示設定模板（供新增小工具繼承與工具箱設定頁使用）。
      */
     suspend fun loadDefaultWidgetConfig(): DreamWidgetDisplayConfig {

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -432,12 +433,9 @@ internal fun DreamWidgetConfigScreen(
                             },
                             switchModifier = Modifier.testTag("widget_toggle_banks")
                         )
-                    }
-                }
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                // 3. 進階行為與口徑選項
-                item(key = "behavior_toggles") {
-                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        // 築巢進度統計口徑（屬於儀表板顯示內容範圍，不計入至少保留 1 項版面區塊防呆）
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.mortgage_dashboard_toggle),
                             subtitle = stringResource(R.string.widget_toggle_mortgages_desc),
@@ -445,7 +443,20 @@ internal fun DreamWidgetConfigScreen(
                             onCheckedChange = { config = config.copy(includeMortgages = it) },
                             switchModifier = Modifier.testTag("widget_toggle_mortgages")
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+
+                // 3. 外觀與操作設定（頂部快速操作、跟隨 App 主題與同步套用現有小工具）
+                item(key = "behavior_toggles") {
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.Tune,
+                            title = stringResource(R.string.widget_config_behavior_title),
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.widget_toggle_quick_actions_title),
                             subtitle = stringResource(R.string.widget_toggle_quick_actions_desc),

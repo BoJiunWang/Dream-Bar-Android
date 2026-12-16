@@ -551,6 +551,7 @@
     <string name="widget_config_template_title">Default Widget Layout</string>
     <string name="widget_config_preview_title">Live Preview</string>
     <string name="widget_config_sections_title">Choose Dashboard Sections</string>
+    <string name="widget_config_behavior_title">Appearance &amp; Actions</string>
     <string name="widget_toggle_monthly_due_desc">Show this month\'s total dream fuel</string>
     <string name="widget_toggle_remaining_debt_desc">Show total amount left to unlock</string>
     <string name="widget_toggle_progress_desc">Show overall progress percentage and bar</string>
@@ -562,7 +563,7 @@
     <string name="widget_toggle_quick_actions_title">Show Header Quick Actions</string>
     <string name="widget_toggle_quick_actions_desc">Show Refresh and Add Dream buttons in the header</string>
     <string name="widget_toggle_follow_app_theme_title">Follow App Theme</string>
-    <string name="widget_toggle_follow_app_theme_desc">Sync widget light/dark mode and dynamic color with the app; turn off to follow system Material You</string>
+    <string name="widget_toggle_follow_app_theme_desc">Immediately sync widget light/dark mode and dynamic color with the app; turn off to follow system Material You</string>
     <string name="widget_apply_all_existing_title">Apply to All Placed Widgets</string>
     <string name="widget_apply_all_existing_desc">Also update all Dream Dashboard widgets already on your home screen</string>
     <string name="widget_config_apply_btn">Apply &amp; Update Widget</string>
@@ -570,7 +571,7 @@
     <string name="widget_config_template_saved">Widget settings saved and synced</string>
     <string name="widget_config_min_one_hint">Keep at least 1 section enabled</string>
     <string name="widget_tools_card_title">Home Screen Widget (Dream Dashboard)</string>
-    <string name="widget_tools_card_desc">Supports adaptive 2×2 / 4×2 / 4×4 resizing and Material You dynamic colors. Long-press any placed widget to customize its sections independently.</string>
+    <string name="widget_tools_card_desc">Supports adaptive 2×2 / 4×2 / 4×4 resizing, Material You dynamic colors, and following app theme. Long-press any placed widget to customize its sections independently.</string>
     <string name="widget_tools_customize_btn">Customize</string>
     <string name="widget_pin_to_home_btn">Pin to Home</string>
     <string name="widget_pin_requested">Pin request sent. Confirm in the system dialog to add to your home screen.</string>

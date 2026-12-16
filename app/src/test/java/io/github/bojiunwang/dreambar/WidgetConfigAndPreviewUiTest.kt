@@ -11,6 +11,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -69,7 +70,13 @@ class WidgetConfigAndPreviewUiTest {
             }
         }
 
+        composeRule.onNode(hasScrollAction()).performScrollToKey("content_toggles")
+        composeRule.onNodeWithTag("widget_toggle_mortgages", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+
         composeRule.onNode(hasScrollAction()).performScrollToKey("behavior_toggles")
+        composeRule.onNodeWithText("外觀與操作設定").assertIsDisplayed()
         val toggle = composeRule.onNodeWithTag("widget_toggle_follow_app_theme")
         toggle.assertIsDisplayed()
         toggle.assertIsOff()

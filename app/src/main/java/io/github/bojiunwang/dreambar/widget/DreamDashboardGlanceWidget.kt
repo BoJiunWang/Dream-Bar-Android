@@ -9,6 +9,12 @@ import android.widget.RemoteViews
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -85,8 +91,10 @@ import kotlin.math.roundToInt
  *    下會靜默失效；改為 `SizeMode.Single` 產出單一具體 `RemoteViews` 後，既能完整支援 2×2／4×2／4×4 自適應排版，
  *    又能解鎖原生零閃爍局部更新，且只需傳輸當前 1 個尺寸的點陣圖，將 4×4 小精靈畫質提升至 160px！
  * 2. 全面透過 `GlanceTheme`（不寫死色碼）自動承接 Android Material You 系統動態桌布配色與深淺模式。
- * 3. 在 `provideGlance` 階段於 IO 執行緒一次性讀完本地 Room 資料，再於 `provideContent` 中依每張小工具獨立的
- *    `DreamWidgetDisplayConfig` 動態投影快照與重排畫面，確保長按重新設定或工具箱改模板時秒級生效。
+ * 3. 在 `provideGlance` 階段於 IO 執行緒讀取初始快照後，於 `provideContent` 透過 `collectAsState` 與 `produceState`
+ *    持續觀察 DataStore 偏好（深淺主題、動態取色、小精靈開關、語言、預設模板）與 `REFRESH_REVISION`：
+ *    Jetpack Glance 在 Active `AppWidgetSession`（約 45 秒）內呼叫 `update()` 只會重組 `provideContent` 而不會重啟 `provideGlance`，
+ *    透過組合內響應式訂閱，可確保「跟隨 App 主題設定」與動態配色切換毫秒級立即生效。
  */
 class DreamDashboardGlanceWidget : GlanceAppWidget() {
 
@@ -96,47 +104,57 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appContext = context.applicationContext
-        val savedLanguage = LocaleHelper.getSavedLanguage(appContext)
-        val localizedContext = LocaleHelper.wrapContext(appContext, savedLanguage)
         val prefsRepo = PreferencesRepository(appContext)
-        val defaultConfig = prefsRepo.loadDefaultWidgetConfig()
-        val appPrefs = prefsRepo.preferencesFlow.first()
-        val dreamSpriteEnabled = appPrefs.dreamSpriteEnabled
-        val includeDonations = appPrefs.includeDonationsInDashboard
-        val otherCharityBankLabel = localizedContext.getString(R.string.charity_title)
+        val initialDefaultConfig = prefsRepo.loadDefaultWidgetConfig()
+        val initialAppPrefs = prefsRepo.preferencesFlow.first()
+        val initialLocalizedContext = LocaleHelper.wrapContext(appContext, initialAppPrefs.language)
+        val initialOtherCharityBankLabel = initialLocalizedContext.getString(R.string.charity_title)
         val appWidgetId = try {
             GlanceAppWidgetManager(appContext).getAppWidgetId(id)
         } catch (_: Throwable) {
             AppWidgetManager.INVALID_APPWIDGET_ID
         }
 
-        // 一次讀取當前帳號（或訪客）的 Room 資料，避免在 provideContent 中觸發任何 I/O
-        val rawData = withContext(Dispatchers.IO) {
-            FirebaseStartupGuard.ensureFirebaseInitialized(appContext)
-            val ownerScope = FirebaseStartupGuard.safeFirebaseAuth()?.currentUser?.uid
-                ?.takeIf { it.isNotBlank() }
-                ?: LedgerDatabase.GUEST_SCOPE
-            val dao = LedgerDatabase.getInstance(appContext).ledgerDao()
-            WidgetRawLedgerData(
-                installments = dao.getInstallmentsOnce(ownerScope).map { it.toDomain() },
-                bankSettings = dao.getBankSettingsOnce(ownerScope).map { it.toDomain() },
-                mortgages = dao.getMortgagesOnce(ownerScope).map { it.toDomain() },
-                charityDonations = if (includeDonations) {
-                    dao.getCharityDonationsOnce(ownerScope).map { it.toDomain() }
-                } else {
-                    emptyList()
-                },
-                includeDonations = includeDonations,
-                otherCharityBankLabel = otherCharityBankLabel,
-                referenceDate = LocalDate.now(),
-                updatedTimeText = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
-            )
-        }
+        // 首次進入先於 IO 讀取完整 Room 資料作為首幀初始值，避免 provideContent 首幀閃爍或空白
+        val initialRawData = loadRawLedgerData(
+            appContext = appContext,
+            includeDonations = initialAppPrefs.includeDonationsInDashboard,
+            otherCharityBankLabel = initialOtherCharityBankLabel
+        )
 
         provideContent {
             val prefs = currentState<Preferences>()
+            val refreshRevision = prefs[DreamWidgetStateKeys.REFRESH_REVISION] ?: 0L
+            // 在 provideContent 內收集 DataStore Flow，確保 Active Session 期間切換動態配色／主題／小精靈立即重組
+            val appPrefs by prefsRepo.preferencesFlow.collectAsState(initial = initialAppPrefs)
+            val defaultConfig by prefsRepo.defaultWidgetConfigFlow.collectAsState(initial = initialDefaultConfig)
             val config = DreamWidgetStateKeys.readDisplayConfig(prefs, fallbackDefault = defaultConfig)
             val spriteState = DreamWidgetStateKeys.readSpriteState(prefs)
+            val localizedContext = remember(appContext, appPrefs.language) {
+                LocaleHelper.wrapContext(appContext, appPrefs.language)
+            }
+            val otherCharityBankLabel = remember(localizedContext) {
+                localizedContext.getString(R.string.charity_title)
+            }
+            // 當 REFRESH_REVISION 推進或愛心計入設定／語系變動時重新載入本地 Room 資料，跳過首幀重複查詢
+            var skippedInitialReload by remember { mutableStateOf(false) }
+            val rawData by produceState(
+                initialValue = initialRawData,
+                key1 = refreshRevision,
+                key2 = appPrefs.includeDonationsInDashboard,
+                key3 = otherCharityBankLabel
+            ) {
+                if (!skippedInitialReload) {
+                    skippedInitialReload = true
+                    return@produceState
+                }
+                value = loadRawLedgerData(
+                    appContext = appContext,
+                    includeDonations = appPrefs.includeDonationsInDashboard,
+                    otherCharityBankLabel = otherCharityBankLabel
+                )
+            }
+
             val liveSize = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 try {
                     val options = AppWidgetManager.getInstance(appContext).getAppWidgetOptions(appWidgetId)
@@ -180,7 +198,7 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
                         widgetSize = effectiveSize,
                         snapshot = snapshot,
                         config = config,
-                        dreamSpriteEnabled = dreamSpriteEnabled,
+                        dreamSpriteEnabled = appPrefs.dreamSpriteEnabled,
                         spriteState = spriteState,
                         themeSpec = themeSpec
                     )
@@ -192,13 +210,42 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
                         widgetSize = effectiveSize,
                         snapshot = snapshot,
                         config = config,
-                        dreamSpriteEnabled = dreamSpriteEnabled,
+                        dreamSpriteEnabled = appPrefs.dreamSpriteEnabled,
                         spriteState = spriteState,
                         themeSpec = themeSpec
                     )
                 }
             }
         }
+    }
+
+    /**
+     * 於 IO 執行緒讀取當前帳號（或訪客）的 Room 帳本資料快照，供首次進入與 `REFRESH_REVISION` 推進時使用。
+     */
+    private suspend fun loadRawLedgerData(
+        appContext: Context,
+        includeDonations: Boolean,
+        otherCharityBankLabel: String
+    ): WidgetRawLedgerData = withContext(Dispatchers.IO) {
+        FirebaseStartupGuard.ensureFirebaseInitialized(appContext)
+        val ownerScope = FirebaseStartupGuard.safeFirebaseAuth()?.currentUser?.uid
+            ?.takeIf { it.isNotBlank() }
+            ?: LedgerDatabase.GUEST_SCOPE
+        val dao = LedgerDatabase.getInstance(appContext).ledgerDao()
+        WidgetRawLedgerData(
+            installments = dao.getInstallmentsOnce(ownerScope).map { it.toDomain() },
+            bankSettings = dao.getBankSettingsOnce(ownerScope).map { it.toDomain() },
+            mortgages = dao.getMortgagesOnce(ownerScope).map { it.toDomain() },
+            charityDonations = if (includeDonations) {
+                dao.getCharityDonationsOnce(ownerScope).map { it.toDomain() }
+            } else {
+                emptyList()
+            },
+            includeDonations = includeDonations,
+            otherCharityBankLabel = otherCharityBankLabel,
+            referenceDate = LocalDate.now(),
+            updatedTimeText = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
+        )
     }
 
     companion object {

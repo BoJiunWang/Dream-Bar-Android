@@ -1,8 +1,12 @@
 package io.github.bojiunwang.dreambar
 
 import android.content.Context
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.graphics.toArgb
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
@@ -735,5 +739,77 @@ class DreamDashboardWidgetTest {
         assertNotNull(bubbleTextView)
         assertEquals("跟隨深色主題巡邏中", bubbleTextView.text.toString())
         assertEquals(lockedDark.spriteTextLight, bubbleTextView.currentTextColor)
+    }
+
+    /**
+     * 驗證「跟隨 App 主題 + 動態配色」各模式色盤解析正確，且 PreferencesRepository Flow
+     * 能於 Active Glance Session 期間即時推播動態配色與預設模板變更。
+     */
+    @Test
+    fun widgetThemeResolver_dynamicColorAndReactivePreferencesFlowsUpdateImmediately() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val expectedDynamicLight = dynamicLightColorScheme(context)
+        val expectedDynamicDark = dynamicDarkColorScheme(context)
+
+        val systemDynamic = io.github.bojiunwang.dreambar.widget.DreamWidgetThemeResolver.resolve(
+            context = context,
+            followAppTheme = true,
+            themeMode = io.github.bojiunwang.dreambar.domain.model.ThemeMode.SYSTEM,
+            dynamicColorEnabled = true
+        )
+        assertTrue(systemDynamic.useCustomColors)
+        assertNotNull(systemDynamic.colorProviders)
+        assertEquals(expectedDynamicLight.primary.toArgb(), systemDynamic.progressFillLight)
+        assertEquals(expectedDynamicDark.primary.toArgb(), systemDynamic.progressFillDark)
+
+        val lightDynamic = io.github.bojiunwang.dreambar.widget.DreamWidgetThemeResolver.resolve(
+            context = context,
+            followAppTheme = true,
+            themeMode = io.github.bojiunwang.dreambar.domain.model.ThemeMode.LIGHT,
+            dynamicColorEnabled = true
+        )
+        assertEquals(expectedDynamicLight.primary.toArgb(), lightDynamic.progressFillLight)
+        assertEquals(expectedDynamicLight.primary.toArgb(), lightDynamic.progressFillDark)
+
+        val darkDynamic = io.github.bojiunwang.dreambar.widget.DreamWidgetThemeResolver.resolve(
+            context = context,
+            followAppTheme = true,
+            themeMode = io.github.bojiunwang.dreambar.domain.model.ThemeMode.DARK,
+            dynamicColorEnabled = true
+        )
+        assertEquals(expectedDynamicDark.primary.toArgb(), darkDynamic.progressFillLight)
+        assertEquals(expectedDynamicDark.primary.toArgb(), darkDynamic.progressFillDark)
+
+        val repo = PreferencesRepository(context)
+        val initialPrefs = repo.preferencesFlow.first()
+        val originalDynamicColor = initialPrefs.dynamicColorEnabled
+        val originalThemeMode = initialPrefs.themeMode
+        val originalDefaultConfig = repo.loadDefaultWidgetConfig()
+        try {
+            repo.setDynamicColorEnabled(false)
+            assertFalse(repo.preferencesFlow.first().dynamicColorEnabled)
+            repo.setDynamicColorEnabled(true)
+            assertTrue(repo.preferencesFlow.first().dynamicColorEnabled)
+
+            repo.setThemeMode(io.github.bojiunwang.dreambar.domain.model.ThemeMode.LIGHT)
+            assertEquals(
+                io.github.bojiunwang.dreambar.domain.model.ThemeMode.LIGHT,
+                repo.preferencesFlow.first().themeMode
+            )
+            repo.setThemeMode(io.github.bojiunwang.dreambar.domain.model.ThemeMode.DARK)
+            assertEquals(
+                io.github.bojiunwang.dreambar.domain.model.ThemeMode.DARK,
+                repo.preferencesFlow.first().themeMode
+            )
+
+            val updatedTemplate = DreamWidgetDisplayConfig.DEFAULT.copy(followAppTheme = true)
+            repo.saveDefaultWidgetConfig(updatedTemplate)
+            assertTrue(repo.defaultWidgetConfigFlow.first().followAppTheme)
+        } finally {
+            // 還原測試寫入的 DataStore 狀態，避免污染同一個 Robolectric 測試進程內其他 UI 測試
+            repo.setDynamicColorEnabled(originalDynamicColor)
+            repo.setThemeMode(originalThemeMode)
+            repo.saveDefaultWidgetConfig(originalDefaultConfig)
+        }
     }
 }

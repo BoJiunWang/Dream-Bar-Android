@@ -24,6 +24,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -267,33 +269,50 @@ class PokeWidgetSpriteAction : ActionCallback {
  */
 object DreamDashboardWidgetUpdater {
 
+    private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val updateMutex = Mutex()
+
+    /**
+     * 以應用程式層級協程立即非阻塞刷新所有桌面小工具。
+     * 為什麼需要它：切換深淺主題時 `UiModeManager.setApplicationNightMode()` 會重建 `MainActivity`，
+     * 若僅依賴 Activity 內的 `LaunchedEffect(delay)` 會在重建瞬間被取消；改由應用層級 Scope 執行可確保零延遲送達小工具。
+     */
+    fun launchUpdateAll(context: Context) {
+        val appContext = context.applicationContext
+        updateScope.launch {
+            updateAll(appContext)
+        }
+    }
+
     /**
      * 刷新桌面上所有已擺放的夢想儀表板小工具（例如帳本新增／編輯／刪除／雲端同步／切換帳號或開關小精靈後）。
      */
     suspend fun updateAll(context: Context) {
         val appContext = context.applicationContext
-        try {
-            val manager = GlanceAppWidgetManager(appContext)
-            val glanceIds = manager.getGlanceIds(DreamDashboardGlanceWidget::class.java)
-            if (glanceIds.isEmpty()) return
-            val widget = DreamDashboardGlanceWidget()
-            val revision = System.currentTimeMillis()
-            for ((idx, glanceId) in glanceIds.withIndex()) {
-                SpriteStartleRecoveryScheduler.cancel(glanceId)
-                updateAppWidgetState(appContext, PreferencesGlanceStateDefinition, glanceId) { prefs ->
-                    val nextSprite = DreamWidgetStateKeys.readSpriteState(prefs)
-                        .nextAutonomousWander(revision + idx * 17L)
-                    prefs.toMutablePreferences().apply {
-                        DreamWidgetStateKeys.writeSpriteState(this, nextSprite)
-                        this[DreamWidgetStateKeys.REFRESH_REVISION] = revision
+        updateMutex.withLock {
+            try {
+                val manager = GlanceAppWidgetManager(appContext)
+                val glanceIds = manager.getGlanceIds(DreamDashboardGlanceWidget::class.java)
+                if (glanceIds.isEmpty()) return
+                val widget = DreamDashboardGlanceWidget()
+                val revision = System.currentTimeMillis()
+                for ((idx, glanceId) in glanceIds.withIndex()) {
+                    SpriteStartleRecoveryScheduler.cancel(glanceId)
+                    updateAppWidgetState(appContext, PreferencesGlanceStateDefinition, glanceId) { prefs ->
+                        val nextSprite = DreamWidgetStateKeys.readSpriteState(prefs)
+                            .nextAutonomousWander(revision + idx * 17L)
+                        prefs.toMutablePreferences().apply {
+                            DreamWidgetStateKeys.writeSpriteState(this, nextSprite)
+                            this[DreamWidgetStateKeys.REFRESH_REVISION] = revision
+                        }
                     }
+                    widget.update(appContext, glanceId)
                 }
-                widget.update(appContext, glanceId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // 無桌面小工具或測試環境無 AppWidgetManager 服務時安全略過
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // 無桌面小工具或測試環境無 AppWidgetManager 服務時安全略過
         }
     }
 
