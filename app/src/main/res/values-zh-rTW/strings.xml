@@ -693,34 +693,34 @@
     <string name="income_cat_other">其他收入</string>
 
     <string name="income_kind_fixed">每月固定</string>
-    <string name="income_kind_bonus">單筆獎金</string>
+    <string name="income_kind_bonus">單筆收入</string>
     <string name="income_filter_all">全部</string>
 
     <string name="income_dashboard_card_title">多元收入與月負擔比</string>
-    <string name="income_dashboard_empty_hint">記錄固定月薪、打工兼職與獎金，看看夢想投入佔比與每月自由結餘 ✨</string>
+    <string name="income_dashboard_empty_hint">記錄固定月收、打工兼職與單筆收入，看看夢想投入佔比與每月自由結餘 ✨</string>
     <string name="income_dashboard_active_summary">啟用 %1$d 筆固定月收 · 本月有效收入 %2$s</string>
     <string name="income_dashboard_fixed_badge">固定月收 %1$s</string>
-    <string name="income_dashboard_bonus_badge">本月獎金 +%1$s</string>
+    <string name="income_dashboard_bonus_badge">本月單筆 +%1$s</string>
     <string name="income_dashboard_burden_badge">月負擔比 %1$d%%</string>
     <string name="income_dashboard_surplus_label">預估月結餘 %1$s</string>
     <string name="income_dashboard_deficit_label">本月投入暫時高於收入 %1$s（可適度調整節奏）</string>
     <string name="income_dashboard_manage_btn">管理收入</string>
     <string name="income_dashboard_add_btn">設定收入</string>
 
-    <string name="income_include_bonus_toggle">單筆獎金併入本月負擔比</string>
-    <string name="income_include_bonus_toggle_desc">關閉時僅以固定月收計算負擔比；開啟後將本月單筆獎金一併計入</string>
+    <string name="income_include_bonus_toggle">單筆收入併入本月負擔比</string>
+    <string name="income_include_bonus_toggle_desc">關閉時僅以固定月收計算負擔比；開啟後將本月單筆收入一併計入</string>
     <string name="income_effective_monthly_hint">目前負擔比基準：%1$s／月</string>
 
     <string name="income_sheet_title">多元收入與類別管理</string>
-    <string name="income_sheet_subtitle">自由記錄固定月薪、打工兼職與不定期獎金</string>
+    <string name="income_sheet_subtitle">自由記錄每月固定薪資、打工兼職與單筆收入</string>
     <string name="income_sheet_tab_records">收入紀錄</string>
     <string name="income_sheet_tab_categories">自訂類別</string>
     <string name="income_metric_fixed">固定月收</string>
-    <string name="income_metric_month_bonus">本月獎金</string>
-    <string name="income_metric_year_bonus">今年獎金</string>
+    <string name="income_metric_month_bonus">本月單筆</string>
+    <string name="income_metric_year_bonus">今年單筆</string>
     <string name="income_add_record_btn">新增收入紀錄</string>
     <string name="income_empty_list_title">尚未新增任何收入來源</string>
-    <string name="income_empty_list_desc">點擊上方按鈕新增本業薪資、打工兼職或單筆獎金，也能隨時建立專屬收入類別。</string>
+    <string name="income_empty_list_desc">點擊上方按鈕新增本業薪資、打工兼職或單筆收入，也能隨時建立專屬收入類別。</string>
     <string name="income_paused_badge">已暫停</string>
     <string name="income_active_switch_cd">切換此固定收入是否計入每月固定收入</string>
     <string name="income_edit_cd">編輯收入紀錄</string>
@@ -734,15 +734,12 @@
     <string name="income_form_custom_cat_input_label">輸入新收入類別（例：外送兼職、接案設計）</string>
     <string name="income_form_custom_cat_add_btn">加入並選取</string>
     <string name="income_form_title_label">項目名稱（選填，留空則使用類別名稱）</string>
-    <string name="income_form_title_placeholder">例：科技公司月薪、週末餐飲打工、Q4 績效獎金</string>
+    <string name="income_form_title_placeholder">例：科技公司月薪、週末餐飲打工、接案進帳</string>
     <string name="income_form_amount_label">金額（NT$）</string>
-    <string name="income_form_date_label">入帳日期（YYYY-MM-DD）</string>
-    <string name="income_form_date_today">今天</string>
-    <string name="income_form_date_yesterday">昨天</string>
-    <string name="income_form_date_month_start">本月初</string>
+    <string name="income_form_date_label">入帳日期</string>
     <string name="income_form_notes_label">備註（選填）</string>
     <string name="income_form_validation_amount">請輸入大於 0 的有效金額</string>
-    <string name="income_form_validation_date">請輸入正確日期格式（YYYY-MM-DD）</string>
+    <string name="income_form_validation_date">請選擇有效的入帳日期</string>
 
     <string name="income_cat_manager_title">自訂收入類別管理</string>
     <string name="income_cat_manager_desc">除了常用預設類別，可自由新增、重新命名或刪除專屬收入類別（例：家教、外送、接案、租金）。</string>
@@ -771,9 +768,9 @@
     <string name="income_cat_deleted_toast">已刪除收入類別「%1$s」</string>
 
     <string name="tools_income_card_title">多元收入與自訂收入類別</string>
-    <string name="tools_income_card_desc">管理每月固定薪資、打工兼職與不定期獎金，並自訂專屬收入類別</string>
-    <string name="sprite_budget_chip_with_bonus">收入 %1$s（含獎金）· 負擔比 %2$s%%</string>
-    <string name="sprite_budget_chip_fixed_plus_bonus">固定 %1$s（另有本月獎金）· 負擔比 %2$s%%</string>
+    <string name="tools_income_card_desc">管理每月固定薪資、打工兼職與單筆收入，並自訂專屬收入類別</string>
+    <string name="sprite_budget_chip_with_bonus">收入 %1$s（含單筆）· 負擔比 %2$s%%</string>
+    <string name="sprite_budget_chip_fixed_plus_bonus">固定 %1$s（另有本月單筆）· 負擔比 %2$s%%</string>
     <string name="action_delete">刪除</string>
 
     <!-- 同銀行彙整繳款提醒通知與點擊清單對話框 -->

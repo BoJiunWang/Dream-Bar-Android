@@ -10,7 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - 桌面小工具設定頁（`DreamWidgetConfigActivity`）與每張小工具獨立配置（`DreamWidgetDisplayConfig.followAppTheme`）新增「跟隨 App 主題設定」開關：開啟後小工具本體（`GlanceTheme`）、零閃爍進度條（`widget_progress_bar_themed.xml` + API 31+ `RemoteViews.setColorInt`）與圓夢小精靈舞台皆會即時同步套用 App 的深淺模式（跟隨系統／淺色／深色）與動態取色／純粹霜白主題，關閉則維持跟隨系統預設 Material You 動態色；同步於 `MainActivity` 監聽 `themeMode` 與 `dynamicColorEnabled` 變更即時刷新已擺放的桌面小工具，並於設定頁即時預覽卡所見即所得呈現切換效果。
 
+### Changed
+- 多元收入相關中英文文案全面由「單筆獎金／本月獎金／今年獎金／不定期獎金」調整為中性的「單筆收入／本月單筆／今年單筆」（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`，同時保留「績效獎金」與「年終獎金」兩個專屬預設收入類別，且維持 Room／DataStore／Firestore 既有資料鍵值 100% 向下相容）。
+- 收入紀錄表單（`IncomeRecordFormDialog`）之「單筆收入」入帳日期改採原生 Material 3 `DatePickerDialog` 點擊選取，並移除原有的「今天／昨天／本月初」快速日期選項與手動格式輸入。
+
 ### Fixed
+- 修正自訂收入類別分頁、收入表單行內新增類別列，以及工具箱自訂類別／AI 說話風格列中右側按鈕未與輸入框水平置中對齊的問題（`IncomeManagementSheet`、`ToolsSettingsScreen`）：將欄位標籤與錯誤提示抽離至並排列外部，移除硬編碼 `padding(top = 6.dp)`，讓輸入框本體與右側按鈕嚴格共用同一條水平中軸線；同步於 `IncomeSheetLayoutStabilityTest` 補上文案、DatePickerDialog 與按鈕置中座標回歸測試。
 - 修正小工具設定頁「即時預覽 4×2」畫面中「本月夢想投入」與「待解鎖金額」數字遭垂直裁切或水平截斷顯示不全的問題（`DreamWidgetConfigActivity`、`DreamWidgetLivePreviewCard`、`PreviewKpiTile`、`DreamDashboardGlanceWidget`）：調整 4×2 預覽高度與外框內距、避免 2×2／4×2 進度卡與 KPI 同時搶佔 50% 高度權重，並於 `PreviewKpiTile` 套用 `TextAutoSize.StepBased`（搭配 `softWrap = false`）與真實 Glance `WidgetKpiCard` 長金額自適應字級；新增 `WidgetConfigAndPreviewUiTest` 與擴充 `DreamDashboardWidgetTest` 驗證。
 
 ## [1.0.5.4] - 2026-12-15

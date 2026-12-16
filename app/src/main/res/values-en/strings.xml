@@ -693,34 +693,34 @@
     <string name="income_cat_other">Other Income</string>
 
     <string name="income_kind_fixed">Fixed Monthly</string>
-    <string name="income_kind_bonus">One-Time Bonus</string>
+    <string name="income_kind_bonus">One-Time Income</string>
     <string name="income_filter_all">All</string>
 
     <string name="income_dashboard_card_title">Income &amp; Monthly Burden</string>
-    <string name="income_dashboard_empty_hint">Add your salary, side gigs, and bonuses to see your dream load &amp; monthly surplus ✨</string>
+    <string name="income_dashboard_empty_hint">Add your fixed pay, side gigs, and one-time income to see your dream load &amp; monthly surplus ✨</string>
     <string name="income_dashboard_active_summary">%1$d active fixed source(s) · Effective %2$s/mo</string>
     <string name="income_dashboard_fixed_badge">Fixed %1$s</string>
-    <string name="income_dashboard_bonus_badge">This mo +%1$s</string>
+    <string name="income_dashboard_bonus_badge">One-time +%1$s</string>
     <string name="income_dashboard_burden_badge">Burden %1$d%%</string>
     <string name="income_dashboard_surplus_label">Est. monthly surplus %1$s</string>
     <string name="income_dashboard_deficit_label">Monthly fuel is %1$s above income — pace gently</string>
     <string name="income_dashboard_manage_btn">Manage</string>
     <string name="income_dashboard_add_btn">Set Income</string>
 
-    <string name="income_include_bonus_toggle">Include This Month\'s Bonuses in Burden Ratio</string>
-    <string name="income_include_bonus_toggle_desc">Off: fixed monthly income only. On: adds this month\'s one-time bonuses</string>
+    <string name="income_include_bonus_toggle">Include This Month\'s One-Time Income in Burden Ratio</string>
+    <string name="income_include_bonus_toggle_desc">Off: fixed monthly income only. On: adds this month\'s one-time income</string>
     <string name="income_effective_monthly_hint">Current burden baseline: %1$s/mo</string>
 
     <string name="income_sheet_title">Income &amp; Custom Categories</string>
-    <string name="income_sheet_subtitle">Track fixed monthly pay, side gigs, and one-time bonuses</string>
+    <string name="income_sheet_subtitle">Track fixed monthly pay, side gigs, and one-time income</string>
     <string name="income_sheet_tab_records">Income Records</string>
     <string name="income_sheet_tab_categories">Categories</string>
     <string name="income_metric_fixed">Fixed Monthly</string>
-    <string name="income_metric_month_bonus">This Month Bonus</string>
-    <string name="income_metric_year_bonus">YTD Bonus</string>
+    <string name="income_metric_month_bonus">Month One-Time</string>
+    <string name="income_metric_year_bonus">YTD One-Time</string>
     <string name="income_add_record_btn">Add Income Record</string>
     <string name="income_empty_list_title">No Income Sources Yet</string>
-    <string name="income_empty_list_desc">Add your salary, part-time wages, or bonuses above, and create custom income categories anytime.</string>
+    <string name="income_empty_list_desc">Add your salary, side gigs, or one-time income above, and create custom income categories anytime.</string>
     <string name="income_paused_badge">Paused</string>
     <string name="income_active_switch_cd">Toggle whether this fixed income counts toward monthly total</string>
     <string name="income_edit_cd">Edit income record</string>
@@ -734,15 +734,12 @@
     <string name="income_form_custom_cat_input_label">New category (e.g., Delivery, Tutoring)</string>
     <string name="income_form_custom_cat_add_btn">Add &amp; Select</string>
     <string name="income_form_title_label">Title (Optional; defaults to category)</string>
-    <string name="income_form_title_placeholder">e.g., Main Salary, Weekend Gig, Q4 Bonus</string>
+    <string name="income_form_title_placeholder">e.g., Main Salary, Weekend Gig, Freelance Project</string>
     <string name="income_form_amount_label">Amount (NT$)</string>
-    <string name="income_form_date_label">Received Date (YYYY-MM-DD)</string>
-    <string name="income_form_date_today">Today</string>
-    <string name="income_form_date_yesterday">Yesterday</string>
-    <string name="income_form_date_month_start">1st of Month</string>
+    <string name="income_form_date_label">Received Date</string>
     <string name="income_form_notes_label">Notes (Optional)</string>
     <string name="income_form_validation_amount">Please enter an amount greater than 0</string>
-    <string name="income_form_validation_date">Please enter a valid date (YYYY-MM-DD)</string>
+    <string name="income_form_validation_date">Please select a valid received date</string>
 
     <string name="income_cat_manager_title">Custom Income Categories</string>
     <string name="income_cat_manager_desc">Add, rename, or remove your own income categories alongside built-in presets (e.g., Tutoring, Delivery, Freelance).</string>
@@ -771,9 +768,9 @@
     <string name="income_cat_deleted_toast">Deleted income category \"%1$s\"</string>
 
     <string name="tools_income_card_title">Multi-Source Income &amp; Categories</string>
-    <string name="tools_income_card_desc">Manage fixed salaries, part-time gigs, bonuses, and custom income categories</string>
-    <string name="sprite_budget_chip_with_bonus">Income %1$s (incl. bonus) · Burden %2$s%%</string>
-    <string name="sprite_budget_chip_fixed_plus_bonus">Fixed %1$s (+bonus) · Burden %2$s%%</string>
+    <string name="tools_income_card_desc">Manage fixed salaries, part-time gigs, one-time income, and custom income categories</string>
+    <string name="sprite_budget_chip_with_bonus">Income %1$s (incl. one-time) · Burden %2$s%%</string>
+    <string name="sprite_budget_chip_fixed_plus_bonus">Fixed %1$s (+one-time) · Burden %2$s%%</string>
     <string name="action_delete">Delete</string>
 
     <!-- Bank-Grouped Reminder Notifications & Checklist Dialog -->

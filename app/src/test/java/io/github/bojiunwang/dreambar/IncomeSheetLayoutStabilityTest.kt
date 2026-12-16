@@ -11,6 +11,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.height
 import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
@@ -225,6 +226,111 @@ class IncomeSheetLayoutStabilityTest {
         assertTrue(
             "Painted visual height mismatch: addBtn=$addBtnVisual dp vs filterChip=$filterAllVisual dp",
             abs(addBtnVisual - filterAllVisual) <= 1f
+        )
+    }
+
+    @Test
+    fun incomeSheet_usesNeutralOneTimeIncomeCopy_andAlignsCustomCategoryAddButton() {
+        var activeTab by mutableStateOf(IncomeSheetTab.RECORDS)
+
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    IncomeManagementSheetContent(
+                        portfolio = samplePortfolio(),
+                        customIncomeCategories = listOf("家教鐘點"),
+                        isEnglish = false,
+                        activeTab = activeTab,
+                        onTabChange = { activeTab = it },
+                        onDismiss = {},
+                        onRequestAddRecord = {},
+                        onRequestEditRecord = {},
+                        onToggleIncomeActive = { _, _ -> },
+                        onDeleteIncomeRecord = {},
+                        onToggleIncludeBonusInBurden = {},
+                        onAddCustomCategory = {},
+                        onRenameCustomCategory = { _, _ -> },
+                        onDeleteCustomCategory = {}
+                    )
+                }
+            }
+        }
+
+        // 1. 驗證中性「單筆收入／本月單筆／今年單筆」文案，不再出現「單筆獎金／本月獎金／今年獎金」
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertEquals("單筆收入", context.getString(R.string.income_kind_bonus))
+        assertEquals("本月單筆", context.getString(R.string.income_metric_month_bonus))
+        assertEquals("今年單筆", context.getString(R.string.income_metric_year_bonus))
+        assertEquals("單筆收入併入本月負擔比", context.getString(R.string.income_include_bonus_toggle))
+        assertTrue(context.getString(R.string.income_dashboard_bonus_badge, "NT$1,000").contains("本月單筆"))
+
+        // 2. 切換至「自訂類別」分頁，驗證輸入框與右側「新增」按鈕中心線水平齊平（誤差 <= 1.5dp）
+        composeRule.onNodeWithTag("income_sheet_tab_categories").performClick()
+        composeRule.waitForIdle()
+
+        val inputBounds = composeRule.onNodeWithTag("income_custom_category_input")
+            .getUnclippedBoundsInRoot()
+        val addBtnBounds = composeRule.onNodeWithTag("income_add_custom_category_btn")
+            .getUnclippedBoundsInRoot()
+        val inputCenterY = (inputBounds.top.value + inputBounds.bottom.value) / 2f
+        val btnCenterY = (addBtnBounds.top.value + addBtnBounds.bottom.value) / 2f
+        assertTrue(
+            "Expected custom category Add button centerY ($btnCenterY dp) to align with input box centerY ($inputCenterY dp)",
+            abs(inputCenterY - btnCenterY) <= 1.5f
+        )
+    }
+
+    @Test
+    fun incomeRecordFormDialog_usesDatePickerWithoutQuickChips_andAlignsInlineCategoryButton() {
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                io.github.bojiunwang.dreambar.ui.components.IncomeRecordFormDialog(
+                    initialRecord = null,
+                    customIncomeCategories = listOf("家教鐘點"),
+                    isEnglish = false,
+                    onDismiss = {},
+                    onAddCustomCategoryInline = {},
+                    onSave = { _, _ -> }
+                )
+            }
+        }
+
+        // 1. 切換至「單筆收入」，確認移除今天／昨天／本月初快速晶片，並改由 DatePickerDialog 選取入帳日期
+        composeRule.onNodeWithTag("income_form_kind_one_time_bonus").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(
+            composeRule.onAllNodes(androidx.compose.ui.test.hasText("今天")).fetchSemanticsNodes().isEmpty()
+        )
+        assertTrue(
+            composeRule.onAllNodes(androidx.compose.ui.test.hasText("昨天")).fetchSemanticsNodes().isEmpty()
+        )
+        assertTrue(
+            composeRule.onAllNodes(androidx.compose.ui.test.hasText("本月初")).fetchSemanticsNodes().isEmpty()
+        )
+
+        composeRule.onNodeWithTag("income_form_date_picker_btn")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("income_form_date_picker_confirm_btn").performClick()
+        composeRule.waitForIdle()
+
+        // 2. 展開「+ 自訂類別」行內建立列，驗證輸入框與右側「加入並選取」按鈕中心線齊平
+        composeRule.onNodeWithTag("income_form_inline_add_cat_chip")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val inlineInputBounds = composeRule.onNodeWithTag("income_form_inline_cat_input")
+            .getUnclippedBoundsInRoot()
+        val inlineBtnBounds = composeRule.onNodeWithTag("income_form_inline_cat_confirm_btn")
+            .getUnclippedBoundsInRoot()
+        val inlineInputCenterY = (inlineInputBounds.top.value + inlineInputBounds.bottom.value) / 2f
+        val inlineBtnCenterY = (inlineBtnBounds.top.value + inlineBtnBounds.bottom.value) / 2f
+        assertTrue(
+            "Expected inline category confirm button centerY ($inlineBtnCenterY dp) to align with input centerY ($inlineInputCenterY dp)",
+            abs(inlineInputCenterY - inlineBtnCenterY) <= 1.5f
         )
     }
 }
