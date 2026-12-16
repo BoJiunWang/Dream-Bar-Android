@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- 依 `useSdk37` 為 `core-ktx` 與 `lifecycle-*` 建立雙 SDK 依賴分支（`gradle/libs.versions.toml`、`app/build.gradle.kts`）：`useSdk37 = true`（SDK 37.2）採用最新 `core-ktx 1.19.1` 與 `lifecycle 2.11.1`，`useSdk37 = false`（SDK 36.1）維持 `core-ktx 1.18.0`、`lifecycle 2.10.0` 並將 `androidx-compose-material3` 更新至最後相容版 `1.5.0-alpha18`，雙邊同步升級共用 `credentials 1.6.0` 與 `androidx.test:core/runner 1.7.0`。
+
 ## [1.0.5.5] - 2026-12-16
 
 ### Added
