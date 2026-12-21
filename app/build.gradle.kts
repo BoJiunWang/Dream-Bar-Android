@@ -18,8 +18,8 @@ android {
     // compileSdk 37.2 僅影響編譯期 API；minSdk 維持 35 以相容 API 35 雲端模擬器與 Android 15+ 裝置
     minSdk = 35
     targetSdk = 37
-    versionCode = 15
-    versionName = "1.0.5.5"
+    versionCode = 16
+    versionName = "1.0.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
