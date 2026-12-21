@@ -611,11 +611,17 @@ internal fun DreamWidgetLivePreviewCard(
         WidgetPreviewSize.WIDE_4X2 -> DreamWidgetSizeBucket.WIDE_4X2
         WidgetPreviewSize.EXPANDED_4X4 -> DreamWidgetSizeBucket.EXPANDED_4X4
     }
+    val previewHeightDp = when (previewSize) {
+        WidgetPreviewSize.COMPACT_2X2 -> 206f
+        WidgetPreviewSize.WIDE_4X2 -> 210f
+        WidgetPreviewSize.EXPANDED_4X4 -> 336f
+    }
     val showSpritePlayground = DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
         sizeBucket = sizeBucket,
         config = config,
         snapshot = snapshot,
-        dreamSpriteEnabled = dreamSpriteEnabled
+        dreamSpriteEnabled = dreamSpriteEnabled,
+        widgetHeightDp = previewHeightDp
     )
     // 預覽高度策略：
     // - 顯示小精靈舞台時（啟用區塊少、空間充裕），採固定高度讓底部跑道舞台透過 weight(1f) 自然展開；

@@ -812,4 +812,119 @@ class DreamDashboardWidgetTest {
             repo.saveDefaultWidgetConfig(originalDefaultConfig)
         }
     }
+
+    /**
+     * 回歸測試（重現桌面小工具實機截圖情境）：
+     * 當展開型小工具已開啟「雙 KPI ＋ 含下月釋出預算的 3 行進度卡 ＋ 日常小帳」時，
+     * 在 4×3 或緊湊 4×4（如 280dp～356dp）高度下若硬塞小精靈舞台，底部會被壓縮到只剩單行對話條、
+     * 完全看不到精靈本尊與互動跑道。此測試驗證空間不足時必須自動隱藏小精靈，直到拉高至足夠顯示完整舞台（≥ 370dp）才出現。
+     */
+    @Test
+    fun spriteSpaceCalculator_hidesSpriteWhenHeightCannotFitInteractiveStageAndPreservesMilestoneSpace() {
+        val snapshot = DreamWidgetSnapshot(
+            monthlyDueTotal = 23_766L,
+            remainingDebtTotal = 67_127L,
+            overallProgress = 0.62f,
+            estimatedPayoffMonth = "2027-09",
+            nextMonthFreedAmount = 2_195L,
+            activeCount = 9,
+            paidOffCount = 3,
+            upcomingBanks = emptyList(),
+            hasAnyRecord = true,
+            isAllPaidOff = false,
+            updatedTimeText = "14:30",
+            dailyMonthTotal = 0L,
+            dailyMonthlyBudget = null,
+            dailyBudgetUsageRatio = 0f
+        )
+        val screenshotConfig = DreamWidgetDisplayConfig(
+            showMonthlyDue = true,
+            showRemainingDebt = true,
+            showProgressBar = true,
+            showEstimatedPayoff = true,
+            showNextMonthFreed = true,
+            showBankSummary = false,
+            showDailyExpenses = true
+        )
+
+        // 280dp / 310dp / 336dp / 356dp 皆不足以同時顯示氣泡＋精靈角色＋互動跑道，應隱藏小精靈
+        listOf(280f, 310f, 336f, 356f).forEach { heightDp ->
+            assertFalse(
+                "高度 ${heightDp}dp 在 KPI＋3行進度＋日常小帳下剩餘空間不足，不應顯示只剩台詞條的小精靈",
+                DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
+                    sizeBucket = DreamWidgetSizeBucket.EXPANDED_4X4,
+                    config = screenshotConfig,
+                    snapshot = snapshot,
+                    dreamSpriteEnabled = true,
+                    widgetHeightDp = heightDp
+                )
+            )
+        }
+
+        // 拉高至 370dp 時剩餘高度 ≥ 84dp，可完整呈現精靈與跑道互動區，應顯示小精靈
+        assertTrue(
+            "高度 370dp 足以呈現完整精靈互動舞台時應顯示小精靈",
+            DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
+                sizeBucket = DreamWidgetSizeBucket.EXPANDED_4X4,
+                config = screenshotConfig,
+                snapshot = snapshot,
+                dreamSpriteEnabled = true,
+                widgetHeightDp = 370f
+            )
+        )
+
+        // 關閉日常小帳後，即使在 310dp 高度也騰出充足舞台空間，小精靈可自然現身
+        val withoutDailyConfig = screenshotConfig.copy(showDailyExpenses = false)
+        assertTrue(
+            DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
+                sizeBucket = DreamWidgetSizeBucket.EXPANDED_4X4,
+                config = withoutDailyConfig,
+                snapshot = snapshot,
+                dreamSpriteEnabled = true,
+                widgetHeightDp = 310f
+            )
+        )
+
+        // 寬版 4×2 若被壓縮到較矮高度（150dp），即使僅開單一 KPI 也不應硬塞裁切精靈
+        val onlyKpiConfig = DreamWidgetDisplayConfig(
+            showMonthlyDue = true,
+            showRemainingDebt = false,
+            showProgressBar = false,
+            showEstimatedPayoff = false,
+            showNextMonthFreed = false,
+            showBankSummary = false,
+            showDailyExpenses = false
+        )
+        assertFalse(
+            DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
+                sizeBucket = DreamWidgetSizeBucket.WIDE_4X2,
+                config = onlyKpiConfig,
+                snapshot = snapshot,
+                dreamSpriteEnabled = true,
+                widgetHeightDp = 150f
+            )
+        )
+        assertTrue(
+            DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
+                sizeBucket = DreamWidgetSizeBucket.WIDE_4X2,
+                config = onlyKpiConfig,
+                snapshot = snapshot,
+                dreamSpriteEnabled = true,
+                widgetHeightDp = 196f
+            )
+        )
+
+        // 同時顯示日常小帳且小精靈隱藏時（300dp 高度），KPI 不應搶佔 50% 高度，確保 3 行進度卡文字完整不截斷
+        val layoutSpec = io.github.bojiunwang.dreambar.widget.DreamWidgetMilestoneLayoutSpec.resolve(
+            widgetHeightDp = 300f,
+            showAnyKpi = true,
+            showMilestone = true,
+            showBankSummary = false,
+            shownBanksCount = 0,
+            fillWithoutSprite = true,
+            showDailyExpenses = true
+        )
+        assertFalse("300dp 含日常小帳時 KPI 應維持自然高度避免擠壓 3 行進度卡", layoutSpec.expandKpiToFill)
+        assertTrue("進度卡應吸收剩餘高度以完整置中顯示 3 行文字", layoutSpec.expandMilestoneToFill)
+    }
 }

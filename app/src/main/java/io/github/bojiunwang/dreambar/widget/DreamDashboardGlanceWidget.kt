@@ -480,15 +480,18 @@ internal data class DreamWidgetMilestoneLayoutSpec(
             showMilestone: Boolean,
             showBankSummary: Boolean,
             shownBanksCount: Int,
-            fillWithoutSprite: Boolean
+            fillWithoutSprite: Boolean,
+            showDailyExpenses: Boolean = false
         ): DreamWidgetMilestoneLayoutSpec {
             val isTallBalanced = widgetHeightDp >= TALL_BALANCED_HEIGHT_DP
+            val effectiveHeightForKpi = widgetHeightDp - if (showDailyExpenses) 56f else 0f
+            val isTallBalancedForKpi = effectiveHeightForKpi >= TALL_BALANCED_HEIGHT_DP
             val expandMilestoneToFill = fillWithoutSprite && showMilestone && !showBankSummary
-            // 高度 < 270dp 且 KPI 與 3 行進度卡同場時，不讓 KPI 搶走 50% 權重，確保進度卡有充裕高度不截斷底行文字
+            // 高度不足（或同時顯示日常小帳條）且 KPI 與 3 行進度卡同場時，不讓 KPI 搶走 50% 權重，確保進度卡有充裕高度不截斷底行文字
             val expandKpiToFill = fillWithoutSprite && showAnyKpi && when {
-                !showBankSummary && showMilestone -> isTallBalanced
+                !showBankSummary && showMilestone -> isTallBalancedForKpi
                 !showBankSummary -> true
-                else -> shownBanksCount <= 1 && isTallBalanced
+                else -> shownBanksCount <= 1 && isTallBalancedForKpi
             }
             val expandBanksToFill = fillWithoutSprite && showBankSummary && shownBanksCount > 0
             // 僅當進度卡為唯一主要卡片（未顯示 KPI 且未顯示銀行）時才放大為大字級／寬間距 Hero 樣式
@@ -573,7 +576,8 @@ private fun DreamDashboardWidgetContent(
         sizeBucket = sizeBucket,
         config = config,
         snapshot = snapshot,
-        dreamSpriteEnabled = dreamSpriteEnabled
+        dreamSpriteEnabled = dreamSpriteEnabled,
+        widgetHeightDp = widgetSize.height.value
     )
     val numFmt = NumberFormat.getNumberInstance(Locale.US)
 
@@ -1206,7 +1210,8 @@ private fun ExpandedDashboardBody(
         showMilestone = showMilestone,
         showBankSummary = config.showBankSummary,
         shownBanksCount = shownBanks.size,
-        fillWithoutSprite = fillWithoutSprite
+        fillWithoutSprite = fillWithoutSprite,
+        showDailyExpenses = config.showDailyExpenses
     )
     val expandKpiToFill = layoutSpec.expandKpiToFill
     val expandMilestoneToFill = layoutSpec.expandMilestoneToFill
@@ -1261,7 +1266,7 @@ private fun ExpandedDashboardBody(
                     )
                 }
             }
-            if (showMilestone || config.showBankSummary || showSpritePlayground) {
+            if (showMilestone || config.showDailyExpenses || config.showBankSummary) {
                 Spacer(modifier = GlanceModifier.height(layoutSpec.sectionGapDp.dp))
             }
         }
@@ -1335,7 +1340,7 @@ private fun ExpandedDashboardBody(
                     )
                 }
             }
-            if (config.showBankSummary || showSpritePlayground) {
+            if (config.showDailyExpenses || config.showBankSummary) {
                 Spacer(modifier = GlanceModifier.height(layoutSpec.sectionGapDp.dp))
             }
         }
@@ -1350,7 +1355,7 @@ private fun ExpandedDashboardBody(
                 onQuickAddDaily = onQuickAddDaily,
                 modifier = GlanceModifier.fillMaxWidth()
             )
-            if (config.showBankSummary || showSpritePlayground) {
+            if (config.showBankSummary) {
                 Spacer(modifier = GlanceModifier.height(layoutSpec.sectionGapDp.dp))
             }
         }
