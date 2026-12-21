@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-21
+
 ### Added
 - 全面導入「一般日常記帳（日常小帳）」功能，並統一採用正向、輕快有趣的中英雙語鼓勵文案（`DailyExpenseModels`、`DailyExpenseEngine`、`DailyExpenseLedgerSection`、`DailyExpenseChartsCard`、`DailyExpenseModals`）：
   - **無縫整合於帳本頁**：於「帳本」分頁頂部新增 `ExpressiveConnectedButtonGroup`（「圓夢分期」↔「日常小帳」），保留 5 格底部導覽列；切換至日常小帳時 FAB 自動改為一鍵「記一筆」入口。
@@ -18,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 桌面小工具（`DreamDashboardGlanceWidget`、`DreamWidgetConfigActivity`、`DreamWidgetDataProvider`、`DreamWidgetModels`）同步整合日常小帳：新增「顯示本月日常小帳」獨立開關、小工具日常花費與預算進度條（含即時預覽支援），以及 4×2／4×4 頂部一鍵「+記一筆」Deep Link（`QUICK_ADD_DAILY_EXPENSE`／`OPEN_DAILY_EXPENSES`）直達快速記帳彈窗；新增 `DailyExpenseEngineTest` 與 `DailyExpenseUiTest` 完整驗證。
 
 ### Changed
+- 應用程式版號調整為 `1.0.6`（`versionCode = 16`，`app/build.gradle.kts`）。
 - 更新 `AGENTS.md` 開發規範：新增「共用 M3 Expressive 元件複用鐵律與新增元件前必先討論確認必要性」及「正向有趣的文案風格（Copywriting Tone）」兩項準則，並同步納入標準開發 SOP。
 - 對齊日常小帳正向有趣中英文案與 `DailyExpenseCategory` 顯示名稱，補齊 `daily_tools_section_desc` 與 `daily_form_item_placeholder` 遺漏的 `%1$s` 格式佔位符，並將 3 處棄用的 `Icons.Filled.ReceiptLong` 統一為 `Icons.AutoMirrored.Filled.ReceiptLong`。
 - 更新 `AGENTS.md` 版控與收尾流程規範：明訂嚴禁本機直接合併或直推 `main`，改為一律從獨立 `git worktree` 分支推上遠端建立 GitHub PR，待 `Android Build & Test` CI 檢查通過後再由 PR 合併回 `main` 並清理 worktree。
