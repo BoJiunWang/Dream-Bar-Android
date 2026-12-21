@@ -6,12 +6,14 @@ import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.local.toDomain
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BankSummaryRow
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import kotlinx.coroutines.flow.first
@@ -62,6 +64,7 @@ object DreamWidgetDataProvider {
         } else {
             emptyList()
         }
+        val dailyExpenses = dao.getDailyExpensesOnce(ownerScope).map { it.toDomain() }
         val otherCharityBankLabel = if (prefs.language == AppLanguage.EN) "Charity" else "愛心公益"
 
         return buildSnapshot(
@@ -71,6 +74,9 @@ object DreamWidgetDataProvider {
             includeMortgages = config.includeMortgages,
             charityDonations = charityDonations,
             includeDonations = prefs.includeDonationsInDashboard,
+            dailyExpenses = dailyExpenses,
+            includeDailyExpenses = prefs.includeDailyExpensesInDashboard,
+            monthlyDailyBudget = prefs.monthlyDailyBudget,
             otherCharityBankLabel = otherCharityBankLabel,
             referenceDate = referenceDate,
             updatedTimeText = referenceTime.format(TIME_FMT)
@@ -87,6 +93,9 @@ object DreamWidgetDataProvider {
         includeMortgages: Boolean = false,
         charityDonations: List<CharityDonation> = emptyList(),
         includeDonations: Boolean = false,
+        dailyExpenses: List<DailyExpense> = emptyList(),
+        includeDailyExpenses: Boolean = false,
+        monthlyDailyBudget: Long? = null,
         otherCharityBankLabel: String = "愛心公益",
         referenceDate: LocalDate = LocalDate.now(),
         updatedTimeText: String = LocalTime.now().format(TIME_FMT)
@@ -109,6 +118,13 @@ object DreamWidgetDataProvider {
         } else {
             null
         }
+        val dailyExpensePortfolio = DailyExpenseEngine.summarize(
+            allExpenses = dailyExpenses,
+            templates = emptyList(),
+            selectedMonth = referenceMonth,
+            monthlyBudget = monthlyDailyBudget,
+            referenceDate = referenceDate
+        )
 
         val summary = FinancialSummaryCalculator.calculateSummary(
             items = installments,
@@ -118,13 +134,19 @@ object DreamWidgetDataProvider {
             includeMortgages = includeMortgages,
             charityPortfolio = charityPortfolio,
             includeDonations = includeDonations,
+            dailyExpensePortfolio = dailyExpensePortfolio,
+            includeDailyExpenses = includeDailyExpenses,
             otherCharityBankLabel = otherCharityBankLabel
         )
 
         val hasAnyRecord = installments.isNotEmpty() ||
             (includeMortgages && mortgages.isNotEmpty()) ||
-            (includeDonations && charityDonations.isNotEmpty())
-        val isAllPaidOff = hasAnyRecord && summary.activeCount == 0 && summary.monthlyDueTotal == 0L
+            (includeDonations && charityDonations.isNotEmpty()) ||
+            dailyExpenses.isNotEmpty()
+        val isAllPaidOff = hasAnyRecord &&
+            summary.activeCount == 0 &&
+            summary.monthlyDueTotal == 0L &&
+            dailyExpensePortfolio.monthTotal == 0L
         val upcomingBanks = selectUpcomingBanks(summary.bankSummaryRows, referenceDate)
 
         return DreamWidgetSnapshot(
@@ -136,6 +158,10 @@ object DreamWidgetDataProvider {
             activeCount = summary.activeCount,
             paidOffCount = summary.paidOffCount,
             upcomingBanks = upcomingBanks,
+            dailyMonthTotal = dailyExpensePortfolio.monthTotal,
+            dailyMonthlyBudget = dailyExpensePortfolio.monthlyBudget,
+            dailyBudgetUsageRatio = dailyExpensePortfolio.budgetUsageRatio,
+            dailyExpenseCount = dailyExpensePortfolio.monthExpenseCount,
             hasAnyRecord = hasAnyRecord,
             isAllPaidOff = isAllPaidOff,
             updatedTimeText = updatedTimeText

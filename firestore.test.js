@@ -784,4 +784,129 @@ test("Owner can CRUD incomeRecords with custom categories and bonus kinds while 
   await assertSucceeds(incomeCol.doc("inc_bonus").delete());
 });
 
+function validDailyExpensePayload(uid, overrides = {}) {
+  const now = new Date(Date.now() - 5000);
+  return {
+    userId: uid,
+    title: "拿鐵咖啡",
+    amount: 145,
+    category: "FOOD",
+    paymentMethod: "MOBILE_PAY",
+    bankName: "",
+    expenseDate: "2026-12-18",
+    notes: "提神小確幸",
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function validRecurringExpensePayload(uid, overrides = {}) {
+  const now = new Date(Date.now() - 5000);
+  return {
+    userId: uid,
+    title: "溫馨小窩房租",
+    amount: 16500,
+    category: "HOUSING_BILLS",
+    paymentMethod: "BANK_TRANSFER",
+    bankName: "",
+    dayOfMonth: 5,
+    startDate: "2026-01-05",
+    active: true,
+    notes: "每月 5 號轉帳",
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+test("Owner can CRUD dailyExpenses and recurringExpenses while blocking unauth, invalid payloads, and cross-user access", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const dailyCol = aliceDb.collection("users").doc(ALICE_UID).collection("dailyExpenses");
+  const recCol = aliceDb.collection("users").doc(ALICE_UID).collection("recurringExpenses");
+
+  // Unauthenticated denied
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("dailyExpenses").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("recurringExpenses").get()
+  );
+
+  // Valid creates (cash/mobile pay + credit card with bank + auto-generated recurring fields)
+  await assertSucceeds(dailyCol.get());
+  await assertSucceeds(dailyCol.doc("dexp_1").set(validDailyExpensePayload(ALICE_UID)));
+  await assertSucceeds(
+    dailyCol.doc("dexp_cc").set(
+      validDailyExpensePayload(ALICE_UID, {
+        title: "超市採買",
+        category: "毛孩補給",
+        paymentMethod: "CREDIT_CARD",
+        bankName: "玉山銀行",
+        recurringTemplateId: "drec_1",
+        generatedCycle: "2026-12",
+      })
+    )
+  );
+  await assertSucceeds(recCol.doc("drec_1").set(validRecurringExpensePayload(ALICE_UID)));
+
+  // Valid partial updates
+  await assertSucceeds(
+    dailyCol.doc("dexp_1").update({
+      amount: 160,
+      category: "下午茶",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    recCol.doc("drec_1").update({
+      lastGeneratedCycle: "2026-12",
+      active: false,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject invalid payloads
+  await assertFails(
+    dailyCol.doc("dexp_id").set(validDailyExpensePayload(ALICE_UID, { id: "dexp_id" }))
+  );
+  await assertFails(
+    dailyCol.doc("dexp_ghost").set(validDailyExpensePayload(ALICE_UID, { extra: true }))
+  );
+  await assertFails(
+    dailyCol.doc("dexp_bad_pm").set(validDailyExpensePayload(ALICE_UID, { paymentMethod: "BITCOIN" }))
+  );
+  await assertFails(
+    dailyCol.doc("dexp_zero").set(validDailyExpensePayload(ALICE_UID, { amount: 0 }))
+  );
+  await assertFails(
+    recCol.doc("drec_bad_day").set(validRecurringExpensePayload(ALICE_UID, { dayOfMonth: 32 }))
+  );
+  await assertFails(
+    recCol.doc("drec_1").update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Cross-user isolation
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("dailyExpenses").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("recurringExpenses").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("dailyExpenses").doc("dexp_1").delete()
+  );
+
+  // Owner deletes succeed
+  await assertSucceeds(dailyCol.doc("dexp_1").delete());
+  await assertSucceeds(dailyCol.doc("dexp_cc").delete());
+  await assertSucceeds(recCol.doc("drec_1").delete());
+});
+
+
 

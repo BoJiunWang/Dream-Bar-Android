@@ -532,6 +532,152 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "DailyExpense": {
+      "title": "Daily Expense",
+      "description": "A general daily expense record supporting cash, credit card (with optional bank bill attribution), mobile pay, and bank transfer.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display name of the daily expense item (1 to 120 chars)."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Expense amount in TWD (1 to 100,000,000)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Daily expense category key (built-in preset enum or custom label, 1 to 40 chars)."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["CASH", "CREDIT_CARD", "MOBILE_PAY", "BANK_TRANSFER"],
+          "description": "Payment channel used for the expense."
+        },
+        "bankName": {
+          "type": "string",
+          "description": "Issuing bank name when paymentMethod is CREDIT_CARD (empty string otherwise, 0 to 60 chars)."
+        },
+        "expenseDate": {
+          "type": "string",
+          "description": "Expense date in YYYY-MM-DD format."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user notes (0 to 500 chars)."
+        },
+        "recurringTemplateId": {
+          "type": "string",
+          "description": "Optional source RecurringExpenseTemplate ID if auto-materialized."
+        },
+        "generatedCycle": {
+          "type": "string",
+          "description": "Optional YYYY-MM billing cycle key for idempotent auto-materialization."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "amount",
+        "category",
+        "paymentMethod",
+        "bankName",
+        "expenseDate",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecurringExpenseTemplate": {
+      "title": "Recurring Daily Expense Template",
+      "description": "A monthly fixed daily expense template (e.g., rent, subscriptions, phone bills) auto-materialized idempotently each month.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display name of the recurring fixed expense (1 to 120 chars)."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Monthly fixed amount in TWD (1 to 100,000,000)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Daily expense category key (built-in preset enum or custom label, 1 to 40 chars)."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["CASH", "CREDIT_CARD", "MOBILE_PAY", "BANK_TRANSFER"],
+          "description": "Payment channel used for the fixed expense."
+        },
+        "bankName": {
+          "type": "string",
+          "description": "Issuing bank name when paymentMethod is CREDIT_CARD (empty string otherwise, 0 to 60 chars)."
+        },
+        "dayOfMonth": {
+          "type": "integer",
+          "description": "Scheduled monthly entry day (1 to 31, clamped to month length)."
+        },
+        "startDate": {
+          "type": "string",
+          "description": "Effective start date in YYYY-MM-DD format."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this recurring template is active for auto-materialization."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user notes (0 to 500 chars)."
+        },
+        "lastGeneratedCycle": {
+          "type": "string",
+          "description": "Optional YYYY-MM cycle key of the last auto-materialized month."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "amount",
+        "category",
+        "paymentMethod",
+        "bankName",
+        "dayOfMonth",
+        "startDate",
+        "active",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -566,6 +712,14 @@
     "/users/{userId}/incomeRecords/{incomeId}": {
       "schema": { "$ref": "#/entities/IncomeRecord" },
       "description": "Per-user multi-source fixed monthly income and one-time bonus records."
+    },
+    "/users/{userId}/dailyExpenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/DailyExpense" },
+      "description": "Per-user general daily expense records."
+    },
+    "/users/{userId}/recurringExpenses/{templateId}": {
+      "schema": { "$ref": "#/entities/RecurringExpenseTemplate" },
+      "description": "Per-user monthly fixed daily expense templates."
     }
   }
 }

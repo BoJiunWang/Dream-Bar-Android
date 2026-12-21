@@ -13,9 +13,11 @@ import io.github.bojiunwang.dreambar.core.handleFirestoreError
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -591,6 +593,165 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
             Result.failure(e)
         }
     }
+
+    /**
+     * 即時觀察已登入使用者的一般日常支出紀錄。僅在有效 UID 登入後呼叫。
+     */
+    fun observeDailyExpenses(expectedUid: String): Flow<List<DailyExpense>> = flow {
+        val uid = requireUserId()
+        require(uid == expectedUid) { "Mismatched authenticated UID" }
+        val path = "users/$uid/dailyExpenses"
+        emitAll(
+            db.collection("users").document(uid).collection("dailyExpenses")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        FirestoreDailyExpense::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).map { it.toDomain() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertDailyExpense(
+        expense: DailyExpense,
+        isNewHint: Boolean = false
+    ): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/dailyExpenses/${expense.id}"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(expense.id)
+            val docRef = db.collection("users").document(uid)
+                .collection("dailyExpenses").document(safeId)
+            docPath = docRef.path
+
+            val exists = if (isNewHint) false else docRef.get().await().exists()
+            if (exists) {
+                docRef.update(expense.toFirestoreUpdateMap()).await()
+            } else {
+                docRef.set(expense.toFirestoreCreateMap(uid)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (isNewHint) OperationType.CREATE else OperationType.WRITE,
+                docPath
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteDailyExpense(expenseId: String): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/dailyExpenses/$expenseId"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(expenseId)
+            val docRef = db.collection("users").document(uid)
+                .collection("dailyExpenses").document(safeId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 即時觀察已登入使用者的每月固定日常開銷範本。僅在有效 UID 登入後呼叫。
+     */
+    fun observeRecurringExpenses(expectedUid: String): Flow<List<RecurringExpenseTemplate>> = flow {
+        val uid = requireUserId()
+        require(uid == expectedUid) { "Mismatched authenticated UID" }
+        val path = "users/$uid/recurringExpenses"
+        emitAll(
+            db.collection("users").document(uid).collection("recurringExpenses")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        FirestoreRecurringExpenseTemplate::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).map { it.toDomain() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertRecurringExpense(
+        template: RecurringExpenseTemplate,
+        isNewHint: Boolean = false
+    ): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/recurringExpenses/${template.id}"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(template.id)
+            val docRef = db.collection("users").document(uid)
+                .collection("recurringExpenses").document(safeId)
+            docPath = docRef.path
+
+            val exists = if (isNewHint) false else docRef.get().await().exists()
+            if (exists) {
+                docRef.update(template.toFirestoreUpdateMap()).await()
+            } else {
+                docRef.set(template.toFirestoreCreateMap(uid)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (isNewHint) OperationType.CREATE else OperationType.WRITE,
+                docPath
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteRecurringExpense(templateId: String): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/recurringExpenses/$templateId"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(templateId)
+            val docRef = db.collection("users").document(uid)
+                .collection("recurringExpenses").document(safeId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
 }
+
 
 

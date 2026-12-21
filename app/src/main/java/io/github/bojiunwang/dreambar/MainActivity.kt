@@ -94,13 +94,17 @@ import io.github.bojiunwang.dreambar.data.remote.FirestoreLedgerDataSource
 import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.repository.HybridLedgerRepository
 import io.github.bojiunwang.dreambar.data.repository.RepositoryCoachLearningStore
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
+import io.github.bojiunwang.dreambar.domain.engine.ExportImportCodec
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankReminderGroup
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.LedgerSubTab
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.ReminderEntryType
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
@@ -109,11 +113,15 @@ import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.system.ReminderNotificationContract
 import io.github.bojiunwang.dreambar.system.ReminderScheduler
+import io.github.bojiunwang.dreambar.system.ShareCardRenderer
 import io.github.bojiunwang.dreambar.ui.components.AppUpdateDialog
 import io.github.bojiunwang.dreambar.ui.components.BankReminderChecklistDialog
 import io.github.bojiunwang.dreambar.ui.components.BankSettingsDialog
 import io.github.bojiunwang.dreambar.ui.components.CharityAdjustAmountDialog
 import io.github.bojiunwang.dreambar.ui.components.CharityDonationFormDialog
+import io.github.bojiunwang.dreambar.ui.components.CustomExpenseCategoriesDialog
+import io.github.bojiunwang.dreambar.ui.components.DailyBudgetDialog
+import io.github.bojiunwang.dreambar.ui.components.DailyExpenseFormDialog
 import io.github.bojiunwang.dreambar.ui.components.DreamSpriteOverlay
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveFab
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButton
@@ -127,6 +135,7 @@ import io.github.bojiunwang.dreambar.ui.components.MortgagePrepaymentDialog
 import io.github.bojiunwang.dreambar.ui.components.MortgageRateChangeDialog
 import io.github.bojiunwang.dreambar.ui.components.MortgageReconcileDialog
 import io.github.bojiunwang.dreambar.ui.components.PayoffCelebrationModal
+import io.github.bojiunwang.dreambar.ui.components.RecurringExpensesDialog
 import io.github.bojiunwang.dreambar.ui.components.ShareCardDialog
 import io.github.bojiunwang.dreambar.ui.components.compatFadeThroughTransition
 import io.github.bojiunwang.dreambar.ui.screens.CharityScreen
@@ -542,12 +551,13 @@ private fun MainAppScaffold(
             ?: bundledPromptConfig
     }
 
-    // 獨立計算純分期摘要，並帶入銀行設定、築巢房貸、愛心公益摘要、多元收入摘要、自訂語氣風格、學習畫像與遠端 Prompt
+    // 獨立計算純分期摘要，並帶入銀行設定、築巢房貸、愛心公益、日常小帳、多元收入摘要、自訂語氣風格、學習畫像與遠端 Prompt
     val spriteSnapshot = remember(
         uiState.installments,
         uiState.bankSettings,
         uiState.mortgagePortfolio,
         uiState.charityPortfolio,
+        uiState.currentMonthDailyExpensePortfolio,
         uiState.incomePortfolio,
         preferences.monthlyIncomeBudget,
         preferences.language,
@@ -578,6 +588,7 @@ private fun MainAppScaffold(
             bankSettings = uiState.bankSettings,
             mortgagePortfolio = uiState.mortgagePortfolio,
             charityPortfolio = uiState.charityPortfolio,
+            dailyExpensePortfolio = uiState.currentMonthDailyExpensePortfolio,
             incomePortfolio = uiState.incomePortfolio,
             monthlyIncomeBudget = effectiveIncome,
             language = preferences.language,
@@ -623,6 +634,11 @@ private fun MainAppScaffold(
     var adjustAmountCharity by remember { mutableStateOf<CharityDonation?>(null) }
     var showIncomeSheet by remember { mutableStateOf(false) }
     var initialIncomeSheetTab by remember { mutableStateOf(IncomeSheetTab.RECORDS) }
+    var showDailyExpenseForm by remember { mutableStateOf(false) }
+    var editingDailyExpense by remember { mutableStateOf<DailyExpense?>(null) }
+    var showDailyBudgetDialog by remember { mutableStateOf(false) }
+    var showRecurringExpensesDialog by remember { mutableStateOf(false) }
+    var showCustomExpenseCategoriesDialog by remember { mutableStateOf(false) }
     var activeReminderChecklist by remember { mutableStateOf<BankReminderGroup?>(null) }
     var highlightedInstallmentId by remember { mutableStateOf<String?>(null) }
     var highlightedMortgageId by remember { mutableStateOf<String?>(null) }
@@ -688,6 +704,16 @@ private fun MainAppScaffold(
                 editingInstallment = null
                 showInstallmentForm = true
             }
+            DreamWidgetLaunchAction.OPEN_DAILY_EXPENSES -> {
+                ledgerViewModel.setLedgerSubTab(LedgerSubTab.DAILY_EXPENSES)
+                currentDestination = AppDestination.LEDGER
+            }
+            DreamWidgetLaunchAction.QUICK_ADD_DAILY_EXPENSE -> {
+                ledgerViewModel.setLedgerSubTab(LedgerSubTab.DAILY_EXPENSES)
+                currentDestination = AppDestination.LEDGER
+                editingDailyExpense = null
+                showDailyExpenseForm = true
+            }
         }
         onWidgetActionConsumed()
     }
@@ -698,13 +724,16 @@ private fun MainAppScaffold(
         onReminderGroupConsumed()
     }
 
-    // 帳本、銀行設定、房貸、愛心公益或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
+    // 帳本、銀行設定、房貸、愛心公益、日常小帳或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
     LaunchedEffect(
         uiState.installments,
         uiState.bankSettings,
         uiState.mortgages,
         uiState.charityDonations,
+        uiState.dailyExpenses,
         preferences.includeDonationsInDashboard,
+        preferences.includeDailyExpensesInDashboard,
+        preferences.monthlyDailyBudget,
         userEmail
     ) {
         delay(250L)
@@ -789,6 +818,8 @@ private fun MainAppScaffold(
                 // FAB 常駐於組合，切到 Tools 時由官方 animateFloatingActionButton 播放收合動畫
                 val isMortgageTab = currentDestination == AppDestination.MORTGAGE
                 val isCharityTab = currentDestination == AppDestination.CHARITY
+                val isDailyLedgerMode = currentDestination == AppDestination.LEDGER &&
+                    uiState.filters.ledgerSubTab == LedgerSubTab.DAILY_EXPENSES
                 ExpressiveFab(
                     onClick = {
                         when {
@@ -801,6 +832,10 @@ private fun MainAppScaffold(
                                 initialCharityKind = CharityDonationKind.RECURRING
                                 showCharityForm = true
                             }
+                            isDailyLedgerMode -> {
+                                editingDailyExpense = null
+                                showDailyExpenseForm = true
+                            }
                             else -> {
                                 editingInstallment = null
                                 showInstallmentForm = true
@@ -812,6 +847,7 @@ private fun MainAppScaffold(
                         when {
                             isMortgageTab -> R.string.mortgage_add
                             isCharityTab -> R.string.charity_add
+                            isDailyLedgerMode -> R.string.daily_add_fab_cd
                             else -> R.string.ledger_add
                         }
                     ),
@@ -823,6 +859,7 @@ private fun MainAppScaffold(
                         when {
                             isMortgageTab -> "fab_add_mortgage"
                             isCharityTab -> "fab_add_charity"
+                            isDailyLedgerMode -> "fab_add_daily_expense"
                             else -> "fab_add_installment"
                         }
                     )
@@ -907,7 +944,16 @@ private fun MainAppScaffold(
                                 onTimelineRangeChange = ledgerViewModel::updateTimelineRange,
                                 onToggleIncludeMortgages = ledgerViewModel::setIncludeMortgagesInDashboard,
                                 onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
+                                onToggleIncludeDailyExpenses = ledgerViewModel::setIncludeDailyExpensesInDashboard,
                                 onOpenCharityTab = { currentDestination = AppDestination.CHARITY },
+                                onOpenDailyExpensesTab = {
+                                    ledgerViewModel.setLedgerSubTab(LedgerSubTab.DAILY_EXPENSES)
+                                    currentDestination = AppDestination.LEDGER
+                                },
+                                onQuickAddDailyExpense = {
+                                    editingDailyExpense = null
+                                    showDailyExpenseForm = true
+                                },
                                 onOpenIncomeSheet = { tab ->
                                     initialIncomeSheetTab = tab
                                     showIncomeSheet = true
@@ -929,6 +975,50 @@ private fun MainAppScaffold(
                                 },
                                 onShareItemCard = { item -> shareCardItem = item },
                                 onDeleteItem = ledgerViewModel::deleteInstallment,
+                                onSubTabChange = ledgerViewModel::setLedgerSubTab,
+                                onSelectExpenseMonth = ledgerViewModel::setSelectedExpenseMonth,
+                                onDailySearchChange = ledgerViewModel::updateDailyExpenseSearchQuery,
+                                onDailyCategoryFilterChange = ledgerViewModel::updateDailyExpenseCategoryFilter,
+                                onDailyPaymentFilterChange = ledgerViewModel::updateDailyExpensePaymentFilter,
+                                onToggleIncludeDailyInDashboard = ledgerViewModel::setIncludeDailyExpensesInDashboard,
+                                onOpenAddDailyExpense = {
+                                    editingDailyExpense = null
+                                    showDailyExpenseForm = true
+                                },
+                                onEditDailyExpense = { expense ->
+                                    editingDailyExpense = expense
+                                    showDailyExpenseForm = true
+                                },
+                                onDeleteDailyExpense = { expenseId ->
+                                    ledgerViewModel.deleteDailyExpense(expenseId)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.daily_deleted_toast)
+                                        )
+                                    }
+                                },
+                                onOpenDailyBudgetDialog = { showDailyBudgetDialog = true },
+                                onOpenRecurringExpensesDialog = { showRecurringExpensesDialog = true },
+                                onOpenCustomExpenseCategoriesDialog = { showCustomExpenseCategoriesDialog = true },
+                                onExportDailyCsv = {
+                                    val selectedYm = uiState.filters.selectedExpenseMonth
+                                    val targetExpenses = uiState.dailyExpenses
+                                        .filter { exp ->
+                                            val parsed = DailyExpenseEngine.parseLocalDate(exp.expenseDate)
+                                            parsed != null && java.time.YearMonth.from(parsed) == selectedYm
+                                        }
+                                        .ifEmpty { uiState.dailyExpenses }
+                                    val csv = ExportImportCodec.toDailyExpensesCsvUtf8(
+                                        expenses = targetExpenses,
+                                        isEnglish = isEnglish
+                                    )
+                                    ShareCardRenderer.shareTextFile(
+                                        context = context,
+                                        fileName = "daily_expenses_${uiState.filters.selectedExpenseMonth}.csv",
+                                        mimeType = "text/csv",
+                                        content = csv
+                                    )
+                                },
                                 highlightedItemId = highlightedInstallmentId,
                                 onHighlightConsumed = { highlightedInstallmentId = null }
                             )
@@ -1064,7 +1154,19 @@ private fun MainAppScaffold(
                                 onImportIncomeRecords = { records, customCats ->
                                     ledgerViewModel.importIncomeRecords(records, customCats) {}
                                 },
+                                onImportDailyExpenses = { expenses, templates, customCats, budget ->
+                                    ledgerViewModel.importDailyExpensesAndRecurring(
+                                        expenses = expenses,
+                                        templates = templates,
+                                        customCategories = customCats,
+                                        monthlyDailyBudget = budget
+                                    ) {}
+                                },
                                 onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
+                                onToggleIncludeDailyExpenses = ledgerViewModel::setIncludeDailyExpensesInDashboard,
+                                onOpenDailyBudgetDialog = { showDailyBudgetDialog = true },
+                                onOpenRecurringExpensesDialog = { showRecurringExpensesDialog = true },
+                                onOpenCustomExpenseCategoriesDialog = { showCustomExpenseCategoriesDialog = true },
                                 onOpenIncomeSheet = { tab ->
                                     initialIncomeSheetTab = tab
                                     showIncomeSheet = true
@@ -1456,6 +1558,133 @@ private fun MainAppScaffold(
                 scope.launch {
                     snackbarHostState.showSnackbar(
                         context.getString(R.string.income_cat_deleted_toast, catName)
+                    )
+                }
+            }
+        )
+    }
+
+    if (showDailyExpenseForm) {
+        DailyExpenseFormDialog(
+            initialExpense = editingDailyExpense,
+            existingBanks = uiState.availableBanks,
+            bankSettings = uiState.bankSettings,
+            customCategories = uiState.customExpenseCategories,
+            isEnglish = isEnglish,
+            onDismiss = { showDailyExpenseForm = false },
+            onAddCustomCategory = { catName ->
+                ledgerViewModel.addCustomExpenseCategory(catName)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.daily_cat_added_toast, catName)
+                    )
+                }
+            },
+            onSave = { expense, isNew ->
+                ledgerViewModel.saveDailyExpense(expense, isNew) {
+                    showDailyExpenseForm = false
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.daily_saved_toast, expense.title)
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    if (showDailyBudgetDialog) {
+        val numFmt = remember { java.text.NumberFormat.getNumberInstance(java.util.Locale.US) }
+        DailyBudgetDialog(
+            currentBudget = preferences.monthlyDailyBudget,
+            onDismiss = { showDailyBudgetDialog = false },
+            onSave = { amount ->
+                ledgerViewModel.setMonthlyDailyBudget(amount)
+                scope.launch {
+                    val msg = if (amount != null && amount > 0L) {
+                        context.getString(R.string.daily_budget_saved_toast, numFmt.format(amount))
+                    } else {
+                        context.getString(R.string.daily_budget_cleared_toast)
+                    }
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+        )
+    }
+
+    if (showRecurringExpensesDialog) {
+        RecurringExpensesDialog(
+            templates = uiState.recurringExpenseTemplates,
+            existingBanks = uiState.availableBanks,
+            bankSettings = uiState.bankSettings,
+            customCategories = uiState.customExpenseCategories,
+            isEnglish = isEnglish,
+            onDismiss = { showRecurringExpensesDialog = false },
+            onSaveTemplate = { template, isNew ->
+                ledgerViewModel.saveRecurringExpenseTemplate(template, isNew) { autoLogged ->
+                    scope.launch {
+                        val msg = if (autoLogged > 0) {
+                            context.getString(R.string.daily_recurring_auto_logged_toast, autoLogged)
+                        } else {
+                            context.getString(R.string.daily_recurring_saved_toast, template.title)
+                        }
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                }
+            },
+            onToggleActive = ledgerViewModel::toggleRecurringExpenseActive,
+            onDeleteTemplate = ledgerViewModel::deleteRecurringExpenseTemplate,
+            onMaterializeNow = {
+                ledgerViewModel.materializeRecurringExpensesForMonth(
+                    targetMonth = uiState.filters.selectedExpenseMonth,
+                    ignoreDayCutoff = true
+                ) { count ->
+                    scope.launch {
+                        val msg = if (count > 0) {
+                            context.getString(R.string.daily_recurring_auto_logged_toast, count)
+                        } else {
+                            context.getString(R.string.daily_recurring_none_pending_toast)
+                        }
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                }
+            },
+            onAddCustomCategory = { catName ->
+                ledgerViewModel.addCustomExpenseCategory(catName)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.daily_cat_added_toast, catName)
+                    )
+                }
+            }
+        )
+    }
+
+    if (showCustomExpenseCategoriesDialog) {
+        CustomExpenseCategoriesDialog(
+            customCategories = uiState.customExpenseCategories,
+            onDismiss = { showCustomExpenseCategoriesDialog = false },
+            onAddCategory = { catName ->
+                ledgerViewModel.addCustomExpenseCategory(catName)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.daily_cat_added_toast, catName)
+                    )
+                }
+            },
+            onRenameCategory = { oldName, newName ->
+                ledgerViewModel.renameCustomExpenseCategory(oldName, newName)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.daily_cat_renamed_toast, newName)
+                    )
+                }
+            },
+            onDeleteCategory = { catName ->
+                ledgerViewModel.removeCustomExpenseCategory(catName)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.daily_cat_deleted_toast, catName)
                     )
                 }
             }

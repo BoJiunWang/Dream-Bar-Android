@@ -13,6 +13,7 @@ import io.github.bojiunwang.dreambar.core.LocaleHelper
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailySpritePool
 import io.github.bojiunwang.dreambar.domain.model.DailySpriteWhisper
 import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
@@ -65,6 +66,9 @@ class PreferencesRepository(private val context: Context) :
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val INCLUDE_MORTGAGES_IN_DASHBOARD = booleanPreferencesKey("include_mortgages_in_dashboard")
         val INCLUDE_DONATIONS_IN_DASHBOARD = booleanPreferencesKey("include_donations_in_dashboard")
+        val INCLUDE_DAILY_EXPENSES_IN_DASHBOARD = booleanPreferencesKey("include_daily_expenses_in_dashboard")
+        val MONTHLY_DAILY_BUDGET = longPreferencesKey("monthly_daily_budget")
+        val CUSTOM_EXPENSE_CATEGORIES_JSON = stringPreferencesKey("custom_expense_categories_json")
         val MONTHLY_INCOME_BUDGET = longPreferencesKey("monthly_income_budget")
         val CUSTOM_INCOME_CATEGORIES_JSON = stringPreferencesKey("custom_income_categories_json")
         val INCLUDE_BONUS_IN_BURDEN_RATIO = booleanPreferencesKey("include_bonus_in_burden_ratio")
@@ -95,6 +99,9 @@ class PreferencesRepository(private val context: Context) :
         val autoCheck = prefs[Keys.AUTO_CHECK_UPDATES] ?: true
         val includeMortgages = prefs[Keys.INCLUDE_MORTGAGES_IN_DASHBOARD] ?: false
         val includeDonations = prefs[Keys.INCLUDE_DONATIONS_IN_DASHBOARD] ?: false
+        val includeDailyExpenses = prefs[Keys.INCLUDE_DAILY_EXPENSES_IN_DASHBOARD] ?: false
+        val monthlyDailyBudget = prefs[Keys.MONTHLY_DAILY_BUDGET]?.takeIf { it > 0L }
+        val customExpenseCategories = decodeExpenseCategories(prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON])
         val monthlyBudget = prefs[Keys.MONTHLY_INCOME_BUDGET]?.takeIf { it > 0L }
         val customIncomeCategories = decodeIncomeCategories(prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON])
         val includeBonusInBurdenRatio = prefs[Keys.INCLUDE_BONUS_IN_BURDEN_RATIO] ?: false
@@ -119,6 +126,9 @@ class PreferencesRepository(private val context: Context) :
             autoCheckUpdates = autoCheck,
             includeMortgagesInDashboard = includeMortgages,
             includeDonationsInDashboard = includeDonations,
+            includeDailyExpensesInDashboard = includeDailyExpenses,
+            monthlyDailyBudget = monthlyDailyBudget,
+            customExpenseCategories = customExpenseCategories,
             monthlyIncomeBudget = monthlyBudget,
             customIncomeCategories = customIncomeCategories,
             includeBonusInBurdenRatio = includeBonusInBurdenRatio,
@@ -218,6 +228,87 @@ class PreferencesRepository(private val context: Context) :
     suspend fun setIncludeDonationsInDashboard(enabled: Boolean) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.INCLUDE_DONATIONS_IN_DASHBOARD] = enabled
+        }
+    }
+
+    suspend fun setIncludeDailyExpensesInDashboard(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.INCLUDE_DAILY_EXPENSES_IN_DASHBOARD] = enabled
+        }
+    }
+
+    suspend fun setMonthlyDailyBudget(amount: Long?) {
+        context.appPreferencesDataStore.edit { prefs ->
+            val sanitized = amount?.takeIf { it > 0L }
+            if (sanitized == null) {
+                prefs.remove(Keys.MONTHLY_DAILY_BUDGET)
+            } else {
+                prefs[Keys.MONTHLY_DAILY_BUDGET] = sanitized
+            }
+        }
+    }
+
+    suspend fun addCustomExpenseCategory(rawName: String) {
+        val cleaned = rawName.trim().take(DailyExpenseCategory.MAX_CATEGORY_LENGTH)
+        if (cleaned.isEmpty() || !DailyExpenseCategory.isCustom(cleaned)) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val current = decodeExpenseCategories(prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON]).toMutableList()
+            if (current.none { it.equals(cleaned, ignoreCase = true) }) {
+                current.add(cleaned)
+                prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON] = encodeCategories(current)
+            }
+        }
+    }
+
+    suspend fun renameCustomExpenseCategory(oldName: String, newRawName: String) {
+        val cleanedOld = oldName.trim()
+        val cleanedNew = newRawName.trim().take(DailyExpenseCategory.MAX_CATEGORY_LENGTH)
+        if (cleanedOld.isEmpty() || cleanedNew.isEmpty() || !DailyExpenseCategory.isCustom(cleanedNew)) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val current = decodeExpenseCategories(prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON]).toMutableList()
+            val idx = current.indexOfFirst { it.equals(cleanedOld, ignoreCase = true) }
+            if (idx >= 0) {
+                current[idx] = cleanedNew
+            } else if (current.none { it.equals(cleanedNew, ignoreCase = true) }) {
+                current.add(cleanedNew)
+            }
+            val deduplicated = current.distinctBy { it.lowercase() }
+            prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON] = encodeCategories(deduplicated)
+        }
+    }
+
+    suspend fun removeCustomExpenseCategory(name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val updated = decodeExpenseCategories(prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON])
+                .filterNot { it.equals(cleaned, ignoreCase = true) }
+            prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON] = encodeCategories(updated)
+        }
+    }
+
+    suspend fun seedCustomExpenseCategoriesIfUnset(rawCategories: List<String>) {
+        val valid = rawCategories
+            .map { it.trim().take(DailyExpenseCategory.MAX_CATEGORY_LENGTH) }
+            .filter { it.isNotEmpty() && DailyExpenseCategory.isCustom(it) }
+            .distinctBy { it.lowercase() }
+        if (valid.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            if (prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON] == null) {
+                prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON] = encodeCategories(valid)
+            }
+        }
+    }
+
+    suspend fun mergeCustomExpenseCategories(rawCategories: List<String>) {
+        val incoming = rawCategories
+            .map { it.trim().take(DailyExpenseCategory.MAX_CATEGORY_LENGTH) }
+            .filter { it.isNotEmpty() && DailyExpenseCategory.isCustom(it) }
+        if (incoming.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val merged = (decodeExpenseCategories(prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON]) + incoming)
+                .distinctBy { it.lowercase() }
+            prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON] = encodeCategories(merged)
         }
     }
 
@@ -558,6 +649,21 @@ class PreferencesRepository(private val context: Context) :
                 for (i in 0 until arr.length()) {
                     val value = arr.optString(i, "").trim().take(IncomeCategory.MAX_CATEGORY_LENGTH)
                     if (value.isNotEmpty() && IncomeCategory.isCustom(value)) {
+                        add(value)
+                    }
+                }
+            }.distinctBy { it.lowercase() }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun decodeExpenseCategories(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val value = arr.optString(i, "").trim().take(DailyExpenseCategory.MAX_CATEGORY_LENGTH)
+                    if (value.isNotEmpty() && DailyExpenseCategory.isCustom(value)) {
                         add(value)
                     }
                 }

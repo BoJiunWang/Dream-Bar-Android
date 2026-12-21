@@ -299,6 +299,69 @@ service cloud.firestore {
              data.updatedAt <= request.time;
     }
 
+    function isValidDailyExpense(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 120 &&
+             data.amount is int &&
+             data.amount >= 1 &&
+             data.amount <= 100000000 &&
+             data.category is string &&
+             isValidCategory(data.category) &&
+             data.paymentMethod is string &&
+             data.paymentMethod in ['CASH', 'CREDIT_CARD', 'MOBILE_PAY', 'BANK_TRANSFER'] &&
+             data.bankName is string &&
+             data.bankName.size() <= 60 &&
+             data.expenseDate is string &&
+             data.expenseDate.size() >= 1 &&
+             data.expenseDate.size() <= 20 &&
+             data.notes is string &&
+             data.notes.size() <= 500 &&
+             (!('recurringTemplateId' in data) || (data.recurringTemplateId is string && data.recurringTemplateId.size() >= 1 && data.recurringTemplateId.size() <= 128)) &&
+             (!('generatedCycle' in data) || (data.generatedCycle is string && data.generatedCycle.size() >= 1 && data.generatedCycle.size() <= 20)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidRecurringExpenseTemplate(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 120 &&
+             data.amount is int &&
+             data.amount >= 1 &&
+             data.amount <= 100000000 &&
+             data.category is string &&
+             isValidCategory(data.category) &&
+             data.paymentMethod is string &&
+             data.paymentMethod in ['CASH', 'CREDIT_CARD', 'MOBILE_PAY', 'BANK_TRANSFER'] &&
+             data.bankName is string &&
+             data.bankName.size() <= 60 &&
+             data.dayOfMonth is int &&
+             data.dayOfMonth >= 1 &&
+             data.dayOfMonth <= 31 &&
+             data.startDate is string &&
+             data.startDate.size() >= 1 &&
+             data.startDate.size() <= 20 &&
+             data.active is bool &&
+             data.notes is string &&
+             data.notes.size() <= 500 &&
+             (!('lastGeneratedCycle' in data) || (data.lastGeneratedCycle is string && data.lastGeneratedCycle.size() >= 1 && data.lastGeneratedCycle.size() <= 20)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -742,6 +805,120 @@ service cloud.firestore {
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(incomeId);
+      }
+
+      match /dailyExpenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'title',
+                           'amount',
+                           'category',
+                           'paymentMethod',
+                           'bankName',
+                           'expenseDate',
+                           'notes',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'title',
+                           'amount',
+                           'category',
+                           'paymentMethod',
+                           'bankName',
+                           'expenseDate',
+                           'notes',
+                           'recurringTemplateId',
+                           'generatedCycle',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidDailyExpense(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidDailyExpense(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title',
+                           'amount',
+                           'category',
+                           'paymentMethod',
+                           'bankName',
+                           'expenseDate',
+                           'notes',
+                           'recurringTemplateId',
+                           'generatedCycle',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+
+      match /recurringExpenses/{templateId} {
+        allow get: if isOwner(userId) && isValidId(templateId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(templateId) &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'title',
+                           'amount',
+                           'category',
+                           'paymentMethod',
+                           'bankName',
+                           'dayOfMonth',
+                           'startDate',
+                           'active',
+                           'notes',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'title',
+                           'amount',
+                           'category',
+                           'paymentMethod',
+                           'bankName',
+                           'dayOfMonth',
+                           'startDate',
+                           'active',
+                           'notes',
+                           'lastGeneratedCycle',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidRecurringExpenseTemplate(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(templateId) &&
+                         isValidRecurringExpenseTemplate(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title',
+                           'amount',
+                           'category',
+                           'paymentMethod',
+                           'bankName',
+                           'dayOfMonth',
+                           'startDate',
+                           'active',
+                           'notes',
+                           'lastGeneratedCycle',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(templateId);
       }
     }
   }

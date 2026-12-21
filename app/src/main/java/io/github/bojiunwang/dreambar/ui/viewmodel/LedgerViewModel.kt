@@ -15,6 +15,7 @@ import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.repository.LedgerRepository
 import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
@@ -37,6 +38,10 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
 import io.github.bojiunwang.dreambar.domain.model.CharityPortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.CharityStatusFilter
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.DailyExpensePortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.FinancialSummary
 import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
@@ -48,11 +53,13 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import io.github.bojiunwang.dreambar.domain.model.LedgerSortOption
 import io.github.bojiunwang.dreambar.domain.model.LedgerStatusFilter
+import io.github.bojiunwang.dreambar.domain.model.LedgerSubTab
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.MortgagePaymentOverride
 import io.github.bojiunwang.dreambar.domain.model.MortgagePortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.MortgagePrepayment
 import io.github.bojiunwang.dreambar.domain.model.MortgageRateSegment
+import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
@@ -89,7 +96,12 @@ data class LedgerFilterState(
     val sortOption: LedgerSortOption = LedgerSortOption.REMAINING_ASC,
     val donutDimension: DonutDimension = DonutDimension.BANK,
     val timelineRange: TimelineRange = TimelineRange.TWELVE_MONTHS,
-    val charityFilter: CharityStatusFilter = CharityStatusFilter.ALL
+    val charityFilter: CharityStatusFilter = CharityStatusFilter.ALL,
+    val ledgerSubTab: LedgerSubTab = LedgerSubTab.INSTALLMENTS,
+    val selectedExpenseMonth: YearMonth = YearMonth.now(),
+    val dailyExpenseSearchQuery: String = "",
+    val dailyExpenseCategoryFilter: String? = null,
+    val dailyExpensePaymentFilter: DailyPaymentMethod? = null
 )
 
 data class LedgerUiState(
@@ -106,6 +118,13 @@ data class LedgerUiState(
     val incomeRecords: List<IncomeRecord> = emptyList(),
     val incomePortfolio: IncomePortfolioSummary = IncomeEngine.summarize(emptyList(), false),
     val customIncomeCategories: List<String> = emptyList(),
+    val dailyExpenses: List<DailyExpense> = emptyList(),
+    val recurringExpenseTemplates: List<RecurringExpenseTemplate> = emptyList(),
+    val dailyExpensePortfolio: DailyExpensePortfolioSummary = DailyExpensePortfolioSummary(),
+    val currentMonthDailyExpensePortfolio: DailyExpensePortfolioSummary = DailyExpensePortfolioSummary(),
+    val includeDailyExpensesInDashboard: Boolean = false,
+    val monthlyDailyBudget: Long? = null,
+    val customExpenseCategories: List<String> = emptyList(),
     val availableBanks: List<String> = emptyList(),
     val customCategories: List<String> = emptyList(),
     val summary: FinancialSummary = FinancialSummaryCalculator.calculateSummary(emptyList(), emptyList()),
@@ -128,6 +147,7 @@ class LedgerViewModel(
     private val _syncError = MutableStateFlow<String?>(null)
     private val _celebrationQueue = MutableStateFlow<List<CelebrationEvent>>(emptyList())
     private var autoSettlementChecked = false
+    private var autoRecurringExpenseChecked = false
 
     private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     val updateState: StateFlow<AppUpdateState> = _updateState.asStateFlow()
@@ -158,6 +178,8 @@ class LedgerViewModel(
     private val localMortgagesFlow = repository.observeLocalMortgages(currentUid)
     private val localCharityDonationsFlow = repository.observeLocalCharityDonations(currentUid)
     private val localIncomeRecordsFlow = repository.observeLocalIncomeRecords(currentUid)
+    private val localDailyExpensesFlow = repository.observeLocalDailyExpenses(currentUid)
+    private val localRecurringExpensesFlow = repository.observeLocalRecurringExpenses(currentUid)
 
     val coachProfile: StateFlow<UserFinancialCoachProfile> = repository
         .observeLocalAiCoachProfile(currentUid)
@@ -180,18 +202,37 @@ class LedgerViewModel(
         val banks: List<BankSetting>,
         val mortgages: List<MortgageLoan>,
         val charityDonations: List<CharityDonation>,
-        val incomeRecords: List<IncomeRecord>
+        val incomeRecords: List<IncomeRecord>,
+        val dailyExpenses: List<DailyExpense>,
+        val recurringExpenseTemplates: List<RecurringExpenseTemplate>
     )
 
     val uiState: StateFlow<LedgerUiState> = combine(
         combine(
-            localInstallmentsFlow,
-            localBankSettingsFlow,
-            localMortgagesFlow,
-            localCharityDonationsFlow,
-            localIncomeRecordsFlow
-        ) { items, banks, mortgages, charityDonations, incomeRecords ->
-            CoreDataBundle(items, banks, mortgages, charityDonations, incomeRecords)
+            combine(
+                localInstallmentsFlow,
+                localBankSettingsFlow,
+                localMortgagesFlow,
+                localCharityDonationsFlow,
+                localIncomeRecordsFlow
+            ) { items, banks, mortgages, charityDonations, incomeRecords ->
+                CoreDataBundle(
+                    items = items,
+                    banks = banks,
+                    mortgages = mortgages,
+                    charityDonations = charityDonations,
+                    incomeRecords = incomeRecords,
+                    dailyExpenses = emptyList(),
+                    recurringExpenseTemplates = emptyList()
+                )
+            },
+            localDailyExpensesFlow,
+            localRecurringExpensesFlow
+        ) { base, dailyExpenses, recurringTemplates ->
+            base.copy(
+                dailyExpenses = dailyExpenses,
+                recurringExpenseTemplates = recurringTemplates
+            )
         },
         _filters,
         preferencesRepository.preferencesFlow,
@@ -205,6 +246,8 @@ class LedgerViewModel(
         val mortgages = core.mortgages
         val charityDonations = core.charityDonations
         val incomeRecords = core.incomeRecords
+        val dailyExpenses = core.dailyExpenses
+        val recurringTemplates = core.recurringExpenseTemplates
         val mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(mortgages)
         val charityPortfolio = CharityDonationEngine.calculatePortfolio(
             donations = charityDonations,
@@ -214,8 +257,24 @@ class LedgerViewModel(
             records = incomeRecords,
             includeBonusInBurdenRatio = prefs.includeBonusInBurdenRatio
         )
+        val dailyExpensePortfolio = DailyExpenseEngine.summarize(
+            allExpenses = dailyExpenses,
+            templates = recurringTemplates,
+            selectedMonth = filters.selectedExpenseMonth,
+            monthlyBudget = prefs.monthlyDailyBudget,
+            searchQuery = filters.dailyExpenseSearchQuery,
+            categoryFilter = filters.dailyExpenseCategoryFilter,
+            paymentMethodFilter = filters.dailyExpensePaymentFilter
+        )
+        val currentMonthDailyExpensePortfolio = DailyExpenseEngine.summarize(
+            allExpenses = dailyExpenses,
+            templates = recurringTemplates,
+            selectedMonth = YearMonth.now(),
+            monthlyBudget = prefs.monthlyDailyBudget
+        )
         val includeMortgages = prefs.includeMortgagesInDashboard
         val includeDonations = prefs.includeDonationsInDashboard
+        val includeDailyExpenses = prefs.includeDailyExpensesInDashboard
         val otherCharityBankLabel = if (prefs.language == AppLanguage.EN) "Charity" else "愛心公益"
         val summary = FinancialSummaryCalculator.calculateSummary(
             items = items,
@@ -224,13 +283,17 @@ class LedgerViewModel(
             includeMortgages = includeMortgages,
             charityPortfolio = charityPortfolio,
             includeDonations = includeDonations,
-            otherCharityBankLabel = otherCharityBankLabel
+            otherCharityBankLabel = otherCharityBankLabel,
+            dailyExpensePortfolio = currentMonthDailyExpensePortfolio,
+            includeDailyExpenses = includeDailyExpenses
         )
         val availableBanks = (
             items.map { it.bankName } +
                 banks.map { it.bankName } +
                 mortgages.map { it.bankName } +
-                charityDonations.map { it.bankName }
+                charityDonations.map { it.bankName } +
+                dailyExpenses.map { it.bankName } +
+                recurringTemplates.map { it.bankName }
             )
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -260,6 +323,17 @@ class LedgerViewModel(
                     }
                 }
         }
+        val seenExpenseCategories = LinkedHashSet<String>()
+        val customExpenseCategories = buildList {
+            prefs.customExpenseCategories
+                .map { it.trim() }
+                .filter { DailyExpenseCategory.isCustom(it) }
+                .forEach { cat ->
+                    if (seenExpenseCategories.add(cat.lowercase())) {
+                        add(cat)
+                    }
+                }
+        }
         val filtered = applyFiltersAndSort(items, filters, banks)
 
         LedgerUiState(
@@ -276,6 +350,13 @@ class LedgerViewModel(
             incomeRecords = incomeRecords,
             incomePortfolio = incomePortfolio,
             customIncomeCategories = customIncomeCategories,
+            dailyExpenses = dailyExpenses,
+            recurringExpenseTemplates = recurringTemplates,
+            dailyExpensePortfolio = dailyExpensePortfolio,
+            currentMonthDailyExpensePortfolio = currentMonthDailyExpensePortfolio,
+            includeDailyExpensesInDashboard = includeDailyExpenses,
+            monthlyDailyBudget = prefs.monthlyDailyBudget,
+            customExpenseCategories = customExpenseCategories,
             availableBanks = availableBanks,
             customCategories = customCategories,
             summary = summary,
@@ -305,6 +386,7 @@ class LedgerViewModel(
         }
         runAutoSettlementOnce()
         runLegacyIncomeMigrationOnce()
+        runRecurringExpenseAutoMaterializeOnce()
     }
 
     /**
@@ -382,6 +464,40 @@ class LedgerViewModel(
                     .collect { syncedRecords ->
                         if (syncedRecords.isNotEmpty()) {
                             preferencesRepository.mergeCustomIncomeCategories(syncedRecords.map { it.category })
+                        }
+                    }
+            }
+            launch {
+                repository.observeRemoteDailyExpensesAndCache(uid)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val root = firestoreError ?: error
+                        CrashReporter.recordNonFatal("FirestoreDailyExpensesSync", root)
+                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                    }
+                    .collect { syncedExpenses ->
+                        if (syncedExpenses.isNotEmpty()) {
+                            preferencesRepository.mergeCustomExpenseCategories(syncedExpenses.map { it.category })
+                        }
+                    }
+            }
+            launch {
+                repository.observeRemoteRecurringExpensesAndCache(uid)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val root = firestoreError ?: error
+                        CrashReporter.recordNonFatal("FirestoreRecurringExpensesSync", root)
+                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                    }
+                    .collect { syncedTemplates ->
+                        if (syncedTemplates.isNotEmpty()) {
+                            preferencesRepository.mergeCustomExpenseCategories(syncedTemplates.map { it.category })
                         }
                     }
             }
@@ -470,6 +586,38 @@ class LedgerViewModel(
         }
     }
 
+    /**
+     * 啟動時冪等檢查所有啟用中的固定日常開銷範本：
+     * 若當月已達入帳日且尚未產生過該月日常支出，便自動帶入並更新範本的 lastGeneratedCycle。
+     */
+    private fun runRecurringExpenseAutoMaterializeOnce() {
+        viewModelScope.launch {
+            combine(localRecurringExpensesFlow, localDailyExpensesFlow) { templates, expenses ->
+                templates to expenses
+            }.collect { (templates, expenses) ->
+                if (!autoRecurringExpenseChecked && (templates.isNotEmpty() || expenses.isNotEmpty())) {
+                    autoRecurringExpenseChecked = true
+                    preferencesRepository.seedCustomExpenseCategoriesIfUnset(
+                        expenses.map { it.category } + templates.map { it.category }
+                    )
+                    if (templates.isNotEmpty()) {
+                        val plan = DailyExpenseEngine.planAutoMaterialization(
+                            templates = templates,
+                            existingExpenses = expenses,
+                            targetMonth = YearMonth.now()
+                        )
+                        if (plan.newExpenses.isNotEmpty()) {
+                            repository.upsertDailyExpenses(currentUid, plan.newExpenses)
+                        }
+                        if (plan.updatedTemplates.isNotEmpty()) {
+                            repository.upsertRecurringExpenses(currentUid, plan.updatedTemplates)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun migrateGuestData(onComplete: (Int) -> Unit) {
         val uid = currentUid?.takeIf { it.isNotBlank() } ?: return
         viewModelScope.launch {
@@ -513,6 +661,26 @@ class LedgerViewModel(
 
     fun updateCharityFilter(filter: CharityStatusFilter) {
         _filters.update { it.copy(charityFilter = filter) }
+    }
+
+    fun setLedgerSubTab(subTab: LedgerSubTab) {
+        _filters.update { it.copy(ledgerSubTab = subTab) }
+    }
+
+    fun setSelectedExpenseMonth(yearMonth: YearMonth) {
+        _filters.update { it.copy(selectedExpenseMonth = yearMonth) }
+    }
+
+    fun updateDailyExpenseSearchQuery(query: String) {
+        _filters.update { it.copy(dailyExpenseSearchQuery = query) }
+    }
+
+    fun updateDailyExpenseCategoryFilter(category: String?) {
+        _filters.update { it.copy(dailyExpenseCategoryFilter = category) }
+    }
+
+    fun updateDailyExpensePaymentFilter(method: DailyPaymentMethod?) {
+        _filters.update { it.copy(dailyExpensePaymentFilter = method) }
     }
 
     /**
@@ -1223,6 +1391,269 @@ class LedgerViewModel(
                 res.onFailure { _syncError.value = it.localizedMessage }
             }
             onImported(records.size)
+        }
+    }
+
+    fun setIncludeDailyExpensesInDashboard(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setIncludeDailyExpensesInDashboard(enabled) }
+    }
+
+    fun setMonthlyDailyBudget(amount: Long?) {
+        viewModelScope.launch { preferencesRepository.setMonthlyDailyBudget(amount) }
+    }
+
+    /**
+     * 新增或編輯單筆日常支出：自動正規化金額、分類、付款方式與信用卡銀行歸戶（非信用卡一律清空銀行欄位）。
+     */
+    fun saveDailyExpense(
+        expense: DailyExpense,
+        isNew: Boolean,
+        onSaved: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val normalizedCategory = DailyExpenseCategory.normalizeForStorage(expense.category)
+            val safeDate = expense.expenseDate.takeIf { DailyExpenseEngine.parseLocalDate(it) != null }
+                ?: DailyExpenseEngine.todayIsoString()
+            val safeBank = if (expense.paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                expense.bankName.trim().take(60)
+            } else {
+                ""
+            }
+            val normalized = expense.copy(
+                id = expense.id.ifBlank { "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
+                title = expense.title.trim().take(120),
+                amount = expense.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+                category = normalizedCategory,
+                paymentMethod = expense.paymentMethod,
+                bankName = safeBank,
+                expenseDate = safeDate,
+                notes = expense.notes.trim().take(500),
+                createdAt = if (isNew) now else expense.createdAt,
+                updatedAt = now
+            )
+            if (DailyExpenseCategory.isCustom(normalizedCategory)) {
+                preferencesRepository.addCustomExpenseCategory(normalizedCategory)
+            }
+            val res = repository.upsertDailyExpense(currentUid, normalized, isNew = isNew)
+            res.onFailure {
+                CrashReporter.recordNonFatal("SaveDailyExpense", it)
+                _syncError.value = it.localizedMessage
+            }
+            onSaved()
+        }
+    }
+
+    fun deleteDailyExpense(expenseId: String) {
+        viewModelScope.launch {
+            val res = repository.deleteDailyExpense(currentUid, expenseId)
+            res.onFailure { _syncError.value = it.localizedMessage }
+        }
+    }
+
+    /**
+     * 新增或編輯每月固定日常開銷範本；若為新建立且啟用並已達當月入帳日，立即冪等帶入一筆本月日常支出。
+     */
+    fun saveRecurringExpenseTemplate(
+        template: RecurringExpenseTemplate,
+        isNew: Boolean,
+        onSaved: (autoLoggedCount: Int) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val normalizedCategory = DailyExpenseCategory.normalizeForStorage(template.category)
+            val safeStartDate = template.startDate.takeIf { DailyExpenseEngine.parseLocalDate(it) != null }
+                ?: DailyExpenseEngine.todayIsoString()
+            val safeBank = if (template.paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                template.bankName.trim().take(60)
+            } else {
+                ""
+            }
+            val normalized = template.copy(
+                id = template.id.ifBlank { "drec_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
+                title = template.title.trim().take(120),
+                amount = template.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+                category = normalizedCategory,
+                paymentMethod = template.paymentMethod,
+                bankName = safeBank,
+                dayOfMonth = template.dayOfMonth.coerceIn(1, 31),
+                startDate = safeStartDate,
+                active = template.active,
+                notes = template.notes.trim().take(500),
+                createdAt = if (isNew) now else template.createdAt,
+                updatedAt = now
+            )
+            if (DailyExpenseCategory.isCustom(normalizedCategory)) {
+                preferencesRepository.addCustomExpenseCategory(normalizedCategory)
+            }
+            val res = repository.upsertRecurringExpense(currentUid, normalized, isNew = isNew)
+            res.onFailure {
+                CrashReporter.recordNonFatal("SaveRecurringExpenseTemplate", it)
+                _syncError.value = it.localizedMessage
+            }
+            var autoLogged = 0
+            if (normalized.active) {
+                val plan = DailyExpenseEngine.planAutoMaterialization(
+                    templates = listOf(normalized),
+                    existingExpenses = uiState.value.dailyExpenses,
+                    targetMonth = YearMonth.now()
+                )
+                if (plan.newExpenses.isNotEmpty()) {
+                    repository.upsertDailyExpenses(currentUid, plan.newExpenses)
+                    autoLogged = plan.newExpenses.size
+                }
+                if (plan.updatedTemplates.isNotEmpty()) {
+                    repository.upsertRecurringExpenses(currentUid, plan.updatedTemplates)
+                }
+            }
+            onSaved(autoLogged)
+        }
+    }
+
+    fun toggleRecurringExpenseActive(template: RecurringExpenseTemplate, active: Boolean) {
+        saveRecurringExpenseTemplate(template.copy(active = active), isNew = false)
+    }
+
+    fun deleteRecurringExpenseTemplate(templateId: String) {
+        viewModelScope.launch {
+            val res = repository.deleteRecurringExpense(currentUid, templateId)
+            res.onFailure { _syncError.value = it.localizedMessage }
+        }
+    }
+
+    /**
+     * 手動觸發指定月份之固定開銷冪等補帶（可選擇是否忽略入帳日門檻立即帶入整月固定開銷）。
+     */
+    fun materializeRecurringExpensesForMonth(
+        targetMonth: YearMonth = YearMonth.now(),
+        ignoreDayCutoff: Boolean = true,
+        onCompleted: (Int) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val plan = DailyExpenseEngine.planAutoMaterialization(
+                templates = uiState.value.recurringExpenseTemplates,
+                existingExpenses = uiState.value.dailyExpenses,
+                targetMonth = targetMonth,
+                ignoreDayCutoff = ignoreDayCutoff
+            )
+            if (plan.newExpenses.isNotEmpty()) {
+                val res = repository.upsertDailyExpenses(currentUid, plan.newExpenses)
+                res.onFailure { _syncError.value = it.localizedMessage }
+            }
+            if (plan.updatedTemplates.isNotEmpty()) {
+                val res = repository.upsertRecurringExpenses(currentUid, plan.updatedTemplates)
+                res.onFailure { _syncError.value = it.localizedMessage }
+            }
+            onCompleted(plan.newExpenses.size)
+        }
+    }
+
+    fun addCustomExpenseCategory(rawName: String) {
+        val cleaned = rawName.trim().take(DailyExpenseCategory.MAX_CATEGORY_LENGTH)
+        if (!DailyExpenseCategory.isCustom(cleaned)) return
+        viewModelScope.launch {
+            preferencesRepository.addCustomExpenseCategory(cleaned)
+        }
+    }
+
+    /**
+     * 重新命名自訂日常支出分類，並原子性地連帶更新所有引用舊名稱的日常支出與固定開銷範本。
+     */
+    fun renameCustomExpenseCategory(oldName: String, newName: String) {
+        val cleanedOld = oldName.trim()
+        val cleanedNew = newName.trim().take(DailyExpenseCategory.MAX_CATEGORY_LENGTH)
+        if (cleanedOld.isEmpty() || !DailyExpenseCategory.isCustom(cleanedNew)) return
+        viewModelScope.launch {
+            preferencesRepository.renameCustomExpenseCategory(cleanedOld, cleanedNew)
+            val affectedExpenses = DailyExpenseEngine.expensesAffectedByCategoryRename(
+                expenses = uiState.value.dailyExpenses,
+                oldCategory = cleanedOld,
+                newCategory = cleanedNew
+            )
+            if (affectedExpenses.isNotEmpty()) {
+                val res = repository.upsertDailyExpenses(currentUid, affectedExpenses)
+                res.onFailure {
+                    CrashReporter.recordNonFatal("RenameCustomExpenseCategory", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+            val affectedTemplates = DailyExpenseEngine.templatesAffectedByCategoryRename(
+                templates = uiState.value.recurringExpenseTemplates,
+                oldCategory = cleanedOld,
+                newCategory = cleanedNew
+            )
+            if (affectedTemplates.isNotEmpty()) {
+                val res = repository.upsertRecurringExpenses(currentUid, affectedTemplates)
+                res.onFailure {
+                    CrashReporter.recordNonFatal("RenameCustomExpenseCategoryTemplates", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+        }
+    }
+
+    /**
+     * 刪除自訂日常支出分類，並安全將引用此分類的歷史紀錄與固定開銷歸類回預設「其他日常」。
+     */
+    fun removeCustomExpenseCategory(name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch {
+            preferencesRepository.removeCustomExpenseCategory(cleaned)
+            val affectedExpenses = DailyExpenseEngine.expensesAffectedByCategoryDelete(
+                expenses = uiState.value.dailyExpenses,
+                deletedCategory = cleaned
+            )
+            if (affectedExpenses.isNotEmpty()) {
+                val res = repository.upsertDailyExpenses(currentUid, affectedExpenses)
+                res.onFailure {
+                    CrashReporter.recordNonFatal("DeleteCustomExpenseCategory", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+            val affectedTemplates = DailyExpenseEngine.templatesAffectedByCategoryDelete(
+                templates = uiState.value.recurringExpenseTemplates,
+                deletedCategory = cleaned
+            )
+            if (affectedTemplates.isNotEmpty()) {
+                val res = repository.upsertRecurringExpenses(currentUid, affectedTemplates)
+                res.onFailure {
+                    CrashReporter.recordNonFatal("DeleteCustomExpenseCategoryTemplates", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+        }
+    }
+
+    fun importDailyExpensesAndRecurring(
+        expenses: List<DailyExpense>,
+        templates: List<RecurringExpenseTemplate>,
+        customCategories: List<String> = emptyList(),
+        monthlyDailyBudget: Long? = null,
+        onImported: (Int) -> Unit = {}
+    ) {
+        if (expenses.isEmpty() && templates.isEmpty() && customCategories.isEmpty() && monthlyDailyBudget == null) return
+        viewModelScope.launch {
+            val allCustomCats = buildList {
+                addAll(customCategories)
+                expenses.forEach { add(it.category) }
+                templates.forEach { add(it.category) }
+            }
+            if (allCustomCats.isNotEmpty()) {
+                preferencesRepository.mergeCustomExpenseCategories(allCustomCats)
+            }
+            if (monthlyDailyBudget != null && monthlyDailyBudget > 0L) {
+                preferencesRepository.setMonthlyDailyBudget(monthlyDailyBudget)
+            }
+            if (expenses.isNotEmpty()) {
+                val res = repository.upsertDailyExpenses(currentUid, expenses)
+                res.onFailure { _syncError.value = it.localizedMessage }
+            }
+            if (templates.isNotEmpty()) {
+                val res = repository.upsertRecurringExpenses(currentUid, templates)
+                res.onFailure { _syncError.value = it.localizedMessage }
+            }
+            onImported(expenses.size + templates.size)
         }
     }
 

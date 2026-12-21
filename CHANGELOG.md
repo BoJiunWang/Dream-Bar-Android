@@ -7,12 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 全面導入「一般日常記帳（日常小帳）」功能，並統一採用正向、輕快有趣的中英雙語鼓勵文案（`DailyExpenseModels`、`DailyExpenseEngine`、`DailyExpenseLedgerSection`、`DailyExpenseChartsCard`、`DailyExpenseModals`）：
+  - **無縫整合於帳本頁**：於「帳本」分頁頂部新增 `ExpressiveConnectedButtonGroup`（「圓夢分期」↔「日常小帳」），保留 5 格底部導覽列；切換至日常小帳時 FAB 自動改為一鍵「記一筆」入口。
+  - **多元付款方式與刷卡歸戶**：支援現金、信用卡、行動支付與轉帳／金融卡 4 種方式；僅信用卡且指定銀行者會自動歸戶該銀行當月帳單，非刷卡支出獨立統計不混入信用卡帳單。
+  - **9 大預設生活分類＋自訂分類**：內建美食充電、移動漫遊、日常補給、質感好物、快樂時光、健康能量、小窩帳單、升級充電、生活彩蛋（並保留舊別名於 `legacyAliases` 向下相容），支援最多 20 個自訂分類完整 CRUD（表單內行內 `+ 自訂`、更名連帶更新歷史明細與範本、刪除安全改歸類至生活彩蛋）。
+  - **月預算進度條與固定日常開銷自動帶入**：提供每月安心額度設定、健康（<80%）／提醒（80%–99%）／超支（≥100%）語意進度與剩餘日均自由零用金建議；支援每月固定日常開銷範本（如房租、串流訂閱）按「範本 ID + 年月」冪等自動帶入（自動處理 2/28、4/30 大小月收斂且絕不重複入帳）。
+  - **共用視覺圖表與總覽自由併入開關**：將甜甜圈圖與近 6 個月趨勢長條圖（含安心額度基準虛線）統一收斂至 `FinancialCharts` 共用 `ExpressiveDonutChartContent` 與 `ExpressiveMonthlyBarChart`，並將月份切換列改用 `ExpressiveSurfacePanel`；總覽頁與日常小帳提供「併入總覽」開關（預設關閉），開啟後僅計入本月總支出、多元收入結餘與信用卡銀行帳單，完全不影響夢想分期與圓夢進度。
+  - **離線優先同步、備份與 AI 小精靈整合**：完成 Room v7→v8 無損遷移（`daily_expenses`、`recurring_expenses`）、Firebase Firestore 雲端即時同步與零信任安全規則（`/users/{userId}/dailyExpenses/{expenseId}`、`/users/{userId}/recurringExpenses/{templateId}`）、JSON v6 完整備份還原（向下相容 v1–v5）、日常支出 UTF-8 BOM CSV 匯出，以及圓夢小精靈 AI 日常開銷上下文注入。
+- 桌面小工具（`DreamDashboardGlanceWidget`、`DreamWidgetConfigActivity`、`DreamWidgetDataProvider`、`DreamWidgetModels`）同步整合日常小帳：新增「顯示本月日常小帳」獨立開關、小工具日常花費與預算進度條（含即時預覽支援），以及 4×2／4×4 頂部一鍵「+記一筆」Deep Link（`QUICK_ADD_DAILY_EXPENSE`／`OPEN_DAILY_EXPENSES`）直達快速記帳彈窗；新增 `DailyExpenseEngineTest` 與 `DailyExpenseUiTest` 完整驗證。
+
 ### Changed
+- 更新 `AGENTS.md` 開發規範：新增「共用 M3 Expressive 元件複用鐵律與新增元件前必先討論確認必要性」及「正向有趣的文案風格（Copywriting Tone）」兩項準則，並同步納入標準開發 SOP。
+- 對齊日常小帳正向有趣中英文案與 `DailyExpenseCategory` 顯示名稱，補齊 `daily_tools_section_desc` 與 `daily_form_item_placeholder` 遺漏的 `%1$s` 格式佔位符，並將 3 處棄用的 `Icons.Filled.ReceiptLong` 統一為 `Icons.AutoMirrored.Filled.ReceiptLong`。
 - 更新 `AGENTS.md` 版控與收尾流程規範：明訂嚴禁本機直接合併或直推 `main`，改為一律從獨立 `git worktree` 分支推上遠端建立 GitHub PR，待 `Android Build & Test` CI 檢查通過後再由 PR 合併回 `main` 並清理 worktree。
 - 統一 App 中英文小精靈稱呼文案為「圓夢小精靈／Dream Sprite」（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`）：將 `sprite_fab_cd` 與 `sprite_thinking_hint` 由「城堡小精靈／Castle Sprite／castle Dream Sprite」調整為「圓夢小精靈／Dream Sprite」，並於 `ToolsSettingsGroupingAndCopyTest` 新增回歸驗證。
 - 調整小工具設定頁（`DreamWidgetConfigActivity`）分組排版與主題設定文案（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`）：將「納入『築巢進度』統計」移入「選擇要顯示的儀表板項目」卡片內，為「顯示頂部快速操作鈕／跟隨 App 主題設定」卡片補上「外觀與操作設定」群組標題，並將主題描述更新為即時同步深淺模式與系統動態配色；同步更新 `WidgetConfigAndPreviewUiTest`。
 
 ### Fixed
+- 修正桌面小工具設定頁（`DreamWidgetConfigActivity`）非同步讀取 DataStore 既有模板時，可能覆蓋使用者於載入期間已切換開關之競態（新增 `hasUserEditedConfig` 與 `applyUserConfig` 保護，消除 `DailyExpenseUiTest` 偶發失敗）。
 - 修正桌面小工具開啟「跟隨 App 主題設定」後，於 App 內切換「動態配色」或「深淺模式（跟隨系統／淺色／深色）」未能即時同步變色之問題（`DreamDashboardGlanceWidget`、`PreferencesRepository`、`DreamDashboardWidgetReceiver`、`MainActivity`）：將 `preferencesFlow`、`defaultWidgetConfigFlow` 與依 `REFRESH_REVISION` 驅動的帳本資料改於 Glance `provideContent` 組合內以 `collectAsState`／`produceState` 響應式訂閱，避免 Active `AppWidgetSession`（約 45 秒）期間 `widget.update()` 未重跑 `provideGlance` 而持續沿用舊偏好快照；同步新增應用層級 `DreamDashboardWidgetUpdater.launchUpdateAll()` 並於 `MainActivity` 套用深淺模式後零延遲立即觸發刷新，避免 `UiModeManager` 重建 Activity 時取消原有 `delay(250L)` 刷新協程；於 `DreamDashboardWidgetTest` 補上動態配色與深淺模式色盤解析及響應式偏好流驗證。
 
 ## [1.0.5.5] - 2026-12-16

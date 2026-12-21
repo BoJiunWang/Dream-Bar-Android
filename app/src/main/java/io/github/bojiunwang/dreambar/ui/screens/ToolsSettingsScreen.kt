@@ -34,9 +34,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
@@ -102,11 +105,13 @@ import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
@@ -183,7 +188,12 @@ fun ToolsSettingsScreen(
     onImportMortgages: (List<MortgageLoan>) -> Unit = {},
     onImportCharityDonations: (List<CharityDonation>) -> Unit = {},
     onImportIncomeRecords: (List<IncomeRecord>, List<String>) -> Unit = { _, _ -> },
+    onImportDailyExpenses: (List<DailyExpense>, List<RecurringExpenseTemplate>, List<String>, Long?) -> Unit = { _, _, _, _ -> },
     onToggleIncludeDonations: (Boolean) -> Unit = {},
+    onToggleIncludeDailyExpenses: (Boolean) -> Unit = {},
+    onOpenDailyBudgetDialog: () -> Unit = {},
+    onOpenRecurringExpensesDialog: () -> Unit = {},
+    onOpenCustomExpenseCategoriesDialog: () -> Unit = {},
     onOpenIncomeSheet: (IncomeSheetTab) -> Unit = {},
     onToggleIncludeBonusInBurden: (Boolean) -> Unit = {},
     onDreamSpriteToggle: (Boolean) -> Unit = {},
@@ -262,10 +272,25 @@ fun ToolsSettingsScreen(
                     if (payload.incomeRecords.isNotEmpty() || payload.customIncomeCategories.isNotEmpty()) {
                         onImportIncomeRecords(payload.incomeRecords, payload.customIncomeCategories)
                     }
+                    if (
+                        payload.dailyExpenses.isNotEmpty() ||
+                        payload.recurringExpenses.isNotEmpty() ||
+                        payload.customExpenseCategories.isNotEmpty() ||
+                        payload.monthlyDailyBudget != null
+                    ) {
+                        onImportDailyExpenses(
+                            payload.dailyExpenses,
+                            payload.recurringExpenses,
+                            payload.customExpenseCategories,
+                            payload.monthlyDailyBudget
+                        )
+                    }
                     val totalImported = payload.installments.size +
                         payload.mortgages.size +
                         payload.charityDonations.size +
-                        payload.incomeRecords.size
+                        payload.incomeRecords.size +
+                        payload.dailyExpenses.size +
+                        payload.recurringExpenses.size
                     if (totalImported > 0) {
                         onShowMessage(context.getString(R.string.import_success_msg, totalImported))
                     } else {
@@ -696,6 +721,85 @@ fun ToolsSettingsScreen(
                             checked = preferences.includeDonationsInDashboard,
                             onCheckedChange = onToggleIncludeDonations,
                             switchModifier = Modifier.testTag("tools_include_donations_switch")
+                        )
+                    }
+                }
+
+                // 1-5. 日常小帳與預算管理設定
+                item(key = "daily_expense_settings_card") {
+                    val budgetLabel = preferences.monthlyDailyBudget?.takeIf { it > 0L }?.let {
+                        "NT$${numFmt.format(it)}"
+                    } ?: stringResource(R.string.daily_budget_unset_short)
+                    ExpressiveCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.testTag("tools_daily_expense_card")
+                    ) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                            title = stringResource(R.string.daily_tools_section_title),
+                            subtitle = stringResource(R.string.daily_tools_section_desc, budgetLabel),
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ExpressiveButton(
+                                onClick = onOpenDailyBudgetDialog,
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tools_daily_budget_btn")
+                            ) {
+                                Icon(Icons.Default.Savings, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(stringResource(R.string.daily_budget_set_btn), maxLines = 1)
+                            }
+                            ExpressiveButton(
+                                onClick = onOpenRecurringExpensesDialog,
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tools_daily_recurring_btn")
+                            ) {
+                                Icon(Icons.Default.Autorenew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    stringResource(
+                                        R.string.daily_action_recurring_fmt,
+                                        uiState.currentMonthDailyExpensePortfolio.activeRecurringCount
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ExpressiveButton(
+                            onClick = onOpenCustomExpenseCategoriesDialog,
+                            variant = ExpressiveButtonVariant.OUTLINED,
+                            size = ExpressiveButtonSize.SMALL,
+                            hasStartIcon = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tools_daily_categories_btn")
+                        ) {
+                            Icon(Icons.Default.Category, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.daily_cat_manage_title), maxLines = 1)
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.daily_dashboard_toggle),
+                            subtitle = stringResource(R.string.daily_dashboard_toggle_desc),
+                            checked = preferences.includeDailyExpensesInDashboard,
+                            onCheckedChange = onToggleIncludeDailyExpenses,
+                            switchModifier = Modifier.testTag("tools_include_daily_switch")
                         )
                     }
                 }
@@ -1667,6 +1771,35 @@ fun ToolsSettingsScreen(
                                     )
                                 }
                             }
+                            if (uiState.dailyExpenses.isNotEmpty()) {
+                                ExpressiveButton(
+                                    onClick = {
+                                        val csv = ExportImportCodec.toDailyExpensesCsvUtf8(
+                                            expenses = uiState.dailyExpenses,
+                                            isEnglish = preferences.language == AppLanguage.EN
+                                        )
+                                        ShareCardRenderer.shareTextFile(
+                                            context = context,
+                                            fileName = "daily_expenses.csv",
+                                            mimeType = "text/csv",
+                                            content = csv
+                                        )
+                                    },
+                                    variant = ExpressiveButtonVariant.OUTLINED,
+                                    hasStartIcon = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("export_daily_csv_btn")
+                                ) {
+                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.daily_export_csv_full_btn),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -1697,7 +1830,11 @@ fun ToolsSettingsScreen(
                                             mortgages = uiState.mortgages,
                                             charityDonations = uiState.charityDonations,
                                             incomeRecords = uiState.incomeRecords,
-                                            customIncomeCategories = preferences.customIncomeCategories
+                                            customIncomeCategories = preferences.customIncomeCategories,
+                                            dailyExpenses = uiState.dailyExpenses,
+                                            recurringExpenses = uiState.recurringExpenseTemplates,
+                                            customExpenseCategories = preferences.customExpenseCategories,
+                                            monthlyDailyBudget = preferences.monthlyDailyBudget
                                         )
                                         ShareCardRenderer.shareTextFile(
                                             context = context,
@@ -1710,7 +1847,9 @@ fun ToolsSettingsScreen(
                                         uiState.bankSettings.isNotEmpty() ||
                                         uiState.mortgages.isNotEmpty() ||
                                         uiState.charityDonations.isNotEmpty() ||
-                                        uiState.incomeRecords.isNotEmpty(),
+                                        uiState.incomeRecords.isNotEmpty() ||
+                                        uiState.dailyExpenses.isNotEmpty() ||
+                                        uiState.recurringExpenseTemplates.isNotEmpty(),
                                     variant = ExpressiveButtonVariant.TONAL,
                                     hasStartIcon = true,
                                     modifier = Modifier

@@ -201,6 +201,65 @@ interface LedgerDao {
             upsertIncomeRecords(entities)
         }
     }
+
+    @Query("SELECT * FROM daily_expenses WHERE ownerScope = :ownerScope ORDER BY expenseDate DESC, updatedAt DESC")
+    fun observeDailyExpenses(ownerScope: String): Flow<List<DailyExpenseEntity>>
+
+    @Query("SELECT * FROM daily_expenses WHERE ownerScope = :ownerScope ORDER BY expenseDate DESC, updatedAt DESC")
+    suspend fun getDailyExpensesOnce(ownerScope: String): List<DailyExpenseEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyExpense(entity: DailyExpenseEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyExpenses(entities: List<DailyExpenseEntity>)
+
+    @Query("DELETE FROM daily_expenses WHERE id = :id AND ownerScope = :ownerScope")
+    suspend fun deleteDailyExpense(id: String, ownerScope: String)
+
+    @Query("DELETE FROM daily_expenses WHERE ownerScope = :ownerScope")
+    suspend fun deleteAllDailyExpensesForScope(ownerScope: String)
+
+    @Transaction
+    suspend fun replaceDailyExpensesForScope(
+        ownerScope: String,
+        entities: List<DailyExpenseEntity>
+    ) {
+        deleteAllDailyExpensesForScope(ownerScope)
+        if (entities.isNotEmpty()) {
+            upsertDailyExpenses(entities)
+        }
+    }
+
+    @Query("SELECT * FROM recurring_expenses WHERE ownerScope = :ownerScope ORDER BY active DESC, dayOfMonth ASC, updatedAt DESC")
+    fun observeRecurringExpenses(ownerScope: String): Flow<List<RecurringExpenseEntity>>
+
+    @Query("SELECT * FROM recurring_expenses WHERE ownerScope = :ownerScope ORDER BY active DESC, dayOfMonth ASC, updatedAt DESC")
+    suspend fun getRecurringExpensesOnce(ownerScope: String): List<RecurringExpenseEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRecurringExpense(entity: RecurringExpenseEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRecurringExpenses(entities: List<RecurringExpenseEntity>)
+
+    @Query("DELETE FROM recurring_expenses WHERE id = :id AND ownerScope = :ownerScope")
+    suspend fun deleteRecurringExpense(id: String, ownerScope: String)
+
+    @Query("DELETE FROM recurring_expenses WHERE ownerScope = :ownerScope")
+    suspend fun deleteAllRecurringExpensesForScope(ownerScope: String)
+
+    @Transaction
+    suspend fun replaceRecurringExpensesForScope(
+        ownerScope: String,
+        entities: List<RecurringExpenseEntity>
+    ) {
+        deleteAllRecurringExpensesForScope(ownerScope)
+        if (entities.isNotEmpty()) {
+            upsertRecurringExpenses(entities)
+        }
+    }
 }
+
 
 

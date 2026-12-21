@@ -584,6 +584,30 @@ object SpriteLedgerContextBuilder {
             }
         }
 
+        // 5.5 一般日常記帳本月摘要（現金／行動支付／轉帳／一次付清信用卡）
+        val dp = snapshot.dailyExpensePortfolio
+        if (dp.monthExpenseCount > 0 || dp.hasBudget) {
+            val budgetPart = if (dp.hasBudget) {
+                val pct = (dp.budgetUsageRatio * 100f).roundToInt()
+                "budget=NT$${fmt.format(dp.monthlyBudget!!)} (used=${pct}%, status=${dp.budgetStatus.name})"
+            } else {
+                "budget=unset"
+            }
+            val topDailyCats = dp.categoryBreakdown.take(3).joinToString(", ") { row ->
+                val label = io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory.displayLabel(
+                    row.category,
+                    isEnglish = isEn
+                )
+                "$label=NT$${fmt.format(row.totalAmount)}(${(row.ratio * 100f).roundToInt()}%)"
+            }
+            sb.appendLine(
+                "Daily Living Expenses (Non-installment daily spend — do NOT classify as installment debt): " +
+                    "currentMonthTotal=NT$${fmt.format(dp.monthTotal)} (${dp.monthExpenseCount} items, nonCreditCard=NT$${fmt.format(dp.nonCreditCardTotal)}), " +
+                    "$budgetPart, activeRecurringTemplates=${dp.activeRecurringCount}" +
+                    (if (topDailyCats.isNotEmpty()) ", topCategories=[$topDailyCats]" else "")
+            )
+        }
+
         // 6. 月收入（含多元固定收入、本月／年度不定期獎金）與負擔比
         val ip = snapshot.incomePortfolio
         val income = snapshot.effectiveMonthlyIncomeForBurden

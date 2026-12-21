@@ -53,6 +53,7 @@ class FirebaseStartupGuardTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        com.google.firebase.FirebaseApp.getApps(context).toList().forEach { it.delete() }
     }
 
     /**

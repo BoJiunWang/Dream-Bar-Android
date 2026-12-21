@@ -24,9 +24,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AiInteractionLogEntity::class,
         AiCoachProfileEntity::class,
         CharityDonationEntity::class,
-        IncomeRecordEntity::class
+        IncomeRecordEntity::class,
+        DailyExpenseEntity::class,
+        RecurringExpenseEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -188,6 +190,52 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `daily_expenses` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `amount` INTEGER NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `paymentMethod` TEXT NOT NULL,
+                        `bankName` TEXT NOT NULL,
+                        `expenseDate` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `recurringTemplateId` TEXT,
+                        `generatedCycle` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `ownerScope` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recurring_expenses` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `amount` INTEGER NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `paymentMethod` TEXT NOT NULL,
+                        `bankName` TEXT NOT NULL,
+                        `dayOfMonth` INTEGER NOT NULL,
+                        `startDate` TEXT NOT NULL,
+                        `active` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `lastGeneratedCycle` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `ownerScope` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: LedgerDatabase? = null
 
@@ -204,7 +252,8 @@ abstract class LedgerDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     .build()
                     .also { INSTANCE = it }

@@ -68,10 +68,14 @@ import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
+import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LedgerSortOption
 import io.github.bojiunwang.dreambar.domain.model.LedgerStatusFilter
+import io.github.bojiunwang.dreambar.domain.model.LedgerSubTab
+import java.time.YearMonth
 import io.github.bojiunwang.dreambar.ui.components.CompatCapturedAnimatedVisibility
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
@@ -115,6 +119,19 @@ fun LedgerScreen(
     onEditItem: (InstallmentItem) -> Unit,
     onShareItemCard: (InstallmentItem) -> Unit,
     onDeleteItem: (String) -> Unit,
+    onSubTabChange: (LedgerSubTab) -> Unit = {},
+    onSelectExpenseMonth: (YearMonth) -> Unit = {},
+    onDailySearchChange: (String) -> Unit = {},
+    onDailyCategoryFilterChange: (String?) -> Unit = {},
+    onDailyPaymentFilterChange: (DailyPaymentMethod?) -> Unit = {},
+    onToggleIncludeDailyInDashboard: (Boolean) -> Unit = {},
+    onOpenAddDailyExpense: () -> Unit = {},
+    onEditDailyExpense: (DailyExpense) -> Unit = {},
+    onDeleteDailyExpense: (String) -> Unit = {},
+    onOpenDailyBudgetDialog: () -> Unit = {},
+    onOpenRecurringExpensesDialog: () -> Unit = {},
+    onOpenCustomExpenseCategoriesDialog: () -> Unit = {},
+    onExportDailyCsv: () -> Unit = {},
     highlightedItemId: String? = null,
     onHighlightConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -138,18 +155,65 @@ fun LedgerScreen(
         listOf<String?>(null) + uiState.availableBanks
     }
 
-    Box(
+    Column(
         modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        LazyColumn(
-            state = listState,
+        // 頂部子分頁切換：圓夢分期 vs 日常小帳（保留底部 5 分頁零擁擠）
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 840.dp),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 64.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxWidth()
+                .widthIn(max = 840.dp)
+                .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 8.dp)
         ) {
+            ExpressiveConnectedButtonGroup(
+                items = LedgerSubTab.entries,
+                selectedItem = uiState.filters.ledgerSubTab,
+                onItemSelected = onSubTabChange,
+                labelProvider = { tab ->
+                    when (tab) {
+                        LedgerSubTab.INSTALLMENTS -> stringResource(R.string.ledger_subtab_installments)
+                        LedgerSubTab.DAILY_EXPENSES -> stringResource(R.string.ledger_subtab_daily_expenses)
+                    }
+                },
+                tagProvider = { tab -> "ledger_subtab_${tab.name.lowercase()}" },
+                equalWeights = true
+            )
+        }
+
+        if (uiState.filters.ledgerSubTab == LedgerSubTab.DAILY_EXPENSES) {
+            DailyExpenseLedgerSection(
+                uiState = uiState,
+                isEnglish = isEnglish,
+                onSelectMonth = onSelectExpenseMonth,
+                onSearchChange = onDailySearchChange,
+                onCategoryFilterChange = onDailyCategoryFilterChange,
+                onPaymentFilterChange = onDailyPaymentFilterChange,
+                onToggleIncludeInDashboard = onToggleIncludeDailyInDashboard,
+                onOpenAddExpense = onOpenAddDailyExpense,
+                onEditExpense = onEditDailyExpense,
+                onDeleteExpense = onDeleteDailyExpense,
+                onOpenBudgetDialog = onOpenDailyBudgetDialog,
+                onOpenRecurringDialog = onOpenRecurringExpensesDialog,
+                onOpenCustomCategoriesDialog = onOpenCustomExpenseCategoriesDialog,
+                onExportDailyCsv = onExportDailyCsv,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 840.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 64.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
             // 獨立頁面操作列（排序選單；無分期項目時自動收合不留空白，銀行設定統一收納於工具箱）
             item(key = "ledger_header") {
                 val sortArrowRotation by animateFloatAsState(
@@ -389,6 +453,8 @@ fun LedgerScreen(
                 }
             }
 
+        }
+            }
         }
     }
 }

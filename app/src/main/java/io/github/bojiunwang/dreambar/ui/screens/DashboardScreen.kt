@@ -27,9 +27,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
@@ -59,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
+import io.github.bojiunwang.dreambar.domain.model.DailyBudgetStatus
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
@@ -108,7 +111,10 @@ fun DashboardScreen(
     onTimelineRangeChange: (TimelineRange) -> Unit,
     onToggleIncludeMortgages: (Boolean) -> Unit = {},
     onToggleIncludeDonations: (Boolean) -> Unit = {},
+    onToggleIncludeDailyExpenses: (Boolean) -> Unit = {},
     onOpenCharityTab: () -> Unit = {},
+    onOpenDailyExpensesTab: () -> Unit = {},
+    onQuickAddDailyExpense: () -> Unit = {},
     onOpenIncomeSheet: (IncomeSheetTab) -> Unit = {},
     onToggleIncludeBonusInBurden: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -628,6 +634,112 @@ fun DashboardScreen(
                             checked = uiState.includeDonationsInDashboard,
                             onCheckedChange = onToggleIncludeDonations,
                             switchModifier = Modifier.testTag("dashboard_include_donations_switch")
+                        )
+                    }
+                }
+            }
+
+            // 3.6 日常小帳獨立摘要卡（不影響剩餘欠款與清償進度，並提供是否併入總覽本月支出與刷卡銀行帳單之獨立開關）
+            item(key = "daily_summary_card") {
+                val dpSummary = uiState.currentMonthDailyExpensePortfolio
+                val budgetContainer = when (dpSummary.budgetStatus) {
+                    DailyBudgetStatus.EXCEEDED -> MaterialTheme.colorScheme.errorContainer
+                    DailyBudgetStatus.WARNING -> MaterialTheme.semanticColors.almostDoneContainer
+                    DailyBudgetStatus.HEALTHY -> MaterialTheme.semanticColors.paidOffContainer
+                    DailyBudgetStatus.UNSET -> MaterialTheme.colorScheme.secondaryContainer
+                }
+                val budgetContent = when (dpSummary.budgetStatus) {
+                    DailyBudgetStatus.EXCEEDED -> MaterialTheme.colorScheme.onErrorContainer
+                    DailyBudgetStatus.WARNING -> MaterialTheme.semanticColors.onAlmostDoneContainer
+                    DailyBudgetStatus.HEALTHY -> MaterialTheme.semanticColors.onPaidOffContainer
+                    DailyBudgetStatus.UNSET -> MaterialTheme.colorScheme.onSecondaryContainer
+                }
+
+                ExpressiveCard(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.testTag("dashboard_daily_card")
+                ) {
+                    ExpressiveSectionHeader(
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                        title = stringResource(R.string.daily_dashboard_card_title),
+                        subtitle = if (dpSummary.monthExpenseCount == 0) {
+                            stringResource(R.string.daily_dashboard_empty_hint)
+                        } else {
+                            stringResource(
+                                R.string.daily_dashboard_active_summary,
+                                dpSummary.monthExpenseCount,
+                                "NT$${numFmt.format(dpSummary.monthTotal)}"
+                            )
+                        },
+                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        trailing = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ExpressiveButton(
+                                    onClick = onQuickAddDailyExpense,
+                                    variant = ExpressiveButtonVariant.FILLED,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    hasStartIcon = true,
+                                    modifier = Modifier.testTag("dashboard_quick_add_daily_btn")
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Text(stringResource(R.string.daily_dashboard_quick_log_btn), maxLines = 1)
+                                }
+                                ExpressiveButton(
+                                    onClick = onOpenDailyExpensesTab,
+                                    variant = ExpressiveButtonVariant.TONAL,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    modifier = Modifier.testTag("dashboard_open_daily_btn")
+                                ) {
+                                    Text(stringResource(R.string.daily_dashboard_open_tab), maxLines = 1)
+                                }
+                            }
+                        }
+                    )
+
+                    if (dpSummary.monthExpenseCount > 0 || dpSummary.monthlyBudget != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ExpressiveBadge(
+                                text = stringResource(
+                                    R.string.daily_dashboard_this_month_badge,
+                                    "NT$${numFmt.format(dpSummary.monthTotal)}"
+                                ),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                textStyle = MaterialTheme.typography.labelMedium.tabular(),
+                                horizontalPadding = 10.dp,
+                                verticalPadding = 6.dp
+                            )
+                            dpSummary.monthlyBudget?.let { limit ->
+                                val pct = (dpSummary.budgetUsageRatio * 100f).roundToInt()
+                                ExpressiveBadge(
+                                    text = stringResource(
+                                        R.string.daily_dashboard_budget_badge,
+                                        pct,
+                                        "NT$${numFmt.format(limit)}"
+                                    ),
+                                    containerColor = budgetContainer,
+                                    contentColor = budgetContent,
+                                    textStyle = MaterialTheme.typography.labelMedium.tabular(),
+                                    horizontalPadding = 10.dp,
+                                    verticalPadding = 6.dp
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.daily_dashboard_toggle),
+                            subtitle = stringResource(R.string.daily_dashboard_toggle_desc),
+                            checked = uiState.includeDailyExpensesInDashboard,
+                            onCheckedChange = onToggleIncludeDailyExpenses,
+                            switchModifier = Modifier.testTag("dashboard_include_daily_switch")
                         )
                     }
                 }

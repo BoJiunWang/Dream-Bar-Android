@@ -6,6 +6,9 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
 import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
 import io.github.bojiunwang.dreambar.domain.model.IncomeKind
 import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
@@ -13,6 +16,7 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,7 +43,11 @@ data class LedgerBackupPayload(
     val mortgages: List<MortgageLoan> = emptyList(),
     val charityDonations: List<CharityDonation> = emptyList(),
     val incomeRecords: List<IncomeRecord> = emptyList(),
-    val customIncomeCategories: List<String> = emptyList()
+    val customIncomeCategories: List<String> = emptyList(),
+    val dailyExpenses: List<DailyExpense> = emptyList(),
+    val recurringExpenses: List<RecurringExpenseTemplate> = emptyList(),
+    val customExpenseCategories: List<String> = emptyList(),
+    val monthlyDailyBudget: Long? = null
 )
 
 object ExportImportCodec {
@@ -122,7 +130,51 @@ object ExportImportCodec {
     }
 
     /**
-     * 匯出完整 JSON 備份（v5：含分期紀錄、築巢房貸、愛心捐款、多元收入來源、自訂收入類別與銀行設定）。
+     * 產生帶 UTF-8 BOM 的一般日常支出 CSV 內容，確保 Excel 與 Google Sheets 開啟繁體中文不亂碼。
+     */
+    fun toDailyExpensesCsvUtf8(
+        expenses: List<DailyExpense>,
+        isEnglish: Boolean = false
+    ): String {
+        val sb = StringBuilder("\uFEFF")
+        if (isEnglish) {
+            sb.appendLine("Date,Title,Category,Amount,Payment Method,Bank,Source,Notes")
+        } else {
+            sb.appendLine("消費日期,品項名稱,生活分類,金額,付款方式,信用卡銀行,來源,備註")
+        }
+        val sorted = expenses.sortedWith(
+            compareByDescending<DailyExpense> { it.expenseDate }
+                .thenByDescending { it.updatedAt }
+        )
+        for (expense in sorted) {
+            val methodLabel = when (expense.paymentMethod) {
+                DailyPaymentMethod.CASH -> if (isEnglish) "Cash" else "現金"
+                DailyPaymentMethod.CREDIT_CARD -> if (isEnglish) "Credit Card" else "信用卡"
+                DailyPaymentMethod.MOBILE_PAY -> if (isEnglish) "Mobile Pay" else "行動支付"
+                DailyPaymentMethod.BANK_TRANSFER -> if (isEnglish) "Bank Transfer" else "轉帳／金融卡"
+            }
+            val sourceLabel = if (expense.isFromRecurringTemplate) {
+                if (isEnglish) "Auto Recurring" else "固定開銷自動帶入"
+            } else {
+                if (isEnglish) "Manual" else "手動記帳"
+            }
+            val cols = listOf(
+                escapeCsv(expense.expenseDate),
+                escapeCsv(expense.title),
+                escapeCsv(DailyExpenseCategory.displayLabel(expense.category, isEnglish = isEnglish)),
+                expense.amount.toString(),
+                escapeCsv(methodLabel),
+                escapeCsv(if (expense.paymentMethod == DailyPaymentMethod.CREDIT_CARD) expense.bankName else ""),
+                escapeCsv(sourceLabel),
+                escapeCsv(expense.notes)
+            )
+            sb.appendLine(cols.joinToString(","))
+        }
+        return sb.toString()
+    }
+
+    /**
+     * 匯出完整 JSON 備份（v6：含分期、築巢房貸、愛心捐款、多元收入、一般日常支出、固定開銷範本、自訂分類與月預算）。
      */
     fun toJsonBackup(
         items: List<InstallmentItem>,
@@ -130,10 +182,14 @@ object ExportImportCodec {
         mortgages: List<MortgageLoan> = emptyList(),
         charityDonations: List<CharityDonation> = emptyList(),
         incomeRecords: List<IncomeRecord> = emptyList(),
-        customIncomeCategories: List<String> = emptyList()
+        customIncomeCategories: List<String> = emptyList(),
+        dailyExpenses: List<DailyExpense> = emptyList(),
+        recurringExpenses: List<RecurringExpenseTemplate> = emptyList(),
+        customExpenseCategories: List<String> = emptyList(),
+        monthlyDailyBudget: Long? = null
     ): String {
         val root = JSONObject()
-        root.put("version", 5)
+        root.put("version", 6)
         root.put("exportedAt", LocalDateTime.now().format(ISO_DATETIME_FMT))
 
         val instArray = JSONArray()
@@ -261,11 +317,66 @@ object ExportImportCodec {
             .forEach { customIncomeCatArray.put(it) }
         root.put("customIncomeCategories", customIncomeCatArray)
 
+        val dailyExpenseArray = JSONArray()
+        dailyExpenses.forEach { exp ->
+            dailyExpenseArray.put(
+                JSONObject().apply {
+                    put("id", exp.id)
+                    put("title", exp.title)
+                    put("amount", exp.amount)
+                    put("category", DailyExpenseCategory.normalizeForStorage(exp.category))
+                    put("paymentMethod", exp.paymentMethod.name)
+                    put("bankName", if (exp.paymentMethod == DailyPaymentMethod.CREDIT_CARD) exp.bankName else "")
+                    put("expenseDate", exp.expenseDate)
+                    put("notes", exp.notes)
+                    if (!exp.recurringTemplateId.isNullOrBlank()) {
+                        put("recurringTemplateId", exp.recurringTemplateId)
+                    }
+                    if (!exp.generatedCycle.isNullOrBlank()) {
+                        put("generatedCycle", exp.generatedCycle)
+                    }
+                }
+            )
+        }
+        root.put("dailyExpenses", dailyExpenseArray)
+
+        val recurringExpenseArray = JSONArray()
+        recurringExpenses.forEach { tmpl ->
+            recurringExpenseArray.put(
+                JSONObject().apply {
+                    put("id", tmpl.id)
+                    put("title", tmpl.title)
+                    put("amount", tmpl.amount)
+                    put("category", DailyExpenseCategory.normalizeForStorage(tmpl.category))
+                    put("paymentMethod", tmpl.paymentMethod.name)
+                    put("bankName", if (tmpl.paymentMethod == DailyPaymentMethod.CREDIT_CARD) tmpl.bankName else "")
+                    put("dayOfMonth", tmpl.dayOfMonth)
+                    put("startDate", tmpl.startDate)
+                    put("active", tmpl.active)
+                    put("notes", tmpl.notes)
+                    if (!tmpl.lastGeneratedCycle.isNullOrBlank()) {
+                        put("lastGeneratedCycle", tmpl.lastGeneratedCycle)
+                    }
+                }
+            )
+        }
+        root.put("recurringExpenses", recurringExpenseArray)
+
+        val customExpenseCatArray = JSONArray()
+        customExpenseCategories
+            .map { it.trim().take(DailyExpenseCategory.MAX_CATEGORY_LENGTH) }
+            .filter { it.isNotEmpty() && DailyExpenseCategory.isCustom(it) }
+            .distinctBy { it.lowercase() }
+            .forEach { customExpenseCatArray.put(it) }
+        root.put("customExpenseCategories", customExpenseCatArray)
+
+        monthlyDailyBudget?.takeIf { it > 0L }?.let { root.put("monthlyDailyBudget", it) }
+
         return root.toString(2)
     }
 
     /**
-     * 還原 JSON 備份（向下相容 v1~v4 備份與純陣列格式）。
+     * 還原 JSON 備份（向下相容 v1~v5 備份與純陣列格式）。
      */
     fun parseJsonBackup(rawJson: String): Result<LedgerBackupPayload> = runCatching {
         val trimmed = rawJson.trim()
@@ -278,6 +389,10 @@ object ExportImportCodec {
         val charityDonations = mutableListOf<CharityDonation>()
         val incomeRecords = mutableListOf<IncomeRecord>()
         val customIncomeCategories = mutableListOf<String>()
+        val dailyExpenses = mutableListOf<DailyExpense>()
+        val recurringExpenses = mutableListOf<RecurringExpenseTemplate>()
+        val customExpenseCategories = mutableListOf<String>()
+        var monthlyDailyBudget: Long? = null
 
         fun parseInstallmentArray(arr: JSONArray) {
             for (i in 0 until arr.length()) {
@@ -508,6 +623,92 @@ object ExportImportCodec {
                     }
                 }
             }
+            root.optJSONArray("dailyExpenses")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val amount = obj.optLong("amount", 0L)
+                    if (amount <= 0L) continue
+                    val normalizedCategory = DailyExpenseCategory.normalizeForStorage(
+                        obj.optString("category", DailyExpenseCategory.OTHER.name)
+                    )
+                    val title = obj.optString("title", "").trim().take(120)
+                        .ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) }
+                    val paymentMethod = DailyPaymentMethod.entries.firstOrNull {
+                        it.name == obj.optString("paymentMethod", DailyPaymentMethod.CASH.name)
+                    } ?: DailyPaymentMethod.CASH
+                    val id = obj.optString("id", "").takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) }
+                        ?: "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                    dailyExpenses.add(
+                        DailyExpense(
+                            id = id,
+                            title = title,
+                            amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+                            category = normalizedCategory,
+                            paymentMethod = paymentMethod,
+                            bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                                obj.optString("bankName", "").trim().take(60)
+                            } else {
+                                ""
+                            },
+                            expenseDate = obj.optString("expenseDate", todayStr).ifBlank { todayStr }.take(20),
+                            notes = obj.optString("notes", "").take(500),
+                            recurringTemplateId = obj.optString("recurringTemplateId", "").trim().take(128).ifEmpty { null },
+                            generatedCycle = obj.optString("generatedCycle", "").trim().take(20).ifEmpty { null },
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                }
+            }
+            root.optJSONArray("recurringExpenses")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val amount = obj.optLong("amount", 0L)
+                    if (amount <= 0L) continue
+                    val normalizedCategory = DailyExpenseCategory.normalizeForStorage(
+                        obj.optString("category", DailyExpenseCategory.HOUSING_BILLS.name)
+                    )
+                    val title = obj.optString("title", "").trim().take(120)
+                        .ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) }
+                    val paymentMethod = DailyPaymentMethod.entries.firstOrNull {
+                        it.name == obj.optString("paymentMethod", DailyPaymentMethod.BANK_TRANSFER.name)
+                    } ?: DailyPaymentMethod.BANK_TRANSFER
+                    val id = obj.optString("id", "").takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) }
+                        ?: "rexp_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                    recurringExpenses.add(
+                        RecurringExpenseTemplate(
+                            id = id,
+                            title = title,
+                            amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+                            category = normalizedCategory,
+                            paymentMethod = paymentMethod,
+                            bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                                obj.optString("bankName", "").trim().take(60)
+                            } else {
+                                ""
+                            },
+                            dayOfMonth = obj.optInt("dayOfMonth", 1).coerceIn(1, 31),
+                            startDate = obj.optString("startDate", todayStr).ifBlank { todayStr }.take(20),
+                            active = obj.optBoolean("active", true),
+                            notes = obj.optString("notes", "").take(500),
+                            lastGeneratedCycle = obj.optString("lastGeneratedCycle", "").trim().take(20).ifEmpty { null },
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                }
+            }
+            root.optJSONArray("customExpenseCategories")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val cat = arr.optString(i, "").trim().take(DailyExpenseCategory.MAX_CATEGORY_LENGTH)
+                    if (cat.isNotEmpty() && DailyExpenseCategory.isCustom(cat)) {
+                        customExpenseCategories.add(cat)
+                    }
+                }
+            }
+            if (root.has("monthlyDailyBudget") && !root.isNull("monthlyDailyBudget")) {
+                monthlyDailyBudget = root.optLong("monthlyDailyBudget", 0L).takeIf { it > 0L }
+            }
         }
 
         LedgerBackupPayload(
@@ -516,7 +717,11 @@ object ExportImportCodec {
             mortgages = mortgages,
             charityDonations = charityDonations,
             incomeRecords = incomeRecords,
-            customIncomeCategories = customIncomeCategories.distinctBy { it.lowercase() }
+            customIncomeCategories = customIncomeCategories.distinctBy { it.lowercase() },
+            dailyExpenses = dailyExpenses,
+            recurringExpenses = recurringExpenses,
+            customExpenseCategories = customExpenseCategories.distinctBy { it.lowercase() },
+            monthlyDailyBudget = monthlyDailyBudget
         )
     }
 

@@ -1,0 +1,245 @@
+package io.github.bojiunwang.dreambar
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
+import io.github.bojiunwang.dreambar.domain.model.AppPreferences
+import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.LedgerSubTab
+import io.github.bojiunwang.dreambar.domain.model.ThemeMode
+import io.github.bojiunwang.dreambar.ui.components.DailyExpenseFormDialog
+import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
+import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerFilterState
+import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
+import io.github.bojiunwang.dreambar.widget.DreamWidgetConfigScreen
+import io.github.bojiunwang.dreambar.widget.DreamWidgetDisplayConfig
+import io.github.bojiunwang.dreambar.widget.DreamWidgetLivePreviewCard
+import io.github.bojiunwang.dreambar.widget.DreamWidgetSnapshot
+import io.github.bojiunwang.dreambar.widget.WidgetPreviewSize
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.YearMonth
+
+/**
+ * 檔案層級：Test / 一般日常記帳（日常小帳）與桌面小工具整合 Compose UI 測試
+ * 套用模式：Robolectric + Jetpack Compose UI Test（無須模擬器即可驗證完整互動流程）
+ *
+ * 為什麼這樣設計（Why）：
+ * 1. 驗證帳本頁頂部雙模式切換（`ledger_subtab_installments` ↔ `ledger_subtab_daily_expenses`）順暢顯示日常預算卡片與明細。
+ * 2. 驗證記帳表單在選擇「現金」時不顯示刷卡銀行欄、切換「信用卡」後立即展開銀行歸戶輸入欄，並支援行內新增自訂分類。
+ * 3. 驗證小工具設定頁新增的「日常小帳」開關（`widget_toggle_daily_expenses`）與即時預覽條（`widget_preview_daily_strip`）正確渲染。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "zh-rTW")
+class DailyExpenseUiTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun ledgerScreen_switchesToDailyExpensesSubTabAndShowsBudgetHeroCard() {
+        val month = YearMonth.of(2026, 5)
+        val expenses = listOf(
+            DailyExpense(
+                id = "d1",
+                title = "早午餐鬆餅",
+                amount = 320L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.CASH,
+                expenseDate = "2026-05-12"
+            )
+        )
+        val dailySummary = DailyExpenseEngine.summarize(
+            allExpenses = expenses,
+            templates = emptyList(),
+            selectedMonth = month,
+            monthlyBudget = 12_000L,
+            referenceDate = LocalDate.of(2026, 5, 15)
+        )
+
+        composeRule.setContent {
+            var currentSubTab by remember { mutableStateOf(LedgerSubTab.INSTALLMENTS) }
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                LedgerScreen(
+                    uiState = LedgerUiState(
+                        dailyExpenses = expenses,
+                        dailyExpensePortfolio = dailySummary,
+                        currentMonthDailyExpensePortfolio = dailySummary,
+                        monthlyDailyBudget = 12_000L,
+                        filters = LedgerFilterState(
+                            ledgerSubTab = currentSubTab,
+                            selectedExpenseMonth = month
+                        )
+                    ),
+                    isEnglish = false,
+                    onSearchChange = {},
+                    onBankFilterChange = {},
+                    onStatusFilterChange = {},
+                    onSortChange = {},
+                    onAdjustPeriod = { _, _ -> },
+                    onEditItem = {},
+                    onShareItemCard = {},
+                    onDeleteItem = {},
+                    onSubTabChange = { currentSubTab = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("ledger_subtab_installments").assertIsDisplayed()
+        composeRule.onNodeWithTag("ledger_subtab_daily_expenses")
+            .assertIsDisplayed()
+            .performClick()
+
+        composeRule.onNodeWithTag("daily_hero_budget_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("daily_expense_list")
+            .performScrollToNode(hasText("早午餐鬆餅"))
+        composeRule.onNodeWithText("早午餐鬆餅").assertIsDisplayed()
+    }
+
+    @Test
+    fun dailyExpenseForm_showsBankInputOnlyForCreditCardAndSupportsInlineCustomCategory() {
+        val addedCategories = mutableListOf<String>()
+        var savedExpense: DailyExpense? = null
+
+        composeRule.setContent {
+            var customCategories by remember { mutableStateOf(emptyList<String>()) }
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                DailyExpenseFormDialog(
+                    initialExpense = null,
+                    existingBanks = listOf("國泰世華"),
+                    bankSettings = listOf(
+                        BankSetting(
+                            id = "b1",
+                            bankName = "玉山銀行",
+                            statementClosingDay = 15,
+                            paymentDueDay = 28
+                        )
+                    ),
+                    customCategories = customCategories,
+                    isEnglish = false,
+                    onDismiss = {},
+                    onAddCustomCategory = { cat ->
+                        addedCategories += cat
+                        customCategories = customCategories + cat
+                    },
+                    onSave = { expense, _ -> savedExpense = expense }
+                )
+            }
+        }
+
+        // 預設為現金，刷卡銀行欄位不應存在
+        composeRule.onNodeWithTag("daily_form_bank_input").assertDoesNotExist()
+
+        // 輸入金額並新增行內自訂分類
+        composeRule.onNodeWithTag("daily_form_amount_input").performTextInput("480")
+        composeRule.onNodeWithTag("daily_cat_inline_add_btn").performScrollTo().performClick()
+        composeRule.onNodeWithTag("daily_cat_inline_input").performScrollTo().performTextInput("毛孩點心")
+        composeRule.onNodeWithTag("daily_cat_inline_confirm_btn").performScrollTo().performClick()
+        assertEquals(listOf("毛孩點心"), addedCategories)
+
+        // 切換為信用卡，立即顯示刷卡銀行輸入欄與快速銀行晶片
+        composeRule.onNodeWithTag("daily_payment_credit_card").performScrollTo().performClick()
+        composeRule.onNodeWithTag("daily_bank_chip_玉山銀行").performScrollTo().performClick()
+        composeRule.onNodeWithTag("daily_form_bank_input").performScrollTo().assertIsDisplayed()
+
+        // 儲存並驗證帶出的模型欄位
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("daily_form_save_btn").performClick()
+        composeRule.waitForIdle()
+        assertTrue(savedExpense != null)
+        assertEquals(480L, savedExpense?.amount)
+        assertEquals("毛孩點心", savedExpense?.category)
+        assertEquals(DailyPaymentMethod.CREDIT_CARD, savedExpense?.paymentMethod)
+        assertEquals("玉山銀行", savedExpense?.bankName)
+    }
+
+    @Test
+    fun widgetConfigAndLivePreview_togglesAndDisplaysDailyExpensesStrip() {
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                DreamWidgetConfigScreen(
+                    appWidgetId = -1,
+                    isTemplateMode = true,
+                    appPreferences = AppPreferences(
+                        themeMode = ThemeMode.LIGHT,
+                        dynamicColorEnabled = false
+                    ),
+                    onBack = {},
+                    onSavedWidget = {}
+                )
+            }
+        }
+
+        composeRule.onNode(hasScrollAction()).performScrollToKey("content_toggles")
+        val dailyToggle = composeRule.onNodeWithTag("widget_toggle_daily_expenses")
+        dailyToggle.performScrollTo().assertIsDisplayed()
+        dailyToggle.assertIsOff()
+        dailyToggle.performClick()
+        dailyToggle.assertIsOn()
+    }
+
+    @Test
+    fun widgetLivePreview4x4_rendersDailyExpenseStripWhenEnabled() {
+        val snapshot = DreamWidgetSnapshot(
+            monthlyDueTotal = 12_000L,
+            remainingDebtTotal = 60_000L,
+            overallProgress = 0.5f,
+            dailyMonthTotal = 4_200L,
+            dailyMonthlyBudget = 12_000L,
+            dailyBudgetUsageRatio = 0.35f,
+            dailyExpenseCount = 6,
+            hasAnyRecord = true,
+            updatedTimeText = "12:30"
+        )
+        val config = DreamWidgetDisplayConfig(
+            showMonthlyDue = true,
+            showRemainingDebt = true,
+            showProgressBar = true,
+            showDailyExpenses = true
+        )
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                Box(modifier = Modifier.width(300.dp)) {
+                    DreamWidgetLivePreviewCard(
+                        snapshot = snapshot,
+                        config = config,
+                        previewSize = WidgetPreviewSize.EXPANDED_4X4,
+                        dreamSpriteEnabled = false
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("widget_preview_daily_strip").assertIsDisplayed()
+    }
+}
