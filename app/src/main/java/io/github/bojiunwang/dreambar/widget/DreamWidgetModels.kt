@@ -30,6 +30,7 @@ data class DreamWidgetDisplayConfig(
     val showEstimatedPayoff: Boolean = true,
     val showNextMonthFreed: Boolean = false,
     val showBankSummary: Boolean = true,
+    val showDailyExpenses: Boolean = false,
     val includeMortgages: Boolean = false,
     val showQuickActions: Boolean = true,
     val followAppTheme: Boolean = false
@@ -45,7 +46,8 @@ data class DreamWidgetDisplayConfig(
             showProgressBar,
             showEstimatedPayoff,
             showNextMonthFreed,
-            showBankSummary
+            showBankSummary,
+            showDailyExpenses
         ).count { it }
 
     /**
@@ -61,6 +63,7 @@ data class DreamWidgetDisplayConfig(
         put("showEstimatedPayoff", showEstimatedPayoff)
         put("showNextMonthFreed", showNextMonthFreed)
         put("showBankSummary", showBankSummary)
+        put("showDailyExpenses", showDailyExpenses)
         put("includeMortgages", includeMortgages)
         put("showQuickActions", showQuickActions)
         put("followAppTheme", followAppTheme)
@@ -80,6 +83,7 @@ data class DreamWidgetDisplayConfig(
                     showEstimatedPayoff = obj.optBoolean("showEstimatedPayoff", true),
                     showNextMonthFreed = obj.optBoolean("showNextMonthFreed", false),
                     showBankSummary = obj.optBoolean("showBankSummary", true),
+                    showDailyExpenses = obj.optBoolean("showDailyExpenses", false),
                     includeMortgages = obj.optBoolean("includeMortgages", false),
                     showQuickActions = obj.optBoolean("showQuickActions", true),
                     followAppTheme = obj.optBoolean("followAppTheme", false)
@@ -103,6 +107,7 @@ object DreamWidgetStateKeys {
     val SHOW_ESTIMATED_PAYOFF = booleanPreferencesKey("dream_widget_show_estimated_payoff")
     val SHOW_NEXT_MONTH_FREED = booleanPreferencesKey("dream_widget_show_next_month_freed")
     val SHOW_BANK_SUMMARY = booleanPreferencesKey("dream_widget_show_bank_summary")
+    val SHOW_DAILY_EXPENSES = booleanPreferencesKey("dream_widget_show_daily_expenses")
     val INCLUDE_MORTGAGES = booleanPreferencesKey("dream_widget_include_mortgages")
     val SHOW_QUICK_ACTIONS = booleanPreferencesKey("dream_widget_show_quick_actions")
     val FOLLOW_APP_THEME = booleanPreferencesKey("dream_widget_follow_app_theme")
@@ -128,6 +133,7 @@ object DreamWidgetStateKeys {
             showEstimatedPayoff = prefs[SHOW_ESTIMATED_PAYOFF] ?: fallbackDefault.showEstimatedPayoff,
             showNextMonthFreed = prefs[SHOW_NEXT_MONTH_FREED] ?: fallbackDefault.showNextMonthFreed,
             showBankSummary = prefs[SHOW_BANK_SUMMARY] ?: fallbackDefault.showBankSummary,
+            showDailyExpenses = prefs[SHOW_DAILY_EXPENSES] ?: fallbackDefault.showDailyExpenses,
             includeMortgages = prefs[INCLUDE_MORTGAGES] ?: fallbackDefault.includeMortgages,
             showQuickActions = prefs[SHOW_QUICK_ACTIONS] ?: fallbackDefault.showQuickActions,
             followAppTheme = prefs[FOLLOW_APP_THEME] ?: fallbackDefault.followAppTheme
@@ -146,6 +152,7 @@ object DreamWidgetStateKeys {
         prefs[SHOW_ESTIMATED_PAYOFF] = safe.showEstimatedPayoff
         prefs[SHOW_NEXT_MONTH_FREED] = safe.showNextMonthFreed
         prefs[SHOW_BANK_SUMMARY] = safe.showBankSummary
+        prefs[SHOW_DAILY_EXPENSES] = safe.showDailyExpenses
         prefs[INCLUDE_MORTGAGES] = safe.includeMortgages
         prefs[SHOW_QUICK_ACTIONS] = safe.showQuickActions
         prefs[FOLLOW_APP_THEME] = safe.followAppTheme
@@ -197,6 +204,10 @@ data class DreamWidgetSnapshot(
     val activeCount: Int = 0,
     val paidOffCount: Int = 0,
     val upcomingBanks: List<DreamWidgetBankItem> = emptyList(),
+    val dailyMonthTotal: Long = 0L,
+    val dailyMonthlyBudget: Long? = null,
+    val dailyBudgetUsageRatio: Float = 0f,
+    val dailyExpenseCount: Int = 0,
     val hasAnyRecord: Boolean = false,
     val isAllPaidOff: Boolean = false,
     val updatedTimeText: String = ""
@@ -207,13 +218,17 @@ data class DreamWidgetSnapshot(
  */
 enum class DreamWidgetLaunchAction {
     OPEN_DASHBOARD,
-    QUICK_ADD_INSTALLMENT
+    QUICK_ADD_INSTALLMENT,
+    OPEN_DAILY_EXPENSES,
+    QUICK_ADD_DAILY_EXPENSE
 }
 
 object DreamWidgetIntentContract {
     const val EXTRA_WIDGET_ACTION = "io.github.bojiunwang.dreambar.EXTRA_WIDGET_ACTION"
     const val ACTION_VALUE_DASHBOARD = "open_dashboard"
     const val ACTION_VALUE_QUICK_ADD = "quick_add_installment"
+    const val ACTION_VALUE_DAILY_EXPENSES = "open_daily_expenses"
+    const val ACTION_VALUE_QUICK_ADD_DAILY = "quick_add_daily_expense"
 
     fun createDashboardIntent(context: Context): Intent =
         Intent(context, MainActivity::class.java).apply {
@@ -233,10 +248,30 @@ object DreamWidgetIntentContract {
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
 
+    fun createDailyExpensesIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            action = "io.github.bojiunwang.dreambar.action.WIDGET_DAILY_EXPENSES"
+            putExtra(EXTRA_WIDGET_ACTION, ACTION_VALUE_DAILY_EXPENSES)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
+    fun createQuickAddDailyExpenseIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            action = "io.github.bojiunwang.dreambar.action.WIDGET_QUICK_ADD_DAILY"
+            putExtra(EXTRA_WIDGET_ACTION, ACTION_VALUE_QUICK_ADD_DAILY)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
     fun parseAction(intent: Intent?): DreamWidgetLaunchAction? {
         return when (intent?.getStringExtra(EXTRA_WIDGET_ACTION)) {
             ACTION_VALUE_DASHBOARD -> DreamWidgetLaunchAction.OPEN_DASHBOARD
             ACTION_VALUE_QUICK_ADD -> DreamWidgetLaunchAction.QUICK_ADD_INSTALLMENT
+            ACTION_VALUE_DAILY_EXPENSES -> DreamWidgetLaunchAction.OPEN_DAILY_EXPENSES
+            ACTION_VALUE_QUICK_ADD_DAILY -> DreamWidgetLaunchAction.QUICK_ADD_DAILY_EXPENSE
             else -> null
         }
     }

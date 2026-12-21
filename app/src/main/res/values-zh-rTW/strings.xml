@@ -819,5 +819,160 @@
     <string name="reminder_dialog_progress_periods">剩 %1$d／%2$d 期</string>
     <string name="reminder_dialog_tap_hint">點擊任一項目可直接前往查看詳情</string>
     <string name="reminder_dialog_open_bank_ledger">前往該銀行夢想</string>
+
+    <!-- 通用按鈕 -->
+    <string name="action_add">新增</string>
+    <string name="action_cancel">取消</string>
+
+    <!-- 帳本頂部分頁切換 -->
+    <string name="ledger_subtab_installments">圓夢分期</string>
+    <string name="ledger_subtab_daily_expenses">日常小帳</string>
+
+    <!-- 日常小帳：生活分類（正向有趣） -->
+    <string name="daily_cat_food">美食充電</string>
+    <string name="daily_cat_transport">移動漫遊</string>
+    <string name="daily_cat_groceries">日常補給</string>
+    <string name="daily_cat_shopping">質感好物</string>
+    <string name="daily_cat_entertainment">快樂時光</string>
+    <string name="daily_cat_health">健康能量</string>
+    <string name="daily_cat_housing_bills">小窩帳單</string>
+    <string name="daily_cat_learning">升級充電</string>
+    <string name="daily_cat_other">生活彩蛋</string>
+
+    <!-- 日常小帳：付款方式 -->
+    <string name="daily_method_cash">現金</string>
+    <string name="daily_method_credit_card">刷卡</string>
+    <string name="daily_method_mobile_pay">行動支付</string>
+    <string name="daily_method_bank_transfer">轉帳</string>
+
+    <!-- 日常小帳：主頁 Hero、月份、預算與氛圍鼓勵語 -->
+    <string name="daily_add_fab_cd">記一筆日常小帳</string>
+    <string name="daily_prev_month_cd">切換至上個月</string>
+    <string name="daily_next_month_cd">切換至下個月</string>
+    <string name="daily_back_to_this_month">回本月</string>
+    <string name="daily_hero_month_spend_label">本月日常小帳花費</string>
+    <string name="daily_mood_unset">設個溫柔預算，花錢更安心</string>
+    <string name="daily_mood_healthy">節奏超穩！你的荷包正微笑</string>
+    <string name="daily_mood_warning">快碰線囉！放慢腳步剛剛好</string>
+    <string name="daily_mood_exceeded">偶爾犒賞沒關係，明天輕盈一點</string>
+    <string name="daily_budget_edit_btn">調整預算</string>
+    <string name="daily_budget_set_btn">設定月預算</string>
+    <string name="daily_budget_limit_fmt">本月安心額度 %1$s</string>
+    <string name="daily_budget_used_pct_fmt">已用 %1$d%%</string>
+    <string name="daily_budget_over_hint">小小超速 %1$s！深呼吸，明天輕盈一點就能平衡回來～</string>
+    <string name="daily_budget_remaining_allowance_hint">預算還剩 %1$s · 接下來每天可輕鬆花 %2$s</string>
+    <string name="daily_budget_remaining_only_hint">預算還留有 %1$s 的悠閒餘裕，給自己一個讚！</string>
+    <string name="daily_budget_unset_short">自由節奏中</string>
+
+    <!-- 日常小帳：快捷操作列與總覽併入開關 -->
+    <string name="daily_action_recurring_fmt">固定開銷 (%1$d)</string>
+    <string name="daily_action_charts_hide">收合圖表</string>
+    <string name="daily_action_charts_show">花費圖表</string>
+    <string name="daily_action_categories">管理分類</string>
+    <string name="daily_action_export_csv">匯出 CSV</string>
+    <string name="daily_dashboard_toggle">計入夢想總覽與收支結餘</string>
+    <string name="daily_dashboard_toggle_desc">開啟後將本月日常花費一起算進總覽月節奏，刷卡項目同步歸戶銀行帳單（完全不影響夢想分期與圓夢進度）</string>
+
+    <!-- 日常小帳：搜尋、篩選、空狀態與日期分組 -->
+    <string name="daily_search_hint">搜尋品項、備註或銀行…</string>
+    <string name="daily_filter_all_methods">全部付款</string>
+    <string name="daily_filter_all_categories">全部分類</string>
+    <string name="daily_empty_title">這個月還沒留下生活足跡</string>
+    <string name="daily_empty_desc">從一杯咖啡、一頓好料開始，輕鬆紀錄每天的小確幸，還能設定房租與訂閱自動帶入！</string>
+    <string name="daily_empty_add_cta">記下第一筆</string>
+    <string name="daily_empty_recurring_cta">設定固定開銷</string>
+    <string name="daily_day_subtotal_fmt">當日小計 %1$s</string>
+    <string name="daily_auto_generated_badge">自動帶入</string>
+
+    <!-- 日常小帳：記一筆表單 -->
+    <string name="daily_form_title_new">記一筆日常小帳</string>
+    <string name="daily_form_title_edit">編輯日常紀錄</string>
+    <string name="daily_form_amount_label">金額</string>
+    <string name="daily_form_amount_placeholder">例如 150</string>
+    <string name="daily_form_item_label">品項名稱</string>
+    <string name="daily_form_item_placeholder">例如 拿鐵咖啡、捷運加值（留白自動記為「%1$s」）</string>
+    <string name="daily_form_category_label">生活分類</string>
+    <string name="daily_cat_inline_add_chip">＋自訂</string>
+    <string name="daily_cat_custom_input_hint">輸入新分類名稱（如：毛孩零食）</string>
+    <string name="daily_cat_err_empty">請先幫新分類取個可愛的名字</string>
+    <string name="daily_cat_err_too_long">名字太熱情啦！幫它精簡到 40 字以內吧</string>
+    <string name="daily_cat_err_duplicate">這個標籤已經在清單裡等你囉</string>
+    <string name="daily_cat_err_limit">自訂分類已經滿滿 20 個囉！可以先整理舊分類再新增</string>
+    <string name="daily_form_payment_label">付款方式</string>
+    <string name="daily_form_bank_label">歸戶刷卡銀行（選填）</string>
+    <string name="daily_form_bank_hint">選擇銀行後，開啟併入總覽時會自動計入該行本月刷卡帳單</string>
+    <string name="daily_form_bank_placeholder">輸入或選擇刷卡銀行</string>
+    <string name="daily_form_date_label">消費日期</string>
+    <string name="daily_date_today">今天</string>
+    <string name="daily_date_yesterday">昨天</string>
+    <string name="daily_form_notes_label">小筆記（選填）</string>
+    <string name="daily_form_notes_placeholder">記下心情、店家或小備註…</string>
+
+    <!-- 日常小帳：月預算彈窗 -->
+    <string name="daily_budget_dialog_title">設定每月日常預算</string>
+    <string name="daily_budget_dialog_desc">給自己一個舒服的花費上限，我們會陪你盯著節奏並算出每天還能輕鬆花多少！</string>
+    <string name="daily_budget_input_hint">例如 15000</string>
+    <string name="daily_budget_clear_btn">改回自由節奏</string>
+
+    <!-- 日常小帳：固定開銷彈窗 -->
+    <string name="daily_recurring_title">每月固定開銷</string>
+    <string name="daily_recurring_subtitle">目前啟用 %1$d 項 · 每月固定 %2$s</string>
+    <string name="daily_recurring_add_btn">新增固定開銷</string>
+    <string name="daily_recurring_sync_now_btn">一鍵補記本月</string>
+    <string name="daily_recurring_empty_title">還沒設定固定開銷小幫手</string>
+    <string name="daily_recurring_empty_desc">把房租、電信費、串流訂閱或健身房設成固定開銷，每個月到了入帳日自動幫你記好！</string>
+    <string name="daily_recurring_day_badge">每月 %1$d 號</string>
+    <string name="daily_recurring_form_new">新增每月固定開銷</string>
+    <string name="daily_recurring_form_edit">編輯固定開銷</string>
+    <string name="daily_recurring_name_placeholder">例如 房租、Spotify、健身房月費</string>
+    <string name="daily_recurring_day_placeholder">每月自動入帳日（1–31）</string>
+
+    <!-- 日常小帳：自訂分類管理彈窗 -->
+    <string name="daily_cat_manage_title">管理專屬生活分類</string>
+    <string name="daily_cat_manage_desc">打造專屬你的生活標籤！重新命名會同步更新歷史紀錄，刪除則自動安全歸入「生活彩蛋」。</string>
+    <string name="daily_cat_manage_empty">還沒有自訂分類，現在就新增第一個專屬標籤吧！</string>
+    <string name="daily_cat_builtin_label">內建生活分類</string>
+
+    <!-- 日常小帳：圖表卡 -->
+    <string name="daily_charts_title">日常花費透視鏡</string>
+    <string name="daily_charts_subtitle">點一點分類或柱狀圖，看看錢錢都變成什麼快樂形狀</string>
+    <string name="daily_chart_tab_category">分類佔比</string>
+    <string name="daily_chart_tab_trend">近 6 月趨勢</string>
+    <string name="daily_chart_empty_hint">這個月記下第一筆花費後，分類甜甜圈就會亮起來囉！</string>
+    <string name="daily_chart_total_label">本月合計</string>
+    <string name="daily_expense_count_fmt">%1$d 筆</string>
+    <string name="daily_trend_empty_hint">累積日常消費後，這裡會展開近 6 個月的花費節奏長條圖！</string>
+    <string name="daily_trend_budget_line_label">月預算線 %1$s</string>
+
+    <!-- 夢想總覽頁 & 工具箱整合 -->
+    <string name="daily_dashboard_card_title">日常小帳 · 生活節奏</string>
+    <string name="daily_dashboard_empty_hint">還沒記下本月日常花費，點一下馬上開始收集生活點滴！</string>
+    <string name="daily_dashboard_active_summary">本月記錄 %1$d 筆生活點滴 · 共 %2$s</string>
+    <string name="daily_dashboard_quick_log_btn">記一筆</string>
+    <string name="daily_dashboard_open_tab">打開小帳</string>
+    <string name="daily_dashboard_this_month_badge">本月日常 %1$s</string>
+    <string name="daily_dashboard_budget_badge">安心額度已用 %1$d%%（目標 %2$s）</string>
+    <string name="daily_tools_section_title">日常小帳設定</string>
+    <string name="daily_tools_section_desc">目前月預算：%1$s｜輕鬆設定預算節奏、固定開銷小幫手與專屬生活分類</string>
+    <string name="daily_export_csv_full_btn">匯出日常小帳明細 (CSV)</string>
+
+    <!-- 日常小帳：正向有趣提示 Toast -->
+    <string name="daily_saved_toast">記好囉！「%1$s」已收進日常小帳 ✨</string>
+    <string name="daily_deleted_toast">已輕輕收掉這筆日常紀錄</string>
+    <string name="daily_budget_saved_toast">本月日常預算 NT$%1$s 已就位，一起輕盈生活！</string>
+    <string name="daily_budget_cleared_toast">已切換回自由節奏，輕鬆花、開心記～</string>
+    <string name="daily_recurring_saved_toast">固定開銷「%1$s」已設好鬧鐘，每月自動幫你記！</string>
+    <string name="daily_recurring_auto_logged_toast">固定開銷小幫手已自動入帳 %1$d 筆！</string>
+    <string name="daily_recurring_none_pending_toast">本月所有固定開銷都已經乖乖入帳囉 ✓</string>
+    <string name="daily_cat_added_toast">新生活分類「%1$s」報到！</string>
+    <string name="daily_cat_renamed_toast">分類已換上新名字「%1$s」✨</string>
+    <string name="daily_cat_deleted_toast">已送別「%1$s」，原紀錄已安穩歸入生活彩蛋</string>
+
+    <!-- 桌面小工具：日常小帳整合 -->
+    <string name="widget_toggle_daily_expenses_title">日常小帳摘要條</string>
+    <string name="widget_toggle_daily_expenses_desc">在桌面顯示本月日常花費與預算進度，並提供一鍵「＋記一筆」快速記帳</string>
+    <string name="widget_daily_strip_label">日常小帳 · 本月</string>
+    <string name="widget_daily_budget_pct_fmt">日常小帳 · 預算 %1$d%%</string>
+    <string name="widget_daily_quick_log_label">＋記一筆</string>
 </resources>
 

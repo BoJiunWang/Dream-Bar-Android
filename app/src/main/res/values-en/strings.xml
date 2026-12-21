@@ -819,5 +819,160 @@
     <string name="reminder_dialog_progress_periods">%1$d/%2$d left</string>
     <string name="reminder_dialog_tap_hint">Tap any item to jump to its details</string>
     <string name="reminder_dialog_open_bank_ledger">View Bank Dreams</string>
+
+    <!-- Common Actions -->
+    <string name="action_add">Add</string>
+    <string name="action_cancel">Cancel</string>
+
+    <!-- Ledger Top Sub-Tabs -->
+    <string name="ledger_subtab_installments">Dream Plans</string>
+    <string name="ledger_subtab_daily_expenses">Daily Pocket</string>
+
+    <!-- Daily Pocket: Life Categories (Playful & Positive) -->
+    <string name="daily_cat_food">Foodie Fuel</string>
+    <string name="daily_cat_transport">On the Go</string>
+    <string name="daily_cat_groceries">Daily Stockup</string>
+    <string name="daily_cat_shopping">Nice Finds</string>
+    <string name="daily_cat_entertainment">Fun Times</string>
+    <string name="daily_cat_health">Wellness Boost</string>
+    <string name="daily_cat_housing_bills">Cozy Home Bills</string>
+    <string name="daily_cat_learning">Level Up</string>
+    <string name="daily_cat_other">Life Surprises</string>
+
+    <!-- Daily Pocket: Payment Methods -->
+    <string name="daily_method_cash">Cash</string>
+    <string name="daily_method_credit_card">Credit Card</string>
+    <string name="daily_method_mobile_pay">Mobile Pay</string>
+    <string name="daily_method_bank_transfer">Bank Transfer</string>
+
+    <!-- Daily Pocket: Hero, Month, Budget & Mood Copy -->
+    <string name="daily_add_fab_cd">Log a daily expense</string>
+    <string name="daily_prev_month_cd">Previous month</string>
+    <string name="daily_next_month_cd">Next month</string>
+    <string name="daily_back_to_this_month">This Month</string>
+    <string name="daily_hero_month_spend_label">Daily Pocket Spend</string>
+    <string name="daily_mood_unset">Set a friendly budget to spend with ease</string>
+    <string name="daily_mood_healthy">Cruising smoothly! Your wallet is smiling</string>
+    <string name="daily_mood_warning">Getting close—a gentle pace keeps it comfy</string>
+    <string name="daily_mood_exceeded">Treats happen! Cruise lightly tomorrow</string>
+    <string name="daily_budget_edit_btn">Edit Budget</string>
+    <string name="daily_budget_set_btn">Set Budget</string>
+    <string name="daily_budget_limit_fmt">Monthly cozy target %1$s</string>
+    <string name="daily_budget_used_pct_fmt">%1$d%% used</string>
+    <string name="daily_budget_over_hint">Slightly over by %1$s—take a breath and cruise lightly tomorrow!</string>
+    <string name="daily_budget_remaining_allowance_hint">%1$s left · ~%2$s/day to enjoy freely</string>
+    <string name="daily_budget_remaining_only_hint">%1$s of budget headroom left—nice pacing!</string>
+    <string name="daily_budget_unset_short">Free pace</string>
+
+    <!-- Daily Pocket: Quick Actions & Dashboard Toggle -->
+    <string name="daily_action_recurring_fmt">Fixed (%1$d)</string>
+    <string name="daily_action_charts_hide">Hide Charts</string>
+    <string name="daily_action_charts_show">Spend Charts</string>
+    <string name="daily_action_categories">Categories</string>
+    <string name="daily_action_export_csv">Export CSV</string>
+    <string name="daily_dashboard_toggle">Include in Dream Dashboard</string>
+    <string name="daily_dashboard_toggle_desc">Roll this month\'s daily spend into Dashboard monthly pace &amp; credit-card bank bills (never affects your Dream Plans or payoff progress)</string>
+
+    <!-- Daily Pocket: Search, Filters, Empty State & Day Grouping -->
+    <string name="daily_search_hint">Search items, notes, or banks…</string>
+    <string name="daily_filter_all_methods">All Methods</string>
+    <string name="daily_filter_all_categories">All Categories</string>
+    <string name="daily_empty_title">No daily moments logged yet</string>
+    <string name="daily_empty_desc">Start with a coffee or lunch—track everyday joy effortlessly and automate rent or subscriptions!</string>
+    <string name="daily_empty_add_cta">Log First Expense</string>
+    <string name="daily_empty_recurring_cta">Set Fixed Bills</string>
+    <string name="daily_day_subtotal_fmt">Day total %1$s</string>
+    <string name="daily_auto_generated_badge">Auto-logged</string>
+
+    <!-- Daily Pocket: Expense Form -->
+    <string name="daily_form_title_new">Log Daily Expense</string>
+    <string name="daily_form_title_edit">Edit Daily Expense</string>
+    <string name="daily_form_amount_label">Amount</string>
+    <string name="daily_form_amount_placeholder">e.g. 150</string>
+    <string name="daily_form_item_label">Item Name</string>
+    <string name="daily_form_item_placeholder">e.g. Iced Latte, Transit (leave blank for "%1$s")</string>
+    <string name="daily_form_category_label">Category</string>
+    <string name="daily_cat_inline_add_chip">+ Custom</string>
+    <string name="daily_cat_custom_input_hint">New tag name (e.g. Pet Treats)</string>
+    <string name="daily_cat_err_empty">Give your new category a fun name first</string>
+    <string name="daily_cat_err_too_long">Love the detail! Keep tag names within 40 characters</string>
+    <string name="daily_cat_err_duplicate">That tag is already waiting in your list</string>
+    <string name="daily_cat_err_limit">All 20 custom tags are full—tidy an older tag to add a new one!</string>
+    <string name="daily_form_payment_label">Payment Method</string>
+    <string name="daily_form_bank_label">Card Issuing Bank (Optional)</string>
+    <string name="daily_form_bank_hint">Selecting a bank rolls this swipe into that bank\'s monthly bill when Dashboard inclusion is on</string>
+    <string name="daily_form_bank_placeholder">Enter or pick card bank</string>
+    <string name="daily_form_date_label">Date</string>
+    <string name="daily_date_today">Today</string>
+    <string name="daily_date_yesterday">Yesterday</string>
+    <string name="daily_form_notes_label">Note (Optional)</string>
+    <string name="daily_form_notes_placeholder">Mood, shop name, or little reminder…</string>
+
+    <!-- Daily Pocket: Budget Dialog -->
+    <string name="daily_budget_dialog_title">Monthly Daily Budget</string>
+    <string name="daily_budget_dialog_desc">Pick a cozy monthly limit—we\'ll track your pace and show your comfy daily allowance!</string>
+    <string name="daily_budget_input_hint">e.g. 15000</string>
+    <string name="daily_budget_clear_btn">Free Pace</string>
+
+    <!-- Daily Pocket: Recurring Dialog -->
+    <string name="daily_recurring_title">Monthly Fixed Expenses</string>
+    <string name="daily_recurring_subtitle">%1$d active · %2$s/mo fixed</string>
+    <string name="daily_recurring_add_btn">Add Fixed Expense</string>
+    <string name="daily_recurring_sync_now_btn">Log This Month</string>
+    <string name="daily_recurring_empty_title">No fixed-bill helpers yet</string>
+    <string name="daily_recurring_empty_desc">Add rent, phone plans, or streaming subscriptions once—we\'ll auto-log them on schedule each month!</string>
+    <string name="daily_recurring_day_badge">Day %1$d monthly</string>
+    <string name="daily_recurring_form_new">New Fixed Expense</string>
+    <string name="daily_recurring_form_edit">Edit Fixed Expense</string>
+    <string name="daily_recurring_name_placeholder">e.g. Rent, Spotify, Gym Membership</string>
+    <string name="daily_recurring_day_placeholder">Auto-log day of month (1–31)</string>
+
+    <!-- Daily Pocket: Custom Categories Dialog -->
+    <string name="daily_cat_manage_title">Manage Lifestyle Tags</string>
+    <string name="daily_cat_manage_desc">Craft your own lifestyle tags! Renaming updates past logs; deleting safely moves entries to Life Surprises.</string>
+    <string name="daily_cat_manage_empty">No custom categories yet—create your first personal tag!</string>
+    <string name="daily_cat_builtin_label">Built-in Categories</string>
+
+    <!-- Daily Pocket: Charts Card -->
+    <string name="daily_charts_title">Spending Lens</string>
+    <string name="daily_charts_subtitle">Tap slices or bars to see the joyful shapes your spending takes</string>
+    <string name="daily_chart_tab_category">Categories</string>
+    <string name="daily_chart_tab_trend">6-Month Trend</string>
+    <string name="daily_chart_empty_hint">Log your first spend this month to light up the category donut!</string>
+    <string name="daily_chart_total_label">Month Total</string>
+    <string name="daily_expense_count_fmt">%1$d items</string>
+    <string name="daily_trend_empty_hint">Your 6-month spending rhythm bar chart will appear once you log expenses!</string>
+    <string name="daily_trend_budget_line_label">Budget line %1$s</string>
+
+    <!-- Dashboard & Toolbox Integration -->
+    <string name="daily_dashboard_card_title">Daily Pocket · Rhythm</string>
+    <string name="daily_dashboard_empty_hint">No daily spend logged yet—tap to capture today\'s little moments!</string>
+    <string name="daily_dashboard_active_summary">%1$d daily moments logged · %2$s this month</string>
+    <string name="daily_dashboard_quick_log_btn">Quick Log</string>
+    <string name="daily_dashboard_open_tab">Open Pocket</string>
+    <string name="daily_dashboard_this_month_badge">This month %1$s</string>
+    <string name="daily_dashboard_budget_badge">%1$d%% of %2$s cozy target</string>
+    <string name="daily_tools_section_title">Daily Pocket Settings</string>
+    <string name="daily_tools_section_desc">Monthly target: %1$s · Tune your budget pace, auto-logged bills, and custom lifestyle tags</string>
+    <string name="daily_export_csv_full_btn">Export Daily Expenses (CSV)</string>
+
+    <!-- Daily Pocket: Playful Toasts -->
+    <string name="daily_saved_toast">Logged! \"%1$s\" tucked into Daily Pocket ✨</string>
+    <string name="daily_deleted_toast">Daily expense tidied away</string>
+    <string name="daily_budget_saved_toast">Monthly daily budget set to NT$%1$s—smooth sailing ahead!</string>
+    <string name="daily_budget_cleared_toast">Switched back to free pace—spend at your own comfy rhythm!</string>
+    <string name="daily_recurring_saved_toast">Fixed expense \"%1$s\" scheduled—we\'ll log it each month!</string>
+    <string name="daily_recurring_auto_logged_toast">Auto-logged %1$d fixed expense(s) for you!</string>
+    <string name="daily_recurring_none_pending_toast">All fixed expenses for this month are already logged ✓</string>
+    <string name="daily_cat_added_toast">New lifestyle tag \"%1$s\" ready!</string>
+    <string name="daily_cat_renamed_toast">Category renamed to \"%1$s\" ✨</string>
+    <string name="daily_cat_deleted_toast">Removed \"%1$s\"; entries safely moved to Life Surprises</string>
+
+    <!-- Home-Screen Widget: Daily Pocket Integration -->
+    <string name="widget_toggle_daily_expenses_title">Daily Pocket Strip</string>
+    <string name="widget_toggle_daily_expenses_desc">Show this month\'s daily spend &amp; budget pace on your home screen with one-tap Quick Log</string>
+    <string name="widget_daily_strip_label">Daily Pocket · Month</string>
+    <string name="widget_daily_budget_pct_fmt">Daily Pocket · %1$d%%</string>
+    <string name="widget_daily_quick_log_label">+ Log</string>
 </resources>
 

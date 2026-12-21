@@ -119,6 +119,8 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
         val initialRawData = loadRawLedgerData(
             appContext = appContext,
             includeDonations = initialAppPrefs.includeDonationsInDashboard,
+            includeDailyExpenses = initialAppPrefs.includeDailyExpensesInDashboard,
+            monthlyDailyBudget = initialAppPrefs.monthlyDailyBudget,
             otherCharityBankLabel = initialOtherCharityBankLabel
         )
 
@@ -136,13 +138,18 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
             val otherCharityBankLabel = remember(localizedContext) {
                 localizedContext.getString(R.string.charity_title)
             }
-            // 當 REFRESH_REVISION 推進或愛心計入設定／語系變動時重新載入本地 Room 資料，跳過首幀重複查詢
+            // 當 REFRESH_REVISION 推進或愛心／日常記帳計入設定／預算／語系變動時重新載入本地 Room 資料，跳過首幀重複查詢
             var skippedInitialReload by remember { mutableStateOf(false) }
+            val reloadKey = listOf(
+                refreshRevision,
+                appPrefs.includeDonationsInDashboard,
+                appPrefs.includeDailyExpensesInDashboard,
+                appPrefs.monthlyDailyBudget,
+                otherCharityBankLabel
+            )
             val rawData by produceState(
                 initialValue = initialRawData,
-                key1 = refreshRevision,
-                key2 = appPrefs.includeDonationsInDashboard,
-                key3 = otherCharityBankLabel
+                key1 = reloadKey
             ) {
                 if (!skippedInitialReload) {
                     skippedInitialReload = true
@@ -151,6 +158,8 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
                 value = loadRawLedgerData(
                     appContext = appContext,
                     includeDonations = appPrefs.includeDonationsInDashboard,
+                    includeDailyExpenses = appPrefs.includeDailyExpensesInDashboard,
+                    monthlyDailyBudget = appPrefs.monthlyDailyBudget,
                     otherCharityBankLabel = otherCharityBankLabel
                 )
             }
@@ -178,6 +187,9 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
                 includeMortgages = config.includeMortgages,
                 charityDonations = rawData.charityDonations,
                 includeDonations = rawData.includeDonations,
+                dailyExpenses = rawData.dailyExpenses,
+                includeDailyExpenses = rawData.includeDailyExpenses,
+                monthlyDailyBudget = rawData.monthlyDailyBudget,
                 otherCharityBankLabel = rawData.otherCharityBankLabel,
                 referenceDate = rawData.referenceDate,
                 updatedTimeText = rawData.updatedTimeText
@@ -225,6 +237,8 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
     private suspend fun loadRawLedgerData(
         appContext: Context,
         includeDonations: Boolean,
+        includeDailyExpenses: Boolean,
+        monthlyDailyBudget: Long?,
         otherCharityBankLabel: String
     ): WidgetRawLedgerData = withContext(Dispatchers.IO) {
         FirebaseStartupGuard.ensureFirebaseInitialized(appContext)
@@ -241,7 +255,10 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
             } else {
                 emptyList()
             },
+            dailyExpenses = dao.getDailyExpensesOnce(ownerScope).map { it.toDomain() },
             includeDonations = includeDonations,
+            includeDailyExpenses = includeDailyExpenses,
+            monthlyDailyBudget = monthlyDailyBudget,
             otherCharityBankLabel = otherCharityBankLabel,
             referenceDate = LocalDate.now(),
             updatedTimeText = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
@@ -526,7 +543,10 @@ private data class WidgetRawLedgerData(
     val bankSettings: List<io.github.bojiunwang.dreambar.domain.model.BankSetting>,
     val mortgages: List<io.github.bojiunwang.dreambar.domain.model.MortgageLoan>,
     val charityDonations: List<io.github.bojiunwang.dreambar.domain.model.CharityDonation>,
+    val dailyExpenses: List<io.github.bojiunwang.dreambar.domain.model.DailyExpense>,
     val includeDonations: Boolean,
+    val includeDailyExpenses: Boolean,
+    val monthlyDailyBudget: Long?,
     val otherCharityBankLabel: String,
     val referenceDate: LocalDate,
     val updatedTimeText: String
@@ -559,6 +579,8 @@ private fun DreamDashboardWidgetContent(
 
     val openDashboardAction = actionStartActivity(DreamWidgetIntentContract.createDashboardIntent(context))
     val quickAddAction = actionStartActivity(DreamWidgetIntentContract.createQuickAddIntent(context))
+    val openDailyExpensesAction = actionStartActivity(DreamWidgetIntentContract.createDailyExpensesIntent(context))
+    val quickAddDailyAction = actionStartActivity(DreamWidgetIntentContract.createQuickAddDailyExpenseIntent(context))
     val refreshAction = actionRunCallback<RefreshDreamWidgetAction>()
     val pokeSpriteAction = actionRunCallback<PokeWidgetSpriteAction>()
 
@@ -617,6 +639,8 @@ private fun DreamDashboardWidgetContent(
                 spriteState = spriteState,
                 themeSpec = themeSpec,
                 onOpenDashboard = openDashboardAction,
+                onOpenDailyExpenses = openDailyExpensesAction,
+                onQuickAddDaily = quickAddDailyAction,
                 onPokeSprite = pokeSpriteAction
             )
         } else if (isWide) {
@@ -629,6 +653,8 @@ private fun DreamDashboardWidgetContent(
                 spriteState = spriteState,
                 themeSpec = themeSpec,
                 onOpenDashboard = openDashboardAction,
+                onOpenDailyExpenses = openDailyExpensesAction,
+                onQuickAddDaily = quickAddDailyAction,
                 onPokeSprite = pokeSpriteAction
             )
         } else {
@@ -641,6 +667,8 @@ private fun DreamDashboardWidgetContent(
                 spriteState = spriteState,
                 themeSpec = themeSpec,
                 onOpenDashboard = openDashboardAction,
+                onOpenDailyExpenses = openDailyExpensesAction,
+                onQuickAddDaily = quickAddDailyAction,
                 onPokeSprite = pokeSpriteAction
             )
         }
@@ -836,11 +864,13 @@ private fun CompactDashboardBody(
     spriteState: DreamWidgetSpriteState,
     themeSpec: DreamWidgetThemeSpec,
     onOpenDashboard: Action,
+    onOpenDailyExpenses: Action,
+    onQuickAddDaily: Action,
     onPokeSprite: Action
 ) {
     val hasPrimaryKpi = config.showMonthlyDue || config.showRemainingDebt
-    val expandKpiToFill = !showSpritePlayground && hasPrimaryKpi
-    val expandBankToFill = !showSpritePlayground && !hasPrimaryKpi && config.showBankSummary
+    val expandKpiToFill = !showSpritePlayground && hasPrimaryKpi && !config.showDailyExpenses
+    val expandBankToFill = !showSpritePlayground && !hasPrimaryKpi && config.showBankSummary && !config.showDailyExpenses
 
     Column(modifier = GlanceModifier.fillMaxSize()) {
         // 小精靈以外的數據區維持「點擊即打開 App」；若無小精靈則由外層統一接手並撐滿高度
@@ -973,6 +1003,19 @@ private fun CompactDashboardBody(
                 modifier = GlanceModifier.fillMaxWidth().let { if (expandBankToFill) it.defaultWeight() else it }
             )
         }
+
+        if (config.showDailyExpenses) {
+            Spacer(modifier = GlanceModifier.height(4.dp))
+            WidgetDailyExpenseStrip(
+                context = context,
+                snapshot = snapshot,
+                numFmt = numFmt,
+                compact = true,
+                onOpenDaily = onOpenDailyExpenses,
+                onQuickAddDaily = onQuickAddDaily,
+                modifier = GlanceModifier.fillMaxWidth()
+            )
+        }
         }
 
         if (showSpritePlayground) {
@@ -1005,14 +1048,16 @@ private fun WideDashboardBody(
     spriteState: DreamWidgetSpriteState,
     themeSpec: DreamWidgetThemeSpec,
     onOpenDashboard: Action,
+    onOpenDailyExpenses: Action,
+    onQuickAddDaily: Action,
     onPokeSprite: Action
 ) {
     val showAnyKpi = config.showMonthlyDue || config.showRemainingDebt
     val showMilestoneFooter = config.showProgressBar || config.showEstimatedPayoff || config.showNextMonthFreed
     val showWideBanks = config.showBankSummary && (!showAnyKpi || !showMilestoneFooter)
-    val expandKpiToFill = !showSpritePlayground && showAnyKpi
-    val expandMilestoneToFill = !showSpritePlayground && !showAnyKpi && showMilestoneFooter && !showWideBanks
-    val expandBanksToFill = !showSpritePlayground && showWideBanks && !showAnyKpi
+    val expandKpiToFill = !showSpritePlayground && showAnyKpi && !config.showDailyExpenses
+    val expandMilestoneToFill = !showSpritePlayground && !showAnyKpi && showMilestoneFooter && !showWideBanks && !config.showDailyExpenses
+    val expandBanksToFill = !showSpritePlayground && showWideBanks && !showAnyKpi && !config.showDailyExpenses
 
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Column(
@@ -1096,6 +1141,19 @@ private fun WideDashboardBody(
                     .let { if (expandBanksToFill) it.defaultWeight() else it }
             )
         }
+
+        if (config.showDailyExpenses) {
+            Spacer(modifier = GlanceModifier.height(6.dp))
+            WidgetDailyExpenseStrip(
+                context = context,
+                snapshot = snapshot,
+                numFmt = numFmt,
+                compact = false,
+                onOpenDaily = onOpenDailyExpenses,
+                onQuickAddDaily = onQuickAddDaily,
+                modifier = GlanceModifier.fillMaxWidth()
+            )
+        }
         }
 
         if (showSpritePlayground) {
@@ -1129,6 +1187,8 @@ private fun ExpandedDashboardBody(
     spriteState: DreamWidgetSpriteState,
     themeSpec: DreamWidgetThemeSpec,
     onOpenDashboard: Action,
+    onOpenDailyExpenses: Action,
+    onQuickAddDaily: Action,
     onPokeSprite: Action
 ) {
     val showAnyKpi = config.showMonthlyDue || config.showRemainingDebt
@@ -1275,6 +1335,21 @@ private fun ExpandedDashboardBody(
                     )
                 }
             }
+            if (config.showBankSummary || showSpritePlayground) {
+                Spacer(modifier = GlanceModifier.height(layoutSpec.sectionGapDp.dp))
+            }
+        }
+
+        if (config.showDailyExpenses) {
+            WidgetDailyExpenseStrip(
+                context = context,
+                snapshot = snapshot,
+                numFmt = numFmt,
+                compact = false,
+                onOpenDaily = onOpenDailyExpenses,
+                onQuickAddDaily = onQuickAddDaily,
+                modifier = GlanceModifier.fillMaxWidth()
+            )
             if (config.showBankSummary || showSpritePlayground) {
                 Spacer(modifier = GlanceModifier.height(layoutSpec.sectionGapDp.dp))
             }
@@ -1607,6 +1682,83 @@ private fun WidgetBankSummaryList(
                     maxLines = 1
                 )
             }
+        }
+    }
+}
+
+/**
+ * 桌面小工具「日常小帳」精簡摘要條：
+ * - 左側點擊直接前往帳本頁的「日常小帳」檢視明細與圖表；
+ * - 右側「＋記一筆」膠囊按鈕一鍵從桌面開啟快速記帳表單，輕鬆培養記帳好習慣。
+ */
+@Composable
+private fun WidgetDailyExpenseStrip(
+    context: Context,
+    snapshot: DreamWidgetSnapshot,
+    numFmt: NumberFormat,
+    compact: Boolean,
+    onOpenDaily: Action,
+    onQuickAddDaily: Action,
+    modifier: GlanceModifier = GlanceModifier
+) {
+    Row(
+        modifier = modifier
+            .cornerRadius(14.dp)
+            .background(GlanceTheme.colors.tertiaryContainer)
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 5.dp else 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = GlanceModifier
+                .defaultWeight()
+                .clickable(onOpenDaily, rippleOverride = R.drawable.bg_widget_no_ripple)
+        ) {
+            val budgetPct = if ((snapshot.dailyMonthlyBudget ?: 0L) > 0L) {
+                (snapshot.dailyBudgetUsageRatio * 100f).roundToInt()
+            } else {
+                null
+            }
+            val labelText = if (budgetPct != null) {
+                context.getString(R.string.widget_daily_budget_pct_fmt, budgetPct)
+            } else {
+                context.getString(R.string.widget_daily_strip_label)
+            }
+            Text(
+                text = labelText,
+                style = TextStyle(
+                    color = GlanceTheme.colors.onTertiaryContainer,
+                    fontSize = if (compact) 9.sp else 10.sp
+                ),
+                maxLines = 1
+            )
+            Text(
+                text = "NT$${numFmt.format(snapshot.dailyMonthTotal)}",
+                style = TextStyle(
+                    color = GlanceTheme.colors.onTertiaryContainer,
+                    fontSize = if (compact) 11.sp else 13.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+        }
+        Spacer(modifier = GlanceModifier.width(6.dp))
+        Box(
+            modifier = GlanceModifier
+                .cornerRadius(12.dp)
+                .background(GlanceTheme.colors.tertiary)
+                .padding(horizontal = if (compact) 7.dp else 9.dp, vertical = if (compact) 4.dp else 5.dp)
+                .clickable(onQuickAddDaily),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = context.getString(R.string.widget_daily_quick_log_label),
+                style = TextStyle(
+                    color = GlanceTheme.colors.onTertiary,
+                    fontSize = if (compact) 9.sp else 10.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
         }
     }
 }

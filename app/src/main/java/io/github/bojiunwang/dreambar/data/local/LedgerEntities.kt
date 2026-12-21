@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationJsonCodec
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageJsonCodec
@@ -15,6 +16,9 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
 import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DebtTriggerType
 import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
 import io.github.bojiunwang.dreambar.domain.model.IncomeKind
@@ -23,6 +27,7 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
 import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
@@ -162,6 +167,41 @@ data class IncomeRecordEntity(
     val receivedDate: String,
     val active: Boolean,
     val notes: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val ownerScope: String
+)
+
+@Entity(tableName = "daily_expenses")
+data class DailyExpenseEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val amount: Long,
+    val category: String,
+    val paymentMethod: String,
+    val bankName: String,
+    val expenseDate: String,
+    val notes: String,
+    val recurringTemplateId: String?,
+    val generatedCycle: String?,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val ownerScope: String
+)
+
+@Entity(tableName = "recurring_expenses")
+data class RecurringExpenseEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val amount: Long,
+    val category: String,
+    val paymentMethod: String,
+    val bankName: String,
+    val dayOfMonth: Int,
+    val startDate: String,
+    val active: Boolean,
+    val notes: String,
+    val lastGeneratedCycle: String?,
     val createdAt: Long,
     val updatedAt: Long,
     val ownerScope: String
@@ -495,5 +535,84 @@ fun IncomeRecord.toEntity(ownerScope: String): IncomeRecordEntity = IncomeRecord
     updatedAt = updatedAt,
     ownerScope = ownerScope
 )
+
+fun DailyExpenseEntity.toDomain(): DailyExpense {
+    val parsedMethod = DailyPaymentMethod.entries.firstOrNull { it.name == paymentMethod }
+        ?: DailyPaymentMethod.CASH
+    return DailyExpense(
+        id = id,
+        title = title,
+        amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+        category = DailyExpenseCategory.normalizeForStorage(category),
+        paymentMethod = parsedMethod,
+        bankName = if (parsedMethod == DailyPaymentMethod.CREDIT_CARD) bankName else "",
+        expenseDate = expenseDate.ifBlank { DailyExpenseEngine.todayIsoString() },
+        notes = notes,
+        recurringTemplateId = recurringTemplateId?.takeIf { it.isNotBlank() },
+        generatedCycle = generatedCycle?.takeIf { it.isNotBlank() },
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+}
+
+fun DailyExpense.toEntity(ownerScope: String): DailyExpenseEntity {
+    val normalizedCategory = DailyExpenseCategory.normalizeForStorage(category)
+    return DailyExpenseEntity(
+        id = id,
+        title = title.trim().take(120).ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) },
+        amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+        category = normalizedCategory,
+        paymentMethod = paymentMethod.name,
+        bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim().take(60) else "",
+        expenseDate = expenseDate.trim().take(20).ifEmpty { DailyExpenseEngine.todayIsoString() },
+        notes = notes.trim().take(500),
+        recurringTemplateId = recurringTemplateId?.trim()?.take(128)?.ifEmpty { null },
+        generatedCycle = generatedCycle?.trim()?.take(20)?.ifEmpty { null },
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        ownerScope = ownerScope
+    )
+}
+
+fun RecurringExpenseEntity.toDomain(): RecurringExpenseTemplate {
+    val parsedMethod = DailyPaymentMethod.entries.firstOrNull { it.name == paymentMethod }
+        ?: DailyPaymentMethod.BANK_TRANSFER
+    return RecurringExpenseTemplate(
+        id = id,
+        title = title,
+        amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+        category = DailyExpenseCategory.normalizeForStorage(category),
+        paymentMethod = parsedMethod,
+        bankName = if (parsedMethod == DailyPaymentMethod.CREDIT_CARD) bankName else "",
+        dayOfMonth = dayOfMonth.coerceIn(1, 31),
+        startDate = startDate.ifBlank { DailyExpenseEngine.todayIsoString() },
+        active = active,
+        notes = notes,
+        lastGeneratedCycle = lastGeneratedCycle?.takeIf { it.isNotBlank() },
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+}
+
+fun RecurringExpenseTemplate.toEntity(ownerScope: String): RecurringExpenseEntity {
+    val normalizedCategory = DailyExpenseCategory.normalizeForStorage(category)
+    return RecurringExpenseEntity(
+        id = id,
+        title = title.trim().take(120).ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) },
+        amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+        category = normalizedCategory,
+        paymentMethod = paymentMethod.name,
+        bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim().take(60) else "",
+        dayOfMonth = dayOfMonth.coerceIn(1, 31),
+        startDate = startDate.trim().take(20).ifEmpty { DailyExpenseEngine.todayIsoString() },
+        active = active,
+        notes = notes.trim().take(500),
+        lastGeneratedCycle = lastGeneratedCycle?.trim()?.take(20)?.ifEmpty { null },
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        ownerScope = ownerScope
+    )
+}
+
 
 

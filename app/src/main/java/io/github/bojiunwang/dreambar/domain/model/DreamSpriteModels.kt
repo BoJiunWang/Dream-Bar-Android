@@ -222,6 +222,7 @@ data class SpriteLedgerSnapshot(
     val mortgagePortfolio: MortgagePortfolioSummary,
     val charityPortfolio: CharityPortfolioSummary = CharityPortfolioSummary(),
     val incomePortfolio: IncomePortfolioSummary = IncomePortfolioSummary(),
+    val dailyExpensePortfolio: DailyExpensePortfolioSummary = DailyExpensePortfolioSummary(),
     val monthlyIncomeBudget: Long?,
     val language: AppLanguage,
     val todayDate: LocalDate = LocalDate.now(),

@@ -258,7 +258,7 @@ class IncomeManagementEngineTest {
             incomeRecords = records,
             customIncomeCategories = listOf("家教兼職", "接案設計")
         )
-        assertTrue(jsonV5.contains("\"version\": 5"))
+        assertTrue(jsonV5.contains("\"version\": 6"))
 
         val parsedV5 = ExportImportCodec.parseJsonBackup(jsonV5).getOrThrow()
         assertEquals(2, parsedV5.incomeRecords.size)

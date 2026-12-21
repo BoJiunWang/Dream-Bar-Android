@@ -17,6 +17,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -39,9 +40,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -51,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -59,10 +63,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
@@ -100,31 +107,6 @@ fun InteractiveDonutChartCard(
     onDimensionChange: (DonutDimension) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val motion = MaterialTheme.motionScheme
-    val chartPalette = expressiveChartPalette()
-    val haptics = LocalHapticFeedback.current
-    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
-    var selectedIndex by remember(slices, selectedDimension) { mutableIntStateOf(-1) }
-    val sweepAnim = remember(slices, selectedDimension) { Animatable(0f) }
-
-    LaunchedEffect(slices, selectedDimension) {
-        sweepAnim.snapTo(0f)
-        sweepAnim.animateTo(1f, animationSpec = motion.slowSpatialSpec())
-    }
-
-    val sliceFocusProgress = slices.mapIndexed { idx, slice ->
-        key(slice.label, idx) {
-            animateFloatAsState(
-                targetValue = if (idx == selectedIndex) 1f else 0f,
-                animationSpec = motion.fastSpatialSpec(),
-                label = "donut_slice_focus_$idx"
-            ).value
-        }
-    }
-
-    val totalAmount = remember(slices) { slices.sumOf { it.amount } }
-    val highlighted = slices.getOrNull(selectedIndex)
-
     ExpressiveCard(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -157,229 +139,505 @@ fun InteractiveDonutChartCard(
 
         Spacer(modifier = Modifier.height(18.dp))
 
+        ExpressiveDonutChartContent(
+            slices = slices,
+            centerDefaultLabel = stringResource(R.string.kpi_remaining_debt),
+            emptyHint = stringResource(R.string.bank_summary_empty),
+            animationKey = slices to selectedDimension
+        )
+    }
+}
+
+/**
+ * 共用月度長條圖資料點（供 [ExpressiveMonthlyBarChart] 跨模組複用）。
+ */
+@Immutable
+data class ExpressiveMonthlyBarPoint(
+    val key: String,
+    val axisLabel: String,
+    val amount: Long,
+    val isSelected: Boolean = false
+)
+
+/**
+ * 共用 M3 Expressive 互動甜甜圈圖與圖例列表。
+ *
+ * 為什麼這樣設計（Why）：
+ * 將夢想總覽與日常小帳原本重複實作的甜甜圈 Canvas 與圖例列收斂為單一來源，
+ * 統一享有 `slowSpatialSpec` 進場展開、`TextAutoSize` 中心防溢位、Shape-Morphing（14dp↔22dp）
+ * 與 `Role.RadioButton` 無障礙語意，避免多處畫面各自維護導致視覺與互動分歧。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveDonutChartContent(
+    slices: List<DonutSlice>,
+    centerDefaultLabel: String,
+    emptyHint: String,
+    modifier: Modifier = Modifier,
+    animationKey: Any = slices,
+    centerSubtitleProvider: ((index: Int, slice: DonutSlice) -> String)? = null,
+    legendLeadingIconProvider: ((index: Int, slice: DonutSlice) -> ImageVector?)? = null
+) {
+    val motion = MaterialTheme.motionScheme
+    val chartPalette = expressiveChartPalette()
+    val haptics = LocalHapticFeedback.current
+    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
+    var selectedIndex by remember(animationKey) { mutableIntStateOf(-1) }
+    val sweepAnim = remember(animationKey) { Animatable(0f) }
+
+    LaunchedEffect(animationKey) {
+        sweepAnim.snapTo(0f)
+        sweepAnim.animateTo(1f, animationSpec = motion.slowSpatialSpec())
+    }
+
+    val sliceFocusProgress = slices.mapIndexed { idx, slice ->
+        key(slice.label, idx) {
+            animateFloatAsState(
+                targetValue = if (idx == selectedIndex) 1f else 0f,
+                animationSpec = motion.fastSpatialSpec(),
+                label = "donut_slice_focus_$idx"
+            ).value
+        }
+    }
+
+    val totalAmount = remember(slices) { slices.sumOf { it.amount } }
+    val highlighted = slices.getOrNull(selectedIndex)
+
+    Column(modifier = modifier.fillMaxWidth()) {
         if (slices.isEmpty()) {
             Text(
-                text = stringResource(R.string.bank_summary_empty),
+                text = emptyHint,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 24.dp)
-            )
-        } else {
-            Box(
+                textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(216.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                Canvas(
-                    modifier = Modifier
-                        .size(204.dp)
-                        .pointerInput(slices) {
-                            detectTapGestures { offset ->
-                                val cx = size.width / 2f
-                                val cy = size.height / 2f
-                                val dist = hypot(offset.x - cx, offset.y - cy)
-                                val outerR = minOf(size.width, size.height) / 2f
-                                val innerR = outerR * 0.52f
-                                if (dist in innerR..outerR) {
-                                    var deg = Math.toDegrees(
-                                        atan2((offset.y - cy).toDouble(), (offset.x - cx).toDouble())
-                                    ).toFloat()
-                                    deg = (deg + 90f + 360f) % 360f
-                                    var acc = 0f
-                                    val hit = slices.indexOfFirst { slice ->
-                                        val sweep = slice.percentage * 360f
-                                        val inside = deg >= acc && deg <= acc + sweep
-                                        acc += sweep
-                                        inside
-                                    }
-                                    selectedIndex = if (hit == selectedIndex) -1 else hit
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                } else if (selectedIndex != -1) {
-                                    selectedIndex = -1
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    .padding(vertical = 24.dp)
+            )
+            return@Column
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(216.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            Canvas(
+                modifier = Modifier
+                    .size(204.dp)
+                    .pointerInput(slices) {
+                        detectTapGestures { offset ->
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val dist = hypot(offset.x - cx, offset.y - cy)
+                            val outerR = minOf(size.width, size.height) / 2f
+                            val innerR = outerR * 0.52f
+                            if (dist in innerR..outerR) {
+                                var deg = Math.toDegrees(
+                                    atan2((offset.y - cy).toDouble(), (offset.x - cx).toDouble())
+                                ).toFloat()
+                                deg = (deg + 90f + 360f) % 360f
+                                var acc = 0f
+                                val hit = slices.indexOfFirst { slice ->
+                                    val sweep = slice.percentage * 360f
+                                    val inside = deg >= acc && deg <= acc + sweep
+                                    acc += sweep
+                                    inside
                                 }
+                                selectedIndex = if (hit == selectedIndex) -1 else hit
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else if (selectedIndex != -1) {
+                                selectedIndex = -1
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         }
-                ) {
-                    val diameter = minOf(size.width, size.height)
-                    val baseStroke = diameter * 0.172f
-                    val activeStroke = diameter * 0.224f
-                    val inset = activeStroke / 2f + 5f
-                    val arcSize = Size(diameter - inset * 2, diameter - inset * 2)
-                    val topLeft = Offset((size.width - arcSize.width) / 2f, (size.height - arcSize.height) / 2f)
+                    }
+            ) {
+                val diameter = minOf(size.width, size.height)
+                val baseStroke = diameter * 0.172f
+                val activeStroke = diameter * 0.224f
+                val inset = activeStroke / 2f + 5f
+                val arcSize = Size(diameter - inset * 2, diameter - inset * 2)
+                val topLeft = Offset((size.width - arcSize.width) / 2f, (size.height - arcSize.height) / 2f)
 
+                drawArc(
+                    color = trackColor,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = baseStroke)
+                )
+
+                val sweepProgress = sweepAnim.value.coerceIn(0f, 1f)
+                var startAngle = -90f
+                slices.forEachIndexed { index, slice ->
+                    val rawSweep = slice.percentage * 360f * sweepProgress
+                    val gap = if (slices.size > 1) 3.2f else 0f
+                    val sweep = (rawSweep - gap).coerceAtLeast(0.6f)
+                    val focus = sliceFocusProgress.getOrElse(index) { 0f }.coerceAtLeast(0f)
+                    val animatedStroke = baseStroke + (activeStroke - baseStroke) * focus
+                    val color = chartPalette[slice.colorIndex % chartPalette.size]
                     drawArc(
-                        color = trackColor,
-                        startAngle = 0f,
-                        sweepAngle = 360f,
+                        color = color,
+                        startAngle = startAngle,
+                        sweepAngle = sweep,
                         useCenter = false,
                         topLeft = topLeft,
                         size = arcSize,
-                        style = Stroke(width = baseStroke)
+                        style = Stroke(
+                            width = animatedStroke,
+                            cap = StrokeCap.Butt
+                        )
                     )
-
-                    val sweepProgress = sweepAnim.value.coerceIn(0f, 1f)
-                    var startAngle = -90f
-                    slices.forEachIndexed { index, slice ->
-                        val rawSweep = slice.percentage * 360f * sweepProgress
-                        val gap = if (slices.size > 1) 3.2f else 0f
-                        val sweep = (rawSweep - gap).coerceAtLeast(0.6f)
-                        val focus = sliceFocusProgress.getOrElse(index) { 0f }.coerceAtLeast(0f)
-                        val animatedStroke = baseStroke + (activeStroke - baseStroke) * focus
-                        val color = chartPalette[slice.colorIndex % chartPalette.size]
-                        drawArc(
-                            color = color,
-                            startAngle = startAngle,
-                            sweepAngle = sweep,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(
-                                width = animatedStroke,
-                                cap = StrokeCap.Butt
-                            )
-                        )
-                        startAngle += rawSweep
-                    }
-                }
-
-                // 中心強調數據顯示（M3 Expressive AnimatedContent 物理縮放過場）
-                AnimatedContent(
-                    targetState = highlighted,
-                    transitionSpec = {
-                        (fadeIn(motion.fastEffectsSpec()) +
-                            scaleIn(motion.fastSpatialSpec(), initialScale = 0.92f)) togetherWith
-                            fadeOut(motion.fastEffectsSpec())
-                    },
-                    label = "donut_center_readout"
-                ) { current ->
-                    // 固定中心讀數區高度，避免點選分片切換顯示百分比時造成標題與金額上下位移
-                    Column(
-                        modifier = Modifier.height(68.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = current?.label ?: stringResource(R.string.kpi_remaining_debt),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 44.dp)
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "NT$${numFmt.format(current?.amount ?: totalAmount)}",
-                            style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            // 限制在圓環內側空洞寬度內，大字體時縮小字級避免壓到圓環
-                            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 16.sp),
-                            modifier = Modifier.widthIn(max = 100.dp)
-                        )
-                        if (current != null) {
-                            Text(
-                                text = "${(current.percentage * 100f).roundToInt()}%",
-                                style = MaterialTheme.typography.labelMediumEmphasized.tabular(),
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+                    startAngle += rawSweep
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 可點擊圖例明細（M3 Expressive Shape-Morphing 與 Tonal 色彩過渡）
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                slices.forEachIndexed { idx, slice ->
-                    val color = chartPalette[slice.colorIndex % chartPalette.size]
-                    val isSelected = idx == selectedIndex
-                    val rowCorner by animateDpAsState(
-                        targetValue = if (isSelected) 22.dp else 14.dp,
-                        animationSpec = motion.fastSpatialSpec(),
-                        label = "donut_legend_corner_$idx"
+            // 中心強調數據顯示（M3 Expressive AnimatedContent 物理縮放過場）
+            AnimatedContent(
+                targetState = highlighted?.let { selectedIndex to it },
+                transitionSpec = {
+                    (fadeIn(motion.fastEffectsSpec()) +
+                        scaleIn(motion.fastSpatialSpec(), initialScale = 0.92f)) togetherWith
+                        fadeOut(motion.fastEffectsSpec())
+                },
+                label = "donut_center_readout"
+            ) { current ->
+                // 固定中心讀數區高度，避免點選分片切換顯示百分比時造成標題與金額上下位移
+                Column(
+                    modifier = Modifier.height(68.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = current?.second?.label ?: centerDefaultLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 44.dp)
                     )
-                    val rowContainer by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainer
-                        },
-                        animationSpec = motion.fastEffectsSpec(),
-                        label = "donut_legend_bg_$idx"
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "NT$${numFmt.format(current?.second?.amount ?: totalAmount)}",
+                        style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        // 限制在圓環內側空洞寬度內，大字體時縮小字級避免壓到圓環
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 16.sp),
+                        modifier = Modifier.widthIn(max = 100.dp)
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(rowCorner))
-                            .background(rowContainer)
-                            // selectable 讓 TalkBack 讀出「已選取」狀態
-                            .selectable(selected = isSelected, role = Role.RadioButton) {
-                                selectedIndex = if (isSelected) -1 else idx
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (isSelected) 12.dp else 10.dp)
-                                .clip(CircleShape)
-                                .background(color)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
+                    if (current != null) {
+                        val subtitle = centerSubtitleProvider?.invoke(current.first, current.second)
+                            ?: "${(current.second.percentage * 100f).roundToInt()}%"
                         Text(
-                            text = slice.label,
-                            style = if (isSelected) {
-                                MaterialTheme.typography.bodyMediumEmphasized
-                            } else {
-                                MaterialTheme.typography.bodyMedium
-                            },
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "NT$${numFmt.format(slice.amount)}",
-                            style = MaterialTheme.typography.labelLargeEmphasized.tabular(),
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelMediumEmphasized.tabular(),
+                            color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             softWrap = false
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "${(slice.percentage * 100f).roundToInt()}%",
-                            style = MaterialTheme.typography.labelMedium.tabular(),
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            textAlign = TextAlign.End,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.widthIn(min = 46.dp)
                         )
                     }
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 可點擊圖例明細（M3 Expressive Shape-Morphing 與 Tonal 色彩過渡）
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            slices.forEachIndexed { idx, slice ->
+                val color = chartPalette[slice.colorIndex % chartPalette.size]
+                val isSelected = idx == selectedIndex
+                val rowCorner by animateDpAsState(
+                    targetValue = if (isSelected) 22.dp else 14.dp,
+                    animationSpec = motion.fastSpatialSpec(),
+                    label = "donut_legend_corner_$idx"
+                )
+                val rowContainer by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    },
+                    animationSpec = motion.fastEffectsSpec(),
+                    label = "donut_legend_bg_$idx"
+                )
+                val leadingIcon = legendLeadingIconProvider?.invoke(idx, slice)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(rowCorner))
+                        .background(rowContainer)
+                        // selectable 讓 TalkBack 讀出「已選取」狀態
+                        .selectable(selected = isSelected, role = Role.RadioButton) {
+                            selectedIndex = if (isSelected) -1 else idx
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (isSelected) 12.dp else 10.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                    )
+                    if (leadingIcon != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = leadingIcon,
+                            contentDescription = null,
+                            tint = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(if (leadingIcon != null) 6.dp else 10.dp))
+                    Text(
+                        text = slice.label,
+                        style = if (isSelected) {
+                            MaterialTheme.typography.bodyMediumEmphasized
+                        } else {
+                            MaterialTheme.typography.bodyMedium
+                        },
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "NT$${numFmt.format(slice.amount)}",
+                        style = MaterialTheme.typography.labelLargeEmphasized.tabular(),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "${(slice.percentage * 100f).roundToInt()}%",
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.widthIn(min = 46.dp)
+                    )
+                }
+            }
+        }
     }
+}
+
+/**
+ * 共用 M3 Expressive 多月份趨勢柱狀圖（可選目標基準虛線與點擊切換月份）。
+ *
+ * 為什麼需要新增此共用元件（Why）：
+ * 既有 [RemainingBalanceAreaChartCard] 表達的是隨期數遞減的剩餘金額面積曲線，
+ * 無法清楚呈現「每月獨立金額對比安心額度／預算線」的離散分布。
+ * 經確認必要性後抽入共用圖表模組 `FinancialCharts.kt`，供日常小帳與未來月度統計功能統一複用。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveMonthlyBarChart(
+    points: List<ExpressiveMonthlyBarPoint>,
+    emptyHint: String,
+    modifier: Modifier = Modifier,
+    referenceLineAmount: Long? = null,
+    referenceLineLabel: String? = null,
+    canvasTag: String? = null,
+    onSelectPoint: ((ExpressiveMonthlyBarPoint) -> Unit)? = null
+) {
+    val motion = MaterialTheme.motionScheme
+    val barProgress = remember(points) { Animatable(0f) }
+
+    LaunchedEffect(points) {
+        barProgress.snapTo(0f)
+        barProgress.animateTo(1f, animationSpec = motion.slowSpatialSpec())
+    }
+
+    val maxBarValue = remember(points, referenceLineAmount) {
+        val maxSpend = points.maxOfOrNull { it.amount } ?: 0L
+        maxOf(maxSpend, referenceLineAmount ?: 0L, 1_000L)
+    }
+    val hasAnySpend = remember(points) { points.any { it.amount > 0L } }
+
+    if (!hasAnySpend) {
+        Text(
+            text = emptyHint,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = 20.dp),
+            textAlign = TextAlign.Center
+        )
+        return
+    }
+
+    val selectedBarColor = MaterialTheme.colorScheme.primary
+    val normalBarColor = MaterialTheme.colorScheme.secondaryContainer
+    val overRefColor = MaterialTheme.colorScheme.error
+    val refLineColor = MaterialTheme.semanticColors.almostDone
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (referenceLineAmount != null && referenceLineAmount > 0L && !referenceLineLabel.isNullOrBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 14.dp, height = 3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(refLineColor)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = referenceLineLabel,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(164.dp)
+                .then(if (canvasTag != null) Modifier.testTag(canvasTag) else Modifier)
+        ) {
+            val topPad = 14.dp.toPx()
+            val bottomPad = 8.dp.toPx()
+            val chartHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+            val count = points.size.coerceAtLeast(1)
+            val slotWidth = size.width / count.toFloat()
+            val barWidth = (slotWidth * 0.52f).coerceIn(14.dp.toPx(), 36.dp.toPx())
+            val corner = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+
+            // 背景基準橫線（0%、50%、100%）
+            listOf(0f, 0.5f, 1f).forEach { frac ->
+                val y = topPad + chartHeight * (1f - frac)
+                drawLine(
+                    color = gridColor,
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+
+            // 各月份圓角長條
+            points.forEachIndexed { idx, point ->
+                val ratio = (point.amount.toFloat() / maxBarValue.toFloat()).coerceIn(0f, 1f)
+                val animatedHeight = (chartHeight * ratio * barProgress.value)
+                    .coerceAtLeast(if (point.amount > 0L) 6.dp.toPx() else 0f)
+                val centerX = slotWidth * idx + slotWidth / 2f
+                val left = centerX - barWidth / 2f
+                val top = topPad + chartHeight - animatedHeight
+                val isOverRef = referenceLineAmount != null && referenceLineAmount > 0L && point.amount >= referenceLineAmount
+                val fill = when {
+                    point.isSelected && isOverRef -> overRefColor
+                    point.isSelected -> selectedBarColor
+                    isOverRef -> overRefColor.copy(alpha = 0.55f)
+                    else -> normalBarColor
+                }
+                if (animatedHeight > 0f) {
+                    drawRoundRect(
+                        color = fill,
+                        topLeft = Offset(left, top),
+                        size = Size(barWidth, animatedHeight),
+                        cornerRadius = corner
+                    )
+                }
+            }
+
+            // 目標基準虛線參考線
+            if (referenceLineAmount != null && referenceLineAmount > 0L) {
+                val refRatio = (referenceLineAmount.toFloat() / maxBarValue.toFloat()).coerceIn(0f, 1f)
+                val refY = topPad + chartHeight * (1f - refRatio)
+                drawLine(
+                    color = refLineColor,
+                    start = Offset(0f, refY),
+                    end = Offset(size.width, refY),
+                    strokeWidth = 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                )
+            }
+        }
+
+        // X 軸月份標籤列（若提供回呼則可點擊切換月份）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            points.forEach { point ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(enabled = onSelectPoint != null, role = Role.Button) {
+                            onSelectPoint?.invoke(point)
+                        }
+                        .padding(vertical = 4.dp)
+                ) {
+                    Text(
+                        text = point.axisLabel,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        fontWeight = if (point.isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (point.isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1
+                    )
+                    Text(
+                        text = compactNtShortLabel(point.amount),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = if (point.isSelected) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun compactNtShortLabel(amount: Long): String = when {
+    amount <= 0L -> "$0"
+    amount >= 10_000L -> String.format(Locale.US, "$%.1fk", amount / 1_000.0)
+    else -> "$$amount"
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

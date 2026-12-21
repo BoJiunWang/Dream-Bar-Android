@@ -288,6 +288,7 @@ object DreamWidgetSpaceCalculator {
                 if (config.showMonthlyDue && config.showRemainingDebt) estimatedDp += 18
                 if (config.showProgressBar) estimatedDp += 18
                 if (config.showEstimatedPayoff || config.showNextMonthFreed) estimatedDp += 16
+                if (config.showDailyExpenses) estimatedDp += 28
                 if (!showAnyKpi && config.showBankSummary) {
                     val rows = snapshot.upcomingBanks.take(2).size.coerceAtLeast(1)
                     estimatedDp += rows * 28
@@ -299,6 +300,7 @@ object DreamWidgetSpaceCalculator {
                 var estimatedDp = 0
                 if (showAnyKpi) estimatedDp += 52
                 if (showMilestone) estimatedDp += 32
+                if (config.showDailyExpenses) estimatedDp += 32
                 if (config.showBankSummary && (!showAnyKpi || !showMilestone)) {
                     val limit = if (!showAnyKpi) 3 else 2
                     val rows = snapshot.upcomingBanks.take(limit).size.coerceAtLeast(1)
@@ -313,6 +315,7 @@ object DreamWidgetSpaceCalculator {
                 if (showMilestone) {
                     estimatedDp += if (config.showNextMonthFreed) 72 else 52
                 }
+                if (config.showDailyExpenses) estimatedDp += 38
                 if (config.showBankSummary) {
                     val limit = expandedBankLimit(
                         showAnyKpi = showAnyKpi,

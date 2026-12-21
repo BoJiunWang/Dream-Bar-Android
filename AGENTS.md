@@ -61,6 +61,7 @@
 3. **色彩、字體與形狀對比**：善用高對比色彩層級、Emphasized Typography 與互動式形狀變形（Shape Morphing）。
 4. **TargetSdk 37 原生適配**：妥善處理強制 **Edge-to-Edge**（`Scaffold` `innerPadding` 與 `WindowInsets`）、大螢幕／摺疊機自適應佈局及 Predictive Back。
 5. **Compose 工程最佳實踐**：運用 **Composite Pattern** 拆解無狀態 Composable（State Hoisting），使用 `@Immutable` / `@Stable` 優化 Recomposition。
+6. **共用元件複用鐵律與新增討論機制**：開發或修改任何畫面時，必須先盤點 `ui/components/` 既有共用 M3 Expressive 元件（如 `ExpressiveComponents.kt`、`ExpressiveSurfaces.kt`、`FinancialCharts.kt`），優先複用既有元件，**嚴禁在單一畫面重複實作相同用途元件、改用裸 M3 基礎控制項替代，或另造風格分歧的元件**。若現有共用元件確實無法滿足需求而需要**新增元件**（含圖表、卡片容器或互動控制項），**必須先向使用者說明現有元件不足處並討論確認必要性與共識後才能新增**；一旦確認新增，優先抽為可跨模組複用的共用元件。
 
 ## Localization (i18n) Guidelines (多國語系 — 英文 & 繁體中文)
 1. **零硬編碼**：所有面向使用者的文字（含按鈕、標題、錯誤訊息、通知、無障礙 `contentDescription`）一律透過 `stringResource(R.string.xxx)` 取得。
@@ -68,6 +69,7 @@
 3. **跨層解耦（`UiText`）**：ViewModel 嚴禁持有 `Context`，使用 `UiText`（`sealed interface`）傳遞文字給 Compose 層解析。
 4. **App 內切換語系**：設定 `res/xml/locales_config.xml` 與原生 `LocaleManager` 實作 Per-App Language Preferences。
 5. **多語系預覽**：主要畫面 `@Preview` 須同時提供英文（`locale = "en"`）與繁體中文（`locale = "zh-rTW"`）。
+6. **正向有趣的文案風格（Copywriting Tone）**：所有面向使用者的中英文案（標題、按鈕、提示、驗證訊息、空狀態、Toast、桌面小工具）須統一維持正向、輕快、有趣且具鼓勵感的語氣，避免責備、焦慮、冰冷制式或負面字眼（如以「夢想分期／安心額度／自由節奏」取代「負債／上限／未設定」）。
 
 ## Changelog Guidelines (Keep a Changelog)
 1. 根目錄維護 `CHANGELOG.md`，遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) 與 **SemVer**（日期格式 `YYYY-MM-DD`）。
@@ -82,7 +84,7 @@
 ## Standard Feature Development SOP
 當我提出新功能需求時，請固定依照以下階段推進：
 1. **討論與架構**：調用 `elephant goldfish model` skill 釐清需求，盤點 Android 原生 API 與 POSD 模式（附 Mermaid Class Diagram）。
-2. **UI/UX 規劃**：調用 `ui-ux-pro-max` skill，依 M3 Expressive 最高原則規劃畫面與雙語排版。
+2. **UI/UX 規劃**：調用 `ui-ux-pro-max` skill，依 M3 Expressive 最高原則規劃畫面與雙語排版，先盤點既有 `ui/components/` 共用元件，若有新增元件需求必先討論確認必要性。
 3. **查證與分支**：透過 `Context7 MCP` 查證最新套件與 API，建立對應的 `git worktree` 分支並更新依賴／權限／語系檔。
 4. **實作與教學**：撰寫完整程式碼並落實新手教學級 KDoc 註解。
 5. **收尾、資安檢查與 PR 合併**：更新 `CHANGELOG.md`，並在 Commit / Push 前執行 `git status` 與 `git diff --staged` 檢查，確保無任何 Private Key 或敏感資訊外洩；確認測試通過後將 worktree 分支推上遠端並建立 GitHub PR，待 `Android Build & Test` CI 通過後由 PR 合併回 `main`，再同步本地 `main` 並清理 worktree。

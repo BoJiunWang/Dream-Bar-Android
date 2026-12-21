@@ -212,6 +212,14 @@ internal fun DreamWidgetConfigScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var config by remember { mutableStateOf(DreamWidgetDisplayConfig.DEFAULT) }
+    // 避免非同步讀取既有模板完成後，覆蓋使用者在載入期間已主動切換的設定（同時消除測試競態）
+    var hasUserEditedConfig by remember(appWidgetId, isTemplateMode) { mutableStateOf(false) }
+
+    fun applyUserConfig(next: DreamWidgetDisplayConfig) {
+        hasUserEditedConfig = true
+        config = next
+    }
+
     var applyToAllExisting by remember { mutableStateOf(true) }
     var previewSize by remember { mutableStateOf(WidgetPreviewSize.WIDE_4X2) }
     var snapshot by remember { mutableStateOf(samplePreviewSnapshot(context)) }
@@ -226,7 +234,9 @@ internal fun DreamWidgetConfigScreen(
                 DreamDashboardWidgetUpdater.loadConfigForWidget(context, appWidgetId)
             }
         }
-        config = loaded
+        if (!hasUserEditedConfig) {
+            config = loaded
+        }
     }
 
     // 依是否併入房貸即時載入真實帳本預覽快照（若帳本為空則顯示友善範例數據）
@@ -251,7 +261,7 @@ internal fun DreamWidgetConfigScreen(
             scope.launch { snackbarHostState.showSnackbar(minOneHint) }
             return
         }
-        config = updater(config, newValue).ensureAtLeastOneSectionEnabled()
+        applyUserConfig(updater(config, newValue).ensureAtLeastOneSectionEnabled())
     }
 
     Scaffold(
@@ -435,12 +445,25 @@ internal fun DreamWidgetConfigScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
 
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.widget_toggle_daily_expenses_title),
+                            subtitle = stringResource(R.string.widget_toggle_daily_expenses_desc),
+                            checked = config.showDailyExpenses,
+                            onCheckedChange = { checked ->
+                                updateContentToggle(config.showDailyExpenses, checked) { c, v ->
+                                    c.copy(showDailyExpenses = v)
+                                }
+                            },
+                            modifier = Modifier.testTag("widget_toggle_daily_expenses")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+
                         // 築巢進度統計口徑（屬於儀表板顯示內容範圍，不計入至少保留 1 項版面區塊防呆）
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.mortgage_dashboard_toggle),
                             subtitle = stringResource(R.string.widget_toggle_mortgages_desc),
                             checked = config.includeMortgages,
-                            onCheckedChange = { config = config.copy(includeMortgages = it) },
+                            onCheckedChange = { applyUserConfig(config.copy(includeMortgages = it)) },
                             switchModifier = Modifier.testTag("widget_toggle_mortgages")
                         )
                     }
@@ -461,7 +484,7 @@ internal fun DreamWidgetConfigScreen(
                             title = stringResource(R.string.widget_toggle_quick_actions_title),
                             subtitle = stringResource(R.string.widget_toggle_quick_actions_desc),
                             checked = config.showQuickActions,
-                            onCheckedChange = { config = config.copy(showQuickActions = it) },
+                            onCheckedChange = { applyUserConfig(config.copy(showQuickActions = it)) },
                             switchModifier = Modifier.testTag("widget_toggle_quick_actions")
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -469,7 +492,7 @@ internal fun DreamWidgetConfigScreen(
                             title = stringResource(R.string.widget_toggle_follow_app_theme_title),
                             subtitle = stringResource(R.string.widget_toggle_follow_app_theme_desc),
                             checked = config.followAppTheme,
-                            onCheckedChange = { config = config.copy(followAppTheme = it) },
+                            onCheckedChange = { applyUserConfig(config.copy(followAppTheme = it)) },
                             modifier = Modifier.testTag("widget_toggle_follow_app_theme")
                         )
                         if (isTemplateMode) {
@@ -835,6 +858,62 @@ internal fun DreamWidgetLivePreviewCard(
                                 ),
                                 style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (config.showDailyExpenses) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("widget_preview_daily_strip")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            val budgetPct = if ((snapshot.dailyMonthlyBudget ?: 0L) > 0L) {
+                                (snapshot.dailyBudgetUsageRatio * 100f).roundToInt()
+                            } else {
+                                null
+                            }
+                            Text(
+                                text = if (budgetPct != null) {
+                                    stringResource(R.string.widget_daily_budget_pct_fmt, budgetPct)
+                                } else {
+                                    stringResource(R.string.widget_daily_strip_label)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "NT$${numFmt.format(snapshot.dailyMonthTotal)}",
+                                style = MaterialTheme.typography.labelMedium.tabular().copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                maxLines = 1
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.tertiary
+                        ) {
+                            Text(
+                                text = stringResource(R.string.widget_daily_quick_log_label),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onTertiary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 maxLines = 1
                             )
                         }
@@ -1245,5 +1324,9 @@ private fun samplePreviewSnapshot(context: Context): DreamWidgetSnapshot = Dream
     ),
     hasAnyRecord = true,
     isAllPaidOff = false,
+    dailyMonthTotal = 6_850L,
+    dailyMonthlyBudget = 15_000L,
+    dailyBudgetUsageRatio = 6_850f / 15_000f,
+    dailyExpenseCount = 14,
     updatedTimeText = "09:00"
 )
