@@ -927,4 +927,131 @@ class DreamDashboardWidgetTest {
         assertFalse("300dp 含日常小帳時 KPI 應維持自然高度避免擠壓 3 行進度卡", layoutSpec.expandKpiToFill)
         assertTrue("進度卡應吸收剩餘高度以完整置中顯示 3 行文字", layoutSpec.expandMilestoneToFill)
     }
+
+    /**
+     * 回歸測試（4×2 與 2×2 圓夢進度條直向化修正）：
+     * 確保 4×2 改為「標題列在上、滿寬進度條在下」後：
+     * 1. 「日常小帳＋圓夢進度」（無 KPI）時進度卡自然吸收剩餘高度且隱藏擁擠小精靈；
+     * 2. 「圓夢進度＋預計圓夢＋下月自由預算」（無 KPI）時於第 3 行完整保留下月自由預算；
+     * 3. 同時開啟 KPI＋進度＋日常時切換為緊湊密度避免擠壓裁切；
+     * 4. 2×2 單開進度條（196dp）仍保有足夠空間顯示小精靈互動舞台。
+     */
+    @Test
+    fun wideLayoutSpec_preservesProgressLabelExpandsWithDailyAndAvoidsDroppingNextMonthFreed() {
+        val snapshot = DreamWidgetSnapshot(
+            monthlyDueTotal = 23_766L,
+            remainingDebtTotal = 67_127L,
+            overallProgress = 0.62f,
+            estimatedPayoffMonth = "2027-09",
+            nextMonthFreedAmount = 2_195L,
+            activeCount = 9,
+            paidOffCount = 3,
+            upcomingBanks = emptyList(),
+            hasAnyRecord = true,
+            isAllPaidOff = false,
+            updatedTimeText = "14:30",
+            dailyMonthTotal = 4_280L,
+            dailyMonthlyBudget = 15_000L,
+            dailyBudgetUsageRatio = 4_280f / 15_000f
+        )
+
+        // 1. 4×2 日常小帳＋圓夢進度（無 KPI）
+        val dailyAndProgressConfig = DreamWidgetDisplayConfig(
+            showMonthlyDue = false,
+            showRemainingDebt = false,
+            showProgressBar = true,
+            showEstimatedPayoff = false,
+            showNextMonthFreed = false,
+            showBankSummary = false,
+            showDailyExpenses = true
+        )
+        assertFalse(
+            "4×2 開啟日常小帳＋雙行圓夢進度卡（196dp）剩餘空間不足，應隱藏小精靈並由進度卡填滿",
+            DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
+                sizeBucket = DreamWidgetSizeBucket.WIDE_4X2,
+                config = dailyAndProgressConfig,
+                snapshot = snapshot,
+                dreamSpriteEnabled = true,
+                widgetHeightDp = 196f
+            )
+        )
+        val dailyProgressSpec = io.github.bojiunwang.dreambar.widget.DreamWidgetWideLayoutSpec.resolve(
+            config = dailyAndProgressConfig,
+            showAnyKpi = false,
+            showMilestoneFooter = true,
+            showWideBanks = false,
+            showSpritePlayground = false
+        )
+        assertTrue("無 KPI 時進度卡應吸收剩餘高度消除底部空洞", dailyProgressSpec.expandMilestoneToFill)
+        assertFalse("無 KPI 時不需縮減進度卡密度", dailyProgressSpec.compactDensity)
+        assertEquals(
+            io.github.bojiunwang.dreambar.widget.WideMilestoneSecondaryKind.NONE,
+            dailyProgressSpec.inlineSecondaryKind
+        )
+
+        // 2. 4×2 圓夢進度＋預計圓夢＋下月自由預算（無 KPI）
+        val fullMilestoneNoKpiConfig = DreamWidgetDisplayConfig(
+            showMonthlyDue = false,
+            showRemainingDebt = false,
+            showProgressBar = true,
+            showEstimatedPayoff = true,
+            showNextMonthFreed = true,
+            showBankSummary = false,
+            showDailyExpenses = false
+        )
+        val fullMilestoneSpec = io.github.bojiunwang.dreambar.widget.DreamWidgetWideLayoutSpec.resolve(
+            config = fullMilestoneNoKpiConfig,
+            showAnyKpi = false,
+            showMilestoneFooter = true,
+            showWideBanks = false,
+            showSpritePlayground = false
+        )
+        assertEquals(
+            io.github.bojiunwang.dreambar.widget.WideMilestoneSecondaryKind.PAYOFF,
+            fullMilestoneSpec.inlineSecondaryKind
+        )
+        assertTrue("無 KPI＋日常衝突時應於第 3 行完整保留下月自由預算", fullMilestoneSpec.showThirdLineNextMonthFreed)
+
+        // 3. 4×2 同時開啟 KPI＋進度＋日常
+        val denseWideConfig = DreamWidgetDisplayConfig(
+            showMonthlyDue = true,
+            showRemainingDebt = true,
+            showProgressBar = true,
+            showEstimatedPayoff = true,
+            showNextMonthFreed = true,
+            showBankSummary = false,
+            showDailyExpenses = true
+        )
+        val denseWideSpec = io.github.bojiunwang.dreambar.widget.DreamWidgetWideLayoutSpec.resolve(
+            config = denseWideConfig,
+            showAnyKpi = true,
+            showMilestoneFooter = true,
+            showWideBanks = false,
+            showSpritePlayground = false
+        )
+        assertTrue("同時開啟 KPI＋進度＋日常時應採緊湊密度", denseWideSpec.compactDensity)
+        assertFalse("同時開啟 KPI＋進度＋日常時 KPI 不應搶佔剩餘高度", denseWideSpec.expandKpiToFill)
+        assertFalse("同時開啟 KPI＋進度＋日常時省略第 3 行避免高度裁切", denseWideSpec.showThirdLineNextMonthFreed)
+
+        // 4. 2×2 單開進度條（196dp）改為標題＋滿寬進度條後仍保留足夠小精靈空間
+        val soloProgressConfig = DreamWidgetDisplayConfig(
+            showMonthlyDue = false,
+            showRemainingDebt = false,
+            showProgressBar = true,
+            showEstimatedPayoff = false,
+            showNextMonthFreed = false,
+            showBankSummary = false,
+            showDailyExpenses = false
+        )
+        assertTrue(
+            "2×2 單開雙行進度條（196dp）仍應保有足夠空間顯示小精靈舞台",
+            DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
+                sizeBucket = DreamWidgetSizeBucket.COMPACT_2X2,
+                config = soloProgressConfig,
+                snapshot = snapshot,
+                dreamSpriteEnabled = true,
+                widgetHeightDp = 196f
+            )
+        )
+    }
 }

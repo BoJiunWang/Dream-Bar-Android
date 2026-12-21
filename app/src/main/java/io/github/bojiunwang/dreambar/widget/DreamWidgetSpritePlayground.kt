@@ -324,7 +324,7 @@ object DreamWidgetSpaceCalculator {
                 var usedDp = 60f
                 if (showAnyKpi) usedDp += 52f
                 if (config.showMonthlyDue && config.showRemainingDebt) usedDp += 18f
-                if (config.showProgressBar) usedDp += 18f
+                if (config.showProgressBar) usedDp += 26f
                 if (config.showEstimatedPayoff || config.showNextMonthFreed) usedDp += 16f
                 if (!showAnyKpi && config.showBankSummary) {
                     val rows = snapshot.upcomingBanks.take(2).size.coerceAtLeast(1)
@@ -338,7 +338,16 @@ object DreamWidgetSpaceCalculator {
                 // 外框上下內距 24dp + 寬幅兩行標題列 32dp + 標題下方間距 8dp
                 var usedDp = 64f
                 if (showAnyKpi) usedDp += 56f
-                if (showMilestone) usedDp += (if (showAnyKpi) 8f else 0f) + 34f
+                if (showMilestone) {
+                    // 對應 WidgetProgressMilestoneStrip 改為「標題列＋滿寬進度條（必要時第 3 行下月自由預算）」的實測高度
+                    val milestoneHeightDp = when {
+                        config.showProgressBar && config.showEstimatedPayoff && config.showNextMonthFreed &&
+                            (!showAnyKpi || !config.showDailyExpenses) -> 56f
+                        config.showProgressBar -> 42f
+                        else -> 30f
+                    }
+                    usedDp += (if (showAnyKpi) 8f else 0f) + milestoneHeightDp
+                }
                 if (config.showBankSummary && (!showAnyKpi || !showMilestone)) {
                     val limit = if (!showAnyKpi) 3 else 2
                     val rows = snapshot.upcomingBanks.take(limit).size.coerceAtLeast(1)
