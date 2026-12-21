@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 調整小工具設定頁（`DreamWidgetConfigActivity`）分組排版與主題設定文案（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`）：將「納入『築巢進度』統計」移入「選擇要顯示的儀表板項目」卡片內，為「顯示頂部快速操作鈕／跟隨 App 主題設定」卡片補上「外觀與操作設定」群組標題，並將主題描述更新為即時同步深淺模式與系統動態配色；同步更新 `WidgetConfigAndPreviewUiTest`。
 
 ### Fixed
+- 修正總覽頁「日常小帳 · 生活節奏」摘要卡（`DashboardScreen`）在手機窄寬度下標題與副標題遭截斷擁擠的問題：將「+ 記一筆」與「打開小帳」由 `ExpressiveSectionHeader.trailing` 移至標題下方獨立等寬雙按鈕列（間距 8dp、圖示尺寸改用 `ExpressiveButtonSize.SMALL` 官方 token），並於 `DailyExpenseUiTest` 補上 360dp 窄螢幕空態與有資料態版面回歸測試。
 - 修正桌面小工具設定頁（`DreamWidgetConfigActivity`）非同步讀取 DataStore 既有模板時，可能覆蓋使用者於載入期間已切換開關之競態（新增 `hasUserEditedConfig` 與 `applyUserConfig` 保護，消除 `DailyExpenseUiTest` 偶發失敗）。
 - 修正桌面小工具開啟「跟隨 App 主題設定」後，於 App 內切換「動態配色」或「深淺模式（跟隨系統／淺色／深色）」未能即時同步變色之問題（`DreamDashboardGlanceWidget`、`PreferencesRepository`、`DreamDashboardWidgetReceiver`、`MainActivity`）：將 `preferencesFlow`、`defaultWidgetConfigFlow` 與依 `REFRESH_REVISION` 驅動的帳本資料改於 Glance `provideContent` 組合內以 `collectAsState`／`produceState` 響應式訂閱，避免 Active `AppWidgetSession`（約 45 秒）期間 `widget.update()` 未重跑 `provideGlance` 而持續沿用舊偏好快照；同步新增應用層級 `DreamDashboardWidgetUpdater.launchUpdateAll()` 並於 `MainActivity` 套用深淺模式後零延遲立即觸發刷新，避免 `UiModeManager` 重建 Activity 時取消原有 `delay(250L)` 刷新協程；於 `DreamDashboardWidgetTest` 補上動態配色與深淺模式色盤解析及響應式偏好流驗證。
 
