@@ -521,6 +521,75 @@ internal data class DreamWidgetMilestoneLayoutSpec(
     }
 }
 
+/**
+ * 4×2 寬幅版（`WIDE_4X2`）進度卡副標顯示型態：
+ * 明確表達單行標題右側要搭配哪一項輔助資訊，避免隱式 `if / else if` 判斷散落於 UI 層。
+ */
+internal enum class WideMilestoneSecondaryKind {
+    PAYOFF,
+    NEXT_MONTH_FREED,
+    NONE
+}
+
+/**
+ * 4×2 寬幅版（`WIDE_4X2`）桌面小工具版面權重與密度規格計算器：
+ * 為什麼需要獨立規格：
+ * 1. 將 `WidgetZeroFlickerProgressBar`（`AndroidRemoteViews`）由原本的水平 `Row` 改為 `Column`
+ *    「標題列在上、滿寬進度條在下」結構，避免 `match_parent` + `defaultWeight()` 擠壓同列百分比文字；
+ * 2. 依是否同時開啟 KPI、日常小帳與進度條，動態決定密度（緊湊 vs 標準）與剩餘高度分配，
+ *    確保在「日常＋圓夢進度」等無 KPI 組合下由進度卡自然填滿，且不遺失已勾選的「下月自由預算」。
+ */
+internal data class DreamWidgetWideLayoutSpec(
+    val expandKpiToFill: Boolean,
+    val expandMilestoneToFill: Boolean,
+    val expandBanksToFill: Boolean,
+    val inlineSecondaryKind: WideMilestoneSecondaryKind,
+    val showThirdLineNextMonthFreed: Boolean,
+    val compactDensity: Boolean,
+    val milestoneVerticalPaddingDp: Int,
+    val milestoneInnerGapDp: Int,
+    val progressBarHeightDp: Int
+) {
+    companion object {
+        fun resolve(
+            config: DreamWidgetDisplayConfig,
+            showAnyKpi: Boolean,
+            showMilestoneFooter: Boolean,
+            showWideBanks: Boolean,
+            showSpritePlayground: Boolean
+        ): DreamWidgetWideLayoutSpec {
+            val fillWithoutSprite = !showSpritePlayground
+            val expandKpiToFill = fillWithoutSprite && showAnyKpi &&
+                (!config.showDailyExpenses || (!showMilestoneFooter && !showWideBanks))
+            val expandMilestoneToFill = fillWithoutSprite && !showAnyKpi && showMilestoneFooter && !showWideBanks
+            val expandBanksToFill = fillWithoutSprite && showWideBanks && !showAnyKpi && !config.showDailyExpenses
+
+            val inlineSecondaryKind = when {
+                config.showEstimatedPayoff -> WideMilestoneSecondaryKind.PAYOFF
+                config.showNextMonthFreed -> WideMilestoneSecondaryKind.NEXT_MONTH_FREED
+                else -> WideMilestoneSecondaryKind.NONE
+            }
+            // 當同時勾選「預計圓夢」與「下月自由預算」且未同時開啟 KPI＋日常時，於第 3 行完整保留下月自由預算
+            val showThirdLineNextMonthFreed =
+                config.showEstimatedPayoff && config.showNextMonthFreed &&
+                    (!showAnyKpi || !config.showDailyExpenses)
+            val compactDensity = showAnyKpi && config.showDailyExpenses
+
+            return DreamWidgetWideLayoutSpec(
+                expandKpiToFill = expandKpiToFill,
+                expandMilestoneToFill = expandMilestoneToFill,
+                expandBanksToFill = expandBanksToFill,
+                inlineSecondaryKind = inlineSecondaryKind,
+                showThirdLineNextMonthFreed = showThirdLineNextMonthFreed,
+                compactDensity = compactDensity,
+                milestoneVerticalPaddingDp = if (compactDensity) 6 else 7,
+                milestoneInnerGapDp = if (compactDensity) 4 else 5,
+                progressBarHeightDp = if (compactDensity) 5 else 6
+            )
+        }
+    }
+}
+
 @Composable
 private fun WidgetZeroFlickerProgressBar(
     context: Context,
@@ -942,28 +1011,29 @@ private fun CompactDashboardBody(
 
         if (config.showProgressBar) {
             val pct = (snapshot.overallProgress * 100f).roundToInt()
-            Row(
+            // 採「標題在上、滿寬進度條在下」扁平 Column，避免 AndroidRemoteViews 在水平 Row 內擠壓同列文字
+            Column(
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .let { if (!showSpritePlayground && !hasPrimaryKpi && !config.showBankSummary) it.defaultWeight() else it },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                WidgetZeroFlickerProgressBar(
-                    context = context,
-                    progress = snapshot.overallProgress,
-                    onPrimaryContainer = false,
-                    themeSpec = themeSpec,
-                    modifier = GlanceModifier.defaultWeight().height(6.dp)
-                )
-                Spacer(modifier = GlanceModifier.width(6.dp))
                 Text(
-                    text = "$pct%",
+                    text = context.getString(R.string.widget_progress_label_fmt, pct),
                     style = TextStyle(
                         color = GlanceTheme.colors.primary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1
+                )
+                Spacer(modifier = GlanceModifier.height(3.dp))
+                WidgetZeroFlickerProgressBar(
+                    context = context,
+                    progress = snapshot.overallProgress,
+                    onPrimaryContainer = false,
+                    themeSpec = themeSpec,
+                    modifier = GlanceModifier.fillMaxWidth().height(6.dp)
                 )
             }
             Spacer(modifier = GlanceModifier.height(4.dp))
@@ -1059,9 +1129,16 @@ private fun WideDashboardBody(
     val showAnyKpi = config.showMonthlyDue || config.showRemainingDebt
     val showMilestoneFooter = config.showProgressBar || config.showEstimatedPayoff || config.showNextMonthFreed
     val showWideBanks = config.showBankSummary && (!showAnyKpi || !showMilestoneFooter)
-    val expandKpiToFill = !showSpritePlayground && showAnyKpi && !config.showDailyExpenses
-    val expandMilestoneToFill = !showSpritePlayground && !showAnyKpi && showMilestoneFooter && !showWideBanks && !config.showDailyExpenses
-    val expandBanksToFill = !showSpritePlayground && showWideBanks && !showAnyKpi && !config.showDailyExpenses
+    val wideSpec = DreamWidgetWideLayoutSpec.resolve(
+        config = config,
+        showAnyKpi = showAnyKpi,
+        showMilestoneFooter = showMilestoneFooter,
+        showWideBanks = showWideBanks,
+        showSpritePlayground = showSpritePlayground
+    )
+    val expandKpiToFill = wideSpec.expandKpiToFill
+    val expandMilestoneToFill = wideSpec.expandMilestoneToFill
+    val expandBanksToFill = wideSpec.expandBanksToFill
 
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Column(
@@ -1125,6 +1202,7 @@ private fun WideDashboardBody(
                 config = config,
                 numFmt = numFmt,
                 themeSpec = themeSpec,
+                layoutSpec = wideSpec,
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .let { if (expandMilestoneToFill) it.defaultWeight() else it }
@@ -1551,6 +1629,14 @@ private fun WidgetKpiCard(
     }
 }
 
+/**
+ * 4×2 寬幅版「圓夢進度」摘要卡：
+ * 為什麼從單行 `Row` 改為扁平 `Column`（文字標題列在上、滿寬進度條在下）：
+ * 1. `WidgetZeroFlickerProgressBar` 內層為 `AndroidRemoteViews`（根節點 `layout_width="match_parent"`），
+ *    在 Glance 編譯成的水平 `LinearLayout` 中搭配 `defaultWeight()` 容易擠壓同列百分比文字；
+ * 2. 改為雙行卡片並對齊 4×4 與設定頁預覽顯示完整「總圓夢進度 XX%」標題，
+ *    同時在空間允許時保留第 3 行「下月自由預算」，避免使用者勾選的資訊被悄悄隱藏。
+ */
 @Composable
 private fun WidgetProgressMilestoneStrip(
     context: Context,
@@ -1558,49 +1644,84 @@ private fun WidgetProgressMilestoneStrip(
     config: DreamWidgetDisplayConfig,
     numFmt: NumberFormat,
     themeSpec: DreamWidgetThemeSpec,
+    layoutSpec: DreamWidgetWideLayoutSpec,
     modifier: GlanceModifier = GlanceModifier
 ) {
-    Row(
+    Column(
         modifier = modifier
             .cornerRadius(14.dp)
             .background(GlanceTheme.colors.primaryContainer)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = layoutSpec.milestoneVerticalPaddingDp.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val hasHeaderRow = config.showProgressBar || layoutSpec.inlineSecondaryKind != WideMilestoneSecondaryKind.NONE
+        if (hasHeaderRow) {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (config.showProgressBar) {
+                    val pct = (snapshot.overallProgress * 100f).roundToInt()
+                    Text(
+                        text = context.getString(R.string.widget_progress_label_fmt, pct),
+                        style = TextStyle(
+                            color = GlanceTheme.colors.onPrimaryContainer,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1,
+                        modifier = GlanceModifier.defaultWeight()
+                    )
+                }
+                when (layoutSpec.inlineSecondaryKind) {
+                    WideMilestoneSecondaryKind.PAYOFF -> {
+                        if (config.showProgressBar) Spacer(modifier = GlanceModifier.width(8.dp))
+                        val payoff = snapshot.estimatedPayoffMonth ?: context.getString(R.string.kpi_all_clear)
+                        Text(
+                            text = context.getString(R.string.widget_payoff_compact_fmt, payoff),
+                            style = TextStyle(
+                                color = GlanceTheme.colors.onPrimaryContainer,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            maxLines = 1,
+                            modifier = if (config.showProgressBar) GlanceModifier else GlanceModifier.defaultWeight()
+                        )
+                    }
+                    WideMilestoneSecondaryKind.NEXT_MONTH_FREED -> {
+                        if (config.showProgressBar) Spacer(modifier = GlanceModifier.width(8.dp))
+                        Text(
+                            text = context.getString(
+                                R.string.kpi_next_month_freed,
+                                "NT$${numFmt.format(snapshot.nextMonthFreedAmount)}"
+                            ),
+                            style = TextStyle(
+                                color = GlanceTheme.colors.onPrimaryContainer,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            maxLines = 1,
+                            modifier = if (config.showProgressBar) GlanceModifier else GlanceModifier.defaultWeight()
+                        )
+                    }
+                    WideMilestoneSecondaryKind.NONE -> Unit
+                }
+            }
+        }
         if (config.showProgressBar) {
-            val pct = (snapshot.overallProgress * 100f).roundToInt()
-            Text(
-                text = "$pct%",
-                style = TextStyle(
-                    color = GlanceTheme.colors.onPrimaryContainer,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
-            Spacer(modifier = GlanceModifier.width(6.dp))
+            Spacer(modifier = GlanceModifier.height(layoutSpec.milestoneInnerGapDp.dp))
             WidgetZeroFlickerProgressBar(
                 context = context,
                 progress = snapshot.overallProgress,
                 onPrimaryContainer = true,
                 themeSpec = themeSpec,
-                modifier = GlanceModifier.defaultWeight().height(6.dp)
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .height(layoutSpec.progressBarHeightDp.dp)
             )
         }
-        if (config.showEstimatedPayoff) {
-            if (config.showProgressBar) Spacer(modifier = GlanceModifier.width(8.dp))
-            val payoff = snapshot.estimatedPayoffMonth ?: context.getString(R.string.kpi_all_clear)
-            Text(
-                text = context.getString(R.string.widget_payoff_compact_fmt, payoff),
-                style = TextStyle(
-                    color = GlanceTheme.colors.onPrimaryContainer,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                maxLines = 1
-            )
-        } else if (config.showNextMonthFreed) {
-            if (config.showProgressBar) Spacer(modifier = GlanceModifier.width(8.dp))
+        if (layoutSpec.showThirdLineNextMonthFreed) {
+            Spacer(modifier = GlanceModifier.height(layoutSpec.milestoneInnerGapDp.dp))
             Text(
                 text = context.getString(
                     R.string.kpi_next_month_freed,
