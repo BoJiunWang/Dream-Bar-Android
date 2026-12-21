@@ -1,6 +1,7 @@
 package io.github.bojiunwang.dreambar
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
@@ -30,6 +33,7 @@ import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.LedgerSubTab
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.ui.components.DailyExpenseFormDialog
+import io.github.bojiunwang.dreambar.ui.screens.DashboardScreen
 import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerFilterState
@@ -48,6 +52,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.abs
 
 /**
  * 檔案層級：Test / 一般日常記帳（日常小帳）與桌面小工具整合 Compose UI 測試
@@ -57,6 +62,7 @@ import java.time.YearMonth
  * 1. 驗證帳本頁頂部雙模式切換（`ledger_subtab_installments` ↔ `ledger_subtab_daily_expenses`）順暢顯示日常預算卡片與明細。
  * 2. 驗證記帳表單在選擇「現金」時不顯示刷卡銀行欄、切換「信用卡」後立即展開銀行歸戶輸入欄，並支援行內新增自訂分類。
  * 3. 驗證小工具設定頁新增的「日常小帳」開關（`widget_toggle_daily_expenses`）與即時預覽條（`widget_preview_daily_strip`）正確渲染。
+ * 4. 驗證總覽頁「日常小帳 · 生活節奏」摘要卡在 360dp 窄螢幕下將雙操作按鈕獨立置於標題下方，維持等寬且間距達 8dp。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "zh-rTW")
@@ -241,5 +247,131 @@ class DailyExpenseUiTest {
         }
 
         composeRule.onNodeWithTag("widget_preview_daily_strip").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "zh-rTW-w360dp-h900dp")
+    fun dashboardScreen_dailySummaryCard_emptyState_placesDualButtonsBelowHeaderWithoutCrowding() {
+        var quickAddClicks = 0
+        var openTabClicks = 0
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 900.dp)) {
+                    DashboardScreen(
+                        uiState = LedgerUiState(),
+                        isEnglish = false,
+                        onManageBanksClick = {},
+                        onDeleteBankSetting = { _, _ -> },
+                        onDonutDimensionChange = {},
+                        onTimelineRangeChange = {},
+                        onOpenDailyExpensesTab = { openTabClicks += 1 },
+                        onQuickAddDailyExpense = { quickAddClicks += 1 }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNode(hasScrollAction()).performScrollToKey("daily_summary_card")
+        composeRule.waitForIdle()
+
+        val titleNode = composeRule.onNodeWithText("日常小帳 · 生活節奏").assertIsDisplayed()
+        val quickAddNode = composeRule.onNodeWithTag("dashboard_quick_add_daily_btn").assertIsDisplayed()
+        val openTabNode = composeRule.onNodeWithTag("dashboard_open_daily_btn").assertIsDisplayed()
+
+        val titleBounds = titleNode.getUnclippedBoundsInRoot()
+        val quickAddBounds = quickAddNode.getUnclippedBoundsInRoot()
+        val openTabBounds = openTabNode.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Quick log button should sit below header title",
+            quickAddBounds.top >= titleBounds.bottom
+        )
+        assertTrue(
+            "Open pocket button should sit below header title",
+            openTabBounds.top >= titleBounds.bottom
+        )
+        assertTrue(
+            "Dual buttons should share the same vertical row",
+            abs(quickAddBounds.top.value - openTabBounds.top.value) <= 1f
+        )
+        assertTrue(
+            "Dual buttons should have equal width",
+            abs(quickAddBounds.width.value - openTabBounds.width.value) <= 2f
+        )
+        assertTrue(
+            "Gap between adjacent buttons should be at least 8dp",
+            openTabBounds.left.value - quickAddBounds.right.value >= 7.5f
+        )
+
+        quickAddNode.performClick()
+        openTabNode.performClick()
+        assertEquals(1, quickAddClicks)
+        assertEquals(1, openTabClicks)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "zh-rTW-w360dp-h900dp")
+    fun dashboardScreen_dailySummaryCard_populatedState_rendersBadgesActionsAndToggleInOrder() {
+        val month = YearMonth.of(2026, 12)
+        val dailySummary = DailyExpenseEngine.summarize(
+            allExpenses = listOf(
+                DailyExpense(
+                    id = "d1",
+                    title = "手沖拿鐵",
+                    amount = 150L,
+                    category = DailyExpenseCategory.FOOD.name,
+                    paymentMethod = DailyPaymentMethod.CASH,
+                    expenseDate = "2026-12-10"
+                )
+            ),
+            templates = emptyList(),
+            selectedMonth = month,
+            monthlyBudget = 10_000L,
+            referenceDate = LocalDate.of(2026, 12, 15)
+        )
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 900.dp)) {
+                    DashboardScreen(
+                        uiState = LedgerUiState(
+                            currentMonthDailyExpensePortfolio = dailySummary,
+                            monthlyDailyBudget = 10_000L
+                        ),
+                        isEnglish = false,
+                        onManageBanksClick = {},
+                        onDeleteBankSetting = { _, _ -> },
+                        onDonutDimensionChange = {},
+                        onTimelineRangeChange = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNode(hasScrollAction()).performScrollToKey("daily_summary_card")
+        composeRule.waitForIdle()
+
+        val titleBounds = composeRule.onNodeWithText("日常小帳 · 生活節奏")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val quickAddBounds = composeRule.onNodeWithTag("dashboard_quick_add_daily_btn")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("dashboard_open_daily_btn").assertIsDisplayed()
+        // ExpressiveSwitchRow 外層 toggleable 會合併子節點語意，因此改以 useUnmergedTree 查詢內層 Switch
+        val switchBounds = composeRule
+            .onNodeWithTag("dashboard_include_daily_switch", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Dual buttons should sit below header title",
+            titleBounds.bottom <= quickAddBounds.top
+        )
+        assertTrue(
+            "Include switch should sit below dual buttons",
+            quickAddBounds.bottom <= switchBounds.top
+        )
     }
 }

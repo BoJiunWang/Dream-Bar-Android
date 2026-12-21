@@ -82,6 +82,8 @@ import io.github.bojiunwang.dreambar.ui.components.IncomeSheetTab
 import io.github.bojiunwang.dreambar.ui.components.InteractiveDonutChartCard
 import io.github.bojiunwang.dreambar.ui.components.ProgressiveCastleCanvas
 import io.github.bojiunwang.dreambar.ui.components.RemainingBalanceAreaChartCard
+import io.github.bojiunwang.dreambar.ui.components.iconSize
+import io.github.bojiunwang.dreambar.ui.components.iconSpacing
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
@@ -659,6 +661,8 @@ fun DashboardScreen(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.testTag("dashboard_daily_card")
                 ) {
+                    // 將雙操作按鈕移出 trailing，改放標題下方獨立等寬列：
+                    // 避免 360dp 窄螢幕標題／副標題遭擠壓截斷，並確保相鄰按鈕間距 ≥8dp
                     ExpressiveSectionHeader(
                         icon = Icons.AutoMirrored.Filled.ReceiptLong,
                         title = stringResource(R.string.daily_dashboard_card_title),
@@ -672,30 +676,7 @@ fun DashboardScreen(
                             )
                         },
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        trailing = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ExpressiveButton(
-                                    onClick = onQuickAddDailyExpense,
-                                    variant = ExpressiveButtonVariant.FILLED,
-                                    size = ExpressiveButtonSize.SMALL,
-                                    hasStartIcon = true,
-                                    modifier = Modifier.testTag("dashboard_quick_add_daily_btn")
-                                ) {
-                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(2.dp))
-                                    Text(stringResource(R.string.daily_dashboard_quick_log_btn), maxLines = 1)
-                                }
-                                ExpressiveButton(
-                                    onClick = onOpenDailyExpensesTab,
-                                    variant = ExpressiveButtonVariant.TONAL,
-                                    size = ExpressiveButtonSize.SMALL,
-                                    modifier = Modifier.testTag("dashboard_open_daily_btn")
-                                ) {
-                                    Text(stringResource(R.string.daily_dashboard_open_tab), maxLines = 1)
-                                }
-                            }
-                        }
+                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
 
                     if (dpSummary.monthExpenseCount > 0 || dpSummary.monthlyBudget != null) {
@@ -732,8 +713,55 @@ fun DashboardScreen(
                                 )
                             }
                         }
+                    }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressiveButton(
+                            onClick = onQuickAddDailyExpense,
+                            variant = ExpressiveButtonVariant.FILLED,
+                            size = ExpressiveButtonSize.SMALL,
+                            hasStartIcon = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_quick_add_daily_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(ExpressiveButtonSize.SMALL.iconSize())
+                            )
+                            Spacer(modifier = Modifier.width(ExpressiveButtonSize.SMALL.iconSpacing()))
+                            Text(
+                                text = stringResource(R.string.daily_dashboard_quick_log_btn),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        ExpressiveButton(
+                            onClick = onOpenDailyExpensesTab,
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_open_daily_btn")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.daily_dashboard_open_tab),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (dpSummary.monthExpenseCount > 0 || dpSummary.monthlyBudget != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.daily_dashboard_toggle),
                             subtitle = stringResource(R.string.daily_dashboard_toggle_desc),
