@@ -263,59 +263,110 @@ data class DreamWidgetSpriteState(
 }
 
 /**
- * 單一小工具尺寸與內容密度的剩餘空間評估引擎：
- * - 若有剩餘空間且使用者在 App 開啟了「圓夢小精靈」，顯示互動小精靈舞台；
- * - 若未開啟小精靈，呼叫端即可依 `shouldExpandContentToFillSpace` 將既有區塊撐滿整個卡片，不留死角空白。
+ * 單一小工具尺寸、實際高度與內容密度的剩餘空間評估引擎：
+ * - 結合實際小工具高度（`widgetHeightDp`）與各區塊實測高度，唯有在扣除所有已啟用區塊後，
+ *   仍保留足以同時完整顯示「對話氣泡＋小精靈角色＋虛線跑道互動區」的垂直空間時，才顯示小精靈互動舞台；
+ * - 若在目前尺寸下僅能壓縮成狹窄對話條（看不到小精靈也無法有效互動）或使用者關閉小精靈，
+ *   則自動隱藏小精靈並由既有區塊自然延展填滿，徹底避免多餘裁切條。
  */
 object DreamWidgetSpaceCalculator {
 
+    private const val DEFAULT_HEIGHT_COMPACT_2X2_DP = 196f
+    private const val DEFAULT_HEIGHT_WIDE_4X2_DP = 196f
+    private const val DEFAULT_HEIGHT_EXPANDED_4X4_DP = 360f
+    private const val EXPANDED_TALL_BALANCED_THRESHOLD_DP = 270f
+
     /**
-     * 計算指定尺寸、顯示設定與帳本資料下，是否保有足夠空間給圓夢小精靈互動舞台。
+     * 各尺寸下完整顯示小精靈互動舞台（含上方間距、卡片內距、對話氣泡與可點擊的小精靈跑道）
+     * 所需的最小垂直高度（dp）。低於此門檻會壓扁跑道只剩文字條，因此直接隱藏。
      */
-    fun hasExtraSpace(
+    fun minSpritePlaygroundHeightDp(sizeBucket: DreamWidgetSizeBucket): Float = when (sizeBucket) {
+        // 4dp 上間距 + 8dp 內距 + 16dp 氣泡 + 2dp 間隙 + 34dp 精靈跑道
+        DreamWidgetSizeBucket.COMPACT_2X2 -> 64f
+        // 6dp 上間距 + 12dp 內距 + 18dp 氣泡 + 2dp 間隙 + 36dp 精靈跑道
+        DreamWidgetSizeBucket.WIDE_4X2 -> 74f
+        // 8dp 上間距 + 12dp 內距 + 18dp 氣泡 + 2dp 間隙 + 44dp 精靈跑道
+        DreamWidgetSizeBucket.EXPANDED_4X4 -> 84f
+    }
+
+    /**
+     * 預估指定尺寸、實際高度與內容設定下，扣除所有內容卡片後可供小精靈互動舞台使用的剩餘高度（dp）。
+     */
+    fun estimatedRemainingSpaceForSpriteDp(
         sizeBucket: DreamWidgetSizeBucket,
         config: DreamWidgetDisplayConfig,
-        snapshot: DreamWidgetSnapshot
-    ): Boolean {
-        if (!snapshot.hasAnyRecord) return true
+        snapshot: DreamWidgetSnapshot,
+        widgetHeightDp: Float? = null
+    ): Float {
+        val effectiveHeightDp = (widgetHeightDp?.takeIf { it > 0f } ?: when (sizeBucket) {
+            DreamWidgetSizeBucket.COMPACT_2X2 -> DEFAULT_HEIGHT_COMPACT_2X2_DP
+            DreamWidgetSizeBucket.WIDE_4X2 -> DEFAULT_HEIGHT_WIDE_4X2_DP
+            DreamWidgetSizeBucket.EXPANDED_4X4 -> DEFAULT_HEIGHT_EXPANDED_4X4_DP
+        })
+
+        if (!snapshot.hasAnyRecord) {
+            // 空狀態僅有標題列與單一引導卡片，檢查剩餘高度仍須足以容納完整小精靈跑道
+            val emptyUsedDp = when (sizeBucket) {
+                DreamWidgetSizeBucket.COMPACT_2X2 -> 112f
+                DreamWidgetSizeBucket.WIDE_4X2 -> 120f
+                DreamWidgetSizeBucket.EXPANDED_4X4 ->
+                    if (effectiveHeightDp >= EXPANDED_TALL_BALANCED_THRESHOLD_DP) 130f else 122f
+            }
+            return effectiveHeightDp - emptyUsedDp
+        }
+
         val showAnyKpi = config.showMonthlyDue || config.showRemainingDebt
         val showMilestone = config.showProgressBar || config.showEstimatedPayoff || config.showNextMonthFreed
 
-        return when (sizeBucket) {
+        val estimatedUsedDp = when (sizeBucket) {
             DreamWidgetSizeBucket.COMPACT_2X2 -> {
-                var estimatedDp = 0
-                if (showAnyKpi) estimatedDp += 48
-                if (config.showMonthlyDue && config.showRemainingDebt) estimatedDp += 18
-                if (config.showProgressBar) estimatedDp += 18
-                if (config.showEstimatedPayoff || config.showNextMonthFreed) estimatedDp += 16
-                if (config.showDailyExpenses) estimatedDp += 28
+                // 外框上下內距 24dp + 精簡標題列 28dp + 標題下方間距 8dp
+                var usedDp = 60f
+                if (showAnyKpi) usedDp += 52f
+                if (config.showMonthlyDue && config.showRemainingDebt) usedDp += 18f
+                if (config.showProgressBar) usedDp += 18f
+                if (config.showEstimatedPayoff || config.showNextMonthFreed) usedDp += 16f
                 if (!showAnyKpi && config.showBankSummary) {
                     val rows = snapshot.upcomingBanks.take(2).size.coerceAtLeast(1)
-                    estimatedDp += rows * 28
+                    usedDp += 4f + rows * 28f
                 }
-                estimatedDp <= 78
+                if (config.showDailyExpenses) usedDp += 42f
+                usedDp
             }
 
             DreamWidgetSizeBucket.WIDE_4X2 -> {
-                var estimatedDp = 0
-                if (showAnyKpi) estimatedDp += 52
-                if (showMilestone) estimatedDp += 32
-                if (config.showDailyExpenses) estimatedDp += 32
+                // 外框上下內距 24dp + 寬幅兩行標題列 32dp + 標題下方間距 8dp
+                var usedDp = 64f
+                if (showAnyKpi) usedDp += 56f
+                if (showMilestone) usedDp += (if (showAnyKpi) 8f else 0f) + 34f
                 if (config.showBankSummary && (!showAnyKpi || !showMilestone)) {
                     val limit = if (!showAnyKpi) 3 else 2
                     val rows = snapshot.upcomingBanks.take(limit).size.coerceAtLeast(1)
-                    estimatedDp += rows * 26
+                    usedDp += 8f + rows * 28f
                 }
-                estimatedDp <= 68
+                if (config.showDailyExpenses) usedDp += 52f
+                usedDp
             }
 
             DreamWidgetSizeBucket.EXPANDED_4X4 -> {
-                var estimatedDp = 0
-                if (showAnyKpi) estimatedDp += 60
-                if (showMilestone) {
-                    estimatedDp += if (config.showNextMonthFreed) 72 else 52
+                val isTallBalanced = effectiveHeightDp >= EXPANDED_TALL_BALANCED_THRESHOLD_DP
+                val chromeDp = if (isTallBalanced) 74f else 66f
+                val sectionGapDp = if (isTallBalanced) 10f else 8f
+                var contentDp = 0f
+                var sectionCount = 0
+
+                if (showAnyKpi) {
+                    contentDp += 60f
+                    sectionCount++
                 }
-                if (config.showDailyExpenses) estimatedDp += 38
+                if (showMilestone) {
+                    contentDp += if (config.showNextMonthFreed) 76f else 52f
+                    sectionCount++
+                }
+                if (config.showDailyExpenses) {
+                    contentDp += 52f
+                    sectionCount++
+                }
                 if (config.showBankSummary) {
                     val limit = expandedBankLimit(
                         showAnyKpi = showAnyKpi,
@@ -323,22 +374,46 @@ object DreamWidgetSpaceCalculator {
                         fillWithoutSprite = false
                     )
                     val rows = snapshot.upcomingBanks.take(limit).size
-                    estimatedDp += 22 + if (rows == 0) 20 else rows * 44
+                    contentDp += 22f + if (rows == 0) 20f else rows * 44f
+                    sectionCount++
                 }
-                estimatedDp <= 182
+                val gapsDp = (sectionCount - 1).coerceAtLeast(0) * sectionGapDp
+                chromeDp + contentDp + gapsDp
             }
         }
+        return effectiveHeightDp - estimatedUsedDp
     }
 
     /**
-     * 判斷是否顯示小精靈互動舞台（必須同時滿足：使用者已啟用小精靈 + 該尺寸目前有剩餘空間）。
+     * 計算指定尺寸、實際高度、顯示設定與帳本資料下，是否保有足夠空間完整呈現圓夢小精靈互動舞台。
+     */
+    fun hasExtraSpace(
+        sizeBucket: DreamWidgetSizeBucket,
+        config: DreamWidgetDisplayConfig,
+        snapshot: DreamWidgetSnapshot,
+        widgetHeightDp: Float? = null
+    ): Boolean = estimatedRemainingSpaceForSpriteDp(
+        sizeBucket = sizeBucket,
+        config = config,
+        snapshot = snapshot,
+        widgetHeightDp = widgetHeightDp
+    ) >= minSpritePlaygroundHeightDp(sizeBucket)
+
+    /**
+     * 判斷是否顯示小精靈互動舞台（必須同時滿足：使用者已啟用小精靈 + 目前尺寸與實際高度保有足夠互動空間）。
      */
     fun shouldShowSpritePlayground(
         sizeBucket: DreamWidgetSizeBucket,
         config: DreamWidgetDisplayConfig,
         snapshot: DreamWidgetSnapshot,
-        dreamSpriteEnabled: Boolean
-    ): Boolean = dreamSpriteEnabled && hasExtraSpace(sizeBucket, config, snapshot)
+        dreamSpriteEnabled: Boolean,
+        widgetHeightDp: Float? = null
+    ): Boolean = dreamSpriteEnabled && hasExtraSpace(
+        sizeBucket = sizeBucket,
+        config = config,
+        snapshot = snapshot,
+        widgetHeightDp = widgetHeightDp
+    )
 
     /**
      * 計算 4×4 尺寸下近期銀行帳單列上限：

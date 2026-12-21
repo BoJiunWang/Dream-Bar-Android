@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.6.1] - 2026-12-21
+
+### Changed
+- 應用程式版號調整為 `1.0.6.1`（維持 `versionCode = 16`，`app/build.gradle.kts`）。
+
+### Fixed
+- 修正桌面小工具在展開型尺寸（如 4×3 或緊湊 4×4）同時開啟 KPI、3 行圓夢進度卡與日常小帳時，底部圓夢小精靈舞台因剩餘高度不足被壓扁至僅剩單行台詞條、看不到角色且無法互動的問題（`DreamWidgetSpaceCalculator`、`DreamDashboardGlanceWidget`、`DreamWidgetConfigActivity`）：將實際小工具高度（`widgetHeightDp`）納入剩餘空間估算並設定完整精靈與跑道最小顯示門檻（2×2 64dp／4×2 74dp／4×4 84dp），空間不足時自動隱藏小精靈並由既有卡片優雅填滿；同步修正 `ExpandedDashboardBody` 在隱藏小精靈時日常小帳上方遺漏間距與小精靈上方雙重間距問題，並於 `DreamDashboardWidgetTest` 補上高度門檻與版面配置回歸測試。
+
 ## [1.0.6] - 2026-12-21
 
 ### Added
