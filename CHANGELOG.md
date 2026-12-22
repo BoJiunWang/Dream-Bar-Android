@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.6.2] - 2026-12-22
+
 ### Added
 - 導入「AI 辨識 PDF 信用卡帳單」全流程功能（`StatementImportModels`、`StatementReconciliationEngine`、`AndroidPdfStatementReader`、`FirebaseStatementAiParser`、`StatementImportViewModel`、`StatementImportSheet`、`StatementReviewSection`）：
   - **雙入口無縫匯入**：帳本頁頂部新增「AI 讀帳單 PDF」入口（採系統 SAF `OpenDocument` 零儲存權限安全選檔），並於 `AndroidManifest.xml` 與 `MainActivity` 支援從 Gmail、LINE 或檔案總管以 Android Share Sheet（`ACTION_SEND`）或開啟方式（`ACTION_VIEW`）傳入安全 `content://` PDF 帳單（拒絕 `file://` URI）。
@@ -19,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 設定頁「圓夢小精靈 AI 顧問」卡片新增 Firebase AI 雲端模型設定狀態區塊與「幫小精靈同步最新雲端設定」按鈕（`ToolsSettingsScreen`、`MainActivity`、`AiModelConfig`、`FirebaseAiModelConfigProvider`、`ToolsSettingsGroupingAndCopyTest`）：即時區分「已連上雲端最新配方／使用內建安心預設／本機安心守護模式」，顯示主力／貼心備援模型與思考等級摘要、最近雲端充電時間與靜候秒數，全面採用正向有趣雙語文案，並於 Debug 建置支援 `fetch(0)` 立即驗收；複用既有 `ExpressiveBadge`、`ExpressiveButton`、`LoadingIndicator` 並加上 `LiveRegionMode.Polite` 無障礙播報。
 
 ### Changed
+- 應用程式版號調整為 `1.0.6.2`（維持 `versionCode = 16`，`app/build.gradle.kts`）。
 - 將 `FirebaseDreamSpriteAdvisor` 預設主模型由 `gemini-4-hydrogen`（`ThinkingLevel.LOW`）升級為 `gemini-helium`（`ThinkingLevel.MEDIUM`），改經 `AiModelConfigProvider` 介面統一讀取設定，日後切換模型無須修改程式碼或重新發版。
 
 ### Fixed
