@@ -279,6 +279,21 @@ class DreamDashboardGlanceWidget : GlanceAppWidget() {
  */
 internal object DreamWidgetSizeResolver {
 
+    const val WIDE_MIN_WIDTH_DP = 230f
+    // 與 DreamDashboardGlanceWidget.EXPANDED_SIZE (250dp × 250dp) 對齊：
+    // 實機 4×5 桌面的 4×2 小工具高度常落在 220–245dp，若維持 220dp 門檻會誤判為 ExpandedDashboardBody，
+    // 導致 3 行進度卡被壓扁成只剩一條細長進度條。
+    const val EXPANDED_MIN_HEIGHT_DP = 250f
+
+    /**
+     * 依小工具實際 dp 尺寸判斷對應版型分類（`COMPACT_2X2`／`WIDE_4X2`／`EXPANDED_4X4`）。
+     */
+    fun resolveSizeBucket(size: DpSize): DreamWidgetSizeBucket = when {
+        size.height.value >= EXPANDED_MIN_HEIGHT_DP -> DreamWidgetSizeBucket.EXPANDED_4X4
+        size.width.value >= WIDE_MIN_WIDTH_DP -> DreamWidgetSizeBucket.WIDE_4X2
+        else -> DreamWidgetSizeBucket.COMPACT_2X2
+    }
+
     fun resolveSizeDp(context: Context, options: Bundle?): DpSize? {
         if (options == null) return null
         val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -464,15 +479,24 @@ internal data class DreamWidgetMilestoneLayoutSpec(
     val expandMilestoneToFill: Boolean,
     val expandBanksToFill: Boolean,
     val useHeroMilestoneStyle: Boolean,
+    val compactDense: Boolean,
     val sectionGapDp: Int,
     val milestoneVerticalPaddingDp: Int,
     val milestoneInnerGapDp: Int,
     val progressBarHeightDp: Int,
     val progressTitleSp: Int,
-    val progressSubtextSp: Int
+    val progressSubtextSp: Int,
+    val kpiVerticalPaddingDp: Int,
+    val kpiLabelSp: Int,
+    val kpiGapDp: Int,
+    val kpiValueSp: Int,
+    val dailyVerticalPaddingDp: Int,
+    val dailyValueSp: Int
 ) {
     companion object {
         private const val TALL_BALANCED_HEIGHT_DP = 270f
+        private const val DENSE_EXPANDED_COMFORTABLE_HEIGHT_DP = 285f
+        private const val DENSE_EXPANDED_MIN_EXPAND_HEIGHT_DP = 245f
 
         fun resolve(
             widgetHeightDp: Float,
@@ -486,7 +510,12 @@ internal data class DreamWidgetMilestoneLayoutSpec(
             val isTallBalanced = widgetHeightDp >= TALL_BALANCED_HEIGHT_DP
             val effectiveHeightForKpi = widgetHeightDp - if (showDailyExpenses) 56f else 0f
             val isTallBalancedForKpi = effectiveHeightForKpi >= TALL_BALANCED_HEIGHT_DP
-            val expandMilestoneToFill = fillWithoutSprite && showMilestone && !showBankSummary
+            // 緊湊展開高度（如 250–284dp 的 4×3）同時顯示 KPI＋3 行進度卡＋日常小帳時，
+            // 主動收斂內距與字級，確保 3 行進度卡具備充裕高度不裁切；若被呼叫於 <245dp 則禁止以 weight 壓扁進度卡。
+            val compactDense = showAnyKpi && showMilestone && showDailyExpenses && !showBankSummary &&
+                widgetHeightDp < DENSE_EXPANDED_COMFORTABLE_HEIGHT_DP
+            val expandMilestoneToFill = fillWithoutSprite && showMilestone && !showBankSummary &&
+                (!compactDense || widgetHeightDp >= DENSE_EXPANDED_MIN_EXPAND_HEIGHT_DP)
             // 高度不足（或同時顯示日常小帳條）且 KPI 與 3 行進度卡同場時，不讓 KPI 搶走 50% 權重，確保進度卡有充裕高度不截斷底行文字
             val expandKpiToFill = fillWithoutSprite && showAnyKpi && when {
                 !showBankSummary && showMilestone -> isTallBalancedForKpi
@@ -502,20 +531,49 @@ internal data class DreamWidgetMilestoneLayoutSpec(
                 expandMilestoneToFill = expandMilestoneToFill,
                 expandBanksToFill = expandBanksToFill,
                 useHeroMilestoneStyle = useHeroMilestoneStyle,
-                sectionGapDp = if (isTallBalanced) 10 else 8,
+                compactDense = compactDense,
+                sectionGapDp = when {
+                    compactDense -> 6
+                    isTallBalanced -> 10
+                    else -> 8
+                },
                 milestoneVerticalPaddingDp = when {
+                    compactDense -> 6
                     useHeroMilestoneStyle -> 11
                     isTallBalanced -> 9
                     else -> 8
                 },
                 milestoneInnerGapDp = when {
+                    compactDense -> 4
                     useHeroMilestoneStyle -> 9
                     isTallBalanced -> 6
                     else -> 5
                 },
-                progressBarHeightDp = if (useHeroMilestoneStyle) 9 else 7,
-                progressTitleSp = if (useHeroMilestoneStyle) 14 else 12,
-                progressSubtextSp = if (useHeroMilestoneStyle) 12 else 11
+                progressBarHeightDp = when {
+                    compactDense -> 6
+                    useHeroMilestoneStyle -> 9
+                    else -> 7
+                },
+                progressTitleSp = when {
+                    compactDense -> 11
+                    useHeroMilestoneStyle -> 14
+                    else -> 12
+                },
+                progressSubtextSp = when {
+                    compactDense -> 10
+                    useHeroMilestoneStyle -> 12
+                    else -> 11
+                },
+                kpiVerticalPaddingDp = if (compactDense) 6 else 9,
+                kpiLabelSp = if (compactDense) 10 else 11,
+                kpiGapDp = if (compactDense) 1 else 3,
+                kpiValueSp = when {
+                    expandKpiToFill && !showMilestone -> 22
+                    compactDense -> 16
+                    else -> 18
+                },
+                dailyVerticalPaddingDp = if (compactDense) 5 else 7,
+                dailyValueSp = if (compactDense) 12 else 13
             )
         }
     }
@@ -546,17 +604,35 @@ internal data class DreamWidgetWideLayoutSpec(
     val inlineSecondaryKind: WideMilestoneSecondaryKind,
     val showThirdLineNextMonthFreed: Boolean,
     val compactDensity: Boolean,
+    val ultraCompactDensity: Boolean,
+    val outerVerticalPaddingDp: Int,
+    val sectionGapDp: Int,
+    val dailyGapDp: Int,
+    val compactHeader: Boolean,
+    val hideHeaderSubtitle: Boolean,
+    val kpiVerticalPaddingDp: Int,
+    val kpiLabelSp: Int,
+    val kpiGapDp: Int,
+    val kpiValueSp: Int,
     val milestoneVerticalPaddingDp: Int,
     val milestoneInnerGapDp: Int,
-    val progressBarHeightDp: Int
+    val progressBarHeightDp: Int,
+    val dailyVerticalPaddingDp: Int,
+    val dailyLabelSp: Int,
+    val dailyValueSp: Int,
+    val centerBodyVertically: Boolean
 ) {
     companion object {
+        private const val DEFAULT_WIDE_HEIGHT_DP = 210f
+        private const val ULTRA_COMPACT_HEIGHT_DP = 210f
+
         fun resolve(
             config: DreamWidgetDisplayConfig,
             showAnyKpi: Boolean,
             showMilestoneFooter: Boolean,
             showWideBanks: Boolean,
-            showSpritePlayground: Boolean
+            showSpritePlayground: Boolean,
+            widgetHeightDp: Float = DEFAULT_WIDE_HEIGHT_DP
         ): DreamWidgetWideLayoutSpec {
             val fillWithoutSprite = !showSpritePlayground
             val expandKpiToFill = fillWithoutSprite && showAnyKpi &&
@@ -574,6 +650,9 @@ internal data class DreamWidgetWideLayoutSpec(
                 config.showEstimatedPayoff && config.showNextMonthFreed &&
                     (!showAnyKpi || !config.showDailyExpenses)
             val compactDensity = showAnyKpi && config.showDailyExpenses
+            // 實機 4×2 高度低於 210dp 且同時開啟 KPI＋進度／銀行＋日常時啟用超緊湊垂直預算，避免任何文字或進度條標題被裁切
+            val ultraCompactDensity = compactDensity && (showMilestoneFooter || showWideBanks) &&
+                widgetHeightDp < ULTRA_COMPACT_HEIGHT_DP
 
             return DreamWidgetWideLayoutSpec(
                 expandKpiToFill = expandKpiToFill,
@@ -582,9 +661,56 @@ internal data class DreamWidgetWideLayoutSpec(
                 inlineSecondaryKind = inlineSecondaryKind,
                 showThirdLineNextMonthFreed = showThirdLineNextMonthFreed,
                 compactDensity = compactDensity,
-                milestoneVerticalPaddingDp = if (compactDensity) 6 else 7,
-                milestoneInnerGapDp = if (compactDensity) 4 else 5,
-                progressBarHeightDp = if (compactDensity) 5 else 6
+                ultraCompactDensity = ultraCompactDensity,
+                outerVerticalPaddingDp = when {
+                    ultraCompactDensity -> 8
+                    compactDensity -> 10
+                    else -> 12
+                },
+                sectionGapDp = when {
+                    ultraCompactDensity -> 4
+                    compactDensity -> 6
+                    else -> 8
+                },
+                dailyGapDp = if (ultraCompactDensity) 4 else 6,
+                compactHeader = compactDensity,
+                hideHeaderSubtitle = ultraCompactDensity,
+                kpiVerticalPaddingDp = when {
+                    ultraCompactDensity -> 5
+                    compactDensity -> 6
+                    else -> 9
+                },
+                kpiLabelSp = if (compactDensity) 10 else 11,
+                kpiGapDp = if (compactDensity) 1 else 3,
+                kpiValueSp = when {
+                    ultraCompactDensity -> 15
+                    compactDensity -> 16
+                    expandKpiToFill && !showMilestoneFooter && !showWideBanks -> 21
+                    else -> 17
+                },
+                milestoneVerticalPaddingDp = when {
+                    ultraCompactDensity -> 5
+                    compactDensity -> 6
+                    else -> 7
+                },
+                milestoneInnerGapDp = when {
+                    ultraCompactDensity -> 3
+                    compactDensity -> 4
+                    else -> 5
+                },
+                progressBarHeightDp = if (ultraCompactDensity) 5 else 6,
+                dailyVerticalPaddingDp = when {
+                    ultraCompactDensity -> 4
+                    compactDensity -> 5
+                    else -> 7
+                },
+                dailyLabelSp = if (ultraCompactDensity) 9 else 10,
+                dailyValueSp = when {
+                    ultraCompactDensity -> 11
+                    compactDensity -> 12
+                    else -> 13
+                },
+                centerBodyVertically = fillWithoutSprite && compactDensity && (showMilestoneFooter || showWideBanks)
             )
         }
     }
@@ -634,13 +760,9 @@ private fun DreamDashboardWidgetContent(
     spriteState: DreamWidgetSpriteState,
     themeSpec: DreamWidgetThemeSpec
 ) {
-    val isWide = widgetSize.width >= 230.dp
-    val isTall = widgetSize.height >= 220.dp
-    val sizeBucket = when {
-        isTall -> DreamWidgetSizeBucket.EXPANDED_4X4
-        isWide -> DreamWidgetSizeBucket.WIDE_4X2
-        else -> DreamWidgetSizeBucket.COMPACT_2X2
-    }
+    val sizeBucket = DreamWidgetSizeResolver.resolveSizeBucket(widgetSize)
+    val isTall = sizeBucket == DreamWidgetSizeBucket.EXPANDED_4X4
+    val isWide = sizeBucket != DreamWidgetSizeBucket.COMPACT_2X2
     val showSpritePlayground = DreamWidgetSpaceCalculator.shouldShowSpritePlayground(
         sizeBucket = sizeBucket,
         config = config,
@@ -648,6 +770,21 @@ private fun DreamDashboardWidgetContent(
         dreamSpriteEnabled = dreamSpriteEnabled,
         widgetHeightDp = widgetSize.height.value
     )
+    val wideSpec = if (sizeBucket == DreamWidgetSizeBucket.WIDE_4X2) {
+        val showAnyKpi = config.showMonthlyDue || config.showRemainingDebt
+        val showMilestoneFooter = config.showProgressBar || config.showEstimatedPayoff || config.showNextMonthFreed
+        val showWideBanks = config.showBankSummary && (!showAnyKpi || !showMilestoneFooter)
+        DreamWidgetWideLayoutSpec.resolve(
+            config = config,
+            showAnyKpi = showAnyKpi,
+            showMilestoneFooter = showMilestoneFooter,
+            showWideBanks = showWideBanks,
+            showSpritePlayground = showSpritePlayground,
+            widgetHeightDp = widgetSize.height.value
+        )
+    } else {
+        null
+    }
     val numFmt = NumberFormat.getNumberInstance(Locale.US)
 
     val openDashboardAction = actionStartActivity(DreamWidgetIntentContract.createDashboardIntent(context))
@@ -662,13 +799,24 @@ private fun DreamDashboardWidgetContent(
     // 2. 若有顯示小精靈舞台，則小精靈以外的所有區域（標題、KPI、進度條、銀行清單）仍點擊即開啟 App，
     //    僅小精靈舞台獨立為純桌面互動熱區（左／中／右點擊與驚嚇反應），絕不誤開 App。
     val isTallBalanced = widgetSize.height >= 270.dp
+    val outerHorizontalPaddingDp = if (isWide && isTallBalanced) 14 else 12
+    val outerVerticalPaddingDp = when {
+        wideSpec != null && wideSpec.compactDensity -> wideSpec.outerVerticalPaddingDp
+        isWide && isTallBalanced -> 14
+        else -> 12
+    }
+    val headerBottomGapDp = when {
+        wideSpec != null && wideSpec.compactDensity -> wideSpec.sectionGapDp
+        isTallBalanced -> 10
+        else -> 8
+    }
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .appWidgetBackground()
             .background(GlanceTheme.colors.widgetBackground)
             .cornerRadius(24.dp)
-            .padding(if (isWide && isTallBalanced) 14.dp else 12.dp)
+            .padding(horizontal = outerHorizontalPaddingDp.dp, vertical = outerVerticalPaddingDp.dp)
             .let { mod ->
                 if (!showSpritePlayground) {
                     mod.clickable(openDashboardAction, rippleOverride = R.drawable.bg_widget_no_ripple)
@@ -682,12 +830,14 @@ private fun DreamDashboardWidgetContent(
             snapshot = snapshot,
             config = config,
             isWide = isWide,
+            compactHeader = wideSpec?.compactHeader == true,
+            hideSubtitle = wideSpec?.hideHeaderSubtitle == true,
             onOpenDashboard = openDashboardAction,
             onRefresh = refreshAction,
             onQuickAdd = quickAddAction
         )
 
-        Spacer(modifier = GlanceModifier.height(if (isTallBalanced) 10.dp else 8.dp))
+        Spacer(modifier = GlanceModifier.height(headerBottomGapDp.dp))
 
         if (!snapshot.hasAnyRecord) {
             WidgetEmptyBody(
@@ -716,7 +866,7 @@ private fun DreamDashboardWidgetContent(
                 onQuickAddDaily = quickAddDailyAction,
                 onPokeSprite = pokeSpriteAction
             )
-        } else if (isWide) {
+        } else if (isWide && wideSpec != null) {
             WideDashboardBody(
                 context = context,
                 snapshot = snapshot,
@@ -725,6 +875,7 @@ private fun DreamDashboardWidgetContent(
                 showSpritePlayground = showSpritePlayground,
                 spriteState = spriteState,
                 themeSpec = themeSpec,
+                wideSpec = wideSpec,
                 onOpenDashboard = openDashboardAction,
                 onOpenDailyExpenses = openDailyExpensesAction,
                 onQuickAddDaily = quickAddDailyAction,
@@ -754,6 +905,8 @@ private fun WidgetHeaderRow(
     snapshot: DreamWidgetSnapshot,
     config: DreamWidgetDisplayConfig,
     isWide: Boolean,
+    compactHeader: Boolean = false,
+    hideSubtitle: Boolean = false,
     onOpenDashboard: Action,
     onRefresh: Action,
     onQuickAdd: Action
@@ -782,12 +935,12 @@ private fun WidgetHeaderRow(
                     text = context.getString(R.string.widget_dashboard_title),
                     style = TextStyle(
                         color = GlanceTheme.colors.onSurface,
-                        fontSize = if (isWide) 13.sp else 12.sp,
+                        fontSize = if (isWide && !compactHeader) 13.sp else 12.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1
                 )
-                if (isWide && snapshot.hasAnyRecord) {
+                if (isWide && !hideSubtitle && snapshot.hasAnyRecord) {
                     val subtitle = if (snapshot.isAllPaidOff) {
                         context.getString(R.string.kpi_all_clear)
                     } else {
@@ -801,7 +954,7 @@ private fun WidgetHeaderRow(
                         text = subtitle,
                         style = TextStyle(
                             color = GlanceTheme.colors.onSurfaceVariant,
-                            fontSize = 10.sp
+                            fontSize = if (compactHeader) 9.sp else 10.sp
                         ),
                         maxLines = 1
                     )
@@ -810,8 +963,18 @@ private fun WidgetHeaderRow(
         }
 
         if (config.showQuickActions) {
-            val buttonSize = if (isWide) 32.dp else 28.dp
-            val iconSize = if (isWide) 17.dp else 15.dp
+            val buttonSize = when {
+                compactHeader && hideSubtitle -> 26.dp
+                compactHeader -> 28.dp
+                isWide -> 32.dp
+                else -> 28.dp
+            }
+            val iconSize = when {
+                compactHeader && hideSubtitle -> 14.dp
+                compactHeader -> 15.dp
+                isWide -> 17.dp
+                else -> 15.dp
+            }
             WidgetIconPillButton(
                 iconRes = R.drawable.ic_widget_refresh,
                 contentDescription = context.getString(R.string.widget_action_refresh),
@@ -1121,6 +1284,7 @@ private fun WideDashboardBody(
     showSpritePlayground: Boolean,
     spriteState: DreamWidgetSpriteState,
     themeSpec: DreamWidgetThemeSpec,
+    wideSpec: DreamWidgetWideLayoutSpec,
     onOpenDashboard: Action,
     onOpenDailyExpenses: Action,
     onQuickAddDaily: Action,
@@ -1129,13 +1293,6 @@ private fun WideDashboardBody(
     val showAnyKpi = config.showMonthlyDue || config.showRemainingDebt
     val showMilestoneFooter = config.showProgressBar || config.showEstimatedPayoff || config.showNextMonthFreed
     val showWideBanks = config.showBankSummary && (!showAnyKpi || !showMilestoneFooter)
-    val wideSpec = DreamWidgetWideLayoutSpec.resolve(
-        config = config,
-        showAnyKpi = showAnyKpi,
-        showMilestoneFooter = showMilestoneFooter,
-        showWideBanks = showWideBanks,
-        showSpritePlayground = showSpritePlayground
-    )
     val expandKpiToFill = wideSpec.expandKpiToFill
     val expandMilestoneToFill = wideSpec.expandMilestoneToFill
     val expandBanksToFill = wideSpec.expandBanksToFill
@@ -1150,7 +1307,8 @@ private fun WideDashboardBody(
                     } else {
                         mod.defaultWeight()
                     }
-                }
+                },
+            verticalAlignment = if (wideSpec.centerBodyVertically) Alignment.CenterVertically else Alignment.Top
         ) {
         if (showAnyKpi) {
             Row(
@@ -1166,7 +1324,10 @@ private fun WideDashboardBody(
                         backgroundColor = GlanceTheme.colors.secondaryContainer,
                         labelColor = GlanceTheme.colors.onSecondaryContainer,
                         valueColor = GlanceTheme.colors.onSecondaryContainer,
-                        valueSizeSp = if (expandKpiToFill && !showMilestoneFooter && !showWideBanks) 21 else 17,
+                        valueSizeSp = wideSpec.kpiValueSp,
+                        verticalPaddingDp = wideSpec.kpiVerticalPaddingDp,
+                        labelSizeSp = wideSpec.kpiLabelSp,
+                        labelValueGapDp = wideSpec.kpiGapDp,
                         modifier = GlanceModifier
                             .defaultWeight()
                             .let { if (expandKpiToFill) it.fillMaxHeight() else it }
@@ -1182,7 +1343,10 @@ private fun WideDashboardBody(
                         backgroundColor = GlanceTheme.colors.surfaceVariant,
                         labelColor = GlanceTheme.colors.onSurfaceVariant,
                         valueColor = GlanceTheme.colors.onSurface,
-                        valueSizeSp = if (expandKpiToFill && !showMilestoneFooter && !showWideBanks) 21 else 17,
+                        valueSizeSp = wideSpec.kpiValueSp,
+                        verticalPaddingDp = wideSpec.kpiVerticalPaddingDp,
+                        labelSizeSp = wideSpec.kpiLabelSp,
+                        labelValueGapDp = wideSpec.kpiGapDp,
                         modifier = GlanceModifier
                             .defaultWeight()
                             .let { if (expandKpiToFill) it.fillMaxHeight() else it }
@@ -1192,7 +1356,7 @@ private fun WideDashboardBody(
         }
 
         if (showAnyKpi && showMilestoneFooter) {
-            Spacer(modifier = GlanceModifier.height(8.dp))
+            Spacer(modifier = GlanceModifier.height(wideSpec.sectionGapDp.dp))
         }
 
         if (showMilestoneFooter) {
@@ -1211,7 +1375,7 @@ private fun WideDashboardBody(
 
         // 當使用者關閉 KPI 或進度列並啟用銀行帳單時，於寬版直接呈現精簡銀行清單
         if (showWideBanks) {
-            Spacer(modifier = GlanceModifier.height(8.dp))
+            Spacer(modifier = GlanceModifier.height(wideSpec.sectionGapDp.dp))
             WidgetBankSummaryList(
                 context = context,
                 banks = snapshot.upcomingBanks.take(if (!showAnyKpi) 3 else 2),
@@ -1225,7 +1389,7 @@ private fun WideDashboardBody(
         }
 
         if (config.showDailyExpenses) {
-            Spacer(modifier = GlanceModifier.height(6.dp))
+            Spacer(modifier = GlanceModifier.height(wideSpec.dailyGapDp.dp))
             WidgetDailyExpenseStrip(
                 context = context,
                 snapshot = snapshot,
@@ -1233,6 +1397,9 @@ private fun WideDashboardBody(
                 compact = false,
                 onOpenDaily = onOpenDailyExpenses,
                 onQuickAddDaily = onQuickAddDaily,
+                verticalPaddingDp = wideSpec.dailyVerticalPaddingDp,
+                labelSizeSp = wideSpec.dailyLabelSp,
+                valueSizeSp = wideSpec.dailyValueSp,
                 modifier = GlanceModifier.fillMaxWidth()
             )
         }
@@ -1321,7 +1488,10 @@ private fun ExpandedDashboardBody(
                         backgroundColor = GlanceTheme.colors.secondaryContainer,
                         labelColor = GlanceTheme.colors.onSecondaryContainer,
                         valueColor = GlanceTheme.colors.onSecondaryContainer,
-                        valueSizeSp = if (expandKpiToFill && !showMilestone) 22 else 18,
+                        valueSizeSp = layoutSpec.kpiValueSp,
+                        verticalPaddingDp = layoutSpec.kpiVerticalPaddingDp,
+                        labelSizeSp = layoutSpec.kpiLabelSp,
+                        labelValueGapDp = layoutSpec.kpiGapDp,
                         modifier = GlanceModifier
                             .defaultWeight()
                             .let { if (expandKpiToFill) it.fillMaxHeight() else it }
@@ -1337,7 +1507,10 @@ private fun ExpandedDashboardBody(
                         backgroundColor = GlanceTheme.colors.surfaceVariant,
                         labelColor = GlanceTheme.colors.onSurfaceVariant,
                         valueColor = GlanceTheme.colors.onSurface,
-                        valueSizeSp = if (expandKpiToFill && !showMilestone) 22 else 18,
+                        valueSizeSp = layoutSpec.kpiValueSp,
+                        verticalPaddingDp = layoutSpec.kpiVerticalPaddingDp,
+                        labelSizeSp = layoutSpec.kpiLabelSp,
+                        labelValueGapDp = layoutSpec.kpiGapDp,
                         modifier = GlanceModifier
                             .defaultWeight()
                             .let { if (expandKpiToFill) it.fillMaxHeight() else it }
@@ -1431,6 +1604,8 @@ private fun ExpandedDashboardBody(
                 compact = false,
                 onOpenDaily = onOpenDailyExpenses,
                 onQuickAddDaily = onQuickAddDaily,
+                verticalPaddingDp = layoutSpec.dailyVerticalPaddingDp,
+                valueSizeSp = layoutSpec.dailyValueSp,
                 modifier = GlanceModifier.fillMaxWidth()
             )
             if (config.showBankSummary) {
@@ -1593,24 +1768,27 @@ private fun WidgetKpiCard(
     labelColor: ColorProvider,
     valueColor: ColorProvider,
     valueSizeSp: Int = 17,
+    verticalPaddingDp: Int = 9,
+    labelSizeSp: Int = 11,
+    labelValueGapDp: Int = 3,
     modifier: GlanceModifier = GlanceModifier
 ) {
     Column(
         modifier = modifier
             .cornerRadius(16.dp)
             .background(backgroundColor)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = verticalPaddingDp.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
             style = TextStyle(
                 color = labelColor,
-                fontSize = 11.sp
+                fontSize = labelSizeSp.sp
             ),
             maxLines = 1
         )
-        Spacer(modifier = GlanceModifier.height(3.dp))
+        Spacer(modifier = GlanceModifier.height(labelValueGapDp.dp))
         // 依金額字串長度自適應微調字級，避免 7 位數以上大額待解鎖金額在 4×2 寬版小工具右側被截斷
         val adaptiveFontSp = when {
             value.length >= 12 -> (valueSizeSp - 4).coerceAtLeast(12)
@@ -1825,13 +2003,19 @@ private fun WidgetDailyExpenseStrip(
     compact: Boolean,
     onOpenDaily: Action,
     onQuickAddDaily: Action,
+    verticalPaddingDp: Int? = null,
+    labelSizeSp: Int? = null,
+    valueSizeSp: Int? = null,
     modifier: GlanceModifier = GlanceModifier
 ) {
+    val resolvedVerticalPadding = verticalPaddingDp ?: if (compact) 5 else 7
+    val resolvedLabelSp = labelSizeSp ?: if (compact) 9 else 10
+    val resolvedValueSp = valueSizeSp ?: if (compact) 11 else 13
     Row(
         modifier = modifier
             .cornerRadius(14.dp)
             .background(GlanceTheme.colors.tertiaryContainer)
-            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 5.dp else 7.dp),
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = resolvedVerticalPadding.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(
@@ -1853,7 +2037,7 @@ private fun WidgetDailyExpenseStrip(
                 text = labelText,
                 style = TextStyle(
                     color = GlanceTheme.colors.onTertiaryContainer,
-                    fontSize = if (compact) 9.sp else 10.sp
+                    fontSize = resolvedLabelSp.sp
                 ),
                 maxLines = 1
             )
@@ -1861,7 +2045,7 @@ private fun WidgetDailyExpenseStrip(
                 text = "NT$${numFmt.format(snapshot.dailyMonthTotal)}",
                 style = TextStyle(
                     color = GlanceTheme.colors.onTertiaryContainer,
-                    fontSize = if (compact) 11.sp else 13.sp,
+                    fontSize = resolvedValueSp.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 maxLines = 1
