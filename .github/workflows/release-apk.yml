@@ -71,9 +71,29 @@ jobs:
           java-version: "21"
           cache: "gradle"
 
-      - name: Install Android SDK 37.2
+      - name: Resolve Android SDK path
+        id: android-sdk
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "::error::Neither ANDROID_HOME nor ANDROID_SDK_ROOT is set"
+            exit 1
+          fi
+          echo "sdk_root=${SDK_ROOT}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Android SDK 37.2 platform & licenses
+        id: cache-android-sdk-37-2
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.android-sdk.outputs.sdk_root }}/platforms/android-37.2
+            ${{ steps.android-sdk.outputs.sdk_root }}/licenses
+          key: ${{ runner.os }}-android-sdk-platform-37.2-v1
+
+      - name: Install Android SDK 37.2
+        if: steps.cache-android-sdk-37-2.outputs.cache-hit != 'true'
+        run: |
+          SDK_ROOT="${{ steps.android-sdk.outputs.sdk_root }}"
           SDKMANAGER=$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
           if [ -z "$SDKMANAGER" ]; then
             echo "::error::sdkmanager not found under $SDK_ROOT"
