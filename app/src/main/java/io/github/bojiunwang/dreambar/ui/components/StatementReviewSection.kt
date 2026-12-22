@@ -1,0 +1,1062 @@
+package io.github.bojiunwang.dreambar.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
+import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
+import io.github.bojiunwang.dreambar.domain.model.ReviewableStatementItem
+import io.github.bojiunwang.dreambar.domain.model.StatementBankMode
+import io.github.bojiunwang.dreambar.domain.model.StatementBankResolution
+import io.github.bojiunwang.dreambar.domain.model.StatementImportSessionState
+import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
+import io.github.bojiunwang.dreambar.domain.model.StatementLineKind
+import io.github.bojiunwang.dreambar.domain.model.StatementMatchInfo
+import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
+import io.github.bojiunwang.dreambar.domain.model.ThemeMode
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
+import io.github.bojiunwang.dreambar.ui.theme.semanticColors
+import io.github.bojiunwang.dreambar.ui.theme.tabular
+import java.text.NumberFormat
+import java.util.Locale
+
+/**
+ * 檔案層級：UI / AI 帳單辨識結果審核與銀行配置畫面（M3 Expressive）
+ * 套用模式：Stateless Composite List + Expandable Inline Editor
+ *
+ * 為什麼這樣設計（Why）：
+ * 1. 將審核畫面由 `StatementImportSheet` 拆分獨立，避免單一檔案過於龐大並聚焦四大審核決策：
+ *    新／既有銀行配對建檔、單筆消費預設進「日常小帳」且可改轉分期、既有項目預設「略過」且可改為同步更新或仍要新增、
+ *    以及逐筆展開微調金額／日期／分類／期數。
+ * 2. 全程複用既有 M3 Expressive 元件（`ExpressiveCard`、`ExpressiveConnectedButtonGroup`、`ExpressiveSelectChipRow`、
+ *    `ExpressiveTextField`、`ExpressiveBadge`），確保觸控目標 ≥ 48dp 且深淺色與動態取色完全一致。
+ */
+
+private enum class StatementReviewFilter {
+    ALL,
+    TO_WRITE,
+    EXISTING_ONLY
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun StatementReviewContent(
+    state: StatementImportSessionState.ReviewReady,
+    existingBanks: List<BankSetting>,
+    customDailyCategories: List<String>,
+    customInstallmentCategories: List<String>,
+    isEnglish: Boolean,
+    onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit,
+    onUpdateReviewItem: (String, (ReviewableStatementItem) -> ReviewableStatementItem) -> Unit,
+    onSwitchItemDestination: (String, StatementTargetDestination) -> Unit,
+    onConfirmCommit: () -> Unit
+) {
+    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
+    var activeFilter by rememberSaveable { mutableStateOf(StatementReviewFilter.ALL) }
+
+    val addCount = remember(state.items) {
+        state.items.count { it.decision == StatementItemDecision.ADD_NEW }
+    }
+    val updateCount = remember(state.items) {
+        state.items.count { it.decision == StatementItemDecision.UPDATE_EXISTING }
+    }
+    val skipCount = remember(state.items) {
+        state.items.count { it.decision == StatementItemDecision.SKIP }
+    }
+    val activeTotalAmount = remember(state.items) {
+        state.items
+            .filter { it.decision != StatementItemDecision.SKIP }
+            .sumOf { it.amount }
+    }
+    val willCreateNewBank = state.bankResolution.mode == StatementBankMode.CREATE_NEW &&
+        state.bankResolution.newBankName.trim().isNotEmpty() &&
+        existingBanks.none { it.bankName.trim().equals(state.bankResolution.newBankName.trim(), ignoreCase = true) }
+
+    val bankNameValid = state.bankResolution.effectiveBankName.isNotBlank()
+    val canCommit = bankNameValid && (addCount + updateCount > 0 || willCreateNewBank)
+
+    val filteredItems = remember(state.items, activeFilter) {
+        when (activeFilter) {
+            StatementReviewFilter.ALL -> state.items
+            StatementReviewFilter.TO_WRITE -> state.items.filter { it.decision != StatementItemDecision.SKIP }
+            StatementReviewFilter.EXISTING_ONLY -> state.items.filter { it.isMatchedExisting }
+        }
+    }
+
+    val dailyCategoryOptions = remember(customDailyCategories) {
+        DailyExpenseCategory.entries.map { it.name } + customDailyCategories
+    }
+    val installmentCategoryOptions = remember(customInstallmentCategories) {
+        InstallmentCategory.entries.map { it.name } + customInstallmentCategories
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .widthIn(max = 840.dp)
+                .testTag("statement_review_list"),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // AI 溫馨提醒（若有模糊頁或特殊說明）
+            if (state.warnings.isNotEmpty()) {
+                item(key = "statement_warnings") {
+                    ExpressiveCard(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                state.warnings.forEach { warning ->
+                                    Text(
+                                        text = warning,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1. 發卡銀行比對與新銀行預填卡片
+            item(key = "statement_bank_card") {
+                StatementBankResolutionCard(
+                    resolution = state.bankResolution,
+                    statementMonth = state.statementMonth,
+                    existingBanks = existingBanks,
+                    onUpdateBankResolution = onUpdateBankResolution
+                )
+            }
+
+            // 2. 統計摘要與篩選晶片列
+            item(key = "statement_summary_filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ExpressiveSurfacePanel(
+                        shape = MaterialTheme.shapes.large,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.statement_review_counts_fmt,
+                                        addCount,
+                                        updateCount,
+                                        skipCount
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge.tabular(),
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.statement_review_selected_total_fmt,
+                                        "NT$${numFmt.format(activeTotalAmount)}"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            ExpressiveBadge(
+                                text = stringResource(R.string.statement_review_total_found_fmt, state.items.size),
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+
+                    ExpressiveSelectChipRow(
+                        items = StatementReviewFilter.entries,
+                        isSelected = { it == activeFilter },
+                        labelProvider = { filter ->
+                            when (filter) {
+                                StatementReviewFilter.ALL ->
+                                    stringResource(R.string.statement_filter_all_fmt, state.items.size)
+                                StatementReviewFilter.TO_WRITE ->
+                                    stringResource(R.string.statement_filter_active_fmt, addCount + updateCount)
+                                StatementReviewFilter.EXISTING_ONLY ->
+                                    stringResource(
+                                        R.string.statement_filter_existing_fmt,
+                                        state.items.count { it.isMatchedExisting }
+                                    )
+                            }
+                        },
+                        onItemClick = { activeFilter = it },
+                        tagProvider = { "statement_filter_${it.name.lowercase()}" }
+                    )
+                }
+            }
+
+            // 3. 逐筆辨識項目審核卡片
+            items(filteredItems, key = { it.id }) { item ->
+                StatementReviewItemCard(
+                    item = item,
+                    numFmt = numFmt,
+                    isEnglish = isEnglish,
+                    dailyCategoryOptions = dailyCategoryOptions,
+                    installmentCategoryOptions = installmentCategoryOptions,
+                    onUpdateItem = { transform -> onUpdateReviewItem(item.id, transform) },
+                    onSwitchDestination = { dest -> onSwitchItemDestination(item.id, dest) }
+                )
+            }
+        }
+
+        // 底部固定確認匯入列（背景滿寬，內部內容與清單同寬置中）
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 840.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (!bankNameValid) {
+                        Text(
+                            text = stringResource(R.string.statement_bank_name_required_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    ExpressiveButton(
+                        onClick = onConfirmCommit,
+                        enabled = canCommit,
+                        size = ExpressiveButtonSize.MEDIUM,
+                        hasStartIcon = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("statement_confirm_import_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(ExpressiveButtonSize.MEDIUM.iconSize())
+                        )
+                        Spacer(modifier = Modifier.width(ExpressiveButtonSize.MEDIUM.iconSpacing()))
+                        val ctaText = when {
+                            willCreateNewBank && (addCount + updateCount > 0) ->
+                                stringResource(R.string.statement_action_commit_with_new_bank_fmt, addCount + updateCount)
+                            willCreateNewBank ->
+                                stringResource(R.string.statement_action_commit_bank_only)
+                            else ->
+                                stringResource(R.string.statement_action_commit_items_fmt, addCount + updateCount)
+                        }
+                        Text(
+                            text = ctaText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StatementBankResolutionCard(
+    resolution: StatementBankResolution,
+    statementMonth: String?,
+    existingBanks: List<BankSetting>,
+    onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit
+) {
+    val isNewBankMode = resolution.mode == StatementBankMode.CREATE_NEW
+
+    ExpressiveCard(
+        containerColor = if (isNewBankMode) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        modifier = Modifier.testTag("statement_bank_resolution_card")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AccountBalance,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column {
+                    Text(
+                        text = stringResource(R.string.statement_bank_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (!statementMonth.isNullOrBlank()) {
+                        Text(
+                            text = stringResource(R.string.statement_cycle_label_fmt, statementMonth),
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            ExpressiveBadge(
+                text = stringResource(
+                    if (resolution.matchedExistingBank != null) {
+                        R.string.statement_bank_badge_matched
+                    } else {
+                        R.string.statement_bank_badge_new
+                    }
+                ),
+                containerColor = if (resolution.matchedExistingBank != null) {
+                    MaterialTheme.semanticColors.paidOffContainer
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                },
+                contentColor = if (resolution.matchedExistingBank != null) {
+                    MaterialTheme.semanticColors.onPaidOffContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                },
+                modifier = Modifier.testTag("statement_bank_status_badge")
+            )
+        }
+
+        if (existingBanks.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            ExpressiveConnectedButtonGroup(
+                items = listOf(StatementBankMode.USE_EXISTING, StatementBankMode.CREATE_NEW),
+                selectedItem = resolution.mode,
+                onItemSelected = { nextMode ->
+                    onUpdateBankResolution { current ->
+                        if (nextMode == StatementBankMode.USE_EXISTING) {
+                            val fallback = current.matchedExistingBank
+                                ?: existingBanks.firstOrNull { it.bankName == current.selectedExistingBankName }
+                                ?: existingBanks.first()
+                            current.copy(
+                                mode = StatementBankMode.USE_EXISTING,
+                                selectedExistingBankName = fallback.bankName,
+                                statementClosingDay = fallback.statementClosingDay,
+                                paymentDueDay = fallback.paymentDueDay
+                            )
+                        } else {
+                            current.copy(
+                                mode = StatementBankMode.CREATE_NEW,
+                                newBankName = current.newBankName.ifBlank { current.detectedBankName }
+                            )
+                        }
+                    }
+                },
+                labelProvider = { mode ->
+                    when (mode) {
+                        StatementBankMode.USE_EXISTING -> stringResource(R.string.statement_bank_mode_existing)
+                        StatementBankMode.CREATE_NEW -> stringResource(R.string.statement_bank_mode_create_new)
+                    }
+                },
+                tagProvider = { mode -> "statement_bank_mode_${mode.name.lowercase()}" },
+                onElevatedSurface = true,
+                size = ExpressiveButtonSize.EXTRA_SMALL
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (resolution.mode == StatementBankMode.USE_EXISTING && existingBanks.isNotEmpty()) {
+            ExpressiveSelectChipRow(
+                items = existingBanks,
+                isSelected = { it.bankName == resolution.selectedExistingBankName },
+                labelProvider = { it.bankName },
+                onItemClick = { bank ->
+                    onUpdateBankResolution { current ->
+                        current.copy(
+                            mode = StatementBankMode.USE_EXISTING,
+                            selectedExistingBankName = bank.bankName,
+                            statementClosingDay = bank.statementClosingDay,
+                            paymentDueDay = bank.paymentDueDay
+                        )
+                    }
+                },
+                tagProvider = { "statement_existing_bank_${it.id}" }
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(
+                    R.string.statement_bank_dates_summary_fmt,
+                    resolution.statementClosingDay,
+                    resolution.paymentDueDay
+                ),
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.statement_bank_create_new_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            ExpressiveTextField(
+                value = resolution.newBankName,
+                onValueChange = { text ->
+                    onUpdateBankResolution { it.copy(newBankName = text.take(60)) }
+                },
+                label = stringResource(R.string.bank_name_label),
+                placeholder = stringResource(R.string.statement_bank_name_placeholder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("statement_new_bank_name_input")
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            var closingDayText by remember { mutableStateOf(resolution.statementClosingDay.toString()) }
+            var dueDayText by remember { mutableStateOf(resolution.paymentDueDay.toString()) }
+            // 當外部模型數值被切換（例如重選銀行或重新解析）且與目前輸入文字解析結果不同時同步回填
+            LaunchedEffect(resolution.statementClosingDay) {
+                if (closingDayText.toIntOrNull() != resolution.statementClosingDay) {
+                    closingDayText = resolution.statementClosingDay.toString()
+                }
+            }
+            LaunchedEffect(resolution.paymentDueDay) {
+                if (dueDayText.toIntOrNull() != resolution.paymentDueDay) {
+                    dueDayText = resolution.paymentDueDay.toString()
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ExpressiveTextField(
+                    value = closingDayText,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(2)
+                        closingDayText = digits
+                        if (digits.isNotEmpty()) {
+                            val day = digits.toIntOrNull()?.coerceIn(1, 31) ?: return@ExpressiveTextField
+                            onUpdateBankResolution { it.copy(statementClosingDay = day) }
+                        }
+                    },
+                    label = stringResource(R.string.bank_field_closing),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("statement_new_bank_closing_input")
+                )
+                ExpressiveTextField(
+                    value = dueDayText,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(2)
+                        dueDayText = digits
+                        if (digits.isNotEmpty()) {
+                            val day = digits.toIntOrNull()?.coerceIn(1, 31) ?: return@ExpressiveTextField
+                            onUpdateBankResolution { it.copy(paymentDueDay = day) }
+                        }
+                    },
+                    label = stringResource(R.string.bank_field_due),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("statement_new_bank_due_input")
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun StatementReviewItemCard(
+    item: ReviewableStatementItem,
+    numFmt: NumberFormat,
+    isEnglish: Boolean,
+    dailyCategoryOptions: List<String>,
+    installmentCategoryOptions: List<String>,
+    onUpdateItem: ((ReviewableStatementItem) -> ReviewableStatementItem) -> Unit,
+    onSwitchDestination: (StatementTargetDestination) -> Unit
+) {
+    var expanded by rememberSaveable(item.id) { mutableStateOf(false) }
+    val isSkipped = item.decision == StatementItemDecision.SKIP
+
+    val cardColor = when {
+        isSkipped -> MaterialTheme.colorScheme.surfaceContainerLowest
+        item.decision == StatementItemDecision.UPDATE_EXISTING ->
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val cardBorder = if (isSkipped) {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+    }
+
+    ExpressiveCard(
+        containerColor = cardColor,
+        border = cardBorder,
+        modifier = Modifier
+            .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec())
+            .testTag("statement_item_card_${item.id}")
+    ) {
+        // 頂部徽章列＋展開按鈕（使用 FlowRow 避免窄螢幕或大字體時擠壓徽章與展開按鈕）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                val isInst = item.targetDestination == StatementTargetDestination.INSTALLMENT
+                ExpressiveBadge(
+                    text = stringResource(
+                        if (isInst) R.string.statement_dest_installment else R.string.statement_dest_daily
+                    ),
+                    containerColor = if (isInst) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    },
+                    contentColor = if (isInst) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    },
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    horizontalPadding = 8.dp,
+                    verticalPadding = 3.dp
+                )
+
+                val (statusText, statusBg, statusFg) = when {
+                    !item.isMatchedExisting && !isSkipped -> Triple(
+                        stringResource(R.string.statement_badge_new),
+                        MaterialTheme.semanticColors.paidOffContainer,
+                        MaterialTheme.semanticColors.onPaidOffContainer
+                    )
+                    item.isMatchedExisting && item.decision == StatementItemDecision.SKIP -> Triple(
+                        stringResource(R.string.statement_badge_existing_skip),
+                        MaterialTheme.colorScheme.surfaceVariant,
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    item.isMatchedExisting && item.decision == StatementItemDecision.UPDATE_EXISTING -> Triple(
+                        stringResource(R.string.statement_badge_existing_update),
+                        MaterialTheme.colorScheme.secondaryContainer,
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    item.isMatchedExisting -> Triple(
+                        stringResource(R.string.statement_badge_existing_add),
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    else -> Triple(
+                        stringResource(R.string.statement_badge_skipped),
+                        MaterialTheme.colorScheme.surfaceVariant,
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                ExpressiveBadge(
+                    text = statusText,
+                    containerColor = statusBg,
+                    contentColor = statusFg,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    horizontalPadding = 8.dp,
+                    verticalPadding = 3.dp
+                )
+            }
+
+            ExpressiveIconButton(
+                onClick = { expanded = !expanded },
+                icon = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = stringResource(
+                    if (expanded) R.string.statement_collapse_edit_cd else R.string.statement_expand_edit_cd
+                ),
+                style = ExpressiveIconButtonStyle.STANDARD,
+                modifier = Modifier.testTag("statement_item_expand_${item.id}")
+            )
+        }
+
+        // 商戶名稱與金額列
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isSkipped) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                val categoryText = if (item.targetDestination == StatementTargetDestination.INSTALLMENT) {
+                    InstallmentCategory.displayLabel(item.installmentCategory, isEnglish)
+                } else {
+                    DailyExpenseCategory.displayLabel(item.dailyCategory, isEnglish)
+                }
+                val subLine = if (item.targetDestination == StatementTargetDestination.INSTALLMENT) {
+                    stringResource(
+                        R.string.statement_item_inst_subtitle_fmt,
+                        item.transactionDate,
+                        item.currentPeriod,
+                        item.totalPeriods,
+                        item.remainingPeriods,
+                        categoryText
+                    )
+                } else {
+                    "${item.transactionDate} · $categoryText"
+                }
+                Text(
+                    text = subLine,
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "NT$${numFmt.format(item.amount)}",
+                style = MaterialTheme.typography.titleMedium.tabular(),
+                fontWeight = FontWeight.Bold,
+                color = if (isSkipped) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+            )
+        }
+
+        // 若比對到既有項目，顯示清楚的對照摘要
+        when (val match = item.matchInfo) {
+            is StatementMatchInfo.ExistingInstallment -> {
+                Spacer(modifier = Modifier.height(8.dp))
+                ExpressiveSurfacePanel(
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (item.decision == StatementItemDecision.UPDATE_EXISTING) {
+                                stringResource(
+                                    R.string.statement_match_inst_diff_fmt,
+                                    match.existing.itemName,
+                                    match.existing.remainingPeriods,
+                                    item.remainingPeriods
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.statement_match_inst_found_fmt,
+                                    match.existing.itemName,
+                                    match.existing.remainingPeriods,
+                                    match.existing.totalPeriods
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            is StatementMatchInfo.ExistingDailyExpense -> {
+                Spacer(modifier = Modifier.height(8.dp))
+                ExpressiveSurfacePanel(
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.statement_match_daily_found_fmt,
+                                match.existing.title,
+                                match.existing.expenseDate
+                            ),
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            StatementMatchInfo.NewItem -> Unit
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 處置切換群組（新項目：匯入／略過；既有項目：略過／更新既有／仍要新增）
+        val decisionChoices = if (item.isMatchedExisting) {
+            listOf(
+                StatementItemDecision.SKIP,
+                StatementItemDecision.UPDATE_EXISTING,
+                StatementItemDecision.ADD_NEW
+            )
+        } else {
+            listOf(
+                StatementItemDecision.ADD_NEW,
+                StatementItemDecision.SKIP
+            )
+        }
+        ExpressiveConnectedButtonGroup(
+            items = decisionChoices,
+            selectedItem = item.decision,
+            onItemSelected = { nextDecision ->
+                onUpdateItem { it.copy(decision = nextDecision) }
+            },
+            labelProvider = { decision ->
+                when (decision) {
+                    StatementItemDecision.ADD_NEW -> stringResource(
+                        if (item.isMatchedExisting) R.string.statement_decision_add_anyway
+                        else R.string.statement_decision_import
+                    )
+                    StatementItemDecision.UPDATE_EXISTING -> stringResource(R.string.statement_decision_update)
+                    StatementItemDecision.SKIP -> stringResource(R.string.statement_decision_skip)
+                }
+            },
+            tagProvider = { decision -> "statement_item_${item.id}_decision_${decision.name.lowercase()}" },
+            onElevatedSurface = true,
+            size = ExpressiveButtonSize.EXTRA_SMALL
+        )
+
+        // 若為新增項目，允許使用者自由在「日常小帳」與「圓夢分期」之間切換歸屬（拉大至 12dp 避免兩排 48dp 熱區重疊）
+        if (item.decision == StatementItemDecision.ADD_NEW) {
+            Spacer(modifier = Modifier.height(12.dp))
+            ExpressiveConnectedButtonGroup(
+                items = listOf(
+                    StatementTargetDestination.DAILY_EXPENSE,
+                    StatementTargetDestination.INSTALLMENT
+                ),
+                selectedItem = item.targetDestination,
+                onItemSelected = onSwitchDestination,
+                labelProvider = { dest ->
+                    when (dest) {
+                        StatementTargetDestination.DAILY_EXPENSE ->
+                            stringResource(R.string.statement_dest_switch_daily)
+                        StatementTargetDestination.INSTALLMENT ->
+                            stringResource(R.string.statement_dest_switch_installment)
+                    }
+                },
+                tagProvider = { dest -> "statement_item_${item.id}_dest_${dest.name.lowercase()}" },
+                onElevatedSurface = true,
+                size = ExpressiveButtonSize.EXTRA_SMALL
+            )
+        }
+
+        // 展開行內微調表單
+        AnimatedVisibility(visible = expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ExpressiveTextField(
+                    value = item.title,
+                    onValueChange = { text -> onUpdateItem { it.copy(title = text.take(120)) } },
+                    label = stringResource(R.string.statement_edit_title_label),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                var amountText by remember(item.id) { mutableStateOf(item.amount.toString()) }
+                var totalPeriodsText by remember(item.id) { mutableStateOf(item.totalPeriods.toString()) }
+                var remainingPeriodsText by remember(item.id) { mutableStateOf(item.remainingPeriods.toString()) }
+                LaunchedEffect(item.amount) {
+                    if (amountText.toLongOrNull() != item.amount) {
+                        amountText = item.amount.toString()
+                    }
+                }
+                LaunchedEffect(item.totalPeriods) {
+                    if (totalPeriodsText.toIntOrNull() != item.totalPeriods) {
+                        totalPeriodsText = item.totalPeriods.toString()
+                    }
+                }
+                LaunchedEffect(item.remainingPeriods) {
+                    if (remainingPeriodsText.toIntOrNull() != item.remainingPeriods) {
+                        remainingPeriodsText = item.remainingPeriods.toString()
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ExpressiveTextField(
+                        value = amountText,
+                        onValueChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(9)
+                            amountText = digits
+                            val parsed = digits.toLongOrNull() ?: return@ExpressiveTextField
+                            if (parsed > 0L) {
+                                onUpdateItem { cur ->
+                                    val updatedTotal = if (cur.targetDestination == StatementTargetDestination.INSTALLMENT && cur.totalPeriods > 1) {
+                                        parsed * cur.totalPeriods.toLong()
+                                    } else {
+                                        parsed
+                                    }
+                                    cur.copy(amount = parsed, totalInstallmentAmount = updatedTotal)
+                                }
+                            }
+                        },
+                        label = stringResource(R.string.statement_edit_amount_label),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                    val isDateValid = DailyExpenseEngine.parseLocalDate(item.transactionDate) != null
+                    ExpressiveTextField(
+                        value = item.transactionDate,
+                        onValueChange = { text -> onUpdateItem { it.copy(transactionDate = text.take(10)) } },
+                        label = stringResource(R.string.statement_edit_date_label),
+                        placeholder = "YYYY-MM-DD",
+                        isError = !isDateValid,
+                        supportingText = if (!isDateValid) {
+                            stringResource(R.string.statement_edit_date_invalid_hint)
+                        } else null,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (item.targetDestination == StatementTargetDestination.INSTALLMENT) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ExpressiveTextField(
+                            value = totalPeriodsText,
+                            onValueChange = { raw ->
+                                val digits = raw.filter { it.isDigit() }.take(3)
+                                totalPeriodsText = digits
+                                if (digits.isNotEmpty()) {
+                                    val total = digits.toIntOrNull()?.coerceIn(1, 360)
+                                        ?: return@ExpressiveTextField
+                                    onUpdateItem { cur ->
+                                        cur.copy(
+                                            totalPeriods = total,
+                                            remainingPeriods = cur.remainingPeriods.coerceIn(0, total),
+                                            totalInstallmentAmount = cur.amount * total.toLong()
+                                        )
+                                    }
+                                }
+                            },
+                            label = stringResource(R.string.statement_edit_total_periods_label),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        ExpressiveTextField(
+                            value = remainingPeriodsText,
+                            onValueChange = { raw ->
+                                val digits = raw.filter { it.isDigit() }.take(3)
+                                remainingPeriodsText = digits
+                                if (digits.isNotEmpty()) {
+                                    val rem = digits.toIntOrNull() ?: return@ExpressiveTextField
+                                    onUpdateItem { cur ->
+                                        cur.copy(remainingPeriods = rem.coerceIn(0, cur.totalPeriods))
+                                    }
+                                }
+                            },
+                            label = stringResource(R.string.statement_edit_remaining_periods_label),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.statement_edit_category_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (item.targetDestination == StatementTargetDestination.INSTALLMENT) {
+                    ExpressiveSelectChipRow(
+                        items = installmentCategoryOptions,
+                        isSelected = { InstallmentCategory.isSameCategory(it, item.installmentCategory) },
+                        labelProvider = { InstallmentCategory.displayLabel(it, isEnglish) },
+                        onItemClick = { cat -> onUpdateItem { it.copy(installmentCategory = cat) } }
+                    )
+                } else {
+                    ExpressiveSelectChipRow(
+                        items = dailyCategoryOptions,
+                        isSelected = { DailyExpenseCategory.isSameCategory(it, item.dailyCategory) },
+                        labelProvider = { DailyExpenseCategory.displayLabel(it, isEnglish) },
+                        onItemClick = { cat -> onUpdateItem { it.copy(dailyCategory = cat) } }
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun sampleReviewState(): StatementImportSessionState.ReviewReady =
+    StatementImportSessionState.ReviewReady(
+        fileName = "202605_statement.pdf",
+        statementMonth = "2026-05",
+        bankResolution = StatementBankResolution(
+            detectedBankName = "星展銀行",
+            matchedExistingBank = null,
+            mode = StatementBankMode.CREATE_NEW,
+            selectedExistingBankName = "",
+            newBankName = "星展銀行",
+            statementClosingDay = 12,
+            paymentDueDay = 27
+        ),
+        items = listOf(
+            ReviewableStatementItem(
+                id = "preview-1",
+                title = "誠品生活",
+                amount = 980L,
+                transactionDate = "2026-05-10",
+                originalKind = StatementLineKind.SINGLE,
+                targetDestination = StatementTargetDestination.DAILY_EXPENSE,
+                currentPeriod = 1,
+                totalPeriods = 1,
+                remainingPeriods = 1,
+                totalInstallmentAmount = 980L,
+                dailyCategory = DailyExpenseCategory.SHOPPING.name,
+                installmentCategory = InstallmentCategory.OTHER.name,
+                notes = "",
+                matchInfo = StatementMatchInfo.NewItem,
+                decision = StatementItemDecision.ADD_NEW
+            )
+        )
+    )
+
+@Preview(name = "Statement Review (zh-TW)", locale = "zh-rTW", showBackground = true)
+@Composable
+private fun StatementReviewPreviewZh() {
+    InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+        StatementReviewContent(
+            state = sampleReviewState(),
+            existingBanks = emptyList(),
+            customDailyCategories = emptyList(),
+            customInstallmentCategories = emptyList(),
+            isEnglish = false,
+            onUpdateBankResolution = {},
+            onUpdateReviewItem = { _, _ -> },
+            onSwitchItemDestination = { _, _ -> },
+            onConfirmCommit = {}
+        )
+    }
+}
+
+@Preview(name = "Statement Review (en)", locale = "en", showBackground = true)
+@Composable
+private fun StatementReviewPreviewEn() {
+    InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+        StatementReviewContent(
+            state = sampleReviewState(),
+            existingBanks = emptyList(),
+            customDailyCategories = emptyList(),
+            customInstallmentCategories = emptyList(),
+            isEnglish = true,
+            onUpdateBankResolution = {},
+            onUpdateReviewItem = { _, _ -> },
+            onSwitchItemDestination = { _, _ -> },
+            onConfirmCommit = {}
+        )
+    }
+}

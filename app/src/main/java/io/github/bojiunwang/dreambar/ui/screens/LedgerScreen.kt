@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Edit
@@ -62,6 +63,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,6 +135,7 @@ fun LedgerScreen(
     onOpenRecurringExpensesDialog: () -> Unit = {},
     onOpenCustomExpenseCategoriesDialog: () -> Unit = {},
     onExportDailyCsv: () -> Unit = {},
+    onImportPdfStatement: () -> Unit = {},
     highlightedItemId: String? = null,
     onHighlightConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -159,12 +163,14 @@ fun LedgerScreen(
         modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 頂部子分頁切換：圓夢分期 vs 日常小帳（保留底部 5 分頁零擁擠）
-        Box(
+        // 頂部子分頁切換：圓夢分期 vs 日常小帳（保留底部 5 分頁零擁擠）＋ 右側 AI 讀帳單 PDF 快捷按鈕
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 840.dp)
-                .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 8.dp)
+                .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             ExpressiveConnectedButtonGroup(
                 items = LedgerSubTab.entries,
@@ -177,8 +183,33 @@ fun LedgerScreen(
                     }
                 },
                 tagProvider = { tab -> "ledger_subtab_${tab.name.lowercase()}" },
-                equalWeights = true
+                equalWeights = true,
+                modifier = Modifier.weight(1f)
             )
+
+            val aiPdfCd = stringResource(R.string.ledger_ai_import_pdf_cd)
+            ExpressiveButton(
+                onClick = onImportPdfStatement,
+                variant = ExpressiveButtonVariant.TONAL,
+                size = ExpressiveButtonSize.EXTRA_SMALL,
+                hasStartIcon = true,
+                modifier = Modifier
+                    .semantics { contentDescription = aiPdfCd }
+                    .testTag("ledger_ai_import_pdf_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(ExpressiveButtonSize.EXTRA_SMALL.iconSize())
+                )
+                Spacer(modifier = Modifier.width(ExpressiveButtonSize.EXTRA_SMALL.iconSpacing()))
+                Text(
+                    text = stringResource(R.string.ledger_ai_import_pdf_btn),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         if (uiState.filters.ledgerSubTab == LedgerSubTab.DAILY_EXPENSES) {

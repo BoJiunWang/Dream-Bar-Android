@@ -5,8 +5,10 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -14,8 +16,10 @@ import android.view.ViewTreeObserver
 import android.view.animation.PathInterpolator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -90,6 +94,7 @@ import io.github.bojiunwang.dreambar.core.configureAppCheck
 import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
+import io.github.bojiunwang.dreambar.data.remote.FirebaseAiModelConfigProvider
 import io.github.bojiunwang.dreambar.data.remote.FirestoreLedgerDataSource
 import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.repository.HybridLedgerRepository
@@ -137,6 +142,7 @@ import io.github.bojiunwang.dreambar.ui.components.MortgageReconcileDialog
 import io.github.bojiunwang.dreambar.ui.components.PayoffCelebrationModal
 import io.github.bojiunwang.dreambar.ui.components.RecurringExpensesDialog
 import io.github.bojiunwang.dreambar.ui.components.ShareCardDialog
+import io.github.bojiunwang.dreambar.ui.components.StatementImportSheet
 import io.github.bojiunwang.dreambar.ui.components.compatFadeThroughTransition
 import io.github.bojiunwang.dreambar.ui.screens.CharityScreen
 import io.github.bojiunwang.dreambar.ui.screens.DashboardScreen
@@ -146,6 +152,7 @@ import io.github.bojiunwang.dreambar.ui.screens.ToolsSettingsScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.viewmodel.DreamSpriteViewModel
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerViewModel
+import io.github.bojiunwang.dreambar.ui.viewmodel.StatementImportViewModel
 import io.github.bojiunwang.dreambar.widget.DreamDashboardWidgetUpdater
 import io.github.bojiunwang.dreambar.widget.DreamWidgetIntentContract
 import io.github.bojiunwang.dreambar.widget.DreamWidgetLaunchAction
@@ -211,6 +218,7 @@ class MainActivity : ComponentActivity() {
 
     private val pendingWidgetActionState = mutableStateOf<Pair<Long, DreamWidgetLaunchAction>?>(null)
     private val pendingReminderGroupState = mutableStateOf<Pair<Long, BankReminderGroup>?>(null)
+    private val pendingSharedPdfUriState = mutableStateOf<Pair<Long, Uri>?>(null)
 
     override fun attachBaseContext(newBase: Context) {
         val savedLanguage = LocaleHelper.getSavedLanguage(newBase)
@@ -224,6 +232,8 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
         configureMaterialYouSplashScreen()
         CrashReporter.initialize(this)
+        // 初始化 Firebase Remote Config，供所有 AI 服務動態讀取主／備援模型與思考等級
+        FirebaseAiModelConfigProvider.shared.initialize(this)
         enableEdgeToEdge()
         captureLaunchIntents(intent)
 
@@ -233,6 +243,8 @@ class MainActivity : ComponentActivity() {
                 onWidgetActionConsumed = { pendingWidgetActionState.value = null },
                 pendingReminderGroup = pendingReminderGroupState.value,
                 onReminderGroupConsumed = { pendingReminderGroupState.value = null },
+                pendingSharedPdfUri = pendingSharedPdfUriState.value,
+                onSharedPdfUriConsumed = { pendingSharedPdfUriState.value = null },
                 onInitialPreferencesReady = { isInitialPreferencesReady = true }
             )
         }
@@ -250,6 +262,37 @@ class MainActivity : ComponentActivity() {
         }
         ReminderNotificationContract.parseFromIntent(intent)?.let { group ->
             pendingReminderGroupState.value = SystemClock.elapsedRealtimeNanos() to group
+        }
+        extractSharedPdfUri(intent)?.let { pdfUri ->
+            pendingSharedPdfUriState.value = SystemClock.elapsedRealtimeNanos() to pdfUri
+        }
+    }
+
+    /**
+     * 解析來自 Gmail、LINE、檔案總管或其他 App 的分享（ACTION_SEND）或開啟（ACTION_VIEW）PDF Intent。
+     * 僅接受安全的 `content://` URI（拒絕外部傳入 `file://`），並使用型別安全的 `getParcelableExtra(..., Uri::class.java)` 與 `clipData` 備援。
+     */
+    private fun extractSharedPdfUri(intent: Intent?): Uri? {
+        if (intent == null) return null
+        val action = intent.action ?: return null
+        val mime = intent.type?.lowercase()
+        return when (action) {
+            Intent.ACTION_SEND -> {
+                val uri = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                    ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                val isContentScheme = uri?.scheme.equals("content", ignoreCase = true)
+                val looksLikePdf = mime == "application/pdf" ||
+                    uri?.toString()?.contains(".pdf", ignoreCase = true) == true
+                if (isContentScheme && looksLikePdf) uri else null
+            }
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data ?: return null
+                val isContentScheme = uri.scheme.equals("content", ignoreCase = true)
+                val looksLikePdf = mime == "application/pdf" ||
+                    uri.lastPathSegment?.endsWith(".pdf", ignoreCase = true) == true
+                if (isContentScheme && looksLikePdf) uri else null
+            }
+            else -> null
         }
     }
 
@@ -327,6 +370,8 @@ private fun InstallmentLedgerRoot(
     onWidgetActionConsumed: () -> Unit = {},
     pendingReminderGroup: Pair<Long, BankReminderGroup>? = null,
     onReminderGroupConsumed: () -> Unit = {},
+    pendingSharedPdfUri: Pair<Long, Uri>? = null,
+    onSharedPdfUriConsumed: () -> Unit = {},
     onInitialPreferencesReady: () -> Unit = {}
 ) {
     val baseContext = LocalContext.current
@@ -467,6 +512,8 @@ private fun InstallmentLedgerRoot(
                 onWidgetActionConsumed = onWidgetActionConsumed,
                 pendingReminderGroup = pendingReminderGroup,
                 onReminderGroupConsumed = onReminderGroupConsumed,
+                pendingSharedPdfUri = pendingSharedPdfUri,
+                onSharedPdfUriConsumed = onSharedPdfUriConsumed,
                 onGoogleSignInClick = {
                     isSigningIn = true
                     AuthManager.onGoogleSignInClicked(
@@ -520,6 +567,8 @@ private fun MainAppScaffold(
     onWidgetActionConsumed: () -> Unit,
     pendingReminderGroup: Pair<Long, BankReminderGroup>?,
     onReminderGroupConsumed: () -> Unit,
+    pendingSharedPdfUri: Pair<Long, Uri>?,
+    onSharedPdfUriConsumed: () -> Unit,
     onGoogleSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     onLanguageApplied: (AppLanguage) -> Unit
@@ -527,6 +576,19 @@ private fun MainAppScaffold(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val statementImportViewModel: StatementImportViewModel = viewModel(
+        factory = StatementImportViewModel.Factory(context.applicationContext as Application)
+    )
+    val statementSessionState by statementImportViewModel.sessionState.collectAsStateWithLifecycle()
+    // 透過系統 SAF 文件選擇器開啟 PDF，免申請任何 broad storage 權限即可安全讀取
+    val pdfPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            statementImportViewModel.openPdfUri(uri)
+        }
+    }
 
     val uiState by ledgerViewModel.uiState.collectAsStateWithLifecycle()
     val preferences by ledgerViewModel.preferences.collectAsStateWithLifecycle()
@@ -722,6 +784,13 @@ private fun MainAppScaffold(
         val group = pendingReminderGroup?.second ?: return@LaunchedEffect
         activeReminderChecklist = group
         onReminderGroupConsumed()
+    }
+
+    LaunchedEffect(pendingSharedPdfUri) {
+        val pdfUri = pendingSharedPdfUri?.second ?: return@LaunchedEffect
+        currentDestination = AppDestination.LEDGER
+        statementImportViewModel.openPdfUri(pdfUri)
+        onSharedPdfUriConsumed()
     }
 
     // 帳本、銀行設定、房貸、愛心公益、日常小帳或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
@@ -1018,6 +1087,9 @@ private fun MainAppScaffold(
                                         mimeType = "text/csv",
                                         content = csv
                                     )
+                                },
+                                onImportPdfStatement = {
+                                    pdfPickerLauncher.launch(arrayOf("application/pdf"))
                                 },
                                 highlightedItemId = highlightedInstallmentId,
                                 onHighlightConsumed = { highlightedInstallmentId = null }
@@ -1738,6 +1810,67 @@ private fun MainAppScaffold(
             onDismiss = ledgerViewModel::dismissUpdateDialog
         )
     }
+
+    StatementImportSheet(
+        sessionState = statementSessionState,
+        existingBanks = uiState.bankSettings,
+        customDailyCategories = uiState.customExpenseCategories,
+        customInstallmentCategories = uiState.customCategories,
+        isEnglish = isEnglish,
+        onPickAnotherPdf = {
+            pdfPickerLauncher.launch(arrayOf("application/pdf"))
+        },
+        onSubmitPassword = statementImportViewModel::submitPassword,
+        onTogglePageSelection = statementImportViewModel::togglePageSelection,
+        onToggleSelectAllPages = statementImportViewModel::toggleSelectAllPages,
+        onAnalyzeSelectedPages = {
+            statementImportViewModel.analyzeSelectedPages(
+                existingBanks = uiState.bankSettings,
+                existingInstallments = uiState.installments,
+                existingDailyExpenses = uiState.dailyExpenses,
+                customDailyCategories = uiState.customExpenseCategories,
+                customInstallmentCategories = uiState.customCategories,
+                isEnglish = isEnglish
+            )
+        },
+        onReturnToPageSelection = statementImportViewModel::returnToPageSelection,
+        onUpdateBankResolution = { transform ->
+            statementImportViewModel.updateBankResolution(
+                transform = transform,
+                existingInstallments = uiState.installments,
+                existingDailyExpenses = uiState.dailyExpenses
+            )
+        },
+        onUpdateReviewItem = statementImportViewModel::updateReviewItem,
+        onSwitchItemDestination = statementImportViewModel::switchItemDestination,
+        onConfirmCommit = {
+            val request = statementImportViewModel.prepareCommitRequest(uiState.bankSettings)
+            if (request != null) {
+                ledgerViewModel.commitStatementImport(request) { summary ->
+                    statementImportViewModel.dismissSession()
+                    DreamDashboardWidgetUpdater.launchUpdateAll(context)
+                    scope.launch {
+                        val message = if (!summary.createdBankName.isNullOrBlank()) {
+                            context.getString(
+                                R.string.statement_commit_success_with_bank_toast,
+                                summary.createdBankName,
+                                summary.totalAddedItems,
+                                summary.totalUpdatedItems
+                            )
+                        } else {
+                            context.getString(
+                                R.string.statement_commit_success_toast,
+                                summary.totalAddedItems,
+                                summary.totalUpdatedItems
+                            )
+                        }
+                        snackbarHostState.showSnackbar(message)
+                    }
+                }
+            }
+        },
+        onDismiss = statementImportViewModel::dismissSession
+    )
 }
 
 /**

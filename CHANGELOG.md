@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 導入「AI 辨識 PDF 信用卡帳單」全流程功能（`StatementImportModels`、`StatementReconciliationEngine`、`AndroidPdfStatementReader`、`FirebaseStatementAiParser`、`StatementImportViewModel`、`StatementImportSheet`、`StatementReviewSection`）：
+  - **雙入口無縫匯入**：帳本頁頂部新增「AI 讀帳單 PDF」入口（採系統 SAF `OpenDocument` 零儲存權限安全選檔），並於 `AndroidManifest.xml` 與 `MainActivity` 支援從 Gmail、LINE 或檔案總管以 Android Share Sheet（`ACTION_SEND`）或開啟方式（`ACTION_VIEW`）傳入安全 `content://` PDF 帳單（拒絕 `file://` URI）。
+  - **原生加密 PDF 密碼解鎖與多頁預覽勾選**：運用 Android 15+ 原生 `PdfRenderer` + `LoadParams.Builder().setPassword(...)` 解鎖受密碼保護的信用卡帳單（密碼僅暫存當次記憶體、關閉精靈即清零並刪除暫存檔）；提供縮圖網格讓使用者自由複選要送交 AI 辨識的明細頁碼（單次上限 8 頁並支援一鍵全選／清除）。
+  - **Firebase AI Logic 多模態結構化解析**：透過既有 Firebase AI Logic 搭配 `AiModelConfigProvider`（Firebase Remote Config 動態控制，出廠預設 `gemini-helium` + `ThinkingLevel.MEDIUM` 與 `gemini-3.5-flash-lite` 自動故障轉移）與 `Schema.obj(...)` 嚴格 JSON 結構化輸出，同時傳入高解析頁面圖與原生 `page.textContents` 文字線索，精準辨識發卡銀行、帳單年月、結帳日／繳款日、單筆刷卡與分期明細（含期數與總額），並自動過濾負數退款折抵列。
+  - **本機智慧比對、重複防呆與新舊銀行整合**：內建台灣常見銀行模糊別名配對，若為既有銀行自動綁定、若為新銀行則預填偵測到的銀行名稱與結帳／繳款日並於確認匯入時一併建檔；自動比對帳本內既有圓夢分期與日常小帳紀錄，命中項目自動標記「帳本已有」並預設「略過」，同時支援逐筆切換「更新既有」或「仍要新增」；單筆刷卡預設歸入「日常小帳」並自動歸戶信用卡銀行，審核時亦可一鍵改轉「圓夢分期」並於批次寫入後即時同步雲端與桌面小工具。
+  - 新增 `StatementImportEngineTest` 與 `StatementImportUiTest` 完整驗證 JSON 解析、台灣銀行模糊配對、重複比對引擎、密碼解鎖與頁碼多選狀態機、成功提示與型別化錯誤雙語字串格式化及 Compose 精靈介面。
+  - 為 `StatementImportSheet` 與 `StatementReviewSection` 補齊中英雙語 `@Preview`，並強化 M3 Expressive 物理展開動畫、大螢幕底部列寬度對齊、`FlowRow` 徽章排版、`toggleable` 無障礙勾選狀態、達頁碼上限視覺提示、按鈕熱區間距與消費日期 inline 格式驗證。
+
+### Fixed
+- 修正整合 AI PDF 帳單匯入功能時的數項問題：
+  - 修正 `MainActivity` 入帳成功 Snackbar 字串格式化參數錯位與缺漏（對齊 `statement_commit_success_toast` 與 `statement_commit_success_with_bank_toast`）。
+  - 移除 `StatementImportViewModel.dismissSession()` 對 UI 縮圖 Bitmap 的手動 `recycle()`，避免 Compose 退出動畫期間閃退。
+  - 收斂 `AndroidManifest.xml`、`MainActivity` 與 `AndroidPdfStatementReader` 僅接受 `content://` PDF URI（移除 `ACTION_VIEW` 的 `file://` 與 `BROWSABLE`）。
+  - 修正 `LedgerViewModel.commitStatementImport` 僅在資料庫寫入成功時才累計成功筆數與新銀行建立狀態。
+  - 修正 `StatementReviewSection` 數值欄位退格清空最後一位數字時無法重新輸入的問題。
+  - 將 PDF 讀取、解鎖與 AI 解析錯誤訊息全面改為型別化 `StatementImportErrorReason` 與三語系友善文案（零硬編碼 i18n），統一「扣款日」等既有術語並移除未使用／重複字串資源；同步消除 `AndroidPdfStatementReader.kt` 的 4 筆 `runCatching` 未用回傳值編譯警告。
+
 ## [1.0.6.1] - 2026-12-21
 
 ### Changed

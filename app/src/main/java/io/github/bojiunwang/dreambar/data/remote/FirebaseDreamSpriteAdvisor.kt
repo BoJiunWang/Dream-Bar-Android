@@ -14,6 +14,8 @@ import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import io.github.bojiunwang.dreambar.domain.engine.DebtInsightTriggerEngine
 import io.github.bojiunwang.dreambar.domain.engine.SpriteLedgerContextBuilder
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfig
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfigProvider
 import io.github.bojiunwang.dreambar.domain.model.DebtAnalysisBundle
 import io.github.bojiunwang.dreambar.domain.model.DreamSpriteAdvisor
 import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
@@ -34,14 +36,11 @@ import kotlinx.coroutines.withTimeout
  * 為什麼這樣設計（Why）：
  * 1. `generateStructuredInsight` 使用 Firebase AI Logic 的 `responseMimeType = "application/json"` 與 `responseSchema`，
  *    讓 Gemini 穩定回傳可直接驅動 Compose 互動卡片（高亮項目、追問 Chips、二選一微決策、缺口補齊）的 JSON 結構。
- * 2. 預設採用 `gemini-4-hydrogen`（ThinkingLevel.LOW，25 秒逾時），遇到逾時／429／503 暫時性失敗時
- *    自動切換至 `gemini-3.5-flash-lite`（ThinkingLevel.MINIMAL，35 秒逾時）。
+ * 2. 模型名稱、`ThinkingLevel` 與逾時皆由 [AiModelConfigProvider]（Firebase Remote Config）動態提供，
+ *    出廠預設採用 `gemini-helium`（ThinkingLevel.MEDIUM，25 秒逾時），遇到逾時／429／503 暫時性失敗時
+ *    自動切換至 `gemini-3.5-flash-lite`（ThinkingLevel.MINIMAL，35 秒逾時），未來更換模型免改 code 免發版。
  */
 private const val TAG = "DreamSpriteAdvisor"
-private const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
-private const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
 private const val STRUCTURED_MAX_OUTPUT_TOKENS = 4096
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
@@ -58,7 +57,9 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "deadline exceeded"
 )
 
-class FirebaseDreamSpriteAdvisor : DreamSpriteAdvisor {
+class FirebaseDreamSpriteAdvisor(
+    private val modelConfigProvider: AiModelConfigProvider = FirebaseAiModelConfigProvider.shared
+) : DreamSpriteAdvisor {
 
     // 延遲存取 Firebase.ai，避免於類別建構期間過早觸發 Firebase 初始化
     private val aiBackend by lazy { Firebase.ai }
@@ -184,18 +185,24 @@ class FirebaseDreamSpriteAdvisor : DreamSpriteAdvisor {
             promptConfig = snapshot.promptConfig
         )
 
+        // 每次請求即時讀取最新生效的 Remote Config 模型設定，確保雲端調整後立即生效
+        val modelConfig = modelConfigProvider.currentConfig()
         val primaryModel = createModel(
-            modelName = PRIMARY_MODEL_NAME,
-            level = ThinkingLevel.LOW,
+            modelName = modelConfig.primaryModel,
+            level = modelConfig.primaryThinkingLevel.toFirebaseThinkingLevel(),
             systemPrompt = systemPrompt
         )
         val fallbackModel = createModel(
-            modelName = FALLBACK_MODEL_NAME,
-            level = ThinkingLevel.MINIMAL,
+            modelName = modelConfig.fallbackModel,
+            level = modelConfig.fallbackThinkingLevel.toFirebaseThinkingLevel(),
             systemPrompt = systemPrompt
         )
 
-        return runWithFallback(primary = primaryModel, fallback = fallbackModel) { model ->
+        return runWithFallback(
+            primary = primaryModel,
+            fallback = fallbackModel,
+            modelConfig = modelConfig
+        ) { model ->
             val accumulated = StringBuilder()
             model.generateContentStream(userPrompt).collect { chunk ->
                 val delta = chunk.text
@@ -231,18 +238,24 @@ class FirebaseDreamSpriteAdvisor : DreamSpriteAdvisor {
             recentAnsweredDecisionKeys = snapshot.recentAnsweredDecisionKeys
         )
 
+        // 每次請求即時讀取最新生效的 Remote Config 模型設定，確保雲端調整後立即生效
+        val modelConfig = modelConfigProvider.currentConfig()
         val primaryModel = createStructuredModel(
-            modelName = PRIMARY_MODEL_NAME,
-            level = ThinkingLevel.LOW,
+            modelName = modelConfig.primaryModel,
+            level = modelConfig.primaryThinkingLevel.toFirebaseThinkingLevel(),
             systemPrompt = systemPrompt
         )
         val fallbackModel = createStructuredModel(
-            modelName = FALLBACK_MODEL_NAME,
-            level = ThinkingLevel.MINIMAL,
+            modelName = modelConfig.fallbackModel,
+            level = modelConfig.fallbackThinkingLevel.toFirebaseThinkingLevel(),
             systemPrompt = systemPrompt
         )
 
-        val rawJson = runWithFallback(primary = primaryModel, fallback = fallbackModel) { model ->
+        val rawJson = runWithFallback(
+            primary = primaryModel,
+            fallback = fallbackModel,
+            modelConfig = modelConfig
+        ) { model ->
             val accumulated = StringBuilder()
             model.generateContentStream(userPrompt).collect { chunk ->
                 val delta = chunk.text
@@ -301,14 +314,19 @@ class FirebaseDreamSpriteAdvisor : DreamSpriteAdvisor {
     private suspend fun <T> runWithFallback(
         primary: GenerativeModel,
         fallback: GenerativeModel,
+        modelConfig: AiModelConfig,
         block: suspend (GenerativeModel) -> T
     ): T {
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+            return withTimeout(modelConfig.primaryTimeoutMs) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             try {
-                Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+                Log.w(
+                    TAG,
+                    "Primary model (${modelConfig.primaryModel}) timed out after ${modelConfig.primaryTimeoutMs}ms; falling back",
+                    e
+                )
             } catch (_: Throwable) {
             }
         } catch (e: CancellationException) {
@@ -318,10 +336,10 @@ class FirebaseDreamSpriteAdvisor : DreamSpriteAdvisor {
                 throw e
             }
             try {
-                Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) hit transient error; falling back", e)
+                Log.w(TAG, "Primary model (${modelConfig.primaryModel}) hit transient error; falling back", e)
             } catch (_: Throwable) {
             }
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
+        return withTimeout(modelConfig.fallbackTimeoutMs) { block(fallback) }
     }
 }
