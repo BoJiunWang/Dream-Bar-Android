@@ -258,7 +258,7 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("tools_settings_list")
             .performScrollToNode(hasTestTag("ai_model_config_sync_btn"))
         composeRule.onNodeWithTag("ai_model_config_source_badge").assertIsDisplayed()
-        composeRule.onNodeWithText("雲端設定已生效").assertIsDisplayed()
+        composeRule.onNodeWithText("已連上雲端最新配方").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_model_config_summary").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_model_config_fetch_meta").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_model_config_sync_btn").assertIsEnabled().performClick()
@@ -313,7 +313,7 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("toolbox_cat_ai_sprite").performScrollTo().performClick()
         composeRule.onNodeWithTag("tools_settings_list")
             .performScrollToNode(hasTestTag("ai_model_config_sync_btn"))
-        composeRule.onNodeWithText("使用內建預設設定").assertIsDisplayed()
+        composeRule.onNodeWithText("使用內建安心預設").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_model_config_sync_btn").assertIsNotEnabled()
     }
 
@@ -325,7 +325,9 @@ class ToolsSettingsGroupingAndCopyTest {
         }
         val enContext = baseContext.createConfigurationContext(enConfig)
 
-        val keys = listOf(
+        val zhNegativeWords = listOf("失敗", "上限", "未連接", "逾時")
+        val enNegativeWords = listOf("failed", "offline", "rate limit")
+        val allConfigKeys = listOf(
             R.string.ai_model_config_section_title,
             R.string.ai_model_config_source_remote,
             R.string.ai_model_config_source_default,
@@ -335,13 +337,53 @@ class ToolsSettingsGroupingAndCopyTest {
             R.string.ai_model_config_sync_throttled_toast,
             R.string.ai_model_config_sync_unavailable_toast
         )
-        keys.forEach { resId ->
-            assertTrue(baseContext.getString(resId).isNotBlank())
-            assertTrue(enContext.getString(resId).isNotBlank())
+        allConfigKeys.forEach { resId ->
+            val zhText = baseContext.getString(resId)
+            val enText = enContext.getString(resId)
+            assertTrue(zhText.isNotBlank())
+            assertTrue(enText.isNotBlank())
+            zhNegativeWords.forEach { word ->
+                assertFalse("中文 AI 設定文案應避免冷硬字眼「$word」：$zhText", zhText.contains(word))
+            }
+            enNegativeWords.forEach { word ->
+                assertFalse("英文 AI 設定文案應避免冷硬字眼「$word」：$enText", enText.contains(word, ignoreCase = true))
+            }
         }
-        assertTrue(baseContext.getString(R.string.ai_model_config_active_summary, "gemini-helium", "MEDIUM", "gemini-3.5-flash-lite", "MINIMAL").contains("gemini-helium"))
-        assertTrue(enContext.getString(R.string.ai_model_config_active_summary, "gemini-helium", "MEDIUM", "gemini-3.5-flash-lite", "MINIMAL").contains("gemini-helium"))
-        assertTrue(baseContext.getString(R.string.ai_model_config_last_sync_time, "12/22 16:20", 25).contains("25"))
-        assertTrue(enContext.getString(R.string.ai_model_config_last_sync_time, "12/22 16:20", 25).contains("25s"))
+        val zhFormattedSamples = listOf(
+            baseContext.getString(R.string.ai_model_config_active_summary, "gemini-helium", "MEDIUM", "gemini-3.5-flash-lite", "MINIMAL"),
+            baseContext.getString(R.string.ai_model_config_last_sync_time, "12/22 16:20", 25),
+            baseContext.getString(R.string.ai_model_config_status_not_fetched, 25),
+            baseContext.getString(R.string.ai_model_config_status_throttled, 25),
+            baseContext.getString(R.string.ai_model_config_status_unavailable, 25),
+            baseContext.getString(R.string.ai_model_config_sync_updated_toast, "gemini-helium", "MEDIUM"),
+            baseContext.getString(R.string.ai_model_config_sync_remote_uptodate_toast, "gemini-helium", "MEDIUM"),
+            baseContext.getString(R.string.ai_model_config_sync_default_toast, "gemini-helium", "MEDIUM"),
+            baseContext.getString(R.string.ai_model_config_sync_error_toast, "network")
+        )
+        val enFormattedSamples = listOf(
+            enContext.getString(R.string.ai_model_config_active_summary, "gemini-helium", "MEDIUM", "gemini-3.5-flash-lite", "MINIMAL"),
+            enContext.getString(R.string.ai_model_config_last_sync_time, "12/22 16:20", 25),
+            enContext.getString(R.string.ai_model_config_status_not_fetched, 25),
+            enContext.getString(R.string.ai_model_config_status_throttled, 25),
+            enContext.getString(R.string.ai_model_config_status_unavailable, 25),
+            enContext.getString(R.string.ai_model_config_sync_updated_toast, "gemini-helium", "MEDIUM"),
+            enContext.getString(R.string.ai_model_config_sync_remote_uptodate_toast, "gemini-helium", "MEDIUM"),
+            enContext.getString(R.string.ai_model_config_sync_default_toast, "gemini-helium", "MEDIUM"),
+            enContext.getString(R.string.ai_model_config_sync_error_toast, "network")
+        )
+        zhFormattedSamples.forEach { text ->
+            zhNegativeWords.forEach { word ->
+                assertFalse("中文 AI 設定文案應避免冷硬字眼「$word」：$text", text.contains(word))
+            }
+        }
+        enFormattedSamples.forEach { text ->
+            enNegativeWords.forEach { word ->
+                assertFalse("英文 AI 設定文案應避免冷硬字眼「$word」：$text", text.contains(word, ignoreCase = true))
+            }
+        }
+        assertTrue(zhFormattedSamples[0].contains("gemini-helium"))
+        assertTrue(enFormattedSamples[0].contains("gemini-helium"))
+        assertTrue(zhFormattedSamples[1].contains("25"))
+        assertTrue(enFormattedSamples[1].contains("25s"))
     }
 }

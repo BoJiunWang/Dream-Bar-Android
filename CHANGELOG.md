@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 新增 `StatementImportEngineTest` 與 `StatementImportUiTest` 完整驗證 JSON 解析、台灣銀行模糊配對、重複比對引擎、密碼解鎖與頁碼多選狀態機、成功提示與型別化錯誤雙語字串格式化及 Compose 精靈介面。
   - 為 `StatementImportSheet` 與 `StatementReviewSection` 補齊中英雙語 `@Preview`，並強化 M3 Expressive 物理展開動畫、大螢幕底部列寬度對齊、`FlowRow` 徽章排版、`toggleable` 無障礙勾選狀態、達頁碼上限視覺提示、按鈕熱區間距與消費日期 inline 格式驗證。
 - 導入 Firebase Remote Config 動態管理 AI 模型設定（`AiModelConfig`、`FirebaseAiModelConfigProvider`、`remote_config_defaults.xml`、`AiModelConfigTest`）：支援遠端調整主／備援 Gemini 模型名稱、`ThinkingLevel` 與逾時毫秒數並即時生效，且於缺乏 `google-services.json` 或測試環境優雅降級回出廠預設值。
-- 設定頁「圓夢小精靈 AI 顧問」卡片新增 Firebase AI 雲端模型設定狀態區塊與「立即同步 AI 設定」按鈕（`ToolsSettingsScreen`、`MainActivity`、`AiModelConfig`、`FirebaseAiModelConfigProvider`、`ToolsSettingsGroupingAndCopyTest`）：即時區分「雲端設定已生效／使用內建預設設定／本機預設模式」，顯示主／備援模型與思考等級摘要、上次同步時間與逾時秒數，並於 Debug 建置支援 `fetch(0)` 立即驗收；複用既有 `ExpressiveBadge`、`ExpressiveButton`、`LoadingIndicator` 並加上 `LiveRegionMode.Polite` 無障礙播報。
+- 設定頁「圓夢小精靈 AI 顧問」卡片新增 Firebase AI 雲端模型設定狀態區塊與「幫小精靈同步最新雲端設定」按鈕（`ToolsSettingsScreen`、`MainActivity`、`AiModelConfig`、`FirebaseAiModelConfigProvider`、`ToolsSettingsGroupingAndCopyTest`）：即時區分「已連上雲端最新配方／使用內建安心預設／本機安心守護模式」，顯示主力／貼心備援模型與思考等級摘要、最近雲端充電時間與靜候秒數，全面採用正向有趣雙語文案，並於 Debug 建置支援 `fetch(0)` 立即驗收；複用既有 `ExpressiveBadge`、`ExpressiveButton`、`LoadingIndicator` 並加上 `LiveRegionMode.Polite` 無障礙播報。
 
 ### Changed
 - 將 `FirebaseDreamSpriteAdvisor` 預設主模型由 `gemini-4-hydrogen`（`ThinkingLevel.LOW`）升級為 `gemini-helium`（`ThinkingLevel.MEDIUM`），改經 `AiModelConfigProvider` 介面統一讀取設定，日後切換模型無須修改程式碼或重新發版。
