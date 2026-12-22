@@ -3,21 +3,20 @@ package io.github.bojiunwang.dreambar.data.remote
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 檔案層級：Data / 圓夢小精靈遠端 Prompt 偵測與熱更新服務（GitHub Actions + Releases API）
+ * 檔案層級：Data / 圓夢小精靈遠端 Prompt 偵測與熱更新服務（零 Token、無配額上限直接下載）
  * 套用模式：Remote Config Adapter + Safe Fallback Parser
  * 原生 API：HttpURLConnection + org.json + Kotlin Coroutines (Dispatchers.IO)
  *
  * 為什麼這樣設計（Why）：
- * 1. 當開發者在 GitHub 修改 `prompts/dream_sprite_prompt.json` 時，GitHub Actions 會自動將新版本
- *    `dream-sprite-prompt-<version>.json` 發布至專屬 prerelease 標籤 `sprite-prompt-latest`，並刪除所有舊檔。
- * 2. App 啟動或使用者在設定手動點擊偵測時，查詢 `/releases/tags/sprite-prompt-latest`（公開 API 免 Token），
- *    比對最新資產檔名與版本號；若發現新版即下載並覆寫本地快取，取代舊 Prompt，立即生效。
- * 3. 採用 `prerelease` 專屬標籤，絕不干擾既有 APK 版本檢查所使用的 `/releases/latest`。
+ * 1. 直接從 `https://github.com/{repo}/releases/download/sprite-prompt-latest/dream-sprite-prompt-latest.json`
+ *    抓取 GitHub Actions 發布的最新 Prompt JSON，完全不呼叫受 60 次／小時配額限制的 `api.github.com`，也不需要任何 Token。
+ * 2. 若 `dream-sprite-prompt-latest.json` 尚未發布（404），自動平滑降級讀取 main 分支上的
+ *    `https://raw.githubusercontent.com/{repo}/main/prompts/dream_sprite_prompt.json`，同樣免配額限制。
+ * 3. 依據 JSON 內的 `publishedVersion`／`version` 比對本地版本，一致即回傳 `UpToDate`，更新才覆寫本地快取。
  */
 sealed interface SpritePromptSyncState {
     data object Idle : SpritePromptSyncState
@@ -30,100 +29,76 @@ sealed interface SpritePromptSyncState {
 object GitHubSpritePromptSyncer {
 
     const val PROMPT_RELEASE_TAG = "sprite-prompt-latest"
-    private const val ASSET_PREFIX = "dream-sprite-prompt-"
-    private const val ASSET_SUFFIX = ".json"
+    const val LATEST_ASSET_NAME = "dream-sprite-prompt-latest.json"
+
+    internal data class HttpResponse(
+        val code: Int,
+        val body: String = "",
+        val errorMessage: String = ""
+    )
 
     /**
-     * 偵測 GitHub `sprite-prompt-latest` Release 上最新的 Prompt 檔案連結：
-     * - 若資產檔名與目前本地相同，直接回傳 `UpToDate`（省流量）。
-     * - 若偵測到新版資產檔案，下載並驗證後回傳 `Updated`，由呼叫端覆寫取代舊快取。
-     * - 若 `sprite-prompt-latest` 尚未建立（404），自動嘗試讀取 main 分支上的 `prompts/dream_sprite_prompt.json` 作為備援。
+     * 偵測並下載最新圓夢小精靈 Prompt 設定：
+     * - 優先抓取 Release 固定檔名 `dream-sprite-prompt-latest.json`（免 API 配額）。
+     * - 若 404 則自動降級讀取 `raw.githubusercontent.com/.../prompts/dream_sprite_prompt.json`。
      */
     suspend fun checkAndFetchLatestPrompt(
         repoSlug: String = GitHubReleaseUpdateChecker.DEFAULT_GITHUB_REPO,
         currentAssetName: String?,
         currentVersion: String?,
         appVersion: String = "1.0"
+    ): SpritePromptSyncState = checkAndFetchLatestPromptInternal(
+        repoSlug = repoSlug,
+        currentAssetName = currentAssetName,
+        currentVersion = currentVersion,
+        appVersion = appVersion,
+        fetcher = ::httpGet
+    )
+
+    internal suspend fun checkAndFetchLatestPromptInternal(
+        repoSlug: String = GitHubReleaseUpdateChecker.DEFAULT_GITHUB_REPO,
+        currentAssetName: String?,
+        currentVersion: String?,
+        appVersion: String = "1.0",
+        fetcher: (urlString: String, accept: String, userAgent: String) -> HttpResponse
     ): SpritePromptSyncState = withContext(Dispatchers.IO) {
         val normalizedRepo = GitHubReleaseUpdateChecker.normalizeRepoSlug(repoSlug)
             ?: return@withContext SpritePromptSyncState.Error("Invalid GitHub repository")
 
-        val releaseUrl = "https://api.github.com/repos/$normalizedRepo/releases/tags/$PROMPT_RELEASE_TAG"
-        val releaseRes = httpGet(
-            urlString = releaseUrl,
-            accept = "application/vnd.github+json",
-            userAgent = "DreamBar-Android/$appVersion"
-        )
+        val directReleaseUrl =
+            "https://github.com/$normalizedRepo/releases/download/$PROMPT_RELEASE_TAG/$LATEST_ASSET_NAME"
+        val userAgent = "DreamBar-Android/$appVersion"
+        val releaseRes = fetcher(directReleaseUrl, "application/json", userAgent)
 
         when (releaseRes.code) {
             HttpURLConnection.HTTP_OK -> {
-                val root = runCatching { JSONObject(releaseRes.body) }.getOrNull()
-                    ?: return@withContext SpritePromptSyncState.Error("Invalid release JSON")
-
-                val assets = root.optJSONArray("assets")
-                var latestAssetName: String? = null
-                var latestDownloadUrl: String? = null
-                var latestUpdatedAt = ""
-
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(i) ?: continue
-                        val name = asset.optString("name", "")
-                        if (name.startsWith(ASSET_PREFIX) && name.endsWith(ASSET_SUFFIX, ignoreCase = true)) {
-                            val updatedAt = asset.optString("updated_at", "")
-                            val downloadUrl = asset.optString("browser_download_url", "").trim()
-                            if (downloadUrl.isNotEmpty() && (latestAssetName == null || updatedAt >= latestUpdatedAt)) {
-                                latestAssetName = name
-                                latestDownloadUrl = downloadUrl
-                                latestUpdatedAt = updatedAt
-                            }
-                        }
-                    }
-                }
-
-                if (latestAssetName == null || latestDownloadUrl == null) {
-                    return@withContext fetchRawFallback(
-                        normalizedRepo = normalizedRepo,
-                        currentVersion = currentVersion,
-                        appVersion = appVersion
-                    )
-                }
-
-                // 檔名相同（含版本與內容 Hash）代表已是最新，免重複下載
-                if (!currentAssetName.isNullOrBlank() && currentAssetName == latestAssetName) {
-                    return@withContext SpritePromptSyncState.UpToDate(
-                        version = currentVersion?.takeIf { it.isNotBlank() } ?: latestAssetName
-                    )
-                }
-
-                val fileRes = httpGet(
-                    urlString = latestDownloadUrl,
-                    accept = "application/json",
-                    userAgent = "DreamBar-Android/$appVersion"
-                )
-                if (fileRes.code != HttpURLConnection.HTTP_OK) {
-                    return@withContext SpritePromptSyncState.Error("Download failed (HTTP ${fileRes.code})")
-                }
-
                 val parsed = SpritePromptConfig.fromJsonString(
-                    raw = fileRes.body,
-                    fallbackAssetName = latestAssetName
+                    raw = releaseRes.body,
+                    fallbackAssetName = LATEST_ASSET_NAME
                 ) ?: return@withContext SpritePromptSyncState.Error("Prompt JSON format invalid")
 
-                SpritePromptSyncState.Updated(parsed.copy(assetName = latestAssetName))
+                val resolvedAssetKey = "dream-sprite-prompt-${parsed.version}.json"
+                val isSameVersion = !currentVersion.isNullOrBlank() && currentVersion == parsed.version
+                val isSameAsset = !currentAssetName.isNullOrBlank() && currentAssetName == resolvedAssetKey
+                if (isSameVersion || isSameAsset) {
+                    SpritePromptSyncState.UpToDate(version = parsed.version)
+                } else {
+                    SpritePromptSyncState.Updated(parsed.copy(assetName = resolvedAssetKey))
+                }
             }
 
             HttpURLConnection.HTTP_NOT_FOUND -> {
-                // 尚未觸發過 GitHub Action 時，平滑備援檢查 repo 內的 prompts/dream_sprite_prompt.json
+                // 尚未發布固定檔名資產時，自動降級讀取 main 分支上的 prompts/dream_sprite_prompt.json（一樣零 API 配額）
                 fetchRawFallback(
                     normalizedRepo = normalizedRepo,
                     currentVersion = currentVersion,
-                    appVersion = appVersion
+                    userAgent = userAgent,
+                    fetcher = fetcher
                 )
             }
 
-            HttpURLConnection.HTTP_FORBIDDEN, 429 -> {
-                SpritePromptSyncState.Error("GitHub API rate limit reached, please try again later.")
+            429 -> {
+                SpritePromptSyncState.Error("GitHub rate limit reached, please try again later.")
             }
 
             else -> {
@@ -137,14 +112,11 @@ object GitHubSpritePromptSyncer {
     private fun fetchRawFallback(
         normalizedRepo: String,
         currentVersion: String?,
-        appVersion: String
+        userAgent: String,
+        fetcher: (urlString: String, accept: String, userAgent: String) -> HttpResponse
     ): SpritePromptSyncState {
         val rawUrl = "https://raw.githubusercontent.com/$normalizedRepo/main/prompts/dream_sprite_prompt.json"
-        val res = httpGet(
-            urlString = rawUrl,
-            accept = "application/json",
-            userAgent = "DreamBar-Android/$appVersion"
-        )
+        val res = fetcher(rawUrl, "application/json", userAgent)
         if (res.code != HttpURLConnection.HTTP_OK) {
             return SpritePromptSyncState.Error(
                 if (res.code == HttpURLConnection.HTTP_NOT_FOUND) {
@@ -166,12 +138,6 @@ object GitHubSpritePromptSyncer {
         }
     }
 
-    private data class HttpResponse(
-        val code: Int,
-        val body: String = "",
-        val errorMessage: String = ""
-    )
-
     private fun httpGet(
         urlString: String,
         accept: String,
@@ -186,7 +152,6 @@ object GitHubSpritePromptSyncer {
                 connectTimeout = 10_000
                 readTimeout = 10_000
                 setRequestProperty("Accept", accept)
-                setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                 setRequestProperty("User-Agent", userAgent)
                 useCaches = false
             }

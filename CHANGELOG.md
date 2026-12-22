@@ -7,12 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-- 優化 GitHub Actions CI／CD 建置效能（`.github/workflows/dependabot-ci.yml`、`.github/workflows/release-apk.yml`）：維持 PR 驗證與合併後簽章發布之主流雙流程架構，並以 `actions/cache@v6` 快取 Android SDK `platforms/android-37.2` 與授權檔（`licenses`），避免每次工作流程重複下載安裝 SDK。
-
 ## [1.0.6.2] - 2026-12-22
 
 ### Added
+- 升級系統更新檢查（`GitHubReleaseUpdateChecker`）與圓夢小精靈遠端 Prompt 同步（`GitHubSpritePromptSyncer`）為「零 Token、無 GitHub API 次數上限」靜態清單架構（`.github/workflows/release-apk.yml`、`.github/workflows/publish-sprite-prompt.yml`、`GitHubReleaseUpdateCheckerTest`）：
+  - **免 Token、徹底擺脫 60 次／小時限制**：發版工作流程 `release-apk.yml` 於打包 APK 時自動產生並隨 Release 上傳靜態 `latest.json`（含版號、更新說明、APK 下載連結與檔案大小），App 改由 `github.com/.../releases/latest/download/latest.json`（搭配 `ETag`／`304 Not Modified` 快取）讀取，完全不呼叫受限的 `api.github.com`，也無須在任何環境設定或打包 GitHub Token。
+  - **向下相容既有舊版 Release 與 Repo 改名轉址**：同步將預設倉庫 `DEFAULT_GITHUB_REPO` 更新為 `BoJiunWang/Dream-Bar-Android`；若目前線上 Release 尚未附帶 `latest.json`（404），自動改以 `HEAD /releases/latest` 的 `3xx Location` 轉址鏈（最多 3 跳，相容 repo 改名 301 → 302）解析最新 Tag 與新 repo slug，再透過 `HEAD` 驗證對應 APK 與大小，同樣零 API 配額消耗；並強制驗證下載與頁面連結皆屬 HTTPS GitHub 官方網域。
+  - **遠端 Prompt 同步同步去 API 化**：`publish-sprite-prompt.yml` 同步產出固定檔名 `dream-sprite-prompt-latest.json` 供 App 直接下載，若 404 則平滑降級讀取 `raw.githubusercontent.com`，全程無 API 查詢上限。
 - 導入「AI 辨識 PDF 信用卡帳單」全流程功能（`StatementImportModels`、`StatementReconciliationEngine`、`AndroidPdfStatementReader`、`FirebaseStatementAiParser`、`StatementImportViewModel`、`StatementImportSheet`、`StatementReviewSection`）：
   - **雙入口無縫匯入**：帳本頁頂部新增「AI 讀帳單 PDF」入口（採系統 SAF `OpenDocument` 零儲存權限安全選檔），並於 `AndroidManifest.xml` 與 `MainActivity` 支援從 Gmail、LINE 或檔案總管以 Android Share Sheet（`ACTION_SEND`）或開啟方式（`ACTION_VIEW`）傳入安全 `content://` PDF 帳單（拒絕 `file://` URI）。
   - **原生加密 PDF 密碼解鎖與多頁預覽勾選**：運用 Android 15+ 原生 `PdfRenderer` + `LoadParams.Builder().setPassword(...)` 解鎖受密碼保護的信用卡帳單（密碼僅暫存當次記憶體、關閉精靈即清零並刪除暫存檔）；提供縮圖網格讓使用者自由複選要送交 AI 辨識的明細頁碼（單次上限 8 頁並支援一鍵全選／清除）。
@@ -25,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - 應用程式版號調整為 `1.0.6.2`（維持 `versionCode = 16`，`app/build.gradle.kts`）。
+- 優化 GitHub Actions CI／CD 建置效能（`.github/workflows/dependabot-ci.yml`、`.github/workflows/release-apk.yml`）：維持 PR 驗證與合併後簽章發布之主流雙流程架構，並以 `actions/cache@v6` 快取 Android SDK `platforms/android-37.2` 與授權檔（`licenses`），避免每次工作流程重複下載安裝 SDK。
 - 將 `FirebaseDreamSpriteAdvisor` 預設主模型由 `gemini-4-hydrogen`（`ThinkingLevel.LOW`）升級為 `gemini-helium`（`ThinkingLevel.MEDIUM`），改經 `AiModelConfigProvider` 介面統一讀取設定，日後切換模型無須修改程式碼或重新發版。
 
 ### Fixed

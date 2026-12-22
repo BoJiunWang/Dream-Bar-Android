@@ -132,9 +132,13 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          RELEASE_VERSION_NAME: ${{ needs.check-version.outputs.version_name }}
+          RELEASE_VERSION_TAG: ${{ needs.check-version.outputs.version_tag }}
+          REPO_SLUG: ${{ github.repository }}
+          CUSTOM_NOTES: ${{ github.event.inputs.release_notes }}
         run: |
           chmod +x ./gradlew
-          VERSION_TAG="${{ needs.check-version.outputs.version_tag }}"
+          VERSION_TAG="${RELEASE_VERSION_TAG}"
           mkdir -p dist
 
           decode_b64_env() {
@@ -191,7 +195,54 @@ jobs:
 
           APK_OUT="dist/Dream-Bar-${VERSION_TAG}.apk"
           cp "$APK_SRC" "$APK_OUT"
+          MANIFEST_OUT="dist/latest.json"
+
+          VERSION_NAME="${RELEASE_VERSION_NAME}" \
+          VERSION_TAG="${VERSION_TAG}" \
+          REPO="${REPO_SLUG}" \
+          APK_OUT="${APK_OUT}" \
+          MANIFEST_OUT="${MANIFEST_OUT}" \
+          python3 - <<'PY'
+          import datetime
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          version_name = os.environ["VERSION_NAME"].strip()
+          version_tag = os.environ["VERSION_TAG"].strip()
+          repo = os.environ["REPO"].strip()
+          apk_path = Path(os.environ["APK_OUT"])
+          manifest_path = Path(os.environ["MANIFEST_OUT"])
+          notes = os.environ.get("CUSTOM_NOTES", "").strip()
+
+          if not notes:
+              changelog = Path("CHANGELOG.md")
+              if changelog.exists():
+                  text = changelog.read_text(encoding="utf-8")
+                  pattern = rf"^## \[{re.escape(version_name)}\][^\n]*\n(.*?)(?=^## \[|\Z)"
+                  match = re.search(pattern, text, flags=re.MULTILINE | re.DOTALL)
+                  if match:
+                      notes = match.group(1).strip()
+
+          apk_name = apk_path.name
+          manifest = {
+              "tag_name": version_tag,
+              "version_name": version_name,
+              "release_title": f"夢想進度條 Dream Bar {version_tag}",
+              "release_notes": notes,
+              "html_url": f"https://github.com/{repo}/releases/tag/{version_tag}",
+              "apk_download_url": f"https://github.com/{repo}/releases/download/{version_tag}/{apk_name}",
+              "apk_file_name": apk_name,
+              "apk_size_bytes": apk_path.stat().st_size,
+              "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"),
+          }
+          manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+          print(f"Generated static release manifest: {manifest_path} ({apk_name}, {manifest['apk_size_bytes']} bytes)")
+          PY
+
           echo "apk_path=${APK_OUT}" >> "$GITHUB_OUTPUT"
+          echo "manifest_path=${MANIFEST_OUT}" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release & Upload APK
         uses: softprops/action-gh-release@v3
@@ -200,7 +251,9 @@ jobs:
           name: "夢想進度條 Dream Bar ${{ needs.check-version.outputs.version_tag }}"
           body: ${{ github.event.inputs.release_notes }}
           generate_release_notes: true
-          files: ${{ steps.build.outputs.apk_path }}
+          files: |
+            ${{ steps.build.outputs.apk_path }}
+            ${{ steps.build.outputs.manifest_path }}
 
       - name: Upload Gradle Problems Report
         if: always()
