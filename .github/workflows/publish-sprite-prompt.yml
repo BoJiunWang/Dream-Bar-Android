@@ -59,13 +59,19 @@ jobs:
           out_dir.mkdir(parents=True, exist_ok=True)
           asset_name = f"dream-sprite-prompt-{published_version}.json"
           out_file = out_dir / asset_name
-          out_file.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+          rendered_json = json.dumps(data, ensure_ascii=False, indent=2)
+          out_file.write_text(rendered_json, encoding="utf-8")
+
+          latest_asset_name = "dream-sprite-prompt-latest.json"
+          latest_file = out_dir / latest_asset_name
+          latest_file.write_text(rendered_json, encoding="utf-8")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write(f"asset_name={asset_name}\n")
               out.write(f"asset_path={out_file}\n")
+              out.write(f"latest_asset_path={latest_file}\n")
               out.write(f"published_version={published_version}\n")
-          print(f"Prepared prompt asset: {asset_name}")
+          print(f"Prepared prompt assets: {asset_name} & {latest_asset_name}")
           PY
 
       - name: Ensure sprite-prompt-latest prerelease, upload new prompt, and delete old assets
@@ -74,6 +80,7 @@ jobs:
           REPO: ${{ github.repository }}
           ASSET_NAME: ${{ steps.prepare.outputs.asset_name }}
           ASSET_PATH: ${{ steps.prepare.outputs.asset_path }}
+          LATEST_ASSET_PATH: ${{ steps.prepare.outputs.latest_asset_path }}
           PUBLISHED_VERSION: ${{ steps.prepare.outputs.published_version }}
         run: |
           TAG="sprite-prompt-latest"
@@ -88,15 +95,15 @@ jobs:
               --prerelease
           fi
 
-          # 2. 列出此 Release 上所有舊的 dream-sprite-prompt-*.json 資產 ID（等新檔上傳成功後刪除）
+          # 2. 列出此 Release 上所有舊的版本化 dream-sprite-prompt-*.json 資產 ID（保留固定檔名 latest 與剛上傳之同版檔案）
           OLD_ASSET_IDS=$(gh api "repos/${REPO}/releases/tags/${TAG}" \
-            --jq '.assets[] | select(.name | startswith("dream-sprite-prompt-")) | .id' || true)
+            --jq '.assets[] | select((.name | startswith("dream-sprite-prompt-")) and .name != "dream-sprite-prompt-latest.json" and .name != "'"${ASSET_NAME}"'") | .id' || true)
 
-          # 3. 上傳全新的版本化 Prompt JSON 檔案
-          echo "Uploading new prompt asset: ${ASSET_NAME}"
-          gh release upload "$TAG" "$ASSET_PATH" --repo "$REPO" --clobber
+          # 3. 上傳全新的版本化 Prompt JSON 與固定檔名 latest JSON（供 App 免呼叫 API 直接下載）
+          echo "Uploading new prompt assets: ${ASSET_NAME} & dream-sprite-prompt-latest.json"
+          gh release upload "$TAG" "$ASSET_PATH" "$LATEST_ASSET_PATH" --repo "$REPO" --clobber
 
-          # 4. 刪除所有舊的 Prompt 檔案，保持 Release 上永遠只有最新的一份檔案連結
+          # 4. 刪除所有舊的版本化 Prompt 檔案，保持 Release 清爽整潔
           if [ -n "$OLD_ASSET_IDS" ]; then
             for ASSET_ID in $OLD_ASSET_IDS; do
               echo "Deleting old prompt asset ID: ${ASSET_ID}"
