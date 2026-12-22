@@ -63,6 +63,8 @@ import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
+import io.github.bojiunwang.dreambar.domain.model.StatementImportCommitRequest
+import io.github.bojiunwang.dreambar.domain.model.StatementImportCommitSummary
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
 import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
@@ -1654,6 +1656,79 @@ class LedgerViewModel(
                 res.onFailure { _syncError.value = it.localizedMessage }
             }
             onImported(expenses.size + templates.size)
+        }
+    }
+
+    /**
+     * AI 辨識 PDF 帳單審核確認後的一鍵原子寫入：
+     * 1. 若偵測到新銀行且使用者確認建立，優先寫入 [BankSetting]；
+     * 2. 批次寫入新增與同步更新的 [InstallmentItem] 與 [DailyExpense]（保留審核後確定的期數與金額）；
+     * 3. 同步合併自訂分類並透過既有 Repository 寫入 Room 與 Firestore 雲端。
+     */
+    fun commitStatementImport(
+        request: StatementImportCommitRequest,
+        onCompleted: (StatementImportCommitSummary) -> Unit = {}
+    ) {
+        if (request.totalActionCount <= 0) return
+        viewModelScope.launch {
+            var createdBankName: String? = null
+            request.newBankSetting?.let { newBank ->
+                val res = repository.upsertBankSetting(currentUid, newBank, isNew = true)
+                res.onSuccess {
+                    createdBankName = newBank.bankName
+                }.onFailure {
+                    CrashReporter.recordNonFatal("StatementImportBank", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+
+            val customInstCats = request.installmentUpserts
+                .map { InstallmentCategory.normalizeForStorage(it.item.category) }
+                .filter { InstallmentCategory.isCustom(it) }
+                .distinct()
+            customInstCats.forEach { preferencesRepository.addCustomCategory(it) }
+
+            val customDailyCats = request.dailyExpenseUpserts
+                .map { DailyExpenseCategory.normalizeForStorage(it.expense.category) }
+                .filter { DailyExpenseCategory.isCustom(it) }
+                .distinct()
+            if (customDailyCats.isNotEmpty()) {
+                preferencesRepository.mergeCustomExpenseCategories(customDailyCats)
+            }
+
+            var addedInstallments = 0
+            var updatedInstallments = 0
+            request.installmentUpserts.forEach { upsert ->
+                val res = repository.upsertInstallment(currentUid, upsert.item, isNew = upsert.isNew)
+                res.onSuccess {
+                    if (upsert.isNew) addedInstallments++ else updatedInstallments++
+                }.onFailure {
+                    CrashReporter.recordNonFatal("StatementImportInstallment", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+
+            var addedDaily = 0
+            var updatedDaily = 0
+            request.dailyExpenseUpserts.forEach { upsert ->
+                val res = repository.upsertDailyExpense(currentUid, upsert.expense, isNew = upsert.isNew)
+                res.onSuccess {
+                    if (upsert.isNew) addedDaily++ else updatedDaily++
+                }.onFailure {
+                    CrashReporter.recordNonFatal("StatementImportDailyExpense", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+
+            onCompleted(
+                StatementImportCommitSummary(
+                    createdBankName = createdBankName,
+                    addedInstallments = addedInstallments,
+                    updatedInstallments = updatedInstallments,
+                    addedDailyExpenses = addedDaily,
+                    updatedDailyExpenses = updatedDaily
+                )
+            )
         }
     }
 

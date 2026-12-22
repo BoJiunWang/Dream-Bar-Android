@@ -29,6 +29,17 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 支援從 Gmail、銀行 App 或檔案管理員分享／開啟 PDF 信用卡帳單直達 AI 辨識匯入 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/pdf" />
+            </intent-filter>
         </activity>
 
         <!-- 夢想儀表板桌面小工具設定畫面（長按小工具編輯與工具箱預設模板共用） -->
