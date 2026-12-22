@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- 優化 GitHub Actions CI／CD 建置效能（`.github/workflows/dependabot-ci.yml`、`.github/workflows/release-apk.yml`）：維持 PR 驗證與合併後簽章發布之主流雙流程架構，並以 `actions/cache@v6` 快取 Android SDK `platforms/android-37.2` 與授權檔（`licenses`），避免每次工作流程重複下載安裝 SDK。
+
 ## [1.0.6.2] - 2026-12-22
 
 ### Added
