@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **本機智慧比對、重複防呆與新舊銀行整合**：內建台灣常見銀行模糊別名配對，若為既有銀行自動綁定、若為新銀行則預填偵測到的銀行名稱與結帳／繳款日並於確認匯入時一併建檔；自動比對帳本內既有圓夢分期與日常小帳紀錄，命中項目自動標記「帳本已有」並預設「略過」，同時支援逐筆切換「更新既有」或「仍要新增」；單筆刷卡預設歸入「日常小帳」並自動歸戶信用卡銀行，審核時亦可一鍵改轉「圓夢分期」並於批次寫入後即時同步雲端與桌面小工具。
   - 新增 `StatementImportEngineTest` 與 `StatementImportUiTest` 完整驗證 JSON 解析、台灣銀行模糊配對、重複比對引擎、密碼解鎖與頁碼多選狀態機、成功提示與型別化錯誤雙語字串格式化及 Compose 精靈介面。
   - 為 `StatementImportSheet` 與 `StatementReviewSection` 補齊中英雙語 `@Preview`，並強化 M3 Expressive 物理展開動畫、大螢幕底部列寬度對齊、`FlowRow` 徽章排版、`toggleable` 無障礙勾選狀態、達頁碼上限視覺提示、按鈕熱區間距與消費日期 inline 格式驗證。
+- 導入 Firebase Remote Config 動態管理 AI 模型設定（`AiModelConfig`、`FirebaseAiModelConfigProvider`、`remote_config_defaults.xml`、`AiModelConfigTest`）：支援遠端調整主／備援 Gemini 模型名稱、`ThinkingLevel` 與逾時毫秒數並即時生效，且於缺乏 `google-services.json` 或測試環境優雅降級回出廠預設值。
+
+### Changed
+- 將 `FirebaseDreamSpriteAdvisor` 預設主模型由 `gemini-4-hydrogen`（`ThinkingLevel.LOW`）升級為 `gemini-helium`（`ThinkingLevel.MEDIUM`），改經 `AiModelConfigProvider` 介面統一讀取設定，日後切換模型無須修改程式碼或重新發版。
 
 ### Fixed
 - 修正整合 AI PDF 帳單匯入功能時的數項問題：
