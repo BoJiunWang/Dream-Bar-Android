@@ -6,6 +6,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.remoteconfig.ConfigUpdate
 import com.google.firebase.remoteconfig.ConfigUpdateListener
+import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import com.google.firebase.remoteconfig.FirebaseRemoteConfigException
 import com.google.firebase.remoteconfig.remoteConfig
 import com.google.firebase.remoteconfig.remoteConfigSettings
@@ -14,8 +15,18 @@ import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.core.FirebaseStartupGuard
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfig
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfigProvider
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfigRefreshResult
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSnapshot
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSource
+import io.github.bojiunwang.dreambar.domain.model.AiModelFetchStatus
 import io.github.bojiunwang.dreambar.domain.model.AiThinkingLevel
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.tasks.await
 
 /**
  * 檔案層級：Data / Firebase Remote Config 動態 AI 模型設定轉接層
@@ -56,13 +67,23 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
     // 以 AtomicBoolean 確保冷啟動與 Activity 重建期間只初始化與註冊監聽器一次
     private val initialized = AtomicBoolean(false)
 
+    // 以 StateFlow 對外暴露設定來源、生效模型與上次同步狀態，供設定頁響應式更新
+    private val _configSnapshot = MutableStateFlow(AiModelConfigSnapshot())
+    override val configSnapshot: StateFlow<AiModelConfigSnapshot> = _configSnapshot.asStateFlow()
+
     /**
      * 啟動 Remote Config 預設值載入、雲端抓取與即時更新監聽。
      * 應於 `MainActivity.onCreate()` 且 `configureAppCheck()` 完成後呼叫。
      */
     fun initialize(context: Context) {
-        if (!FirebaseStartupGuard.ensureFirebaseInitialized(context)) return
-        if (!initialized.compareAndSet(false, true)) return
+        if (!FirebaseStartupGuard.ensureFirebaseInitialized(context)) {
+            _configSnapshot.value = AiModelConfigSnapshot()
+            return
+        }
+        if (!initialized.compareAndSet(false, true)) {
+            refreshSnapshotFromFirebase()
+            return
+        }
 
         try {
             val remoteConfig = Firebase.remoteConfig
@@ -71,23 +92,28 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
             }
             remoteConfig.setConfigSettingsAsync(configSettings)
             remoteConfig.setDefaultsAsync(R.xml.remote_config_defaults)
+                .addOnCompleteListener { refreshSnapshotFromFirebase() }
             remoteConfig.fetchAndActivate()
-            // 即時監聽：僅當 AI 模型相關鍵值有異動時啟用最新設定，避免無謂觸發 activate
+                .addOnCompleteListener { refreshSnapshotFromFirebase() }
+            // 即時監聽：僅當 AI 模型相關鍵值有異動時啟用最新設定並同步更新狀態快照
             remoteConfig.addOnConfigUpdateListener(object : ConfigUpdateListener {
                 override fun onUpdate(configUpdate: ConfigUpdate) {
                     if (configUpdate.updatedKeys.any { it in ALL_KEYS }) {
                         remoteConfig.activate()
+                            .addOnCompleteListener { refreshSnapshotFromFirebase() }
                     }
                 }
 
                 override fun onError(error: FirebaseRemoteConfigException) {
                     safeLogWarning("Remote Config realtime update error (${error.code}): ${error.message}")
+                    refreshSnapshotFromFirebase()
                 }
             })
         } catch (t: Throwable) {
             // 初始化失敗時重置旗標，讓後續重試有機會重新連線；同時不中斷 App 啟動
             initialized.set(false)
             safeLogWarning("Firebase Remote Config initialization skipped: ${t.message}")
+            _configSnapshot.value = AiModelConfigSnapshot()
         }
     }
 
@@ -95,11 +121,59 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
      * 讀取目前生效中的 AI 模型設定。
      * 每次建立 AI 請求前即時讀取，確保剛 `activate()` 的新模型能立即套用。
      */
-    override fun currentConfig(): AiModelConfig {
-        if (!FirebaseStartupGuard.isFirebaseInitialized()) return AiModelConfig.DEFAULT
-        return runCatching {
+    override fun currentConfig(): AiModelConfig = refreshSnapshotFromFirebase(
+        isRefreshing = _configSnapshot.value.isRefreshing
+    ).config
+
+    /**
+     * 手動觸發雲端同步並更新 [configSnapshot]。
+     *
+     * 新手重點：
+     * - Debug 建置以 `fetch(0L)` 略過節流，方便開發者在 Firebase Console 修改參數後一鍵即時驗收。
+     * - Release 建置維持 `fetchAndActivate()`，遵守 1 小時最小抓取間隔避免觸發伺服器限流。
+     */
+    override suspend fun refreshNow(): AiModelConfigRefreshResult {
+        if (!FirebaseStartupGuard.isFirebaseInitialized()) {
+            val snapshot = AiModelConfigSnapshot(isRefreshing = false)
+            _configSnapshot.value = snapshot
+            return AiModelConfigRefreshResult(snapshot = snapshot, activatedNewConfig = false)
+        }
+
+        _configSnapshot.update { it.copy(isRefreshing = true) }
+        return try {
             val remoteConfig = Firebase.remoteConfig
-            AiModelConfig.resolve(
+            val activated = if (BuildConfig.DEBUG) {
+                remoteConfig.fetch(0L).await()
+                remoteConfig.activate().await()
+            } else {
+                remoteConfig.fetchAndActivate().await()
+            }
+            val updatedSnapshot = refreshSnapshotFromFirebase(isRefreshing = false)
+            AiModelConfigRefreshResult(
+                snapshot = updatedSnapshot,
+                activatedNewConfig = activated
+            )
+        } catch (e: CancellationException) {
+            _configSnapshot.update { it.copy(isRefreshing = false) }
+            throw e
+        } catch (t: Throwable) {
+            safeLogWarning("Manual Remote Config refresh failed: ${t.message}")
+            val fallbackSnapshot = refreshSnapshotFromFirebase(isRefreshing = false)
+            AiModelConfigRefreshResult(
+                snapshot = fallbackSnapshot,
+                activatedNewConfig = false,
+                errorMessage = t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName ?: "Unknown error"
+            )
+        }
+    }
+
+    private fun refreshSnapshotFromFirebase(isRefreshing: Boolean = false): AiModelConfigSnapshot {
+        if (!FirebaseStartupGuard.isFirebaseInitialized()) {
+            return AiModelConfigSnapshot(isRefreshing = false).also { _configSnapshot.value = it }
+        }
+        val snapshot = runCatching {
+            val remoteConfig = Firebase.remoteConfig
+            val config = AiModelConfig.resolve(
                 primaryModel = remoteConfig.getString(KEY_PRIMARY_MODEL),
                 primaryThinkingLevel = remoteConfig.getString(KEY_PRIMARY_THINKING_LEVEL),
                 fallbackModel = remoteConfig.getString(KEY_FALLBACK_MODEL),
@@ -107,10 +181,21 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
                 primaryTimeoutMs = remoteConfig.getLong(KEY_PRIMARY_TIMEOUT_MS),
                 fallbackTimeoutMs = remoteConfig.getLong(KEY_FALLBACK_TIMEOUT_MS)
             )
+            val sources = ALL_KEYS.map { key -> remoteConfig.getValue(key).source }
+            val info = remoteConfig.info
+            AiModelConfigSnapshot(
+                config = config,
+                source = resolveConfigSource(sources = sources, firebaseReady = true),
+                lastFetchStatus = mapFetchStatus(info.lastFetchStatus),
+                lastFetchTimeMillis = info.fetchTimeMillis.coerceAtLeast(0L),
+                isRefreshing = isRefreshing
+            )
         }.getOrElse { error ->
             safeLogWarning("Failed to read Remote Config AI values; falling back to default: ${error.message}")
-            AiModelConfig.DEFAULT
+            AiModelConfigSnapshot(isRefreshing = isRefreshing)
         }
+        _configSnapshot.value = snapshot
+        return snapshot
     }
 
     private fun safeLogWarning(message: String) {
@@ -138,6 +223,33 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
             KEY_PRIMARY_TIMEOUT_MS,
             KEY_FALLBACK_TIMEOUT_MS
         )
+
+        /**
+         * 依各參數的實際來源判斷整體是否已吃到 Firebase 雲端值。
+         * 只要至少一個 AI 設定鍵來自 `VALUE_SOURCE_REMOTE`，即視為雲端設定已生效。
+         */
+        internal fun resolveConfigSource(
+            sources: Collection<Int>,
+            firebaseReady: Boolean
+        ): AiModelConfigSource {
+            if (!firebaseReady) return AiModelConfigSource.UNINITIALIZED
+            return if (sources.any { it == FirebaseRemoteConfig.VALUE_SOURCE_REMOTE }) {
+                AiModelConfigSource.REMOTE
+            } else {
+                AiModelConfigSource.BUNDLED_DEFAULT
+            }
+        }
+
+        /**
+         * 將 Firebase Remote Config 的上次抓取狀態常數轉為純領域列舉。
+         */
+        internal fun mapFetchStatus(status: Int): AiModelFetchStatus = when (status) {
+            FirebaseRemoteConfig.LAST_FETCH_STATUS_SUCCESS -> AiModelFetchStatus.SUCCESS
+            FirebaseRemoteConfig.LAST_FETCH_STATUS_NO_FETCH_YET -> AiModelFetchStatus.NO_FETCH_YET
+            FirebaseRemoteConfig.LAST_FETCH_STATUS_FAILURE -> AiModelFetchStatus.FAILURE
+            FirebaseRemoteConfig.LAST_FETCH_STATUS_THROTTLED -> AiModelFetchStatus.THROTTLED
+            else -> AiModelFetchStatus.UNAVAILABLE
+        }
 
         /** 供全 App 各 AI 服務預設共用的單例轉接器。 */
         val shared: FirebaseAiModelConfigProvider = FirebaseAiModelConfigProvider()
