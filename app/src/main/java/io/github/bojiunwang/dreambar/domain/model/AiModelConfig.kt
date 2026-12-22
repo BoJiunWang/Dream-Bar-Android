@@ -1,6 +1,7 @@
 package io.github.bojiunwang.dreambar.domain.model
 
 import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * 檔案層級：Domain / AI 模型與思考等級設定契約（純 Kotlin 領域層）
@@ -127,11 +128,58 @@ data class AiModelConfig(
 }
 
 /**
+ * 標識目前生效中的 AI 模型設定來源，供設定頁向使用者與開發者清楚呈現。
+ *
+ * 新手重點：區分「雲端已下發（`REMOTE`）」與「使用內建預設（`BUNDLED_DEFAULT`）」，
+ * 可避免「有連網但 Firebase Console 還沒建立對應參數」時被誤判為雲端已生效。
+ */
+enum class AiModelConfigSource {
+    REMOTE,
+    BUNDLED_DEFAULT,
+    UNINITIALIZED
+}
+
+/**
+ * 對應 Firebase Remote Config 上次雲端抓取狀態的純領域列舉。
+ */
+enum class AiModelFetchStatus {
+    SUCCESS,
+    NO_FETCH_YET,
+    FAILURE,
+    THROTTLED,
+    UNAVAILABLE
+}
+
+/**
+ * 供設定頁與診斷邏輯觀察的 AI 模型設定完整快照。
+ */
+@Immutable
+data class AiModelConfigSnapshot(
+    val config: AiModelConfig = AiModelConfig.DEFAULT,
+    val source: AiModelConfigSource = AiModelConfigSource.UNINITIALIZED,
+    val lastFetchStatus: AiModelFetchStatus = AiModelFetchStatus.UNAVAILABLE,
+    val lastFetchTimeMillis: Long = 0L,
+    val isRefreshing: Boolean = false
+)
+
+/**
+ * 手動執行「立即同步 AI 設定」的結果回傳物件。
+ */
+@Immutable
+data class AiModelConfigRefreshResult(
+    val snapshot: AiModelConfigSnapshot,
+    val activatedNewConfig: Boolean,
+    val errorMessage: String? = null
+)
+
+/**
  * AI 模型設定提供者介面。
  *
  * 由 Data 層的 `FirebaseAiModelConfigProvider` 實作，讓所有呼叫 Firebase AI Logic 的服務
- * 能在每次建立請求時動態讀取最新生效的模型設定。
+ * 能在每次建立請求時動態讀取最新生效的模型設定，並讓設定頁透過 `StateFlow` 即時反映同步狀態。
  */
-fun interface AiModelConfigProvider {
+interface AiModelConfigProvider {
+    val configSnapshot: StateFlow<AiModelConfigSnapshot>
     fun currentConfig(): AiModelConfig
+    suspend fun refreshNow(): AiModelConfigRefreshResult
 }

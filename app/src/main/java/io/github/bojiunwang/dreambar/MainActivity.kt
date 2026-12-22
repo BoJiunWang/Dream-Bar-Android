@@ -102,6 +102,8 @@ import io.github.bojiunwang.dreambar.data.repository.RepositoryCoachLearningStor
 import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.ExportImportCodec
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSource
+import io.github.bojiunwang.dreambar.domain.model.AiModelFetchStatus
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankReminderGroup
@@ -596,6 +598,7 @@ private fun MainAppScaffold(
     val showUpdateDialog by ledgerViewModel.showUpdateDialog.collectAsStateWithLifecycle()
     val inAppUpdateState by ledgerViewModel.inAppUpdateState.collectAsStateWithLifecycle()
     val spritePromptSyncState by ledgerViewModel.spritePromptSyncState.collectAsStateWithLifecycle()
+    val aiModelConfigSnapshot by FirebaseAiModelConfigProvider.shared.configSnapshot.collectAsStateWithLifecycle()
     val coachProfile by ledgerViewModel.coachProfile.collectAsStateWithLifecycle()
     val spriteUiState by dreamSpriteViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -1276,6 +1279,42 @@ private fun MainAppScaffold(
                                         snackbarHostState.showSnackbar(
                                             context.getString(R.string.sprite_prompt_reset_toast)
                                         )
+                                    }
+                                },
+                                aiModelConfigSnapshot = aiModelConfigSnapshot,
+                                onSyncAiModelConfigClick = {
+                                    scope.launch {
+                                        val result = FirebaseAiModelConfigProvider.shared.refreshNow()
+                                        val snap = result.snapshot
+                                        val toast = when {
+                                            result.errorMessage != null -> context.getString(
+                                                R.string.ai_model_config_sync_error_toast,
+                                                result.errorMessage
+                                            )
+                                            snap.source == AiModelConfigSource.UNINITIALIZED -> context.getString(
+                                                R.string.ai_model_config_sync_unavailable_toast
+                                            )
+                                            snap.lastFetchStatus == AiModelFetchStatus.THROTTLED -> context.getString(
+                                                R.string.ai_model_config_sync_throttled_toast
+                                            )
+                                            snap.source == AiModelConfigSource.REMOTE && result.activatedNewConfig ->
+                                                context.getString(
+                                                    R.string.ai_model_config_sync_updated_toast,
+                                                    snap.config.primaryModel,
+                                                    snap.config.primaryThinkingLevel.name
+                                                )
+                                            snap.source == AiModelConfigSource.REMOTE -> context.getString(
+                                                R.string.ai_model_config_sync_remote_uptodate_toast,
+                                                snap.config.primaryModel,
+                                                snap.config.primaryThinkingLevel.name
+                                            )
+                                            else -> context.getString(
+                                                R.string.ai_model_config_sync_default_toast,
+                                                snap.config.primaryModel,
+                                                snap.config.primaryThinkingLevel.name
+                                            )
+                                        }
+                                        snackbarHostState.showSnackbar(toast)
                                     }
                                 },
                                 onSpriteVoiceStyleChange = ledgerViewModel::setSpriteVoiceStyle,

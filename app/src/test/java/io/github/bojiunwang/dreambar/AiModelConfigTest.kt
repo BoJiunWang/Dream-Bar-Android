@@ -1,13 +1,19 @@
 package io.github.bojiunwang.dreambar
 
 import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.remoteconfig.FirebaseRemoteConfig
 import io.github.bojiunwang.dreambar.data.remote.FirebaseAiModelConfigProvider
 import io.github.bojiunwang.dreambar.data.remote.toFirebaseThinkingLevel
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfig
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSource
+import io.github.bojiunwang.dreambar.domain.model.AiModelFetchStatus
 import io.github.bojiunwang.dreambar.domain.model.AiThinkingLevel
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -96,9 +102,75 @@ class AiModelConfigTest {
     }
 
     @Test
-    fun `provider degrades gracefully to DEFAULT when Firebase is not initialized`() {
+    fun `provider degrades gracefully to DEFAULT when Firebase is not initialized`() = runTest {
         val provider = FirebaseAiModelConfigProvider()
         assertEquals(AiModelConfig.DEFAULT, provider.currentConfig())
+        val initialSnapshot = provider.configSnapshot.value
+        assertEquals(AiModelConfigSource.UNINITIALIZED, initialSnapshot.source)
+        assertEquals(AiModelFetchStatus.UNAVAILABLE, initialSnapshot.lastFetchStatus)
+        assertFalse(initialSnapshot.isRefreshing)
+
+        val refreshResult = provider.refreshNow()
+        assertEquals(AiModelConfigSource.UNINITIALIZED, refreshResult.snapshot.source)
+        assertEquals(AiModelConfig.DEFAULT, refreshResult.snapshot.config)
+        assertFalse(refreshResult.snapshot.isRefreshing)
+        assertFalse(refreshResult.activatedNewConfig)
+        assertNull(refreshResult.errorMessage)
+    }
+
+    @Test
+    fun `resolveConfigSource distinguishes remote, bundled default, and uninitialized`() {
+        assertEquals(
+            AiModelConfigSource.UNINITIALIZED,
+            FirebaseAiModelConfigProvider.resolveConfigSource(
+                sources = listOf(FirebaseRemoteConfig.VALUE_SOURCE_REMOTE),
+                firebaseReady = false
+            )
+        )
+        assertEquals(
+            AiModelConfigSource.REMOTE,
+            FirebaseAiModelConfigProvider.resolveConfigSource(
+                sources = listOf(
+                    FirebaseRemoteConfig.VALUE_SOURCE_DEFAULT,
+                    FirebaseRemoteConfig.VALUE_SOURCE_REMOTE
+                ),
+                firebaseReady = true
+            )
+        )
+        assertEquals(
+            AiModelConfigSource.BUNDLED_DEFAULT,
+            FirebaseAiModelConfigProvider.resolveConfigSource(
+                sources = listOf(
+                    FirebaseRemoteConfig.VALUE_SOURCE_DEFAULT,
+                    FirebaseRemoteConfig.VALUE_SOURCE_STATIC
+                ),
+                firebaseReady = true
+            )
+        )
+    }
+
+    @Test
+    fun `mapFetchStatus maps all Firebase Remote Config status codes safely`() {
+        assertEquals(
+            AiModelFetchStatus.SUCCESS,
+            FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_SUCCESS)
+        )
+        assertEquals(
+            AiModelFetchStatus.NO_FETCH_YET,
+            FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_NO_FETCH_YET)
+        )
+        assertEquals(
+            AiModelFetchStatus.FAILURE,
+            FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_FAILURE)
+        )
+        assertEquals(
+            AiModelFetchStatus.THROTTLED,
+            FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_THROTTLED)
+        )
+        assertEquals(
+            AiModelFetchStatus.UNAVAILABLE,
+            FirebaseAiModelConfigProvider.mapFetchStatus(999)
+        )
     }
 
     @Test

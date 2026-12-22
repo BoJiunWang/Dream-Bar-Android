@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
@@ -87,7 +88,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.BuildConfig
 import io.github.bojiunwang.dreambar.R
@@ -99,6 +103,9 @@ import io.github.bojiunwang.dreambar.domain.engine.ReminderScheduleEngine
 import io.github.bojiunwang.dreambar.domain.engine.SpriteStyleGuard
 import io.github.bojiunwang.dreambar.domain.engine.StyleRejectionReason
 import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSnapshot
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSource
+import io.github.bojiunwang.dreambar.domain.model.AiModelFetchStatus
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
@@ -146,6 +153,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -202,6 +212,8 @@ fun ToolsSettingsScreen(
     onAutoUpdateSpritePromptToggle: (Boolean) -> Unit = {},
     onSyncSpritePromptClick: () -> Unit = {},
     onResetSpritePromptClick: () -> Unit = {},
+    aiModelConfigSnapshot: AiModelConfigSnapshot = AiModelConfigSnapshot(),
+    onSyncAiModelConfigClick: () -> Unit = {},
     onSpriteVoiceStyleChange: (SpriteVoiceStyle) -> Unit = {},
     onSaveCustomSpriteStyleNote: (String, (StyleValidationResult) -> Unit) -> Unit = { _, cb -> cb(StyleValidationResult.Valid("")) },
     coachProfile: UserFinancialCoachProfile = UserFinancialCoachProfile(),
@@ -1557,6 +1569,134 @@ fun ToolsSettingsScreen(
                                         softWrap = false
                                     )
                                 }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Firebase Remote Config AI 模型設定來源狀態與立即同步（複用既有 ExpressiveBadge / ExpressiveButton）
+                        Text(
+                            text = stringResource(R.string.ai_model_config_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        val isRemoteConfigActive = aiModelConfigSnapshot.source == AiModelConfigSource.REMOTE
+                        val sourceLabelRes = when (aiModelConfigSnapshot.source) {
+                            AiModelConfigSource.REMOTE -> R.string.ai_model_config_source_remote
+                            AiModelConfigSource.BUNDLED_DEFAULT -> R.string.ai_model_config_source_default
+                            AiModelConfigSource.UNINITIALIZED -> R.string.ai_model_config_source_uninitialized
+                        }
+                        val formattedSyncTime = remember(aiModelConfigSnapshot.lastFetchTimeMillis) {
+                            if (aiModelConfigSnapshot.lastFetchTimeMillis > 0L) {
+                                DateTimeFormatter.ofPattern("MM/dd HH:mm", Locale.getDefault())
+                                    .withZone(ZoneId.systemDefault())
+                                    .format(Instant.ofEpochMilli(aiModelConfigSnapshot.lastFetchTimeMillis))
+                            } else {
+                                null
+                            }
+                        }
+                        val activeAiConfig = aiModelConfigSnapshot.config
+                        val primaryTimeoutSeconds = (activeAiConfig.primaryTimeoutMs / 1000L).toInt()
+                        val fetchMetaText = when (aiModelConfigSnapshot.lastFetchStatus) {
+                            AiModelFetchStatus.SUCCESS -> if (formattedSyncTime != null) {
+                                stringResource(
+                                    R.string.ai_model_config_last_sync_time,
+                                    formattedSyncTime,
+                                    primaryTimeoutSeconds
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.ai_model_config_status_not_fetched,
+                                    primaryTimeoutSeconds
+                                )
+                            }
+                            AiModelFetchStatus.NO_FETCH_YET -> stringResource(
+                                R.string.ai_model_config_status_not_fetched,
+                                primaryTimeoutSeconds
+                            )
+                            AiModelFetchStatus.THROTTLED -> stringResource(
+                                R.string.ai_model_config_status_throttled,
+                                primaryTimeoutSeconds
+                            )
+                            AiModelFetchStatus.FAILURE -> stringResource(R.string.ai_model_config_status_failure)
+                            AiModelFetchStatus.UNAVAILABLE -> stringResource(
+                                R.string.ai_model_config_status_unavailable,
+                                primaryTimeoutSeconds
+                            )
+                        }
+
+                        // 以 Polite LiveRegion 群組狀態文字，非同步更新完成時由無障礙服務溫和播報且不移動焦點
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ExpressiveBadge(
+                                text = stringResource(sourceLabelRes),
+                                leadingIcon = if (isRemoteConfigActive) {
+                                    Icons.Default.CloudDone
+                                } else {
+                                    Icons.Default.CloudOff
+                                },
+                                containerColor = if (isRemoteConfigActive) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                contentColor = if (isRemoteConfigActive) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                horizontalPadding = 10.dp,
+                                verticalPadding = 5.dp,
+                                modifier = Modifier.testTag("ai_model_config_source_badge")
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.ai_model_config_active_summary,
+                                    activeAiConfig.primaryModel,
+                                    activeAiConfig.primaryThinkingLevel.name,
+                                    activeAiConfig.fallbackModel,
+                                    activeAiConfig.fallbackThinkingLevel.name
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("ai_model_config_summary")
+                            )
+                            Text(
+                                text = fetchMetaText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("ai_model_config_fetch_meta")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ExpressiveButton(
+                            onClick = onSyncAiModelConfigClick,
+                            enabled = !aiModelConfigSnapshot.isRefreshing,
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("ai_model_config_sync_btn")
+                        ) {
+                            if (aiModelConfigSnapshot.isRefreshing) {
+                                LoadingIndicator(modifier = Modifier.size(18.dp))
+                            } else {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.ai_model_config_sync_btn),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
