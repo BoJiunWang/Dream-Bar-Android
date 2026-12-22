@@ -90,6 +90,7 @@ import io.github.bojiunwang.dreambar.core.configureAppCheck
 import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
+import io.github.bojiunwang.dreambar.data.remote.FirebaseAiModelConfigProvider
 import io.github.bojiunwang.dreambar.data.remote.FirestoreLedgerDataSource
 import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.repository.HybridLedgerRepository
@@ -224,6 +225,8 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
         configureMaterialYouSplashScreen()
         CrashReporter.initialize(this)
+        // 初始化 Firebase Remote Config，供所有 AI 服務動態讀取主／備援模型與思考等級
+        FirebaseAiModelConfigProvider.shared.initialize(this)
         enableEdgeToEdge()
         captureLaunchIntents(intent)
 

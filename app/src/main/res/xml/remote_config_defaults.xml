@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<defaultsMap>
+    <entry>
+        <key>ai_primary_model</key>
+        <value>gemini-helium</value>
+    </entry>
+    <entry>
+        <key>ai_primary_thinking_level</key>
+        <value>MEDIUM</value>
+    </entry>
+    <entry>
+        <key>ai_fallback_model</key>
+        <value>gemini-3.5-flash-lite</value>
+    </entry>
+    <entry>
+        <key>ai_fallback_thinking_level</key>
+        <value>MINIMAL</value>
+    </entry>
+    <entry>
+        <key>ai_primary_timeout_ms</key>
+        <value>25000</value>
+    </entry>
+    <entry>
+        <key>ai_fallback_timeout_ms</key>
+        <value>35000</value>
+    </entry>
+</defaultsMap>

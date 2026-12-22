@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 導入 Firebase Remote Config 動態管理 AI 模型設定（`AiModelConfig`、`FirebaseAiModelConfigProvider`、`remote_config_defaults.xml`、`AiModelConfigTest`）：支援遠端調整主／備援 Gemini 模型名稱、`ThinkingLevel` 與逾時毫秒數並即時生效，且於缺乏 `google-services.json` 或測試環境優雅降級回出廠預設值。
+
+### Changed
+- 將 `FirebaseDreamSpriteAdvisor` 預設主模型由 `gemini-4-hydrogen`（`ThinkingLevel.LOW`）升級為 `gemini-helium`（`ThinkingLevel.MEDIUM`），改經 `AiModelConfigProvider` 介面統一讀取設定，日後切換模型無須修改程式碼或重新發版。
+
 ## [1.0.6.1] - 2026-12-21
 
 ### Changed
