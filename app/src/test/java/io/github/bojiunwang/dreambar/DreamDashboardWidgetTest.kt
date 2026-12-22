@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
@@ -1053,5 +1054,141 @@ class DreamDashboardWidgetTest {
                 widgetHeightDp = 196f
             )
         )
+    }
+
+    /**
+     * 回歸測試（實機 4×2 高度 229dp 截圖重現）：
+     * 1. 驗證 `DreamWidgetSizeResolver.resolveSizeBucket` 將 229dp／249dp 的實機 4×2 正確分派至 `WIDE_4X2`，
+     *    而非誤入 `EXPANDED_4X4` 壓扁 3 行圓夢進度卡。
+     * 2. 驗證 `DreamWidgetWideLayoutSpec` 於 229f 標準密集 4×2 與 196f 超緊湊 4×2 皆不會對進度卡套用 `weight` 壓扁，
+     *    並依高度正確切換 3 段垂直預算。
+     * 3. 驗證 `DreamWidgetMilestoneLayoutSpec` 於緊湊展開高度（255f）啟用 compactDense、
+     *    於防禦高度（229f）禁止壓扁進度卡，且於充裕 4×3（355f）維持標準平衡排版。
+     */
+    @Test
+    fun sizeBucketAndDenseSpecs_prevent4x2MilestoneClippingOnRealDeviceHeights() {
+        // 1. 尺寸分類門檻驗證（與 EXPANDED_SIZE = 250dp × 250dp 對齊）
+        assertEquals(
+            DreamWidgetSizeBucket.WIDE_4X2,
+            io.github.bojiunwang.dreambar.widget.DreamWidgetSizeResolver.resolveSizeBucket(
+                androidx.compose.ui.unit.DpSize(406.dp, 229.dp)
+            )
+        )
+        assertEquals(
+            DreamWidgetSizeBucket.WIDE_4X2,
+            io.github.bojiunwang.dreambar.widget.DreamWidgetSizeResolver.resolveSizeBucket(
+                androidx.compose.ui.unit.DpSize(406.dp, 249.dp)
+            )
+        )
+        assertEquals(
+            DreamWidgetSizeBucket.EXPANDED_4X4,
+            io.github.bojiunwang.dreambar.widget.DreamWidgetSizeResolver.resolveSizeBucket(
+                androidx.compose.ui.unit.DpSize(406.dp, 250.dp)
+            )
+        )
+        assertEquals(
+            DreamWidgetSizeBucket.EXPANDED_4X4,
+            io.github.bojiunwang.dreambar.widget.DreamWidgetSizeResolver.resolveSizeBucket(
+                androidx.compose.ui.unit.DpSize(406.dp, 355.dp)
+            )
+        )
+        assertEquals(
+            DreamWidgetSizeBucket.COMPACT_2X2,
+            io.github.bojiunwang.dreambar.widget.DreamWidgetSizeResolver.resolveSizeBucket(
+                androidx.compose.ui.unit.DpSize(180.dp, 196.dp)
+            )
+        )
+
+        // 2. 4×2 密集組合（KPI + 進度 + 預計圓夢 + 下月自由預算 + 日常小帳）
+        val denseWideConfig = DreamWidgetDisplayConfig(
+            showMonthlyDue = true,
+            showRemainingDebt = true,
+            showProgressBar = true,
+            showEstimatedPayoff = true,
+            showNextMonthFreed = true,
+            showBankSummary = false,
+            showDailyExpenses = true
+        )
+        val standard229 = io.github.bojiunwang.dreambar.widget.DreamWidgetWideLayoutSpec.resolve(
+            config = denseWideConfig,
+            showAnyKpi = true,
+            showMilestoneFooter = true,
+            showWideBanks = false,
+            showSpritePlayground = false,
+            widgetHeightDp = 229f
+        )
+        assertTrue(standard229.compactDensity)
+        assertFalse(standard229.ultraCompactDensity)
+        assertFalse(standard229.hideHeaderSubtitle)
+        assertFalse("229dp 4×2 密集排版不應對進度卡套用 weight", standard229.expandMilestoneToFill)
+        assertFalse("229dp 4×2 密集排版不應對 KPI 套用 weight", standard229.expandKpiToFill)
+        assertEquals(
+            io.github.bojiunwang.dreambar.widget.WideMilestoneSecondaryKind.PAYOFF,
+            standard229.inlineSecondaryKind
+        )
+        assertFalse(standard229.showThirdLineNextMonthFreed)
+        assertTrue(standard229.centerBodyVertically)
+        assertEquals(10, standard229.outerVerticalPaddingDp)
+        assertEquals(6, standard229.kpiVerticalPaddingDp)
+        assertEquals(6, standard229.progressBarHeightDp)
+
+        val ultraCompact196 = io.github.bojiunwang.dreambar.widget.DreamWidgetWideLayoutSpec.resolve(
+            config = denseWideConfig,
+            showAnyKpi = true,
+            showMilestoneFooter = true,
+            showWideBanks = false,
+            showSpritePlayground = false,
+            widgetHeightDp = 196f
+        )
+        assertTrue(ultraCompact196.compactDensity)
+        assertTrue(ultraCompact196.ultraCompactDensity)
+        assertTrue(ultraCompact196.hideHeaderSubtitle)
+        assertEquals(8, ultraCompact196.outerVerticalPaddingDp)
+        assertEquals(4, ultraCompact196.sectionGapDp)
+        assertEquals(5, ultraCompact196.milestoneVerticalPaddingDp)
+        assertFalse(ultraCompact196.expandMilestoneToFill)
+
+        // 3. Expanded 密集組合高度防呆（255f 緊湊 4×3 / 229f 防禦邊界 / 355f 充裕 4×3）
+        val compact4x3 = io.github.bojiunwang.dreambar.widget.DreamWidgetMilestoneLayoutSpec.resolve(
+            widgetHeightDp = 255f,
+            showAnyKpi = true,
+            showMilestone = true,
+            showBankSummary = false,
+            shownBanksCount = 0,
+            fillWithoutSprite = true,
+            showDailyExpenses = true
+        )
+        assertTrue(compact4x3.compactDense)
+        assertFalse(compact4x3.expandKpiToFill)
+        assertTrue(compact4x3.expandMilestoneToFill)
+        assertEquals(6, compact4x3.sectionGapDp)
+        assertEquals(6, compact4x3.milestoneVerticalPaddingDp)
+        assertEquals(6, compact4x3.kpiVerticalPaddingDp)
+
+        val defensive229 = io.github.bojiunwang.dreambar.widget.DreamWidgetMilestoneLayoutSpec.resolve(
+            widgetHeightDp = 229f,
+            showAnyKpi = true,
+            showMilestone = true,
+            showBankSummary = false,
+            shownBanksCount = 0,
+            fillWithoutSprite = true,
+            showDailyExpenses = true
+        )
+        assertTrue(defensive229.compactDense)
+        assertFalse("若於 <245dp 含 KPI＋日常被呼叫，禁止對進度卡套用 weight 以防裁切", defensive229.expandMilestoneToFill)
+
+        val roomy355 = io.github.bojiunwang.dreambar.widget.DreamWidgetMilestoneLayoutSpec.resolve(
+            widgetHeightDp = 355f,
+            showAnyKpi = true,
+            showMilestone = true,
+            showBankSummary = false,
+            shownBanksCount = 0,
+            fillWithoutSprite = true,
+            showDailyExpenses = true
+        )
+        assertFalse(roomy355.compactDense)
+        assertTrue(roomy355.expandKpiToFill)
+        assertTrue(roomy355.expandMilestoneToFill)
+        assertEquals(10, roomy355.sectionGapDp)
     }
 }

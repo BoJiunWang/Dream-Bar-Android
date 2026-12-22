@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 將 `FirebaseDreamSpriteAdvisor` 預設主模型由 `gemini-4-hydrogen`（`ThinkingLevel.LOW`）升級為 `gemini-helium`（`ThinkingLevel.MEDIUM`），改經 `AiModelConfigProvider` 介面統一讀取設定，日後切換模型無須修改程式碼或重新發版。
 
 ### Fixed
+- 修正桌面小工具在實機 4×2 高度（如 220–245dp）且同時開啟 KPI、圓夢進度與日常小帳時，圓夢進度卡遭裁切至僅剩單條進度條的問題（`DreamDashboardGlanceWidget`、`DreamDashboardWidgetTest`）：新增 `DreamWidgetSizeResolver.resolveSizeBucket` 將展開版高度門檻對齊 `EXPANDED_SIZE`（250dp）以防誤入 `ExpandedDashboardBody`；為 `DreamWidgetWideLayoutSpec` 加入 3 段高度感知垂直預算（標準／緊湊／超緊湊），並為 `DreamWidgetMilestoneLayoutSpec` 補上 250–284dp 緊湊密度與 `< 245dp` 防壓扁保護。
 - 修正整合 AI PDF 帳單匯入功能時的數項問題：
   - 修正 `MainActivity` 入帳成功 Snackbar 字串格式化參數錯位與缺漏（對齊 `statement_commit_success_toast` 與 `statement_commit_success_with_bank_toast`）。
   - 移除 `StatementImportViewModel.dismissSession()` 對 UI 縮圖 Bitmap 的手動 `recycle()`，避免 Compose 退出動畫期間閃退。
