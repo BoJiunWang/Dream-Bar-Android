@@ -559,10 +559,9 @@ private fun DreamSpriteWhisperBubble(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 1B. 一鍵切換 6 種 AI 教練人設（含「毒舌醒腦」，今日已快取零 Token 秒切）
+            // 1B. 頂部 6 種 AI 教練風格單選列（含「毒舌醒腦」，僅切換待套用風格，按下分析鈕才送出）
             CoachPersonaSwitcherRow(
-                activeStyle = uiState.activeVoiceStyle,
-                cachedStylesToday = uiState.cachedStylesToday,
+                selectedStyle = uiState.selectedVoiceStyle,
                 enabled = !uiState.isStreaming,
                 onSelectStyle = onSelectVoiceStyle
             )
@@ -817,7 +816,7 @@ private fun DreamSpriteWhisperBubble(
                         Text(
                             text = when {
                                 uiState.isDailyLimitReached -> stringResource(R.string.sprite_apply_rotate_btn)
-                                uiState.hasPendingLensChange -> stringResource(R.string.sprite_apply_analyze_btn)
+                                uiState.hasPendingSelectionChange -> stringResource(R.string.sprite_apply_analyze_btn)
                                 else -> stringResource(R.string.sprite_analyze_btn)
                             },
                             maxLines = 1,

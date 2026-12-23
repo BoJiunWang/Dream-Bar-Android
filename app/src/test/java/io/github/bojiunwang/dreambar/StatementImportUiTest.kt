@@ -287,6 +287,15 @@ class StatementImportUiTest {
             .performScrollToNode(hasTestTag("statement_item_item-existing_decision_update_existing"))
         composeRule.onNodeWithTag("statement_item_item-existing_decision_update_existing").performClick()
 
+        // 確認審核清單具備充足可視高度（未遭雙重 IME 推擠壓扁）
+        val listBounds = composeRule.onNodeWithTag("statement_review_list")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "Expected statement_review_list height to be generous, but was ${listBounds.height}",
+            listBounds.height > 400f
+        )
+
         // 確認底部寫入按鈕可點擊並觸發 commit
         composeRule.onNodeWithTag("statement_confirm_import_btn")
             .assertIsEnabled()

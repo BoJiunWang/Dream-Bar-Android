@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -62,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,9 +72,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -85,6 +88,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
@@ -144,6 +149,9 @@ fun StatementImportSheet(
         }
     }
 
+    // 採真全螢幕 Edge-to-Edge Dialog（decorFitsSystemWindows = false，零系統灰遮罩）：
+    // 讓無論由桌面開啟或自 Gmail 等外部 App 分享（ACTION_SEND）啟動時，系統列與軟鍵盤 Insets 皆由下方
+    // Scaffold(WindowInsets.safeDrawing) 單一真相源統一處理，徹底避免雙重 IME 推擠把清單壓扁。
     Dialog(
         onDismissRequest = {
             if (sessionState !is StatementImportSessionState.Importing) {
@@ -154,9 +162,23 @@ fun StatementImportSheet(
             dismissOnBackPress = false,
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
-            blurBehindRadius = 0.dp
+            decorFitsSystemWindows = false,
+            blurBehindRadius = 0.dp,
+            blurredScrimAlpha = 0f,
+            fallbackScrimAlpha = 0f
         )
     ) {
+        val dialogView = LocalView.current
+        val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        SideEffect {
+            val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+            if (dialogWindow != null) {
+                val controller = WindowCompat.getInsetsController(dialogWindow, dialogView)
+                controller.isAppearanceLightStatusBars = isLightSurface
+                controller.isAppearanceLightNavigationBars = isLightSurface
+            }
+        }
+
         BackHandler(enabled = sessionState !is StatementImportSessionState.Importing) {
             handleNavigationBack()
         }
@@ -251,11 +273,14 @@ fun StatementImportSheet(
                 )
             }
         ) { innerPadding ->
+            // WindowInsets.safeDrawing 已內含 IME（鍵盤）高度並由 innerPadding 單次套用，
+            // 這裡改呼叫 consumeWindowInsets(innerPadding) 且絕不再疊加 imePadding()，
+            // 避免展開軟鍵盤時產生雙倍鍵盤留白並把審核清單擠壓到頂部。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .imePadding(),
+                    .consumeWindowInsets(innerPadding),
                 contentAlignment = Alignment.TopCenter
             ) {
                 val stageEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()

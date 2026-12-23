@@ -76,6 +76,7 @@
     <string name="ledger_period_ratio">剩 %1$d / %2$d 期</string>
     <string name="ledger_per_month">NT$%1$s / 期</string>
     <string name="ledger_remaining_amount">還差 NT$%1$s</string>
+    <string name="ledger_total_amount">總額 NT$%1$s</string>
     <string name="ledger_billing_day_badge">每月 %1$d 日</string>
     <string name="ledger_closing_due_badge">結帳 %1$d 日 · 繳款 %2$d 日</string>
     <string name="ledger_due_day_badge">繳款 %1$d 日</string>
@@ -452,7 +453,7 @@
     <string name="ai_model_config_source_remote">已連上雲端最新配方</string>
     <string name="ai_model_config_source_default">使用內建安心預設</string>
     <string name="ai_model_config_source_uninitialized">本機安心守護模式</string>
-    <string name="ai_model_config_active_summary">主力：%1$s（%2$s）· 貼心備援：%3$s（%4$s）</string>
+    <string name="ai_model_config_active_summary">主力：%1$s（%2$s）\n貼心備援：%3$s（%4$s）</string>
     <string name="ai_model_config_last_sync_time">最近雲端充電：%1$s（最長靜候 %2$d 秒）</string>
     <string name="ai_model_config_status_not_fetched">剛啟程暖身中，點下方按鈕就能連上雲端（最長靜候 %1$d 秒）</string>
     <string name="ai_model_config_status_throttled">小精靈剛充完電小憩一下，稍後會自動再去看看（最長靜候 %1$d 秒）</string>

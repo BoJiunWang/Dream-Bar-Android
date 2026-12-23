@@ -56,6 +56,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -92,12 +94,16 @@ fun spriteVoiceStyleLabelRes(style: SpriteVoiceStyle): Int = when (style) {
 }
 
 /**
- * 1. 頂部 6 種 AI 教練人設快切列（已於今日快取之人設顯示微小打勾，零 Token 秒切）。
+ * 1. 頂部 6 種 AI 教練風格單選列（含「毒舌醒腦」）：
+ *
+ * 為什麼僅在目前選取項目顯示打勾，且不標記其他已快取風格（Why）：
+ * 在 Material Design 3 中，`FilterChip` 的前置打勾圖示代表「已選取狀態」。若同時將今日已快取的未選取風格也
+ * 加上打勾，視覺上會誤導使用者以為風格列是「複選」；因此嚴格採單選樣式與 `Role.RadioButton` 無障礙語意，
+ * 僅目前選中的單一風格呈現高亮底色與打勾，點選其他風格時僅切換待套用選取狀態，等待按下「套用並分析」。
  */
 @Composable
 fun CoachPersonaSwitcherRow(
-    activeStyle: SpriteVoiceStyle,
-    cachedStylesToday: Set<SpriteVoiceStyle>,
+    selectedStyle: SpriteVoiceStyle,
     enabled: Boolean,
     onSelectStyle: (SpriteVoiceStyle) -> Unit,
     modifier: Modifier = Modifier
@@ -110,8 +116,7 @@ fun CoachPersonaSwitcherRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         SpriteVoiceStyle.entries.forEach { style ->
-            val selected = style == activeStyle
-            val isCached = style in cachedStylesToday
+            val selected = style == selectedStyle
             FilterChip(
                 selected = selected,
                 enabled = enabled,
@@ -128,7 +133,7 @@ fun CoachPersonaSwitcherRow(
                         softWrap = false
                     )
                 },
-                leadingIcon = if (selected || isCached) {
+                leadingIcon = if (selected) {
                     {
                         Icon(
                             imageVector = Icons.Default.Check,
@@ -153,7 +158,9 @@ fun CoachPersonaSwitcherRow(
                     borderColor = MaterialTheme.colorScheme.outlineVariant,
                     selectedBorderColor = MaterialTheme.colorScheme.tertiary
                 ),
-                modifier = Modifier.testTag("sprite_persona_${style.name.lowercase()}")
+                modifier = Modifier
+                    .semantics { role = Role.RadioButton }
+                    .testTag("sprite_persona_${style.name.lowercase()}")
             )
         }
     }
@@ -182,10 +189,11 @@ fun HighlightedRecordLinkCard(
         stringResource(R.string.sprite_highlight_installment_tag)
     }
 
+    // 使用實心 primaryContainer 搭配 onPrimaryContainer，避免深色動態配色（Dynamic Color）加透明度後拉低文字對比度
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
@@ -209,7 +217,7 @@ fun HighlightedRecordLinkCard(
                 Text(
                     text = typeLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                 )
                 Text(
                     text = recordName,
@@ -224,12 +232,12 @@ fun HighlightedRecordLinkCard(
                     ?: stringResource(R.string.sprite_highlight_jump_cta),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = stringResource(R.string.sprite_highlight_jump_cta),
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -387,7 +395,7 @@ fun MicroDecisionCard(
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.semanticColors.paidOffContainer.copy(alpha = 0.7f),
+                    color = MaterialTheme.semanticColors.paidOffContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .onSizeChanged { feedbackSize = it }
@@ -478,6 +486,13 @@ private fun MicroDecisionOptionButton(
 
 /**
  * 5. Phase 3 主動反問缺口單選收集卡（例如補齊房貸綁約期或分期是否真 0 利率，一鍵寫回帳本）。
+ *
+ * 為什麼改用 surfaceContainerHigh + onSurface + secondaryContainer 選項膠囊（Why）：
+ * 在 Android 16+ 動態深色配色（Dynamic Dark Color）中，`tertiaryContainer` 可能為高亮度色階並搭配深色
+ * `onTertiaryContainer`，若對容器加上透明度（alpha）疊在深色背景上，會混出渾濁的中明度底色並造成深色字
+ * 嚴重低對比，內部 `surfaceContainerLowest` 膠囊也會顯得過黑突兀。改與上方 `MicroDecisionCard` 一致採
+ * `surfaceContainerHigh` 搭配 `tertiary` 點綴標題與柔和邊框、`onSurface` 正文及 `secondaryContainer`
+ * 選項按鈕，無論深淺色或動態配色皆能維持高對比與視覺一致。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -489,8 +504,8 @@ fun GapFillQuickCard(
     if (gapPrompt.quickChoices.isEmpty()) return
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("sprite_gap_fill_card")
@@ -508,33 +523,31 @@ fun GapFillQuickCard(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.HelpOutline,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    tint = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = stringResource(R.string.sprite_gap_fill_title),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                    color = MaterialTheme.colorScheme.tertiary
                 )
             }
 
             Text(
                 text = gapPrompt.question,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 gapPrompt.quickChoices.forEachIndexed { idx, choice ->
                     ExpressiveBadge(
                         text = choice,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        horizontalPadding = 12.dp,
-                        verticalPadding = 7.dp,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onQuickChoiceClick(idx) },
                         modifier = Modifier.testTag("sprite_gap_choice_$idx")
                     )

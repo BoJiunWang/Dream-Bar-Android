@@ -91,6 +91,7 @@ fun rememberExpressiveDialogProperties(
     dismissOnBackPress: Boolean = true,
     dismissOnClickOutside: Boolean = true,
     usePlatformDefaultWidth: Boolean = false,
+    decorFitsSystemWindows: Boolean = true,
     blurBehindRadius: Dp = 12.dp,
     blurredScrimAlpha: Float = 0.28f,
     fallbackScrimAlpha: Float = 0.52f
@@ -100,6 +101,7 @@ fun rememberExpressiveDialogProperties(
         dismissOnBackPress,
         dismissOnClickOutside,
         usePlatformDefaultWidth,
+        decorFitsSystemWindows,
         blurBehindRadius,
         blurredScrimAlpha,
         fallbackScrimAlpha,
@@ -109,6 +111,7 @@ fun rememberExpressiveDialogProperties(
             dismissOnBackPress = dismissOnBackPress,
             dismissOnClickOutside = dismissOnClickOutside,
             usePlatformDefaultWidth = usePlatformDefaultWidth,
+            decorFitsSystemWindows = decorFitsSystemWindows,
             blurBehindRadius = if (isBlurEnabled) blurBehindRadius else 0.dp,
             scrimAlpha = if (isBlurEnabled) blurredScrimAlpha else fallbackScrimAlpha
         )

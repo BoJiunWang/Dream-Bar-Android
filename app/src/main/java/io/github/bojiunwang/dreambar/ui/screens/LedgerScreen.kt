@@ -670,7 +670,10 @@ private fun InstallmentItemCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Column(horizontalAlignment = Alignment.End) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = stringResource(R.string.ledger_per_month, numFmt.format(item.currentPeriodAmount)),
                     style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
@@ -680,6 +683,13 @@ private fun InstallmentItemCard(
                     text = stringResource(R.string.ledger_remaining_amount, numFmt.format(item.remainingAmount)),
                     style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                // 於「還差 NT$xx」正下方補齊該筆圓夢項目總額，字級與色彩對齊上一行方便一眼對照
+                Text(
+                    text = stringResource(R.string.ledger_total_amount, numFmt.format(item.totalPayableAmount)),
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("installment_total_amount_${item.id}")
                 )
             }
         }

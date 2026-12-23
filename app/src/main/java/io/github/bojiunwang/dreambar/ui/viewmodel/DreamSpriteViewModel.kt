@@ -170,6 +170,7 @@ data class DreamSpriteUiState(
     val activeLens: SpriteInsightLens = SpriteInsightLens.HOLISTIC_DEEP,
     val selectedLens: SpriteInsightLens = SpriteInsightLens.HOLISTIC_DEEP,
     val activeVoiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
+    val selectedVoiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
     val cachedStylesToday: Set<SpriteVoiceStyle> = emptySet(),
     val speechText: String = "",
     val structuredInsight: StructuredSpriteInsight? = null,
@@ -198,6 +199,10 @@ data class DreamSpriteUiState(
     val canBrowsePrevious: Boolean get() = dailyWhispers.size > 1 && !isStreaming
     val canBrowseNext: Boolean get() = dailyWhispers.size > 1 && !isStreaming
     val hasPendingLensChange: Boolean get() = speechText.isNotBlank() && selectedLens != activeLens
+    val hasPendingVoiceStyleChange: Boolean
+        get() = speechText.isNotBlank() && selectedVoiceStyle != activeVoiceStyle
+    val hasPendingSelectionChange: Boolean
+        get() = hasPendingLensChange || hasPendingVoiceStyleChange
 }
 
 class DreamSpriteViewModel(
@@ -214,6 +219,7 @@ class DreamSpriteViewModel(
 
     private var activeJob: Job? = null
     private var lastShownPoolIndex: Int = -1
+    private var hasExplicitVoiceStyleSelection: Boolean = false
 
     /**
      * 串列化所有「今日語錄池」的讀寫鎖，避免快速關閉／重開小精靈或作答微決策、缺口補齊時發生競態覆寫。
@@ -298,11 +304,13 @@ class DreamSpriteViewModel(
                     cachedStyles = cachedStyles
                 )
             } else {
+                hasExplicitVoiceStyleSelection = false
                 _uiState.update {
                     it.copy(
                         isExpanded = true,
                         mood = SpriteMood.IDLE,
                         activeVoiceStyle = snapshot.voiceStyle,
+                        selectedVoiceStyle = snapshot.voiceStyle,
                         cachedStylesToday = emptySet(),
                         speechText = "",
                         structuredInsight = null,
@@ -340,98 +348,43 @@ class DreamSpriteViewModel(
     }
 
     /**
-     * 一鍵切換 AI 教練人設（含「毒舌醒腦」共 6 種風格）：
-     * - 優先檢查今日語錄池是否有同人設且相同帳本指紋的快取 → 命中時零 Token 秒切！
-     * - 未命中時：若面板已有分析內容，立即以新人設向 Gemini 重新剖析；若尚未開始分析則僅切換人設等待點擊分析。
+     * 在泡泡框內單選 AI 教練風格（含「毒舌醒腦」共 6 種風格）：
+     * 與下方分析視角（`selectLens`）保持一致的兩段式單選流程——僅更新待套用風格（`selectedVoiceStyle`），
+     * 不立即送出 AI 分析也不消耗每日配額，待使用者確認風格與視角後按下「開始分析／套用並分析」才正式套用。
      */
-    fun selectVoiceStyle(style: SpriteVoiceStyle, snapshot: SpriteLedgerSnapshot) {
+    fun selectVoiceStyle(style: SpriteVoiceStyle, snapshot: SpriteLedgerSnapshot? = null) {
         if (_uiState.value.isStreaming) return
-        val updatedSnapshot = snapshot.copy(voiceStyle = style)
-        activeJob?.cancel()
-        activeJob = viewModelScope.launch {
-            val today = todayProvider()
-            val langTag = updatedSnapshot.language.tag
-            val dailyCap = updatedSnapshot.effectiveMaxDailyWhispers
-            val analysisBundle = DebtInsightTriggerEngine.analyze(updatedSnapshot)
-
-            val (coachProfile, recentLogs) = appendInteractionAndDistill(
-                log = AiInteractionLog(
-                    id = newLogId(),
-                    type = AiInteractionType.PERSONA_SELECTED,
-                    questionKey = "persona_switch",
-                    selectedOptionKey = style.name,
-                    selectedOptionLabel = style.name
-                ),
-                fallbackVoiceStyle = style
+        hasExplicitVoiceStyleSelection = true
+        _uiState.update { state ->
+            val hasDisplayedInsight = state.speechText.isNotBlank() || state.structuredInsight != null
+            state.copy(
+                selectedVoiceStyle = style,
+                activeVoiceStyle = if (hasDisplayedInsight) state.activeVoiceStyle else style,
+                errorMessage = null
             )
-
-            val existing = poolMutex.withLock {
-                val loaded = runCatching {
-                    poolStore.loadPool(dateKey = today, languageTag = langTag).whispers
-                }.getOrDefault(emptyList())
-                loadedPoolDateKey = today
-                loadedPoolLangTag = langTag
-                loaded
-            }
-            val cachedStyles = existing.map { it.voiceStyle }.toSet()
-
-            // 優先尋找同人設＋同帳本指紋的今日快取（零重複 Token 消耗）
-            val freshMatchIndex = existing.indexOfLast { w ->
-                w.voiceStyle == style &&
-                    (w.ledgerFingerprint.isBlank() || w.ledgerFingerprint == analysisBundle.ledgerFingerprint)
-            }
-            val fallbackStyleIndex = if (existing.size >= dailyCap) {
-                existing.indexOfLast { it.voiceStyle == style }
-            } else {
-                -1
-            }
-            val hitIndex = if (freshMatchIndex >= 0) freshMatchIndex else fallbackStyleIndex
-
-            if (hitIndex >= 0) {
-                showCachedWhisperAt(
-                    whispers = existing,
-                    index = hitIndex,
-                    snapshot = updatedSnapshot,
-                    dailyCap = dailyCap,
-                    analysisBundle = analysisBundle,
-                    coachProfile = coachProfile,
-                    recentLogs = recentLogs,
-                    cachedStyles = cachedStyles
-                )
-                return@launch
-            }
-
-            // 未命中快取：先更新目前選中的人設
-            val hadContent = _uiState.value.speechText.isNotBlank() || _uiState.value.structuredInsight != null
-            _uiState.update {
-                it.copy(
-                    activeVoiceStyle = style,
-                    cachedStylesToday = cachedStyles,
-                    analysisBundle = analysisBundle,
-                    coachProfile = coachProfile,
-                    recentLogs = recentLogs,
-                    errorMessage = null
-                )
-            }
-            if (hadContent) {
-                executeAiAnalysis(
-                    snapshot = updatedSnapshot,
-                    preferredLens = _uiState.value.selectedLens,
-                    whatIfScenario = null
-                )
-            }
         }
     }
 
     /**
-     * 按下「開始分析」按鈕：套用目前選取的分析選項，執行 reCAPTCHA 驗證並向 Gemini 產生結構化深度解析
-     * （若當日已達 10 句上限，則依所選選項從今日語錄池輪播）。
+     * 按下「開始分析／套用並分析」按鈕：套用目前單選的教練風格與剖析維度，執行 reCAPTCHA 驗證並向 Gemini 產生結構化深度解析
+     * （若切換至今日已快取且帳本未變的風格＋維度組合則零 Token 秒切；若當日已達 10 句上限則從今日語錄池輪播）。
      */
     fun analyzeSelectedLens(snapshot: SpriteLedgerSnapshot) {
+        val currentState = _uiState.value
+        val targetStyle = if (hasExplicitVoiceStyleSelection) {
+            currentState.selectedVoiceStyle
+        } else {
+            snapshot.voiceStyle
+        }
+        val isPendingStyleSwitch =
+            (currentState.speechText.isNotBlank() || currentState.structuredInsight != null) &&
+                targetStyle != currentState.activeVoiceStyle
+        hasExplicitVoiceStyleSelection = false
         triggerNextOrRotate(
-            snapshot = snapshot,
-            preferredLens = _uiState.value.selectedLens,
-            whatIfScenario = null
+            snapshot = snapshot.copy(voiceStyle = targetStyle),
+            preferredLens = currentState.selectedLens,
+            whatIfScenario = null,
+            allowCachedStyleReuse = isPendingStyleSwitch
         )
     }
 
@@ -716,7 +669,8 @@ class DreamSpriteViewModel(
      */
     fun confirmWhatIfForAi(snapshot: SpriteLedgerSnapshot) {
         val scenario = _uiState.value.whatIfScenario ?: return
-        val style = _uiState.value.activeVoiceStyle
+        val style = _uiState.value.selectedVoiceStyle
+        hasExplicitVoiceStyleSelection = false
         val (choiceKey, choiceLabel, targetType) = when (scenario) {
             is WhatIfScenario.MortgageExtraPrepayment -> Triple(
                 if (scenario.strategy == PrepaymentStrategy.SHORTEN_TERM) "shorten_term" else "reduce_payment",
@@ -899,14 +853,16 @@ class DreamSpriteViewModel(
     private fun triggerNextOrRotate(
         snapshot: SpriteLedgerSnapshot,
         preferredLens: SpriteInsightLens?,
-        whatIfScenario: WhatIfScenario?
+        whatIfScenario: WhatIfScenario?,
+        allowCachedStyleReuse: Boolean = false
     ) {
         activeJob?.cancel()
         activeJob = viewModelScope.launch {
             executeAiAnalysis(
                 snapshot = snapshot,
                 preferredLens = preferredLens,
-                whatIfScenario = whatIfScenario
+                whatIfScenario = whatIfScenario,
+                allowCachedStyleReuse = allowCachedStyleReuse
             )
         }
     }
@@ -914,14 +870,29 @@ class DreamSpriteViewModel(
     private suspend fun executeAiAnalysis(
         snapshot: SpriteLedgerSnapshot,
         preferredLens: SpriteInsightLens?,
-        whatIfScenario: WhatIfScenario?
+        whatIfScenario: WhatIfScenario?,
+        allowCachedStyleReuse: Boolean = false
     ) {
         val today = todayProvider()
         val langTag = snapshot.language.tag
         val dailyCap = snapshot.effectiveMaxDailyWhispers
         val analysisBundle = DebtInsightTriggerEngine.analyze(snapshot)
-        val coachProfile = runCatching { learningStore.loadProfile() }.getOrDefault(_uiState.value.coachProfile)
-        val recentLogs = runCatching { learningStore.loadLogs().take(30) }.getOrDefault(_uiState.value.recentLogs)
+        val (coachProfile, recentLogs) = if (allowCachedStyleReuse) {
+            appendInteractionAndDistill(
+                log = AiInteractionLog(
+                    id = newLogId(),
+                    type = AiInteractionType.PERSONA_SELECTED,
+                    questionKey = "persona_switch",
+                    selectedOptionKey = snapshot.voiceStyle.name,
+                    selectedOptionLabel = snapshot.voiceStyle.name
+                ),
+                fallbackVoiceStyle = snapshot.voiceStyle
+            )
+        } else {
+            val loadedProfile = runCatching { learningStore.loadProfile() }.getOrDefault(_uiState.value.coachProfile)
+            val loadedLogs = runCatching { learningStore.loadLogs().take(30) }.getOrDefault(_uiState.value.recentLogs)
+            loadedProfile to loadedLogs
+        }
         val existing = poolMutex.withLock {
             val loaded = runCatching {
                 poolStore.loadPool(dateKey = today, languageTag = langTag).whispers
@@ -932,9 +903,37 @@ class DreamSpriteViewModel(
         }
         val cachedStyles = existing.map { it.voiceStyle }.toSet()
 
+        // 若使用者切換風格並按下「套用並分析」，優先命中今日同風格＋同維度＋同帳本指紋的本地快取（零重複 Token 消耗）
+        if (allowCachedStyleReuse && whatIfScenario == null) {
+            val freshMatchIndex = existing.indexOfLast { w ->
+                w.voiceStyle == snapshot.voiceStyle &&
+                    (preferredLens == null || w.lens == preferredLens) &&
+                    (w.ledgerFingerprint.isBlank() || w.ledgerFingerprint == analysisBundle.ledgerFingerprint)
+            }
+            val fallbackStyleIndex = if (existing.size >= dailyCap) {
+                existing.indexOfLast { it.voiceStyle == snapshot.voiceStyle }
+            } else {
+                -1
+            }
+            val hitIndex = if (freshMatchIndex >= 0) freshMatchIndex else fallbackStyleIndex
+            if (hitIndex >= 0) {
+                showCachedWhisperAt(
+                    whispers = existing,
+                    index = hitIndex,
+                    snapshot = snapshot,
+                    dailyCap = dailyCap,
+                    analysisBundle = analysisBundle,
+                    coachProfile = coachProfile,
+                    recentLogs = recentLogs,
+                    cachedStyles = cachedStyles
+                )
+                return
+            }
+        }
+
         // 已達今日上限（預設 10 句，可由遠端 Prompt 檔調整）：直接從今日深度語錄池內輪播
         if (existing.size >= dailyCap && whatIfScenario == null) {
-            val targetIndex = pickRotationIndex(existing, preferredLens)
+            val targetIndex = pickRotationIndex(existing, preferredLens, snapshot.voiceStyle)
             showCachedWhisperAt(
                 whispers = existing,
                 index = targetIndex,
@@ -959,6 +958,7 @@ class DreamSpriteViewModel(
                 isExpanded = true,
                 activeLens = chosenLens,
                 activeVoiceStyle = snapshot.voiceStyle,
+                selectedVoiceStyle = snapshot.voiceStyle,
                 cachedStylesToday = cachedStyles,
                 mood = SpriteMood.THINKING,
                 speechText = "",
@@ -1117,6 +1117,7 @@ class DreamSpriteViewModel(
                     activeLens = chosenLens,
                     selectedLens = chosenLens,
                     activeVoiceStyle = effectiveSnapshot.voiceStyle,
+                    selectedVoiceStyle = effectiveSnapshot.voiceStyle,
                     cachedStylesToday = updatedList.map { it.voiceStyle }.toSet(),
                     speechText = displayText,
                     structuredInsight = enrichedInsight,
@@ -1186,9 +1187,18 @@ class DreamSpriteViewModel(
 
     private fun pickRotationIndex(
         whispers: List<DailySpriteWhisper>,
-        preferredLens: SpriteInsightLens?
+        preferredLens: SpriteInsightLens?,
+        preferredStyle: SpriteVoiceStyle? = null
     ): Int {
         if (whispers.isEmpty()) return 0
+        if (preferredLens != null && preferredStyle != null) {
+            val exactMatches = whispers.mapIndexedNotNull { idx, item ->
+                if (item.lens == preferredLens && item.voiceStyle == preferredStyle) idx else null
+            }
+            if (exactMatches.isNotEmpty()) {
+                return exactMatches.firstOrNull { it > lastShownPoolIndex } ?: exactMatches.first()
+            }
+        }
         if (preferredLens != null) {
             val matchingIndices = whispers.mapIndexedNotNull { idx, item ->
                 if (item.lens == preferredLens) idx else null
@@ -1197,6 +1207,14 @@ class DreamSpriteViewModel(
                 val nextMatch = matchingIndices.firstOrNull { it > lastShownPoolIndex }
                     ?: matchingIndices.first()
                 return nextMatch
+            }
+        }
+        if (preferredStyle != null) {
+            val styleMatches = whispers.mapIndexedNotNull { idx, item ->
+                if (item.voiceStyle == preferredStyle) idx else null
+            }
+            if (styleMatches.isNotEmpty()) {
+                return styleMatches.firstOrNull { it > lastShownPoolIndex } ?: styleMatches.first()
             }
         }
         return (lastShownPoolIndex + 1) % whispers.size
@@ -1237,12 +1255,14 @@ class DreamSpriteViewModel(
             decisionStripped
         }
         lastShownPoolIndex = safeIdx
+        hasExplicitVoiceStyleSelection = false
         _uiState.update {
             it.copy(
                 isExpanded = true,
                 activeLens = whisper.lens,
                 selectedLens = whisper.lens,
                 activeVoiceStyle = whisper.voiceStyle,
+                selectedVoiceStyle = whisper.voiceStyle,
                 cachedStylesToday = cachedStyles,
                 speechText = whisper.text,
                 structuredInsight = displayedStructured,
