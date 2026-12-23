@@ -158,6 +158,15 @@ class LedgerUiFixesTest {
         composeRule.onAllNodesWithTag("ledger_banks_button").assertCountEquals(0)
         // 卡片標籤即時顯示銀行的結帳日與繳款日
         composeRule.onNodeWithText("結帳 12 日 · 繳款 27 日").assertIsDisplayed()
+        // 金額欄於「還差 NT$xx」下一行顯示項目總額，且垂直位置在還差金額正下方
+        val remainingBounds = composeRule.onNodeWithText("還差 NT$15,000", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val totalBounds = composeRule.onNodeWithTag("installment_total_amount_inst-notes-1", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText("總額 NT$18,000", useUnmergedTree = true).assertIsDisplayed()
+        assertTrue(totalBounds.top >= remainingBounds.bottom)
         // 點擊卡片前為收合狀態（註解超出 2 行顯示展開提示），點擊後展開完整註解清單並切換為收合提示
         composeRule.onNodeWithTag("installment_notes_inst-notes-1", useUnmergedTree = true)
             .performScrollTo()

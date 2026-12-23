@@ -103,7 +103,7 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("settings_auth_badge").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("check_update_btn").fetchSemanticsNodes().isEmpty())
 
-        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.0.6.2 版號
+        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.0.6.3 版號
         composeRule.onNodeWithTag("toolbox_cat_system").performScrollTo().performClick()
         composeRule.onNodeWithTag("toolbox_cat_system").assertIsSelected()
         composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("check_update_btn"))
@@ -140,7 +140,7 @@ class ToolsSettingsGroupingAndCopyTest {
 
     @Test
     fun versionAndPositiveDreamBarStringsStayUnified() {
-        assertEquals("1.0.6.2", BuildConfig.VERSION_NAME)
+        assertEquals("1.0.6.3", BuildConfig.VERSION_NAME)
         assertEquals(16, BuildConfig.VERSION_CODE)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -382,7 +382,9 @@ class ToolsSettingsGroupingAndCopyTest {
             }
         }
         assertTrue(zhFormattedSamples[0].contains("gemini-helium"))
+        assertTrue(zhFormattedSamples[0].contains("\n貼心備援：gemini-3.5-flash-lite"))
         assertTrue(enFormattedSamples[0].contains("gemini-helium"))
+        assertTrue(enFormattedSamples[0].contains("\nBackup: gemini-3.5-flash-lite"))
         assertTrue(zhFormattedSamples[1].contains("25"))
         assertTrue(enFormattedSamples[1].contains("25s"))
     }

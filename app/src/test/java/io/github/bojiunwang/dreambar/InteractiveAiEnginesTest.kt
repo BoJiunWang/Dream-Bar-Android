@@ -325,17 +325,37 @@ class InteractiveAiEnginesTest {
         assertEquals(SpriteVoiceStyle.WARM_HUMOR, vm.uiState.value.activeVoiceStyle)
         assertNotNull(vm.uiState.value.structuredInsight?.gapFillPrompt)
 
-        // 2. 切換到「毒舌醒腦」（今日尚未快取）→ 消耗 1 次 API
+        // 2. 切換風格到「毒舌醒腦」→ 僅單選切換待套用風格，不可自動送出 AI 分析
         vm.selectVoiceStyle(SpriteVoiceStyle.SHARP_REALIST, snap)
+        advanceUntilIdle()
+        assertEquals(1, apiCalls)
+        assertEquals(SpriteVoiceStyle.WARM_HUMOR, vm.uiState.value.activeVoiceStyle)
+        assertEquals(SpriteVoiceStyle.SHARP_REALIST, vm.uiState.value.selectedVoiceStyle)
+        assertTrue(vm.uiState.value.hasPendingVoiceStyleChange)
+        assertTrue(vm.uiState.value.hasPendingSelectionChange)
+
+        // 2B. 按下「套用並分析」→ 才以「毒舌醒腦」正式呼叫 Gemini（今日尚未快取，消耗 1 次 API）
+        vm.analyzeSelectedLens(snap)
         advanceUntilIdle()
         assertEquals(2, apiCalls)
         assertEquals(SpriteVoiceStyle.SHARP_REALIST, vm.uiState.value.activeVoiceStyle)
+        assertEquals(SpriteVoiceStyle.SHARP_REALIST, vm.uiState.value.selectedVoiceStyle)
+        assertFalse(vm.uiState.value.hasPendingSelectionChange)
 
-        // 3. 切回 WARM_HUMOR（今日已快取且帳本指紋未變）→ 零 API 呼叫秒切！
+        // 3. 單選切回 WARM_HUMOR → 一樣先僅選取不自動送出，按下「套用並分析」時命中今日同風格快取（零 API 消耗）
         vm.selectVoiceStyle(SpriteVoiceStyle.WARM_HUMOR, snap)
         advanceUntilIdle()
         assertEquals(2, apiCalls)
+        assertEquals(SpriteVoiceStyle.SHARP_REALIST, vm.uiState.value.activeVoiceStyle)
+        assertEquals(SpriteVoiceStyle.WARM_HUMOR, vm.uiState.value.selectedVoiceStyle)
+        assertTrue(vm.uiState.value.hasPendingVoiceStyleChange)
+
+        vm.analyzeSelectedLens(snap)
+        advanceUntilIdle()
+        assertEquals(2, apiCalls)
         assertEquals(SpriteVoiceStyle.WARM_HUMOR, vm.uiState.value.activeVoiceStyle)
+        assertEquals(SpriteVoiceStyle.WARM_HUMOR, vm.uiState.value.selectedVoiceStyle)
+        assertFalse(vm.uiState.value.hasPendingSelectionChange)
 
         // 4. 點擊二選一微決策 → 立即顯示回饋並蒸餾學習畫像，且鎖定防重複點擊另一選項
         val decision = vm.uiState.value.structuredInsight!!.microDecision!!

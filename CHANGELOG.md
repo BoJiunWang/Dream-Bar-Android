@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.6.3] - 2026-12-23
+
+### Added
+- 圓夢項目卡片（`LedgerScreen`、`values`／`values-zh-rTW`／`values-en`、`LedgerUiFixesTest`）於右側「還差 NT$xx」正下方新增「總額 NT$xx」（英文 `Total NT$xx`）顯示，採等寬數字排版方便快速對照待解鎖餘額與項目總額。
+
+### Changed
+- 應用程式版號調整為 `1.0.6.3`（維持 `versionCode = 16`，`app/build.gradle.kts`）。
+
+### Fixed
+- 修正 AI 辨識 PDF 帳單精靈（特別是從 Gmail 等外部 App 直接分享開啟後）在核對頁展開軟鍵盤編輯項目時，清單內容被擠壓到頂部且鍵盤上方出現大塊空白的問題（`StatementImportSheet`、`Material3VersionCompat`、`AndroidManifest.xml`、`StatementImportUiTest`）：
+  - 移除 `Scaffold(contentWindowInsets = WindowInsets.safeDrawing)` 內容區多餘的 `.imePadding()` 並改用 `.consumeWindowInsets(innerPadding)`，消除 `safeDrawing` 與 `imePadding()` 疊加造成的雙倍鍵盤推擠。
+  - 為全螢幕帳單精靈 `Dialog` 啟用 `decorFitsSystemWindows = false`、零背景遮罩並同步系統列圖示深淺色，同時於 `MainActivity` 明確宣告 `android:windowSoftInputMode="adjustResize"`，確保從桌面或 Gmail 分享進入時軟鍵盤與 Edge-to-Edge 行為完全一致。
+- 修正圓夢小精靈頂部「風格」切換列誤顯複選樣式且點擊即自動送出 AI 分析的問題（`DreamSpriteInteractiveSections`、`DreamSpriteOverlay`、`DreamSpriteViewModel`、`InteractiveAiEnginesTest`）：移除未選取但今日已快取風格上的額外打勾圖示並補齊 `Role.RadioButton` 單選無障礙語意，使畫面嚴格維持單選；點選其他風格時改與下方剖析維度一致，僅更新待套用風格（`selectedVoiceStyle`）並將底部按鈕切換為「套用並分析」，待使用者明確點擊按鈕後才正式送出分析（若命中今日同風格＋同維度快取仍保留零 Token 秒切）。
+- 修正圓夢小精靈「補齊這項條件，建議更精準」反問卡片在深色／動態配色下的背景對比度異常（`DreamSpriteInteractiveSections`）：移除 `tertiaryContainer.copy(alpha = 0.55f)` 半透明混色與過黑的 `surfaceContainerLowest` 選項膠囊，改與微決策卡一致採 `surfaceContainerHigh` 搭配 `tertiary` 點綴標題與邊框、`onSurface` 正文及 `secondaryContainer` 選項膠囊；同步移除 `HighlightedRecordLinkCard` 與微決策回饋卡容器透明度以確保動態深淺色皆符合高對比規範。
+- 調整設定頁「圓夢小精靈雲端腦袋」模型摘要文案（`values`／`values-zh-rTW`／`values-en`、`ToolsSettingsGroupingAndCopyTest`），將「主力」與「貼心備援」直接分行顯示，避免在手機寬度下於標籤與模型名稱間尷尬折行。
+
 ## [1.0.6.2] - 2026-12-22
 
 ### Added
