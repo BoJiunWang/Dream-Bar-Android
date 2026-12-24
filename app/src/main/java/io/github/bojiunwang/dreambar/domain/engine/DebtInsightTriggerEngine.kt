@@ -1,6 +1,8 @@
 package io.github.bojiunwang.dreambar.domain.engine
 
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.domain.model.DailyBudgetStatus
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DebtAnalysisBundle
 import io.github.bojiunwang.dreambar.domain.model.DebtInsightTrigger
 import io.github.bojiunwang.dreambar.domain.model.DebtTriggerType
@@ -53,6 +55,7 @@ object DebtInsightTriggerEngine {
         val aliases = mutableListOf<RecordAliasEntry>()
         val installmentAliasMap = mutableMapOf<String, String>()
         val mortgageAliasMap = mutableMapOf<String, String>()
+        val dailyExpenseAliasMap = mutableMapOf<String, String>()
 
         snapshot.activeInstallments
             .sortedByDescending { it.remainingAmount }
@@ -83,6 +86,30 @@ object DebtInsightTriggerEngine {
                     subtitle = "${summary.loan.bankName} · NT$${fmt.format(summary.effectiveCurrentMonthPayment)}/mo"
                 )
             }
+
+        // 本月日常小帳前 5 大單筆消費納入短別名白名單（D1–D5），並先經長數字脫敏處理
+        val isEn = snapshot.language == AppLanguage.EN
+        val topDailyExpenses = snapshot.dailyExpensePortfolio.dayGroups
+            .asSequence()
+            .flatMap { it.expenses.asSequence() }
+            .sortedByDescending { it.amount }
+            .take(5)
+            .toList()
+        topDailyExpenses.forEachIndexed { idx, exp ->
+            val alias = "D${idx + 1}"
+            val safeTitle = sanitizeNoteForCloud(exp.title).ifEmpty {
+                DailyExpenseCategory.displayLabel(exp.category, isEnglish = isEn)
+            }
+            val catLabel = DailyExpenseCategory.displayLabel(exp.category, isEnglish = isEn)
+            dailyExpenseAliasMap[exp.id] = alias
+            aliases += RecordAliasEntry(
+                alias = alias,
+                recordType = TargetRecordType.DAILY_EXPENSE,
+                realRecordId = exp.id,
+                displayName = safeTitle,
+                subtitle = "$catLabel · NT$${fmt.format(exp.amount)} · ${exp.expenseDate.take(10)}"
+            )
+        }
 
         val triggers = mutableListOf<DebtInsightTrigger>()
 
@@ -272,6 +299,138 @@ object DebtInsightTriggerEngine {
             )
         }
 
+        // 7. 日常小帳月預算超支（>= 100%）或警戒（80%–99% 附剩餘日均零用金）
+        val dp = snapshot.dailyExpensePortfolio
+        val topDaily = topDailyExpenses.firstOrNull()
+        val topDailyAlias = topDaily?.let { dailyExpenseAliasMap[it.id] }
+        val topDailyName = topDaily?.let {
+            sanitizeNoteForCloud(it.title).ifEmpty {
+                DailyExpenseCategory.displayLabel(it.category, isEnglish = isEn)
+            }
+        }
+        val dailyBudget = dp.monthlyBudget
+        if (dp.hasBudget && dailyBudget != null) {
+            val usagePct = (dp.budgetUsageRatio * 100f).roundToLong()
+            when (dp.budgetStatus) {
+                DailyBudgetStatus.EXCEEDED -> {
+                    triggers += DebtInsightTrigger(
+                        triggerId = "daily_budget_exceeded_${dp.selectedMonthKey}",
+                        type = DebtTriggerType.DAILY_BUDGET_EXCEEDED,
+                        severity = 3,
+                        recordType = TargetRecordType.DAILY_EXPENSE,
+                        recordId = topDaily?.id,
+                        recordAlias = topDailyAlias,
+                        recordDisplayName = topDailyName,
+                        numericFacts = mapOf(
+                            "monthTotal" to dp.monthTotal,
+                            "monthlyBudget" to dailyBudget,
+                            "overBudgetAmount" to dp.overBudgetAmount,
+                            "usagePercent" to usagePct
+                        ),
+                        dateFact = dp.selectedMonthKey.ifBlank { refYm.format(YM_FMT) },
+                        summaryForPrompt = "[TRIGGER:DAILY_BUDGET_EXCEEDED | alias=${topDailyAlias ?: "NONE"}] " +
+                            "Daily living expenses reached NT$${fmt.format(dp.monthTotal)} (${usagePct}% of NT$${fmt.format(dailyBudget)} monthly budget, " +
+                            "over by NT$${fmt.format(dp.overBudgetAmount)})."
+                    )
+                }
+
+                DailyBudgetStatus.WARNING -> {
+                    val dailyAllowance = dp.suggestedDailyAllowance ?: 0L
+                    triggers += DebtInsightTrigger(
+                        triggerId = "daily_budget_warning_${dp.selectedMonthKey}",
+                        type = DebtTriggerType.DAILY_BUDGET_WARNING,
+                        severity = 2,
+                        recordType = TargetRecordType.DAILY_EXPENSE,
+                        recordId = topDaily?.id,
+                        recordAlias = topDailyAlias,
+                        recordDisplayName = topDailyName,
+                        numericFacts = mapOf(
+                            "monthTotal" to dp.monthTotal,
+                            "monthlyBudget" to dailyBudget,
+                            "remainingBudget" to dp.remainingBudget,
+                            "remainingDays" to dp.remainingDaysInMonth.toLong(),
+                            "suggestedDailyAllowance" to dailyAllowance,
+                            "usagePercent" to usagePct
+                        ),
+                        dateFact = dp.selectedMonthKey.ifBlank { refYm.format(YM_FMT) },
+                        summaryForPrompt = "[TRIGGER:DAILY_BUDGET_WARNING | alias=${topDailyAlias ?: "NONE"}] " +
+                            "Daily living expenses used ${usagePct}% of monthly budget (NT$${fmt.format(dp.monthTotal)} / NT$${fmt.format(dailyBudget)}): " +
+                            "NT$${fmt.format(dp.remainingBudget)} left across ${dp.remainingDaysInMonth} remaining day(s) " +
+                            "(suggested daily allowance NT$${fmt.format(dailyAllowance)}/day)."
+                    )
+                }
+
+                else -> Unit
+            }
+        }
+
+        // 8. 日常花費較上月顯著激增（上月有記帳、增量 >= NT$2,000 且增幅 >= 25%）
+        if (dp.monthlyTrend.size >= 2) {
+            val prevMonthPoint = dp.monthlyTrend[dp.monthlyTrend.size - 2]
+            val currMonthPoint = dp.monthlyTrend.last()
+            val prevTotal = prevMonthPoint.totalAmount
+            val currTotal = currMonthPoint.totalAmount
+            if (prevTotal > 0L && currTotal > prevTotal) {
+                val delta = currTotal - prevTotal
+                val deltaPct = (delta.toDouble() / prevTotal.toDouble()) * 100.0
+                if (delta >= 2_000L && deltaPct >= 25.0) {
+                    triggers += DebtInsightTrigger(
+                        triggerId = "daily_spend_surge_${currMonthPoint.yearMonthKey}",
+                        type = DebtTriggerType.DAILY_SPEND_SURGE,
+                        severity = 2,
+                        recordType = TargetRecordType.DAILY_EXPENSE,
+                        recordId = topDaily?.id,
+                        recordAlias = topDailyAlias,
+                        recordDisplayName = topDailyName,
+                        numericFacts = mapOf(
+                            "currentMonthTotal" to currTotal,
+                            "previousMonthTotal" to prevTotal,
+                            "deltaAmount" to delta,
+                            "deltaPercent" to deltaPct.roundToLong()
+                        ),
+                        dateFact = currMonthPoint.yearMonthKey,
+                        summaryForPrompt = "[TRIGGER:DAILY_SPEND_SURGE | alias=${topDailyAlias ?: "NONE"}] " +
+                            "Daily living expenses jumped +${String.format(Locale.US, "%.1f", deltaPct)}% (+NT$${fmt.format(delta)}) " +
+                            "vs last month (${prevMonthPoint.yearMonthKey} NT$${fmt.format(prevTotal)} -> ${currMonthPoint.yearMonthKey} NT$${fmt.format(currTotal)})."
+                    )
+                }
+            }
+        }
+
+        // 9. 全帳現金流預警（有設定月收入且本月有日常消費，含日常全支出透支或總支出負擔比 >= 85%）
+        val totalBurdenWithDaily = snapshot.totalBurdenRatioWithDailyPercent
+        val netSurplus = snapshot.estimatedMonthlyNetSurplus
+        if (totalBurdenWithDaily != null && netSurplus != null && dp.monthTotal > 0L) {
+            if (netSurplus < 0L || totalBurdenWithDaily >= 85.0) {
+                val deficitLabel = if (netSurplus < 0L) {
+                    "over income by NT$${fmt.format(-netSurplus)}"
+                } else {
+                    "only NT$${fmt.format(netSurplus)} net surplus left"
+                }
+                triggers += DebtInsightTrigger(
+                    triggerId = "total_cashflow_deficit_${refYm.format(YM_FMT)}",
+                    type = DebtTriggerType.TOTAL_CASHFLOW_DEFICIT,
+                    severity = 3,
+                    recordType = TargetRecordType.DAILY_EXPENSE,
+                    recordId = topDaily?.id,
+                    recordAlias = topDailyAlias,
+                    recordDisplayName = topDailyName,
+                    numericFacts = mapOf(
+                        "totalOutflowWithDaily" to snapshot.totalMonthlyOutflowWithDaily,
+                        "fixedOutflow" to snapshot.totalMonthlyOutflow,
+                        "dailySpend" to dp.monthTotal,
+                        "netSurplus" to netSurplus,
+                        "totalBurdenPercent" to totalBurdenWithDaily.roundToLong()
+                    ),
+                    dateFact = refYm.format(YM_FMT),
+                    summaryForPrompt = "[TRIGGER:TOTAL_CASHFLOW_DEFICIT | alias=${topDailyAlias ?: "NONE"}] " +
+                        "Total monthly outflow including daily spend reached NT$${fmt.format(snapshot.totalMonthlyOutflowWithDaily)} " +
+                        "(${String.format(Locale.US, "%.1f", totalBurdenWithDaily)}% of effective monthly income; $deficitLabel; " +
+                        "fixed=NT$${fmt.format(snapshot.totalMonthlyOutflow)}, daily=NT$${fmt.format(dp.monthTotal)})."
+                )
+            }
+        }
+
         return DebtAnalysisBundle(
             triggers = triggers.sortedByDescending { it.severity },
             aliases = aliases,
@@ -309,6 +468,13 @@ object DebtInsightTriggerEngine {
                 .append(ip.currentMonthBonusTotal).append(':')
                 .append(ip.includeBonusInBurdenRatio).append(':')
                 .append(ip.records.size).append(';')
+            // 納入日常小帳與信用卡日常刷卡彙整，確保記帳或修改日常預算後立即失效舊快取
+            val dp = snapshot.dailyExpensePortfolio
+            append("dexp:").append(dp.monthTotal).append(':')
+                .append(dp.monthExpenseCount).append(':')
+                .append(dp.monthlyBudget ?: -1L).append(':')
+                .append(dp.activeRecurringCount).append(':')
+                .append(dp.creditCardBankTotals.values.sum()).append(';')
         }
         return runCatching {
             val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
@@ -444,6 +610,33 @@ object DebtInsightTriggerEngine {
         val firstInstallment = snapshot.activeInstallments.maxByOrNull { it.currentPeriodAmount }
 
         val headline = when (top?.type) {
+            DebtTriggerType.DAILY_BUDGET_EXCEEDED -> if (isEn) {
+                "Daily Budget Exceeded by NT$${fmt.format(top.numericFacts["overBudgetAmount"] ?: 0L)}"
+            } else {
+                "本月日常預算已超支 NT$${fmt.format(top.numericFacts["overBudgetAmount"] ?: 0L)}"
+            }
+            DebtTriggerType.TOTAL_CASHFLOW_DEFICIT -> {
+                val surplus = top.numericFacts["netSurplus"] ?: 0L
+                if (surplus < 0L) {
+                    if (isEn) "Total Spend Exceeds Monthly Income" else "含日常全支出已超過本月收入"
+                } else {
+                    if (isEn) {
+                        "Total Outflow at ${top.numericFacts["totalBurdenPercent"] ?: 85}% of Income"
+                    } else {
+                        "含日常全支出已達月收入 ${top.numericFacts["totalBurdenPercent"] ?: 85}%"
+                    }
+                }
+            }
+            DebtTriggerType.DAILY_BUDGET_WARNING -> if (isEn) {
+                "Daily Budget at ${top.numericFacts["usagePercent"] ?: 80}%"
+            } else {
+                "日常預算已用 ${top.numericFacts["usagePercent"] ?: 80}%，放慢步調"
+            }
+            DebtTriggerType.DAILY_SPEND_SURGE -> if (isEn) {
+                "Daily Spend Up ${top.numericFacts["deltaPercent"] ?: 25}% vs Last Mo"
+            } else {
+                "本月日常花費較上月增加 ${top.numericFacts["deltaPercent"] ?: 25}%"
+            }
             DebtTriggerType.INSTALLMENT_GRADUATING_SOON -> if (isEn) {
                 "Cashflow Relief Coming in ${top.dateFact ?: "Soon"}"
             } else {
@@ -457,7 +650,7 @@ object DebtInsightTriggerEngine {
             DebtTriggerType.INSTALLMENT_OVERLAP_PEAK -> if (isEn) {
                 "Monthly Burden at ${top.numericFacts["burdenPercent"] ?: 50}%"
             } else {
-                "本月負擔比達 ${top.numericFacts["burdenPercent"] ?: 50}%，留意節奏"
+                "本月固定負擔比達 ${top.numericFacts["burdenPercent"] ?: 50}%，留意節奏"
             }
             DebtTriggerType.MORTGAGE_PRINCIPAL_MILESTONE -> if (isEn) {
                 "Castle Progress Reached ${top.numericFacts["ownedPercent"] ?: 0}%!"
@@ -471,29 +664,75 @@ object DebtInsightTriggerEngine {
             }
         }
 
+        val dp = snapshot.dailyExpensePortfolio
+        val netSurplus = snapshot.estimatedMonthlyNetSurplus
         val body = if (isEn) {
             buildString {
-                append("Combined monthly outflow is NT$${fmt.format(snapshot.totalMonthlyOutflow)} ")
-                append("(Installments NT$${fmt.format(snapshot.installmentMonthlyDue)}, Dream Nest NT$${fmt.format(snapshot.mortgagePortfolio.totalMonthlyPayment)}).")
-                if (bundle.nextCashflowReleaseAmount > 0L) {
+                append("Fixed monthly commitments are NT$${fmt.format(snapshot.totalMonthlyOutflow)} ")
+                append("(Installments NT$${fmt.format(snapshot.installmentMonthlyDue)}, Dream Nest NT$${fmt.format(snapshot.mortgagePortfolio.totalMonthlyPayment)})")
+                if (dp.monthTotal > 0L) {
+                    append(", plus NT$${fmt.format(dp.monthTotal)} in daily expenses (total NT$${fmt.format(snapshot.totalMonthlyOutflowWithDaily)}).")
+                } else {
+                    append(".")
+                }
+                if (dp.suggestedDailyAllowance != null && dp.remainingDaysInMonth > 0) {
+                    append("\n\nDaily budget has NT$${fmt.format(dp.remainingBudget)} left (~NT$${fmt.format(dp.suggestedDailyAllowance)}/day for ${dp.remainingDaysInMonth} days).")
+                } else if (netSurplus != null) {
+                    val surplusText = if (netSurplus >= 0L) {
+                        "Estimated net surplus is NT$${fmt.format(netSurplus)}."
+                    } else {
+                        "Combined spend is NT$${fmt.format(-netSurplus)} over effective monthly income."
+                    }
+                    append("\n\n$surplusText")
+                } else if (bundle.nextCashflowReleaseAmount > 0L) {
                     append("\n\nIn ${bundle.nextCashflowReleaseMonth}, finishing upcoming installments will free NT$${fmt.format(bundle.nextCashflowReleaseAmount)}/mo.")
                 } else {
-                    append("\n\nYou can still tap any chip below to highlight records or run instant offline What-If simulations.")
+                    append("\n\nYou can still tap any chip below to inspect records or run instant offline What-If simulations.")
                 }
             }
         } else {
             buildString {
-                append("目前每月合計支出為 NT$${fmt.format(snapshot.totalMonthlyOutflow)}")
-                append("（分期 NT$${fmt.format(snapshot.installmentMonthlyDue)}、築巢房貸 NT$${fmt.format(snapshot.mortgagePortfolio.totalMonthlyPayment)}）。")
-                if (bundle.nextCashflowReleaseAmount > 0L) {
+                append("目前每月固定承諾支出為 NT$${fmt.format(snapshot.totalMonthlyOutflow)}")
+                append("（分期 NT$${fmt.format(snapshot.installmentMonthlyDue)}、築巢房貸 NT$${fmt.format(snapshot.mortgagePortfolio.totalMonthlyPayment)}）")
+                if (dp.monthTotal > 0L) {
+                    append("，加上本月日常小帳 NT$${fmt.format(dp.monthTotal)}，全帳合計 NT$${fmt.format(snapshot.totalMonthlyOutflowWithDaily)}。")
+                } else {
+                    append("。")
+                }
+                if (dp.suggestedDailyAllowance != null && dp.remainingDaysInMonth > 0) {
+                    append("\n\n本月日常預算尚餘 NT$${fmt.format(dp.remainingBudget)}，剩餘 ${dp.remainingDaysInMonth} 天建議日均 NT$${fmt.format(dp.suggestedDailyAllowance)} 以內。")
+                } else if (netSurplus != null) {
+                    val surplusText = if (netSurplus >= 0L) {
+                        "預估本月全帳淨結餘約 NT$${fmt.format(netSurplus)}，點選下方晶片即可檢視細節或模擬試算！"
+                    } else {
+                        "含日常消費已超出本月有效收入 NT$${fmt.format(-netSurplus)}，建議先點選日常小帳檢視主要支出項目。"
+                    }
+                    append("\n\n$surplusText")
+                } else if (bundle.nextCashflowReleaseAmount > 0L) {
                     append("\n\n預計於 ${bundle.nextCashflowReleaseMonth} 畢業釋放 NT$${fmt.format(bundle.nextCashflowReleaseAmount)}／月現金流，點選下方晶片即可原地精算或跳轉檢視！")
                 } else {
-                    append("\n\n目前為本地即時精算模式，你仍可直接點擊下方互動晶片高亮帳本項目或拖拉 What-If 滑桿試算。")
+                    append("\n\n目前為本地即時精算模式，你仍可直接點擊下方互動晶片檢視帳本或拖拉 What-If 滑桿試算。")
                 }
             }
         }
 
+        val isDailyTopTrigger = top?.type == DebtTriggerType.DAILY_BUDGET_EXCEEDED ||
+            top?.type == DebtTriggerType.DAILY_BUDGET_WARNING ||
+            top?.type == DebtTriggerType.DAILY_SPEND_SURGE ||
+            top?.type == DebtTriggerType.TOTAL_CASHFLOW_DEFICIT
+
         val chips = buildList {
+            if (isDailyTopTrigger && (dp.hasExpensesInMonth || dp.hasBudget)) {
+                add(
+                    SpriteFollowUpChip(
+                        chipId = "local_open_daily_expenses",
+                        label = if (isEn) "Inspect Daily Spend" else "檢視日常小帳",
+                        actionType = FollowUpActionType.OPEN_DAILY_EXPENSES,
+                        targetRecordId = top.recordId,
+                        targetRecordType = TargetRecordType.DAILY_EXPENSE
+                    )
+                )
+            }
             if (firstInstallment != null) {
                 add(
                     SpriteFollowUpChip(
@@ -502,6 +741,16 @@ object DebtInsightTriggerEngine {
                         actionType = FollowUpActionType.PREVIEW_PAYOFF_CASHFLOW,
                         targetRecordId = firstInstallment.id,
                         targetRecordType = TargetRecordType.INSTALLMENT
+                    )
+                )
+            }
+            if (!isDailyTopTrigger && (dp.hasExpensesInMonth || dp.hasBudget)) {
+                add(
+                    SpriteFollowUpChip(
+                        chipId = "local_open_daily_expenses",
+                        label = if (isEn) "Inspect Daily Spend" else "檢視日常小帳",
+                        actionType = FollowUpActionType.OPEN_DAILY_EXPENSES,
+                        targetRecordType = TargetRecordType.DAILY_EXPENSE
                     )
                 )
             }
@@ -530,11 +779,15 @@ object DebtInsightTriggerEngine {
                 it.type == DebtTriggerType.DATA_GAP_INSTALLMENT_ZERO_APR
         }
         val gapPrompt = gapTrigger?.let { buildLocalGapPrompt(it, isEn) }
+        val needsGentleCare = (snapshot.monthlyBurdenRatioPercent ?: 0.0) >= 50.0 ||
+            (snapshot.totalBurdenRatioWithDailyPercent ?: 0.0) >= 85.0 ||
+            dp.budgetStatus == DailyBudgetStatus.EXCEEDED ||
+            (netSurplus != null && netSurplus < 0L)
 
         return StructuredSpriteInsight(
             headline = headline,
             body = body,
-            mood = if ((snapshot.monthlyBurdenRatioPercent ?: 0.0) >= 50.0) SpriteMood.GENTLE_CARE else SpriteMood.HAPPY,
+            mood = if (needsGentleCare) SpriteMood.GENTLE_CARE else SpriteMood.HAPPY,
             highlightRecordType = top?.recordType ?: TargetRecordType.NONE,
             highlightRecordId = top?.recordId,
             highlightRecordName = top?.recordDisplayName,

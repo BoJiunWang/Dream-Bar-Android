@@ -1,11 +1,15 @@
 package io.github.bojiunwang.dreambar
 
 import io.github.bojiunwang.dreambar.domain.engine.CoachLearningProfileEngine
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.DebtInsightTriggerEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionType
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DebtAnalysisBundle
 import io.github.bojiunwang.dreambar.domain.model.DebtTriggerType
 import io.github.bojiunwang.dreambar.domain.model.DreamSpriteAdvisor
@@ -48,6 +52,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * 檔案層級：Test / 圓夢小精靈 2.0 互動分析、確定性引擎、What-If 試算、學習歷程與人設快取單元測試
@@ -447,5 +452,162 @@ class InteractiveAiEnginesTest {
         assertEquals(2, vm.uiState.value.dailyGeneratedCount)
         assertEquals(expectedHeadlineBeforeReopen, vm.uiState.value.structuredInsight?.headline)
         assertNull(vm.uiState.value.structuredInsight?.microDecision)
+    }
+
+    @Test
+    fun `daily expense triggers, D1-D5 alias allowlist, cache fingerprint, offline fallback, and OPEN_DAILY_EXPENSES navigation work end-to-end`() = runTest {
+        val today = LocalDate.of(2026, 12, 18)
+        val baseSnap = buildRichSnapshot(today = today)
+        val baseFingerprint = DebtInsightTriggerEngine.computeLedgerFingerprint(baseSnap)
+
+        val exceededDailyPortfolio = DailyExpenseEngine.summarize(
+            allExpenses = listOf(
+                DailyExpense(
+                    id = "prev-exp-1",
+                    title = "上月外食",
+                    amount = 10_000L,
+                    category = DailyExpenseCategory.FOOD.name,
+                    paymentMethod = DailyPaymentMethod.CASH,
+                    expenseDate = "2026-11-10"
+                ),
+                DailyExpense(
+                    id = "curr-exp-big",
+                    title = "年末聚餐大餐",
+                    amount = 28_000L,
+                    category = DailyExpenseCategory.FOOD.name,
+                    paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                    bankName = "玉山銀行",
+                    expenseDate = "2026-12-10"
+                ),
+                DailyExpense(
+                    id = "curr-exp-2",
+                    title = "冬季外套",
+                    amount = 18_000L,
+                    category = DailyExpenseCategory.SHOPPING.name,
+                    paymentMethod = DailyPaymentMethod.MOBILE_PAY,
+                    expenseDate = "2026-12-12"
+                )
+            ),
+            templates = emptyList(),
+            selectedMonth = YearMonth.of(2026, 12),
+            monthlyBudget = 40_000L,
+            referenceDate = today
+        )
+        val exceededSnap = baseSnap.copy(dailyExpensePortfolio = exceededDailyPortfolio)
+        val exceededBundle = DebtInsightTriggerEngine.analyze(exceededSnap)
+
+        // 1. 帳本指紋必須因日常小帳／預算變動而更新
+        val exceededFingerprint = DebtInsightTriggerEngine.computeLedgerFingerprint(exceededSnap)
+        assertFalse(baseFingerprint == exceededFingerprint)
+
+        val budgetOnlyChangedPortfolio = DailyExpenseEngine.summarize(
+            allExpenses = exceededDailyPortfolio.dayGroups.flatMap { it.expenses },
+            templates = emptyList(),
+            selectedMonth = YearMonth.of(2026, 12),
+            monthlyBudget = 55_000L,
+            referenceDate = today
+        )
+        val warningSnap = baseSnap.copy(dailyExpensePortfolio = budgetOnlyChangedPortfolio)
+        val warningFingerprint = DebtInsightTriggerEngine.computeLedgerFingerprint(warningSnap)
+        assertFalse(exceededFingerprint == warningFingerprint)
+
+        // 2. 驗證 4 項日常小帳確定性觸發器：EXCEEDED / SURGE / TOTAL_CASHFLOW_DEFICIT 與 WARNING
+        assertTrue(exceededBundle.triggers.any { it.type == DebtTriggerType.DAILY_BUDGET_EXCEEDED })
+        assertTrue(exceededBundle.triggers.any { it.type == DebtTriggerType.DAILY_SPEND_SURGE })
+        assertTrue(exceededBundle.triggers.any { it.type == DebtTriggerType.TOTAL_CASHFLOW_DEFICIT })
+
+        val warningBundle = DebtInsightTriggerEngine.analyze(warningSnap)
+        // 46,000 / 55,000 = 83.6% -> WARNING
+        assertTrue(warningBundle.triggers.any { it.type == DebtTriggerType.DAILY_BUDGET_WARNING })
+
+        // 3. D1..D5 短別名白名單校驗：合法別名還原成真實 DailyExpense.id、整體 DAILY_EXPENSE 允許空 ID、捏造 ID 必須拒絕
+        val d1Entry = exceededBundle.aliases.firstOrNull { it.alias == "D1" }
+        assertNotNull(d1Entry)
+        assertEquals("curr-exp-big", d1Entry!!.realRecordId)
+        assertEquals(TargetRecordType.DAILY_EXPENSE, d1Entry.recordType)
+
+        val jsonWithD1 = """
+            {
+              "headline": "本月日常預算已超支！",
+              "body": "年末聚餐大餐佔比最高，建議先檢視日常小帳。",
+              "mood": "GENTLE_CARE",
+              "highlightRecordType": "DAILY_EXPENSE",
+              "highlightRecordId": "D1",
+              "followUpChips": [
+                {"chipId": "c_daily", "label": "檢視日常小帳", "actionType": "OPEN_DAILY_EXPENSES", "targetRecordType": "DAILY_EXPENSE"},
+                {"chipId": "c_fake", "label": "捏造明細", "actionType": "FOCUS_RECORD", "targetRecordId": "D99", "targetRecordType": "DAILY_EXPENSE"}
+              ]
+            }
+        """.trimIndent()
+        val parsedD1 = StructuredSpriteInsight.fromJsonString(jsonWithD1, exceededBundle)
+        assertNotNull(parsedD1)
+        assertEquals(TargetRecordType.DAILY_EXPENSE, parsedD1!!.highlightRecordType)
+        assertEquals("curr-exp-big", parsedD1.highlightRecordId)
+        assertEquals(FollowUpActionType.OPEN_DAILY_EXPENSES, parsedD1.followUpChips[0].actionType)
+        assertEquals(TargetRecordType.DAILY_EXPENSE, parsedD1.followUpChips[0].targetRecordType)
+        assertNull(parsedD1.followUpChips[1].targetRecordId)
+
+        val jsonOverallDaily = """
+            {
+              "headline": "日常小帳達 83% 提醒",
+              "body": "剩下天數放慢節奏就沒問題。",
+              "mood": "GENTLE_CARE",
+              "highlightRecordType": "DAILY_EXPENSE",
+              "highlightRecordId": "NONE",
+              "followUpChips": [
+                {"chipId": "c_daily_only", "label": "查看本月日常明細", "actionType": "OPEN_DAILY_EXPENSES"}
+              ]
+            }
+        """.trimIndent()
+        val parsedOverall = StructuredSpriteInsight.fromJsonString(jsonOverallDaily, warningBundle)
+        assertNotNull(parsedOverall)
+        assertEquals(TargetRecordType.DAILY_EXPENSE, parsedOverall!!.highlightRecordType)
+        assertNull(parsedOverall.highlightRecordId)
+        assertEquals(TargetRecordType.DAILY_EXPENSE, parsedOverall.followUpChips.first().targetRecordType)
+
+        // 4. 離線降級卡片必須帶出日常預算超支／現金流警戒與 OPEN_DAILY_EXPENSES 晶片
+        val offlineInsight = DebtInsightTriggerEngine.buildOfflineFallbackInsight(exceededSnap, exceededBundle)
+        assertTrue(offlineInsight.followUpChips.any { it.actionType == FollowUpActionType.OPEN_DAILY_EXPENSES })
+        assertTrue(offlineInsight.body.contains("日常") || offlineInsight.headline.contains("日常") || offlineInsight.headline.contains("現金流"))
+
+        // 5. ViewModel 點擊 OPEN_DAILY_EXPENSES 晶片時，須關閉小精靈泡泡並回呼 onFocusRecord(DAILY_EXPENSE, "")
+        val fakeAdvisor = object : DreamSpriteAdvisor {
+            override suspend fun generateStructuredInsight(
+                snapshot: SpriteLedgerSnapshot,
+                lens: SpriteInsightLens,
+                analysisBundle: DebtAnalysisBundle,
+                previousSpeech: String?,
+                whatIfScenario: WhatIfScenario?,
+                onStatusChunk: (String) -> Unit
+            ): StructuredSpriteInsight = parsedD1
+        }
+        val passVerifier = object : SpriteSecurityVerifier {
+            override fun isSessionVerified(): Boolean = true
+            override suspend fun verifyBeforeAi() = Unit
+        }
+        val vm = DreamSpriteViewModel(
+            advisor = fakeAdvisor,
+            poolStore = InMemorySpriteDailyPoolStore(),
+            securityVerifier = passVerifier,
+            learningStore = InMemoryCoachLearningStore(),
+            todayProvider = { "2026-12-18" }
+        )
+        vm.onSpriteTapped(exceededSnap)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isExpanded)
+
+        var navigatedType: TargetRecordType? = null
+        var navigatedId: String? = null
+        vm.onFollowUpChipClicked(
+            chip = parsedD1.followUpChips.first(),
+            snapshot = exceededSnap
+        ) { type, id ->
+            navigatedType = type
+            navigatedId = id
+        }
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isExpanded)
+        assertEquals(TargetRecordType.DAILY_EXPENSE, navigatedType)
+        assertEquals("", navigatedId)
     }
 }

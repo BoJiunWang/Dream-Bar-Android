@@ -1,15 +1,20 @@
 package io.github.bojiunwang.dreambar
 
 import io.github.bojiunwang.dreambar.domain.engine.BibleWisdomCatalog
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.engine.SpriteLedgerContextBuilder
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DailySpriteWhisper
 import io.github.bojiunwang.dreambar.domain.model.DreamSpriteAdvisor
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MAX_DAILY_SPRITE_WHISPERS
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
 import io.github.bojiunwang.dreambar.domain.model.SpriteMood
@@ -46,6 +51,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * 檔案層級：Test / 圓夢小精靈深度銀行帳單摘要、Server Prompt Template 輸入組裝與每日 10 句輪播池單元測試
@@ -814,5 +820,154 @@ class DreamSpriteContextBuilderTest {
         assertEquals(3, vm.uiState.value.maxDailyCount)
         assertTrue(vm.uiState.value.isDailyLimitReached)
     }
-}
 
+    @Test
+    fun `ledger digest includes all 5 daily expense analytics, per-bank daily card totals, PII redaction, and dual burden metrics`() {
+        val today = LocalDate.of(2026, 12, 16)
+        val expenses = listOf(
+            // 上月歷史消費（2026-11）：總計 NT$8,000，供 MoM 增減與前月均值比較
+            DailyExpense(
+                id = "d-prev-1",
+                title = "上月超市採買",
+                amount = 8_000L,
+                category = DailyExpenseCategory.GROCERIES.name,
+                paymentMethod = DailyPaymentMethod.CASH,
+                expenseDate = "2026-11-12"
+            ),
+            // 本月固定開銷（2026-12）
+            DailyExpense(
+                id = "d-curr-1",
+                title = "房租水電",
+                amount = 10_000L,
+                category = DailyExpenseCategory.HOUSING_BILLS.name,
+                paymentMethod = DailyPaymentMethod.BANK_TRANSFER,
+                expenseDate = "2026-12-01",
+                recurringTemplateId = "rec-1",
+                generatedCycle = "2026-12"
+            ),
+            // 本月單筆大額刷卡（玉山銀行，與現有分期同銀行，且備註含長數字需脫敏）
+            DailyExpense(
+                id = "d-curr-2",
+                title = "百貨冬季採購",
+                amount = 4_500L,
+                category = DailyExpenseCategory.SHOPPING.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山銀行",
+                expenseDate = "2026-12-05",
+                notes = "刷卡卡號 4111222233334444 週年慶"
+            ),
+            // 本月單筆刷卡（僅有日常刷卡、無分期的銀行：台新銀行）
+            DailyExpense(
+                id = "d-curr-3",
+                title = "高鐵出差車票",
+                amount = 2_980L,
+                category = DailyExpenseCategory.TRANSPORT.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "台新銀行",
+                expenseDate = "2026-12-08"
+            ),
+            // 本月高頻重複品項（拿鐵因子：拿鐵咖啡出現 3 次）
+            DailyExpense(
+                id = "d-curr-4",
+                title = "拿鐵咖啡",
+                amount = 150L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.MOBILE_PAY,
+                expenseDate = "2026-12-02"
+            ),
+            DailyExpense(
+                id = "d-curr-5",
+                title = "拿鐵咖啡",
+                amount = 150L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.MOBILE_PAY,
+                expenseDate = "2026-12-06"
+            ),
+            DailyExpense(
+                id = "d-curr-6",
+                title = "拿鐵咖啡",
+                amount = 160L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山銀行",
+                expenseDate = "2026-12-10"
+            )
+        )
+        val templates = listOf(
+            RecurringExpenseTemplate(
+                id = "rec-1",
+                title = "房租水電",
+                amount = 10_000L,
+                category = DailyExpenseCategory.HOUSING_BILLS.name,
+                paymentMethod = DailyPaymentMethod.BANK_TRANSFER,
+                dayOfMonth = 1,
+                startDate = "2026-01-01",
+                active = true
+            )
+        )
+        val dailyPortfolio = DailyExpenseEngine.summarize(
+            allExpenses = expenses,
+            templates = templates,
+            selectedMonth = YearMonth.of(2026, 12),
+            monthlyBudget = 20_000L,
+            referenceDate = today
+        )
+        val snapshot = sampleSnapshot(
+            monthlyBudget = 80_000L,
+            todayDate = today
+        ).copy(dailyExpensePortfolio = dailyPortfolio)
+
+        // 驗證 Snapshot 雙指標計算正確：
+        // 固定月支出 = 12,000 + 28,000 = 40,000 (50.0%)
+        // 本月日常 = 10,000 + 4,500 + 2,980 + 150 + 150 + 160 = 17,940
+        // 含日常總支出 = 57,940 (72.425%)，淨結餘 = 22,060 (儲蓄率 27.575%)
+        assertEquals(40_000L, snapshot.totalMonthlyOutflow)
+        assertEquals(57_940L, snapshot.totalMonthlyOutflowWithDaily)
+        assertEquals(22_060L, snapshot.estimatedMonthlyNetSurplus)
+        assertEquals(50.0, snapshot.monthlyBurdenRatioPercent!!, 0.05)
+        assertEquals(72.425, snapshot.totalBurdenRatioWithDailyPercent!!, 0.05)
+        assertEquals(27.575, snapshot.estimatedSavingsRatePercent!!, 0.05)
+
+        val digest = SpriteLedgerContextBuilder.buildLedgerDigest(snapshot)
+
+        // 1. 預算與剩餘日均零用金 + 固定開銷佔比
+        assertTrue(digest.contains("budget=NT$20,000 (used=90%, status=WARNING"))
+        assertTrue(digest.contains("suggestedDailyAllowance=NT$"))
+        assertTrue(digest.contains("estFixedDaily=NT$10,000/mo"))
+        assertTrue(digest.contains("discretionarySpend=NT$7,940"))
+
+        // 2. 月對月趨勢與前月均值
+        assertTrue(digest.contains("Daily Spend Trend (MoM)"))
+        assertTrue(digest.contains("lastMonth(2026-11)=NT$8,000"))
+        assertTrue(digest.contains("thisMonth(2026-12)=NT$17,940"))
+        assertTrue(digest.contains("prior1MoAvg=NT$8,000"))
+
+        // 3. 付款方式分佈與各銀行日常刷卡歸戶 + Per-Bank 帳單合併預估
+        assertTrue(digest.contains("Daily Payment Mix:"))
+        assertTrue(digest.contains("CreditCardByBank=["))
+        assertTrue(digest.contains("玉山銀行=NT$4,660 (2 items)"))
+        assertTrue(digest.contains("台新銀行=NT$2,980 (1 items)"))
+        // 玉山銀行分期月繳 5,000 + 日常刷卡 4,660 = 9,660
+        assertTrue(digest.contains("dailyCardSpend=NT$4,660"))
+        assertTrue(digest.contains("estCardMonthlyBill=NT$9,660"))
+        // 僅有日常刷卡無分期的台新銀行也要出現在逐銀行帳單彙整中
+        assertTrue(digest.contains("台新銀行:"))
+
+        // 4. 前 5 大單筆消費（D1..D5）與長數字 PII 脫敏
+        assertTrue(digest.contains("Top Single Daily Expenses This Month (aliases D1..D5)"))
+        assertTrue(digest.contains("[D1] 房租水電"))
+        assertTrue(digest.contains("[D2] 百貨冬季採購"))
+        assertFalse("Long card digits must be redacted", digest.contains("4111222233334444"))
+        assertTrue(digest.contains("[REDACTED]"))
+
+        // 5. 高頻重複消費熱點（拿鐵因子）
+        assertTrue(digest.contains("Frequent / Repeated Daily Spend Hotspots (Latte Factor)"))
+        assertTrue(digest.contains("拿鐵咖啡 (3x, total=NT$460"))
+
+        // 6. 雙指標月負擔比與全帳淨結餘／儲蓄率
+        assertTrue(digest.contains("Fixed Burden Ratio: 50.0%"))
+        assertTrue(digest.contains("Total Monthly Outflow Including Daily Expenses: NT$57,940"))
+        assertTrue(digest.contains("Total Burden Ratio (with Daily): 72.4%"))
+        assertTrue(digest.contains("Est. Monthly Net Surplus: NT$22,060 (Savings Rate: 27.6%)"))
+    }
+}

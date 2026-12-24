@@ -1,6 +1,8 @@
 package io.github.bojiunwang.dreambar.domain.engine
 
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DailySpriteWhisper
 import io.github.bojiunwang.dreambar.domain.model.DebtAnalysisBundle
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
@@ -356,31 +358,149 @@ object SpriteLedgerContextBuilder {
             }
         }
 
-        // 5.5 一般日常記帳本月摘要（現金／行動支付／轉帳／一次付清信用卡）
+        // 5.5 一般日常記帳本月深度摘要（預算與日均零用金、月對月趨勢、固定開銷佔比、付款與銀行歸戶、前 5 大筆與高頻熱點）
         val dp = snapshot.dailyExpensePortfolio
-        if (dp.monthExpenseCount > 0 || dp.hasBudget) {
+        if (dp.monthExpenseCount > 0 || dp.hasBudget || dp.activeRecurringCount > 0) {
             val budgetPart = if (dp.hasBudget) {
                 val pct = (dp.budgetUsageRatio * 100f).roundToInt()
-                "budget=NT$${fmt.format(dp.monthlyBudget!!)} (used=${pct}%, status=${dp.budgetStatus.name})"
+                val detail = when {
+                    dp.overBudgetAmount > 0L -> "overBy=NT$${fmt.format(dp.overBudgetAmount)}"
+                    dp.suggestedDailyAllowance != null && dp.remainingDaysInMonth > 0 ->
+                        "remaining=NT$${fmt.format(dp.remainingBudget)}, remainingDays=${dp.remainingDaysInMonth}, suggestedDailyAllowance=NT$${fmt.format(dp.suggestedDailyAllowance)}/day"
+                    else -> "remaining=NT$${fmt.format(dp.remainingBudget)}"
+                }
+                "budget=NT$${fmt.format(dp.monthlyBudget!!)} (used=${pct}%, status=${dp.budgetStatus.name}, $detail)"
             } else {
                 "budget=unset"
             }
-            val topDailyCats = dp.categoryBreakdown.take(3).joinToString(", ") { row ->
-                val label = io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory.displayLabel(
-                    row.category,
-                    isEnglish = isEn
-                )
-                "$label=NT$${fmt.format(row.totalAmount)}(${(row.ratio * 100f).roundToInt()}%)"
+
+            val recurringPart = if (dp.activeRecurringCount > 0) {
+                val recurringSharePct = if (dp.monthTotal > 0L) {
+                    (dp.recurringMonthlyEstimate.toDouble() / dp.monthTotal.toDouble() * 100.0)
+                        .roundToInt()
+                        .coerceIn(0, 100)
+                } else {
+                    0
+                }
+                val discretionaryEst = (dp.monthTotal - dp.recurringMonthlyEstimate).coerceAtLeast(0L)
+                "activeRecurringTemplates=${dp.activeRecurringCount} (estFixedDaily=NT$${fmt.format(dp.recurringMonthlyEstimate)}/mo, " +
+                    "fixedShare=${recurringSharePct}%, discretionarySpend=NT$${fmt.format(discretionaryEst)})"
+            } else {
+                "activeRecurringTemplates=0"
             }
+
             sb.appendLine(
                 "Daily Living Expenses (Non-installment daily spend — do NOT classify as installment debt): " +
                     "currentMonthTotal=NT$${fmt.format(dp.monthTotal)} (${dp.monthExpenseCount} items, nonCreditCard=NT$${fmt.format(dp.nonCreditCardTotal)}), " +
-                    "$budgetPart, activeRecurringTemplates=${dp.activeRecurringCount}" +
-                    (if (topDailyCats.isNotEmpty()) ", topCategories=[$topDailyCats]" else "")
+                    "$budgetPart, $recurringPart"
             )
+
+            // 月對月趨勢與前幾個月均值比較（純本地確定性精算，零幻覺）
+            if (dp.monthlyTrend.size >= 2) {
+                val prevPoint = dp.monthlyTrend[dp.monthlyTrend.size - 2]
+                val currPoint = dp.monthlyTrend.last()
+                val prevTotal = prevPoint.totalAmount
+                val currTotal = currPoint.totalAmount
+                val priorNonZero = dp.monthlyTrend.dropLast(1).filter { it.totalAmount > 0L }
+                val avgPart = if (priorNonZero.isNotEmpty()) {
+                    val avgVal = priorNonZero.sumOf { it.totalAmount } / priorNonZero.size
+                    ", prior${priorNonZero.size}MoAvg=NT$${fmt.format(avgVal)}"
+                } else {
+                    ""
+                }
+                val momPart = if (prevTotal > 0L) {
+                    val diff = currTotal - prevTotal
+                    val pct = (diff.toDouble() / prevTotal.toDouble()) * 100.0
+                    val sign = if (diff >= 0L) "+" else "-"
+                    val absDiff = kotlin.math.abs(diff)
+                    "lastMonth(${prevPoint.yearMonthKey})=NT$${fmt.format(prevTotal)} -> " +
+                        "thisMonth(${currPoint.yearMonthKey})=NT$${fmt.format(currTotal)} " +
+                        "(${sign}NT$${fmt.format(absDiff)}, ${sign}${String.format(Locale.US, "%.1f", kotlin.math.abs(pct))}%)$avgPart"
+                } else {
+                    "lastMonth(${prevPoint.yearMonthKey})=NT$0 -> thisMonth(${currPoint.yearMonthKey})=NT$${fmt.format(currTotal)}$avgPart"
+                }
+                sb.appendLine("- Daily Spend Trend (MoM): $momPart")
+            }
+
+            if (dp.categoryBreakdown.isNotEmpty()) {
+                val topDailyCats = dp.categoryBreakdown.take(5).joinToString(", ") { row ->
+                    val label = DailyExpenseCategory.displayLabel(row.category, isEnglish = isEn)
+                    "$label=NT$${fmt.format(row.totalAmount)}(${(row.ratio * 100f).roundToInt()}%, ${row.count} items)"
+                }
+                sb.appendLine("- Daily Category Breakdown: $topDailyCats")
+            }
+
+            // 付款方式分佈與各銀行一次付清信用卡歸戶
+            val nonZeroMethods = dp.paymentMethodTotals
+                .filterValues { it > 0L }
+                .entries
+                .sortedByDescending { it.value }
+            if (nonZeroMethods.isNotEmpty()) {
+                val methodText = nonZeroMethods.joinToString(", ") { (method, total) ->
+                    "${method.name}=NT$${fmt.format(total)}"
+                }
+                val bankCardPart = if (dp.creditCardBankTotals.isNotEmpty()) {
+                    val banksText = dp.creditCardBankTotals.entries
+                        .sortedByDescending { it.value }
+                        .take(6)
+                        .joinToString(", ") { (bank, total) ->
+                            val cnt = dp.creditCardBankCounts[bank] ?: 0
+                            "$bank=NT$${fmt.format(total)} (${cnt} items)"
+                        }
+                    " | CreditCardByBank=[$banksText]"
+                } else {
+                    ""
+                }
+                sb.appendLine("- Daily Payment Mix: $methodText$bankCardPart")
+            }
+
+            val allMonthDailyExpenses = dp.dayGroups.flatMap { it.expenses }
+            if (allMonthDailyExpenses.isNotEmpty()) {
+                // 前 5 大單筆日常消費（對應白名單別名 D1..D5，長數字一律脫敏）
+                val top5 = allMonthDailyExpenses
+                    .sortedByDescending { it.amount }
+                    .take(5)
+                sb.appendLine("- Top Single Daily Expenses This Month (aliases D1..D${top5.size}):")
+                top5.forEachIndexed { idx, exp ->
+                    val alias = "D${idx + 1}"
+                    val safeTitle = DebtInsightTriggerEngine.sanitizeNoteForCloud(exp.title)
+                        .ifEmpty { DailyExpenseCategory.displayLabel(exp.category, isEnglish = isEn) }
+                    val cat = DailyExpenseCategory.displayLabel(exp.category, isEnglish = isEn)
+                    val payTag = if (exp.paymentMethod == DailyPaymentMethod.CREDIT_CARD && exp.bankName.isNotBlank()) {
+                        "CREDIT_CARD(${exp.bankName.trim()})"
+                    } else {
+                        exp.paymentMethod.name
+                    }
+                    val sanitizedNote = DebtInsightTriggerEngine.sanitizeNoteForCloud(exp.notes)
+                    val notePart = sanitizedNote.takeIf { it.isNotEmpty() }?.let { " | note=$it" }.orEmpty()
+                    sb.appendLine(
+                        "  * [$alias] $safeTitle | cat=$cat | NT$${fmt.format(exp.amount)} | date=${exp.expenseDate.take(10)} | pay=$payTag$notePart"
+                    )
+                }
+
+                // 高頻重複消費熱點（拿鐵因子：本月出現 >= 2 次的前 3 名品項）
+                val highFreqHotspots = allMonthDailyExpenses
+                    .groupBy { it.title.trim().lowercase(Locale.ROOT) }
+                    .filter { (key, list) -> key.isNotEmpty() && list.size >= 2 }
+                    .map { (_, list) ->
+                        val rawName = list.first().title
+                        val safeName = DebtInsightTriggerEngine.sanitizeNoteForCloud(rawName).ifEmpty { rawName.take(24) }
+                        val sum = list.sumOf { it.amount }
+                        val avg = sum / list.size
+                        Triple(safeName, list.size, sum to avg)
+                    }
+                    .sortedWith(compareByDescending<Triple<String, Int, Pair<Long, Long>>> { it.third.first }.thenByDescending { it.second })
+                    .take(3)
+                if (highFreqHotspots.isNotEmpty()) {
+                    val hotspotText = highFreqHotspots.joinToString("; ") { (name, count, totals) ->
+                        "$name (${count}x, total=NT$${fmt.format(totals.first)}, avg=NT$${fmt.format(totals.second)})"
+                    }
+                    sb.appendLine("- Frequent / Repeated Daily Spend Hotspots (Latte Factor): $hotspotText")
+                }
+            }
         }
 
-        // 6. 月收入（含多元固定收入、本月／年度不定期獎金）與負擔比
+        // 6. 月收入（含多元固定收入、本月／年度不定期獎金）、雙指標負擔比與全帳淨結餘／儲蓄率
         val ip = snapshot.incomePortfolio
         val income = snapshot.effectiveMonthlyIncomeForBurden
         val charityMonthlyEq = cp.monthlyEquivalentRecurringTotal
@@ -413,7 +533,10 @@ object SpriteLedgerContextBuilder {
             )
         }
         if (income != null && income > 0L) {
-            val ratio = snapshot.monthlyBurdenRatioPercent ?: 0.0
+            val fixedRatio = snapshot.monthlyBurdenRatioPercent ?: 0.0
+            val totalRatioWithDaily = snapshot.totalBurdenRatioWithDailyPercent ?: fixedRatio
+            val netSurplus = snapshot.estimatedMonthlyNetSurplus ?: (income - snapshot.totalMonthlyOutflowWithDaily)
+            val savingsRate = snapshot.estimatedSavingsRatePercent ?: 0.0
             val instShare = if (snapshot.totalMonthlyOutflow > 0L) {
                 (snapshot.installmentMonthlyDue.toDouble() / snapshot.totalMonthlyOutflow.toDouble() * 100.0).roundToInt()
             } else {
@@ -430,17 +553,33 @@ object SpriteLedgerContextBuilder {
             } else {
                 "Installments=${instShare}%, DreamNest=${100 - instShare}%"
             }
+            val surplusFormatted = if (netSurplus >= 0L) {
+                "NT$${fmt.format(netSurplus)}"
+            } else {
+                "-NT$${fmt.format(-netSurplus)} (DEFICIT)"
+            }
             sb.appendLine(
                 "Effective Monthly Income/Budget: NT$${fmt.format(income)} | " +
-                    "Combined Monthly Outflow (Installments + Dream Nest${if (charityMonthlyEq > 0L) " + Charity Recurring" else ""}): NT$${fmt.format(snapshot.totalMonthlyOutflow)} " +
+                    "Fixed Monthly Outflow (Installments + Dream Nest${if (charityMonthlyEq > 0L) " + Charity Recurring" else ""}): NT$${fmt.format(snapshot.totalMonthlyOutflow)} " +
                     "($shareDetail) | " +
-                    "Burden Ratio: ${String.format(Locale.US, "%.1f", ratio)}%"
+                    "Fixed Burden Ratio: ${String.format(Locale.US, "%.1f", fixedRatio)}%"
+            )
+            sb.appendLine(
+                "Total Monthly Outflow Including Daily Expenses: NT$${fmt.format(snapshot.totalMonthlyOutflowWithDaily)} " +
+                    "(Fixed=NT$${fmt.format(snapshot.totalMonthlyOutflow)} + Daily=NT$${fmt.format(dp.monthTotal)}) | " +
+                    "Total Burden Ratio (with Daily): ${String.format(Locale.US, "%.1f", totalRatioWithDaily)}% | " +
+                    "Est. Monthly Net Surplus: $surplusFormatted (Savings Rate: ${String.format(Locale.US, "%.1f", savingsRate)}%)"
             )
         } else {
             sb.appendLine(
                 "Monthly Income/Budget: Not provided by user yet | " +
-                    "Combined Monthly Outflow: NT$${fmt.format(snapshot.totalMonthlyOutflow)} " +
-                    "(Installments=NT$${fmt.format(snapshot.installmentMonthlyDue)}, DreamNest=NT$${fmt.format(mp.totalMonthlyPayment)}$charityPart)"
+                    "Fixed Monthly Outflow: NT$${fmt.format(snapshot.totalMonthlyOutflow)} " +
+                    "(Installments=NT$${fmt.format(snapshot.installmentMonthlyDue)}, DreamNest=NT$${fmt.format(mp.totalMonthlyPayment)}$charityPart)" +
+                    if (dp.monthTotal > 0L) {
+                        " | Total Outflow Including Daily Expenses: NT$${fmt.format(snapshot.totalMonthlyOutflowWithDaily)} (Daily=NT$${fmt.format(dp.monthTotal)})"
+                    } else {
+                        ""
+                    }
             )
         }
 
@@ -531,7 +670,7 @@ object SpriteLedgerContextBuilder {
     }
 
     /**
-     * 依銀行彙整：尚欠分期總金額、筆數、本月分期金額、結帳日／繳款日與築巢房貸餘額。
+     * 依銀行彙整：尚欠分期總金額、筆數、本月分期金額、日常信用卡一次付清刷卡歸戶、結帳日／繳款日與築巢房貸餘額。
      */
     private fun buildPerBankBreakdown(
         snapshot: SpriteLedgerSnapshot,
@@ -542,8 +681,16 @@ object SpriteLedgerContextBuilder {
         val mortgageByKey = snapshot.mortgagePortfolio.loanSummaries
             .filter { !it.isPaidOff }
             .groupBy { it.loan.bankName.trim().lowercase() }
+        val dailyCardByKey = snapshot.dailyExpensePortfolio.creditCardBankTotals.entries
+            .associate { (bankName, amount) ->
+                bankName.trim().lowercase() to Triple(
+                    bankName.trim(),
+                    amount,
+                    snapshot.dailyExpensePortfolio.creditCardBankCounts[bankName] ?: 0
+                )
+            }
 
-        val allKeys = (settingByKey.keys + activeByKey.keys + mortgageByKey.keys)
+        val allKeys = (settingByKey.keys + activeByKey.keys + mortgageByKey.keys + dailyCardByKey.keys)
             .filter { it.isNotEmpty() }
             .distinct()
 
@@ -551,17 +698,23 @@ object SpriteLedgerContextBuilder {
             val setting = settingByKey[key]
             val instItems = activeByKey[key].orEmpty()
             val mortgages = mortgageByKey[key].orEmpty()
-            if (setting == null && instItems.isEmpty() && mortgages.isEmpty()) return@mapNotNull null
+            val dailyCard = dailyCardByKey[key]
+            if (setting == null && instItems.isEmpty() && mortgages.isEmpty() && dailyCard == null) {
+                return@mapNotNull null
+            }
 
             val displayName = setting?.bankName?.trim()
                 ?: instItems.firstOrNull()?.bankName?.trim()
                 ?: mortgages.firstOrNull()?.loan?.bankName?.trim()
+                ?: dailyCard?.first
                 ?: return@mapNotNull null
 
             val instRemaining = instItems.sumOf { it.remainingAmount }
             val instMonthly = instItems.sumOf { it.currentPeriodAmount }
             val mortgageRemaining = mortgages.sumOf { it.remainingPrincipal }
             val mortgageMonthly = mortgages.sumOf { it.effectiveCurrentMonthPayment }
+            val dailyCardSpend = dailyCard?.second ?: 0L
+            val dailyCardCount = dailyCard?.third ?: 0
 
             val parts = mutableListOf<String>()
             if (setting != null) {
@@ -572,10 +725,14 @@ object SpriteLedgerContextBuilder {
             } else {
                 parts += "owedInstallments=NT$0"
             }
+            if (dailyCardSpend > 0L) {
+                val estCardBill = instMonthly + dailyCardSpend
+                parts += "dailyCardSpend=NT$${fmt.format(dailyCardSpend)} ($dailyCardCount items), estCardMonthlyBill=NT$${fmt.format(estCardBill)}"
+            }
             if (mortgages.isNotEmpty()) {
                 parts += "mortgageRemaining=NT$${fmt.format(mortgageRemaining)} (monthly=NT$${fmt.format(mortgageMonthly)})"
             }
-            val sortScore = instRemaining + instMonthly * 10L + mortgageMonthly
+            val sortScore = instRemaining + instMonthly * 10L + dailyCardSpend * 10L + mortgageMonthly
             sortScore to "$displayName: ${parts.joinToString(" | ")}"
         }
             .sortedByDescending { it.first }

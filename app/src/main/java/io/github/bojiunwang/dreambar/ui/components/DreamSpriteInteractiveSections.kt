@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Calculate
@@ -41,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -167,7 +169,7 @@ fun CoachPersonaSwitcherRow(
 }
 
 /**
- * 2. AI 建議聚焦之分期／房貸聯動跳轉卡（點擊即收合泡泡、切換分頁並自動捲動高亮卡片）。
+ * 2. AI 建議聚焦之分期／房貸／日常小帳聯動跳轉卡（點擊即收合泡泡、切換分頁並自動捲動高亮卡片）。
  */
 @Composable
 fun HighlightedRecordLinkCard(
@@ -177,16 +179,21 @@ fun HighlightedRecordLinkCard(
     onFocusClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (recordType != TargetRecordType.INSTALLMENT && recordType != TargetRecordType.MORTGAGE) return
-    val icon = if (recordType == TargetRecordType.MORTGAGE) {
-        Icons.Default.HomeWork
-    } else {
-        Icons.Default.CreditCard
+    if (recordType != TargetRecordType.INSTALLMENT &&
+        recordType != TargetRecordType.MORTGAGE &&
+        recordType != TargetRecordType.DAILY_EXPENSE
+    ) {
+        return
     }
-    val typeLabel = if (recordType == TargetRecordType.MORTGAGE) {
-        stringResource(R.string.sprite_highlight_mortgage_tag)
-    } else {
-        stringResource(R.string.sprite_highlight_installment_tag)
+    val icon = when (recordType) {
+        TargetRecordType.MORTGAGE -> Icons.Default.HomeWork
+        TargetRecordType.DAILY_EXPENSE -> Icons.AutoMirrored.Filled.ReceiptLong
+        else -> Icons.Default.CreditCard
+    }
+    val typeLabel = when (recordType) {
+        TargetRecordType.MORTGAGE -> stringResource(R.string.sprite_highlight_mortgage_tag)
+        TargetRecordType.DAILY_EXPENSE -> stringResource(R.string.sprite_highlight_daily_expense_tag)
+        else -> stringResource(R.string.sprite_highlight_installment_tag)
     }
 
     // 使用實心 primaryContainer 搭配 onPrimaryContainer，避免深色動態配色（Dynamic Color）加透明度後拉低文字對比度
@@ -264,6 +271,7 @@ fun FollowUpChipsSection(
         chips.forEachIndexed { idx, chip ->
             val leadingIcon = when (chip.actionType) {
                 FollowUpActionType.FOCUS_RECORD -> Icons.AutoMirrored.Filled.ArrowForward
+                FollowUpActionType.OPEN_DAILY_EXPENSES -> Icons.AutoMirrored.Filled.ReceiptLong
                 FollowUpActionType.PREVIEW_PAYOFF_CASHFLOW -> Icons.Default.Savings
                 FollowUpActionType.OPEN_WHAT_IF_PREPAY -> Icons.Default.Bolt
                 FollowUpActionType.OPEN_WHAT_IF_NEW_ITEM -> Icons.Default.Calculate
@@ -280,6 +288,7 @@ fun FollowUpChipsSection(
                     if (enabled) onChipClick(chip)
                 },
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .heightIn(min = 38.dp)
                     .testTag("sprite_followup_chip_$idx")
             )

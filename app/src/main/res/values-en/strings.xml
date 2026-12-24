@@ -498,6 +498,7 @@
     <string name="sprite_style_sharp_realist">Tough Love</string>
     <string name="sprite_highlight_mortgage_tag">Dream Nest Focus</string>
     <string name="sprite_highlight_installment_tag">Dream Plan Focus</string>
+    <string name="sprite_highlight_daily_expense_tag">Daily Expenses Focus</string>
     <string name="sprite_highlight_jump_cta">View</string>
     <string name="sprite_micro_decision_title">Quick Financial Micro-Decision</string>
     <string name="sprite_decision_learned_hint">Sprite saved your preference to personalize future guidance ✨</string>

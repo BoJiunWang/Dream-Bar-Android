@@ -700,6 +700,10 @@ private fun MainAppScaffold(
                 currentDestination = AppDestination.MORTGAGE
                 highlightedMortgageId = recordId
             }
+            TargetRecordType.DAILY_EXPENSE -> {
+                ledgerViewModel.focusDailyExpensesFromAi()
+                currentDestination = AppDestination.LEDGER
+            }
             else -> Unit
         }
     }

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-24
+
+### Added
+- 升級圓夢小精靈 2.0（`SpriteLedgerSnapshot`、`InteractiveAiModels`、`DebtInsightTriggerEngine`、`SpriteLedgerContextBuilder`、`DreamSpriteViewModel`、`DreamSpriteInteractiveSections`、`DreamSpriteOverlay`、`LedgerViewModel`、`MainActivity`）全面納管「日常小帳」深度分析與全帳現金流指標：
+  - 補齊 5 大日常小帳 AI 分析維度：月預算超支／80% 預警與剩餘日均零用金、月對月增減趨勢與前月均值及固定開銷佔比、本月前 5 大單筆消費（`D1`–`D5` 短別名白名單與長數字 PII 脫敏）與高頻重複拿鐵因子熱點、各銀行一次付清信用卡日常刷卡歸戶（同步併入逐銀行帳單預估總額 `estCardMonthlyBill`），以及全帳現金流淨結餘與儲蓄率。
+  - 導入雙指標月負擔比（保留「固定負擔比」並新增「含日常總支出負擔比」），同步於 `DebtInsightTriggerEngine` 新增 4 項確定性觸發器（`DAILY_BUDGET_EXCEEDED`、`DAILY_BUDGET_WARNING`、`DAILY_SPEND_SURGE`、`TOTAL_CASHFLOW_DEFICIT`）並將日常小帳與預算納入帳本指紋（`computeLedgerFingerprint`）精準驅動快取更新。
+  - 新增 `TargetRecordType.DAILY_EXPENSE` 與 `FollowUpActionType.OPEN_DAILY_EXPENSES` 互動晶片／焦點導航卡（含三語系 `sprite_highlight_daily_expense_tag`），點擊即可關閉小精靈泡泡並直達「帳本 → 日常小帳」當月視圖。
+  - 同步更新 Firebase AI Logic 雲端模板（`firebase-prompt-templates/dream-sprite-structured-v1.prompt` 與 `dream-sprite-structured-fallback-v1.prompt`）擴充 4 大分析視角的日常小帳與雙指標現金流規則，並補齊對應單元測試。
+
 ### Fixed
 - 修正「雲端 AI 模板設定」主／備援模板摘要（`ai_model_config_active_summary`）因括號接在主模板後方導致備援文案斷行截斷的問題，中英文改為四行獨立呈現（`小精靈`／`備援`／`帳單解析`／`備援`）並包入 `ExpressiveSurfacePanel` 統一層級。
 - 修正「愛心公益」Hero 右側 KPI 子卡副標截斷（`常態定額行善、累積微...` / `Recurring kindness, st...`），新增精簡雙語副標 `charity_hero_active_caption` 並移除 `maxLines = 1` 省略號截斷。
@@ -15,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 修正 `ToolsSettingsScreen.kt` 自訂夢想分類輸入框 placeholder 與上方標籤重複問題，新增雙語範例提示 `custom_category_input_placeholder`。
 
 ### Changed
+- 應用程式版號調整為 `1.1.1`（維持 `versionCode = 17`，`app/build.gradle.kts`）。
 - 移除懸浮圓夢小精靈（`DreamSpriteOverlay`）的實心圓底、硬裁切與 8dp 圓環陰影，改以無硬邊柔焦放射光暈搭配無界水波紋自然浮動於畫面上方，並同步柔化展開對話泡泡的邊框與陰影層級。
 - 統一全 App 空狀態卡片視覺規格（`LedgerScreen`、`CharityScreen`、`DailyExpenseLedgerSection`、`MortgageScreen`、`DashboardScreen`、`FinancialCharts`）：統一 `24.dp` 內距、`60.dp` 圖示容器、`titleLarge` 置中標題與 `bodyMedium` 置中說明。
 - 統一 `LedgerScreen` 頂部「AI 帳單」按鈕高度為 `ExpressiveButtonSize.SMALL`（40dp）以對齊左側 `ExpressiveConnectedButtonGroup`；統一 `ToolsSettingsScreen` 提醒設定內嵌套面板圓角／內距、`CharityScreen` 卡片內面板圓角及刪除鍵安全間距（`8.dp`）。

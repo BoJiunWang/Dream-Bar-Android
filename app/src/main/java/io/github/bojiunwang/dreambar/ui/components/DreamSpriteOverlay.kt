@@ -881,12 +881,15 @@ private fun StructuredInsightBody(
         if (insight != null) {
             val highlightId = insight.highlightRecordId
             val highlightName = insight.highlightRecordName
-            if (!highlightId.isNullOrBlank() && !highlightName.isNullOrBlank()) {
+            val isDailyHighlight = insight.highlightRecordType == TargetRecordType.DAILY_EXPENSE
+            if ((!highlightId.isNullOrBlank() && !highlightName.isNullOrBlank()) || isDailyHighlight) {
+                val resolvedName = highlightName?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.sprite_highlight_daily_expense_tag)
                 HighlightedRecordLinkCard(
-                    recordName = highlightName,
+                    recordName = resolvedName,
                     recordType = insight.highlightRecordType,
                     ctaLabel = insight.highlightCtaLabel,
-                    onFocusClick = { onFocusRecord(insight.highlightRecordType, highlightId) }
+                    onFocusClick = { onFocusRecord(insight.highlightRecordType, highlightId.orEmpty()) }
                 )
             }
 
