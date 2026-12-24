@@ -106,7 +106,7 @@ fun ExpressiveScrollWheel(
     accessibilityFormatter: (Int) -> String,
     modifier: Modifier = Modifier,
     width: Dp = 96.dp,
-    height: Dp = ScrollFieldDefaults.ScrollFieldHeight,
+    height: Dp = 156.dp, // 3 × 官方 ItemHeight (52dp)，讓上下相鄰數字保留舒適留白不貼邊
     enabled: Boolean = true,
     colors: ScrollFieldColors = ScrollFieldDefaults.colors(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -177,8 +177,11 @@ fun ExpressiveScrollWheel(
 
 /**
  * 24 小時制雙輪時間選擇對話框（小時 00–23 × 分鐘 00–59），內建即時預覽膠囊與常用時段快選晶片。
+ *
+ * 為什麼拆出 [ExpressiveTimeScrollPickerContent]：
+ * `android preview render`（layoutlib）不會合成 `Dialog(...)` 的獨立 Window，
+ * 抽離無外框的 stateless Content 後，即可免開模擬器直接渲染雙語預覽 PNG。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveTimeScrollPickerDialog(
     initialHour: Int,
@@ -187,6 +190,35 @@ fun ExpressiveTimeScrollPickerDialog(
     onConfirm: (hour: Int, minute: Int) -> Unit,
     title: String = stringResource(R.string.reminder_time_picker_title),
     subtitle: String = stringResource(R.string.reminder_time_picker_subtitle)
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        ExpressiveTimeScrollPickerContent(
+            initialHour = initialHour,
+            initialMinute = initialMinute,
+            onDismiss = onDismiss,
+            onConfirm = onConfirm,
+            title = title,
+            subtitle = subtitle
+        )
+    }
+}
+
+/**
+ * [ExpressiveTimeScrollPickerDialog] 之無外層 Window 內容元件，供正式對話框與 `@Preview` 截圖共用。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ExpressiveTimeScrollPickerContent(
+    initialHour: Int,
+    initialMinute: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (hour: Int, minute: Int) -> Unit,
+    title: String = stringResource(R.string.reminder_time_picker_title),
+    subtitle: String = stringResource(R.string.reminder_time_picker_subtitle),
+    modifier: Modifier = Modifier
 ) {
     val safeHour = initialHour.coerceIn(0, 23)
     val safeMinute = initialMinute.coerceIn(0, 59)
@@ -203,16 +235,12 @@ fun ExpressiveTimeScrollPickerDialog(
     val hourItemFmt = stringResource(R.string.scroll_picker_hour_item_cd)
     val minuteItemFmt = stringResource(R.string.scroll_picker_minute_item_cd)
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ExpressiveDialogSurface(
+        modifier = modifier
+            .padding(horizontal = 20.dp, vertical = 24.dp)
+            .widthIn(max = 420.dp)
     ) {
-        ExpressiveDialogSurface(
-            modifier = Modifier
-                .padding(horizontal = 20.dp, vertical = 24.dp)
-                .widthIn(max = 420.dp)
-        ) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -234,6 +262,7 @@ fun ExpressiveTimeScrollPickerDialog(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -355,15 +384,14 @@ fun ExpressiveTimeScrollPickerDialog(
                     Text(stringResource(R.string.action_save))
                 }
             }
-            }
         }
     }
 }
 
 /**
  * 每月固定日期（1–31 日）滾輪選擇對話框，供銀行結帳日／繳款日、房貸繳款日與愛心扣款日共用。
+ * 內層抽離為 [ExpressiveDayOfMonthScrollPickerContent] 以支援免模擬器 `android preview render`。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveDayOfMonthScrollPickerDialog(
     initialDay: Int,
@@ -371,6 +399,33 @@ fun ExpressiveDayOfMonthScrollPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (day: Int) -> Unit,
     subtitle: String = stringResource(R.string.day_of_month_picker_subtitle)
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        ExpressiveDayOfMonthScrollPickerContent(
+            initialDay = initialDay,
+            title = title,
+            onDismiss = onDismiss,
+            onConfirm = onConfirm,
+            subtitle = subtitle
+        )
+    }
+}
+
+/**
+ * [ExpressiveDayOfMonthScrollPickerDialog] 之無外層 Window 內容元件，供正式對話框與 `@Preview` 截圖共用。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ExpressiveDayOfMonthScrollPickerContent(
+    initialDay: Int,
+    title: String,
+    onDismiss: () -> Unit,
+    onConfirm: (day: Int) -> Unit,
+    subtitle: String = stringResource(R.string.day_of_month_picker_subtitle),
+    modifier: Modifier = Modifier
 ) {
     val safeDay = initialDay.coerceIn(1, 31)
     val dayState = rememberScrollFieldState(itemCount = 31, index = safeDay - 1)
@@ -381,16 +436,12 @@ fun ExpressiveDayOfMonthScrollPickerDialog(
     val dayItemFmt = stringResource(R.string.day_of_month_item_cd)
     val presetChipFmt = stringResource(R.string.day_of_month_preset_chip)
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ExpressiveDialogSurface(
+        modifier = modifier
+            .padding(horizontal = 20.dp, vertical = 24.dp)
+            .widthIn(max = 400.dp)
     ) {
-        ExpressiveDialogSurface(
-            modifier = Modifier
-                .padding(horizontal = 20.dp, vertical = 24.dp)
-                .widthIn(max = 400.dp)
-        ) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -412,6 +463,7 @@ fun ExpressiveDayOfMonthScrollPickerDialog(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -493,7 +545,6 @@ fun ExpressiveDayOfMonthScrollPickerDialog(
                 ) {
                     Text(stringResource(R.string.action_save))
                 }
-            }
             }
         }
     }
@@ -590,12 +641,14 @@ fun ExpressiveDayOfMonthField(
 @Composable
 private fun ExpressiveTimeScrollPickerDialogPreviewZh() {
     InstallmentLedgerTheme {
-        ExpressiveTimeScrollPickerDialog(
-            initialHour = 9,
-            initialMinute = 30,
-            onDismiss = {},
-            onConfirm = { _, _ -> }
-        )
+        Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)) {
+            ExpressiveTimeScrollPickerContent(
+                initialHour = 9,
+                initialMinute = 30,
+                onDismiss = {},
+                onConfirm = { _, _ -> }
+            )
+        }
     }
 }
 
@@ -603,12 +656,14 @@ private fun ExpressiveTimeScrollPickerDialogPreviewZh() {
 @Composable
 private fun ExpressiveTimeScrollPickerDialogPreviewEn() {
     InstallmentLedgerTheme {
-        ExpressiveTimeScrollPickerDialog(
-            initialHour = 20,
-            initialMinute = 0,
-            onDismiss = {},
-            onConfirm = { _, _ -> }
-        )
+        Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)) {
+            ExpressiveTimeScrollPickerContent(
+                initialHour = 20,
+                initialMinute = 0,
+                onDismiss = {},
+                onConfirm = { _, _ -> }
+            )
+        }
     }
 }
 
@@ -616,12 +671,14 @@ private fun ExpressiveTimeScrollPickerDialogPreviewEn() {
 @Composable
 private fun ExpressiveDayOfMonthScrollPickerDialogPreviewZh() {
     InstallmentLedgerTheme {
-        ExpressiveDayOfMonthScrollPickerDialog(
-            initialDay = 15,
-            title = "扣款日",
-            onDismiss = {},
-            onConfirm = {}
-        )
+        Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)) {
+            ExpressiveDayOfMonthScrollPickerContent(
+                initialDay = 15,
+                title = "扣款日",
+                onDismiss = {},
+                onConfirm = {}
+            )
+        }
     }
 }
 
@@ -629,11 +686,13 @@ private fun ExpressiveDayOfMonthScrollPickerDialogPreviewZh() {
 @Composable
 private fun ExpressiveDayOfMonthScrollPickerDialogPreviewEn() {
     InstallmentLedgerTheme {
-        ExpressiveDayOfMonthScrollPickerDialog(
-            initialDay = 28,
-            title = "Due Day",
-            onDismiss = {},
-            onConfirm = {}
-        )
+        Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)) {
+            ExpressiveDayOfMonthScrollPickerContent(
+                initialDay = 28,
+                title = "Due Day",
+                onDismiss = {},
+                onConfirm = {}
+            )
+        }
     }
 }
