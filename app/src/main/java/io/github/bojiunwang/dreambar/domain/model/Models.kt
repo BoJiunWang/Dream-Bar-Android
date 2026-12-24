@@ -279,8 +279,6 @@ data class AppPreferences(
     val customIncomeCategories: List<String> = emptyList(),
     val includeBonusInBurdenRatio: Boolean = false,
     val dreamSpriteEnabled: Boolean = true,
-    val autoUpdateSpritePrompt: Boolean = true,
-    val spritePromptConfigJson: String? = null,
     val spriteVoiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
     val customSpriteStyleNote: String = ""
 )

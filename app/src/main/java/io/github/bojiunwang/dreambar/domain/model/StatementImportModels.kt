@@ -42,6 +42,16 @@ enum class StatementBankMode {
     CREATE_NEW
 }
 
+/**
+ * 帳單本期分期扣款狀態：
+ * - [PENDING_PAYMENT]：帳單已出帳但尚未到達銀行繳款／扣款日，本期分期仍計入剩餘期數（例如 12/12 剩 1 期）。
+ * - [PAID]：已到達或已繳納本期帳單，剩餘期數扣除本期（例如 12/12 剩 0 期）。
+ */
+enum class StatementSettlementStatus {
+    PENDING_PAYMENT,
+    PAID
+}
+
 /** 辨識結果是否命中現有帳本紀錄的詳細比對結果（純領域狀態）。 */
 sealed interface StatementMatchInfo {
     /** 帳本內尚無對應項目，預設為「新增」。 */
@@ -337,6 +347,7 @@ enum class StatementImportErrorReason {
     RENDER_FAILED,
     AI_FORMAT_INVALID,
     AI_TIMEOUT,
+    AI_TEMPLATE_NOT_FOUND,
     AI_FAILED,
     NO_TRANSACTIONS_FOUND,
     UNLOCK_FAILED
@@ -408,7 +419,10 @@ sealed interface StatementImportSessionState {
         val statementMonth: String?,
         val bankResolution: StatementBankResolution,
         val items: List<ReviewableStatementItem>,
-        val warnings: List<String> = emptyList()
+        val warnings: List<String> = emptyList(),
+        val settlementStatus: StatementSettlementStatus = StatementSettlementStatus.PENDING_PAYMENT,
+        val inferredDueDateIso: String? = null,
+        val isSettlementStatusManual: Boolean = false
     ) : StatementImportSessionState
 
     data class Importing(

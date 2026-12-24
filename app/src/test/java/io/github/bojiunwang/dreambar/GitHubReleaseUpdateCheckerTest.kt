@@ -2,8 +2,6 @@ package io.github.bojiunwang.dreambar
 
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
 import io.github.bojiunwang.dreambar.data.remote.GitHubReleaseUpdateChecker
-import io.github.bojiunwang.dreambar.data.remote.GitHubSpritePromptSyncer
-import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.remote.UpdateErrorType
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -17,14 +15,14 @@ import org.robolectric.annotation.Config
 import java.net.HttpURLConnection
 
 /**
- * 檔案層級：Test / 零 Token 無配額上限更新檢查與 Prompt 同步單元測試
+ * 檔案層級：Test / 零 Token 無配額上限更新檢查單元測試
  * 套用模式：Pure Unit Test + Fake Transport（完全隔離外部網路）
  *
  * 為什麼這樣設計（Why）：
  * 1. 驗證主路徑讀取靜態 `latest.json` 與 HTTP `ETag` / `304 Not Modified` 快取命中運作正常。
  * 2. 驗證舊版 Release 尚未附帶 `latest.json`（404）時，透過 `/releases/latest` 3xx Location 轉址鏈
  *    （含 repo 改名 301 → 302）與 APK `HEAD` 探測無縫完成更新檢查，全程零 `api.github.com` 呼叫。
- * 3. 驗證 `sanitizeTrustedGitHubUrl` 阻擋非 HTTPS 或非 GitHub 網域的異常連結，並驗證 Prompt 同步器直接下載與 Raw 備援。
+ * 3. 驗證 `sanitizeTrustedGitHubUrl` 阻擋非 HTTPS 或非 GitHub 網域的異常連結。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -263,43 +261,5 @@ class GitHubReleaseUpdateCheckerTest {
             transport = transport
         )
         assertEquals(UpdateErrorType.REPO_OR_RELEASE_NOT_FOUND, (result as AppUpdateState.Error).errorType)
-    }
-
-    @Test
-    fun spritePromptSyncer_downloadsDirectAssetAndFallsBackToRawWithoutApiCalls() = runTest {
-        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val realPromptJson = context.assets.open("dream_sprite_prompt.json")
-            .bufferedReader(Charsets.UTF_8)
-            .use { it.readText() }
-        val expectedParsed = io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig.fromJsonString(realPromptJson)!!
-
-        val requestedUrls = mutableListOf<String>()
-        val updated = GitHubSpritePromptSyncer.checkAndFetchLatestPromptInternal(
-            currentAssetName = null,
-            currentVersion = "0.0.1-old"
-        ) { url, _, _ ->
-            requestedUrls += url
-            // 模擬最新 prerelease 尚未上傳固定檔名 → 404，自動退回 raw.githubusercontent.com
-            if (url.contains("/releases/download/")) {
-                GitHubSpritePromptSyncer.HttpResponse(code = HttpURLConnection.HTTP_NOT_FOUND)
-            } else {
-                GitHubSpritePromptSyncer.HttpResponse(code = HttpURLConnection.HTTP_OK, body = realPromptJson)
-            }
-        }
-
-        assertTrue(updated is SpritePromptSyncState.Updated)
-        assertEquals(2, requestedUrls.size)
-        assertTrue(requestedUrls.none { it.contains("api.github.com") })
-        assertTrue(requestedUrls[0].endsWith("/releases/download/sprite-prompt-latest/dream-sprite-prompt-latest.json"))
-        assertTrue(requestedUrls[1].contains("raw.githubusercontent.com"))
-
-        // 若直接命中最新 prerelease 固定檔名且版本一致 → 直接回 UpToDate
-        val upToDate = GitHubSpritePromptSyncer.checkAndFetchLatestPromptInternal(
-            currentAssetName = null,
-            currentVersion = expectedParsed.version
-        ) { _, _, _ ->
-            GitHubSpritePromptSyncer.HttpResponse(code = HttpURLConnection.HTTP_OK, body = realPromptJson)
-        }
-        assertTrue(upToDate is SpritePromptSyncState.UpToDate)
     }
 }

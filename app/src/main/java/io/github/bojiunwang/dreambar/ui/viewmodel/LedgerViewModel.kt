@@ -10,8 +10,6 @@ import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
 import io.github.bojiunwang.dreambar.data.remote.GitHubReleaseInfo
 import io.github.bojiunwang.dreambar.data.remote.GitHubReleaseUpdateChecker
-import io.github.bojiunwang.dreambar.data.remote.GitHubSpritePromptSyncer
-import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.repository.LedgerRepository
 import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
@@ -61,7 +59,6 @@ import io.github.bojiunwang.dreambar.domain.model.MortgagePrepayment
 import io.github.bojiunwang.dreambar.domain.model.MortgageRateSegment
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
-import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.StatementImportCommitRequest
 import io.github.bojiunwang.dreambar.domain.model.StatementImportCommitSummary
@@ -160,10 +157,6 @@ class LedgerViewModel(
     private val _inAppUpdateState =
         MutableStateFlow<InAppUpdateDownloadState>(InAppUpdateDownloadState.Idle)
     val inAppUpdateState: StateFlow<InAppUpdateDownloadState> = _inAppUpdateState.asStateFlow()
-
-    private val _spritePromptSyncState =
-        MutableStateFlow<SpritePromptSyncState>(SpritePromptSyncState.Idle)
-    val spritePromptSyncState: StateFlow<SpritePromptSyncState> = _spritePromptSyncState.asStateFlow()
 
     private var remoteSyncJob: Job? = null
     private var updateDownloadJob: Job? = null
@@ -1734,55 +1727,6 @@ class LedgerViewModel(
 
     fun setDreamSpriteEnabled(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setDreamSpriteEnabled(enabled) }
-    }
-
-    fun setAutoUpdateSpritePrompt(enabled: Boolean) {
-        viewModelScope.launch { preferencesRepository.setAutoUpdateSpritePrompt(enabled) }
-    }
-
-    fun syncSpritePrompt(
-        silent: Boolean = false,
-        onResult: ((SpritePromptSyncState) -> Unit)? = null
-    ) {
-        viewModelScope.launch {
-            if (!silent) {
-                _spritePromptSyncState.value = SpritePromptSyncState.Checking
-            }
-            val currentCfg = preferences.value.spritePromptConfigJson?.let {
-                SpritePromptConfig.fromJsonString(it)
-            }
-            val result = GitHubSpritePromptSyncer.checkAndFetchLatestPrompt(
-                repoSlug = GitHubReleaseUpdateChecker.DEFAULT_GITHUB_REPO,
-                currentAssetName = currentCfg?.assetName,
-                currentVersion = currentCfg?.version,
-                appVersion = BuildConfig.VERSION_NAME
-            )
-            when (result) {
-                is SpritePromptSyncState.Updated -> {
-                    preferencesRepository.saveSpritePromptConfig(result.config)
-                    _spritePromptSyncState.value = result
-                }
-                is SpritePromptSyncState.UpToDate -> {
-                    if (!silent) {
-                        _spritePromptSyncState.value = result
-                    }
-                }
-                is SpritePromptSyncState.Error -> {
-                    if (!silent) {
-                        _spritePromptSyncState.value = result
-                    }
-                }
-                else -> Unit
-            }
-            onResult?.invoke(result)
-        }
-    }
-
-    fun resetSpritePromptToDefault() {
-        viewModelScope.launch {
-            preferencesRepository.clearSpritePromptConfig()
-            _spritePromptSyncState.value = SpritePromptSyncState.Idle
-        }
     }
 
     fun setSpriteVoiceStyle(style: SpriteVoiceStyle) {

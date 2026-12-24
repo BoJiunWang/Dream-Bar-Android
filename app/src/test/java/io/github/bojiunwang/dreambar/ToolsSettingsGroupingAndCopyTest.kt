@@ -258,9 +258,12 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("tools_settings_list")
             .performScrollToNode(hasTestTag("ai_model_config_sync_btn"))
         composeRule.onNodeWithTag("ai_model_config_source_badge").assertIsDisplayed()
-        composeRule.onNodeWithText("已連上雲端最新配方").assertIsDisplayed()
+        composeRule.onNodeWithText("已連上雲端最新模板").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_model_config_summary").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_model_config_fetch_meta").assertIsDisplayed()
+        // 確認舊版 GitHub Prompt 同步控制項已完全移除，統一改由 Firebase Server Prompt Templates 託管
+        assertTrue(composeRule.onAllNodesWithTag("sprite_prompt_sync_btn").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("sprite_prompt_auto_update_switch").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("ai_model_config_sync_btn").assertIsEnabled().performClick()
         assertEquals(1, syncClickedCount)
     }
@@ -313,7 +316,7 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("toolbox_cat_ai_sprite").performScrollTo().performClick()
         composeRule.onNodeWithTag("tools_settings_list")
             .performScrollToNode(hasTestTag("ai_model_config_sync_btn"))
-        composeRule.onNodeWithText("使用內建安心預設").assertIsDisplayed()
+        composeRule.onNodeWithText("使用預設模板路由").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_model_config_sync_btn").assertIsNotEnabled()
     }
 
@@ -350,25 +353,61 @@ class ToolsSettingsGroupingAndCopyTest {
             }
         }
         val zhFormattedSamples = listOf(
-            baseContext.getString(R.string.ai_model_config_active_summary, "gemini-helium", "MEDIUM", "gemini-3.5-flash-lite", "MINIMAL"),
+            baseContext.getString(
+                R.string.ai_model_config_active_summary,
+                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID
+            ),
             baseContext.getString(R.string.ai_model_config_last_sync_time, "12/22 16:20", 25),
             baseContext.getString(R.string.ai_model_config_status_not_fetched, 25),
             baseContext.getString(R.string.ai_model_config_status_throttled, 25),
             baseContext.getString(R.string.ai_model_config_status_unavailable, 25),
-            baseContext.getString(R.string.ai_model_config_sync_updated_toast, "gemini-helium", "MEDIUM"),
-            baseContext.getString(R.string.ai_model_config_sync_remote_uptodate_toast, "gemini-helium", "MEDIUM"),
-            baseContext.getString(R.string.ai_model_config_sync_default_toast, "gemini-helium", "MEDIUM"),
+            baseContext.getString(
+                R.string.ai_model_config_sync_updated_toast,
+                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
+            ),
+            baseContext.getString(
+                R.string.ai_model_config_sync_remote_uptodate_toast,
+                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
+            ),
+            baseContext.getString(
+                R.string.ai_model_config_sync_default_toast,
+                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
+            ),
             baseContext.getString(R.string.ai_model_config_sync_error_toast, "network")
         )
         val enFormattedSamples = listOf(
-            enContext.getString(R.string.ai_model_config_active_summary, "gemini-helium", "MEDIUM", "gemini-3.5-flash-lite", "MINIMAL"),
+            enContext.getString(
+                R.string.ai_model_config_active_summary,
+                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID
+            ),
             enContext.getString(R.string.ai_model_config_last_sync_time, "12/22 16:20", 25),
             enContext.getString(R.string.ai_model_config_status_not_fetched, 25),
             enContext.getString(R.string.ai_model_config_status_throttled, 25),
             enContext.getString(R.string.ai_model_config_status_unavailable, 25),
-            enContext.getString(R.string.ai_model_config_sync_updated_toast, "gemini-helium", "MEDIUM"),
-            enContext.getString(R.string.ai_model_config_sync_remote_uptodate_toast, "gemini-helium", "MEDIUM"),
-            enContext.getString(R.string.ai_model_config_sync_default_toast, "gemini-helium", "MEDIUM"),
+            enContext.getString(
+                R.string.ai_model_config_sync_updated_toast,
+                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
+            ),
+            enContext.getString(
+                R.string.ai_model_config_sync_remote_uptodate_toast,
+                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
+            ),
+            enContext.getString(
+                R.string.ai_model_config_sync_default_toast,
+                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
+            ),
             enContext.getString(R.string.ai_model_config_sync_error_toast, "network")
         )
         zhFormattedSamples.forEach { text ->
@@ -381,11 +420,13 @@ class ToolsSettingsGroupingAndCopyTest {
                 assertFalse("英文 AI 設定文案應避免冷硬字眼「$word」：$text", text.contains(word, ignoreCase = true))
             }
         }
-        assertTrue(zhFormattedSamples[0].contains("gemini-helium"))
-        assertTrue(zhFormattedSamples[0].contains("\n貼心備援：gemini-3.5-flash-lite"))
-        assertTrue(enFormattedSamples[0].contains("gemini-helium"))
-        assertTrue(enFormattedSamples[0].contains("\nBackup: gemini-3.5-flash-lite"))
+        assertTrue(zhFormattedSamples[0].contains("小精靈：dream-sprite-structured-v1"))
+        assertTrue(zhFormattedSamples[0].contains("\n帳單解析：statement-parser-v1"))
+        assertTrue(enFormattedSamples[0].contains("Sprite: dream-sprite-structured-v1"))
+        assertTrue(enFormattedSamples[0].contains("\nStatement: statement-parser-v1"))
         assertTrue(zhFormattedSamples[1].contains("25"))
         assertTrue(enFormattedSamples[1].contains("25s"))
+        assertTrue(baseContext.getString(R.string.statement_err_ai_template_not_found).contains("Firebase Console"))
+        assertTrue(enContext.getString(R.string.statement_err_ai_template_not_found).contains("Firebase Console"))
     }
 }

@@ -28,13 +28,6 @@ android {
     localeFilters += listOf("en", "zh-rTW")
   }
 
-  sourceSets {
-    getByName("main") {
-      // 將專案根目錄 prompts/ 打包為 APK 內建 assets，讓 dream_sprite_prompt.json 成為出廠預設與遠端熱更新的單一真相源
-      assets.directories.add("../prompts")
-    }
-  }
-
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {

@@ -96,7 +96,6 @@ import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.BuildConfig
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
-import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.remote.UpdateErrorType
 import io.github.bojiunwang.dreambar.domain.engine.ExportImportCodec
 import io.github.bojiunwang.dreambar.domain.engine.ReminderScheduleEngine
@@ -120,7 +119,6 @@ import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
-import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
@@ -208,10 +206,6 @@ fun ToolsSettingsScreen(
     onToggleIncludeBonusInBurden: (Boolean) -> Unit = {},
     onDreamSpriteToggle: (Boolean) -> Unit = {},
     onMonthlyIncomeBudgetSave: (Long?) -> Unit = {},
-    spritePromptSyncState: SpritePromptSyncState = SpritePromptSyncState.Idle,
-    onAutoUpdateSpritePromptToggle: (Boolean) -> Unit = {},
-    onSyncSpritePromptClick: () -> Unit = {},
-    onResetSpritePromptClick: () -> Unit = {},
     aiModelConfigSnapshot: AiModelConfigSnapshot = AiModelConfigSnapshot(),
     onSyncAiModelConfigClick: () -> Unit = {},
     onSpriteVoiceStyleChange: (SpriteVoiceStyle) -> Unit = {},
@@ -1488,95 +1482,7 @@ fun ToolsSettingsScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // GitHub Prompt 自動偵測與手動熱更新區（置於圓夢小精靈設定組最下方）
-                        val activePromptConfig = remember(preferences.spritePromptConfigJson) {
-                            preferences.spritePromptConfigJson?.let { SpritePromptConfig.fromJsonString(it) }
-                        }
-                        Text(
-                            text = stringResource(R.string.sprite_prompt_section_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        ExpressiveBadge(
-                            text = if (activePromptConfig != null) {
-                                stringResource(R.string.sprite_prompt_version_remote, activePromptConfig.version)
-                            } else {
-                                stringResource(R.string.sprite_prompt_version_builtin)
-                            },
-                            containerColor = if (activePromptConfig != null) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            contentColor = if (activePromptConfig != null) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            horizontalPadding = 10.dp,
-                            verticalPadding = 5.dp
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        ExpressiveSwitchRow(
-                            title = stringResource(R.string.sprite_prompt_auto_update),
-                            subtitle = stringResource(R.string.sprite_prompt_auto_update_desc),
-                            checked = preferences.autoUpdateSpritePrompt,
-                            onCheckedChange = onAutoUpdateSpritePromptToggle,
-                            switchModifier = Modifier.testTag("sprite_prompt_auto_update_switch")
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        val isCheckingPrompt = spritePromptSyncState is SpritePromptSyncState.Checking
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ExpressiveButton(
-                                onClick = onSyncSpritePromptClick,
-                                enabled = !isCheckingPrompt,
-                                variant = ExpressiveButtonVariant.TONAL,
-                                size = ExpressiveButtonSize.SMALL,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("sprite_prompt_sync_btn")
-                            ) {
-                                if (isCheckingPrompt) {
-                                    LoadingIndicator(modifier = Modifier.size(18.dp))
-                                } else {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.sprite_prompt_check_btn),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            if (activePromptConfig != null) {
-                                ExpressiveButton(
-                                    onClick = onResetSpritePromptClick,
-                                    enabled = !isCheckingPrompt,
-                                    variant = ExpressiveButtonVariant.OUTLINED,
-                                    size = ExpressiveButtonSize.SMALL,
-                                    modifier = Modifier.testTag("sprite_prompt_reset_btn")
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.sprite_prompt_reset_btn),
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Firebase Remote Config AI 模型設定來源狀態與立即同步（複用既有 ExpressiveBadge / ExpressiveButton）
+                        // Firebase Server Prompt Templates 雲端模板路由來源狀態與立即同步（複用既有 ExpressiveBadge / ExpressiveButton）
                         Text(
                             text = stringResource(R.string.ai_model_config_section_title),
                             style = MaterialTheme.typography.titleSmall,
@@ -1660,10 +1566,10 @@ fun ToolsSettingsScreen(
                             Text(
                                 text = stringResource(
                                     R.string.ai_model_config_active_summary,
-                                    activeAiConfig.primaryModel,
-                                    activeAiConfig.primaryThinkingLevel.name,
-                                    activeAiConfig.fallbackModel,
-                                    activeAiConfig.fallbackThinkingLevel.name
+                                    activeAiConfig.spritePrimaryTemplateId,
+                                    activeAiConfig.spriteFallbackTemplateId,
+                                    activeAiConfig.statementPrimaryTemplateId,
+                                    activeAiConfig.statementFallbackTemplateId
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

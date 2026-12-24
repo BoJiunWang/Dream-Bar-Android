@@ -9,6 +9,7 @@ import io.github.bojiunwang.dreambar.core.CrashReporter
 import io.github.bojiunwang.dreambar.core.hasValidSessionAppCheck
 import io.github.bojiunwang.dreambar.core.invalidateSessionAppCheck
 import io.github.bojiunwang.dreambar.core.verifyAppCheckBeforeAiCall
+import io.github.bojiunwang.dreambar.data.remote.AiTemplateNotFoundException
 import io.github.bojiunwang.dreambar.data.remote.FirebaseDreamSpriteAdvisor
 import io.github.bojiunwang.dreambar.domain.engine.BibleWisdomCatalog
 import io.github.bojiunwang.dreambar.domain.engine.CoachLearningProfileEngine
@@ -1148,6 +1149,18 @@ class DreamSpriteViewModel(
                     "reCAPTCHA security verification failed before calling AI (${e.detailMessage}). Please try again."
                 else ->
                     "呼叫 AI 前的 reCAPTCHA 安全驗證未通過（${e.detailMessage}），請確認網路連線後重試。"
+            }
+            handleFailure(errorMsg = message, offlineFallback = null, analysisBundle = analysisBundle)
+        } catch (e: AiTemplateNotFoundException) {
+            CrashReporter.recordNonFatal("DreamSpriteTemplateNotFound", e)
+            try {
+                Log.e(TAG, "Firebase Server Prompt Template '${e.templateId}' not found", e)
+            } catch (_: Throwable) {
+            }
+            val message = if (snapshot.language == AppLanguage.EN) {
+                "Cloud AI prompt template '${e.templateId}' is not published in Firebase Console yet. Please create it in Firebase AI Logic → Prompt templates and retry."
+            } else {
+                "尚未在 Firebase Console 找到雲端 AI 模板「${e.templateId}」，請先於 Firebase AI Logic → Prompt templates 建立後再試。"
             }
             handleFailure(errorMsg = message, offlineFallback = null, analysisBundle = analysisBundle)
         } catch (e: TimeoutCancellationException) {
