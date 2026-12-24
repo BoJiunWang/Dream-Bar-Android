@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- 升級 `androidx-activity-compose` 至 `1.13.1`、`androidx-compose-material3` 至 `1.6.0-alpha03`（`gradle/libs.versions.toml`）。
+
+### Removed
+- 移除 `gradle/libs.versions.toml` 與 `app/build.gradle.kts` 中 14 組未使用／已註解的套件與對應 `[versions]` 宣告：Navigation Compose、Coil、Retrofit、OkHttp／Logging Interceptor、Moshi／Codegen、Accompanist Permissions、Play Services Location 與 CameraX 4 套件（`camera-core`、`camera-camera2`、`camera-lifecycle`、`camera-view`）。
+- 進一步移除 `app/build.gradle.kts` 中 5 組未使用或已由上層 `api` 傳遞涵蓋的依賴項目並同步清理 `gradle/libs.versions.toml`（`androidx-lifecycle-runtime-ktx`、`androidx-espresso-core`、`androidx-compose-material-icons-core`、`androidx-room-runtime`、`kotlinx-coroutines-core`），另移除 3 條未使用的測試 scope 宣告（`testImplementation(libs.androidx.junit)`、`androidTestImplementation(platform(libs.androidx.compose.bom))`、`androidTestImplementation(libs.androidx.compose.ui.test.junit4)`）。
+
 ## [1.0.6.4] - 2026-12-24
 
 ### Added
