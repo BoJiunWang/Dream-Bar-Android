@@ -196,8 +196,8 @@
     <string name="lang_en">English</string>
 
     <string name="section_reminders">圓夢提醒與行事曆</string>
-    <string name="reminder_global_switch">啟用每日 09:00 進度提醒</string>
-    <string name="reminder_global_desc">於各銀行繳款日「%1$s」早上 09:00 發送本機通知，不錯過每次推進</string>
+    <string name="reminder_global_switch">啟用每日 %1$s 進度提醒</string>
+    <string name="reminder_global_desc">於各銀行繳款日「%1$s」%2$s 發送本機通知，不錯過每次推進</string>
     <string name="reminder_lead_days_label">提醒時機（可多選）</string>
     <string name="reminder_lead_days_hint">統一套用於每日通知與 .ics 行事曆匯出，至少保留一項</string>
     <string name="reminder_lead_3_days">前 3 天</string>
@@ -1094,5 +1094,21 @@
     <string name="statement_err_ai_failed">AI 小幫手暫時忙線中，檢查一下網路再試一次吧</string>
     <string name="statement_err_no_transactions">這幾頁沒有找到消費或分期明細喔！返回改勾選消費明細頁再試一次吧</string>
     <string name="statement_err_unlock_failed">解鎖這份 PDF 時遇到一點狀況，重新選取檔案再試一次吧</string>
+    <string name="reminder_time_row_title">每日提醒時間</string>
+    <string name="reminder_time_row_hint">挑一個最舒服的時段，準時溫柔提醒你</string>
+    <string name="reminder_time_picker_title">選擇每日提醒時間</string>
+    <string name="reminder_time_picker_subtitle">滑動滾輪或點選常用時段，通知與行事曆將同步套用</string>
+    <string name="scroll_picker_hour_label">時</string>
+    <string name="scroll_picker_minute_label">分</string>
+    <string name="scroll_picker_hour_cd">選擇提醒小時</string>
+    <string name="scroll_picker_minute_cd">選擇提醒分鐘</string>
+    <string name="scroll_picker_hour_item_cd">%1$d 點</string>
+    <string name="scroll_picker_minute_item_cd">%1$d 分</string>
+    <string name="scroll_picker_presets_label">常用快選</string>
+    <string name="day_of_month_display">每月 %1$d 日</string>
+    <string name="day_of_month_picker_subtitle">滑動滾輪選擇每月的固定日期（遇小月自動對齊月底）</string>
+    <string name="day_of_month_wheel_cd">選擇每月日期</string>
+    <string name="day_of_month_item_cd">每月 %1$d 日</string>
+    <string name="day_of_month_preset_chip">%1$d 日</string>
 </resources>
 

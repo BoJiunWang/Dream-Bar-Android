@@ -148,7 +148,7 @@ fun MortgageFormDialog(
     var graceYearsText by remember { mutableStateOf(((initialLoan?.gracePeriodMonths ?: 0) / 12).coerceIn(0, 10).toString()) }
     var rateText by remember { mutableStateOf(initialLoan?.initialAnnualRate?.let { formatRateString(it) } ?: "2.185") }
     var startDate by remember { mutableStateOf(initialLoan?.startDate ?: todayStr) }
-    var paymentDayText by remember { mutableStateOf((initialLoan?.paymentDay ?: 15).toString()) }
+    var paymentDay by remember { mutableStateOf((initialLoan?.paymentDay ?: 15).coerceIn(1, 31)) }
     var method by remember { mutableStateOf(initialLoan?.repaymentMethod ?: MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT) }
     var bankActualText by remember { mutableStateOf(initialLoan?.bankActualMonthlyPayment?.toString().orEmpty()) }
     var notes by remember { mutableStateOf(initialLoan?.notes.orEmpty()) }
@@ -159,7 +159,6 @@ fun MortgageFormDialog(
     val parsedYears = yearsText.trim().toIntOrNull()
     val parsedGraceYears = graceYearsText.trim().toIntOrNull() ?: 0
     val parsedRate = rateText.trim().toDoubleOrNull()
-    val parsedPaymentDay = paymentDayText.trim().toIntOrNull()
     val parsedBankActual = bankActualText.replace(",", "").trim().toLongOrNull()?.takeIf { it > 0L }
 
     val previewSummary = remember(
@@ -169,7 +168,7 @@ fun MortgageFormDialog(
         parsedRate,
         method,
         startDate,
-        parsedPaymentDay
+        paymentDay
     ) {
         if (parsedPrincipal != null && parsedPrincipal > 0L && parsedYears != null && parsedYears in 1..40 && parsedRate != null && parsedRate in 0.0..30.0) {
             val months = (parsedYears * 12).coerceIn(12, 480)
@@ -183,7 +182,7 @@ fun MortgageFormDialog(
                 gracePeriodMonths = grace,
                 repaymentMethod = method,
                 startDate = startDate.ifBlank { todayStr },
-                paymentDay = (parsedPaymentDay ?: 15).coerceIn(1, 31),
+                paymentDay = paymentDay.coerceIn(1, 31),
                 initialAnnualRate = parsedRate,
                 rateSegments = initialLoan?.rateSegments.orEmpty(),
                 prepayments = initialLoan?.prepayments.orEmpty(),
@@ -380,12 +379,11 @@ fun MortgageFormDialog(
                                 .testTag("mortgage_start_date_input")
                         )
                     }
-                    ExpressiveTextField(
-                        value = paymentDayText,
-                        onValueChange = { paymentDayText = it.filter { ch -> ch.isDigit() }.take(2) },
+                    ExpressiveDayOfMonthField(
+                        day = paymentDay,
+                        onDaySelected = { paymentDay = it },
                         label = stringResource(R.string.mortgage_field_payment_day),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        isError = showValidationError && (parsedPaymentDay == null || parsedPaymentDay !in 1..31),
+                        fieldTestTag = "mortgage_payment_day_input",
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -459,8 +457,7 @@ fun MortgageFormDialog(
                         val validYears = parsedYears != null && parsedYears in 1..40
                         val validGrace = validYears && parsedGraceYears in 0..10 && parsedGraceYears < parsedYears
                         val validRate = parsedRate != null && parsedRate in 0.0..30.0
-                        val validDay = parsedPaymentDay != null && parsedPaymentDay in 1..31
-                        if (loanName.isBlank() || bankName.isBlank() || !validPrincipal || !validYears || !validGrace || !validRate || !validDay) {
+                        if (loanName.isBlank() || bankName.isBlank() || !validPrincipal || !validYears || !validGrace || !validRate) {
                             showValidationError = true
                             return@ExpressiveButton
                         }
@@ -476,7 +473,7 @@ fun MortgageFormDialog(
                             gracePeriodMonths = graceMonths,
                             repaymentMethod = method,
                             startDate = startDate.trim().ifBlank { todayStr },
-                            paymentDay = parsedPaymentDay,
+                            paymentDay = paymentDay.coerceIn(1, 31),
                             initialAnnualRate = parsedRate,
                             rateSegments = initialLoan?.rateSegments.orEmpty(),
                             prepayments = initialLoan?.prepayments.orEmpty(),

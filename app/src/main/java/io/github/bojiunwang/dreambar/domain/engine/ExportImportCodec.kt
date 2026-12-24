@@ -23,6 +23,7 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -796,9 +797,10 @@ object ExportImportCodec {
     }
 
     /**
-     * 產生標準 RFC 5545 `.ics` 行事曆事件檔（依各分期剩餘期數建立每月繳款日 09:00 提醒事件）。
+     * 產生標準 RFC 5545 `.ics` 行事曆事件檔（依各分期剩餘期數建立每月繳款日指定時間提醒事件）。
      *
-     * 同步依工具箱所選的 [reminderLeadDays] 輸出對應的 `VALARM`（`-P3D` / `-P1D` / `PT0S`），
+     * 同步依工具箱所選的 [reminderLeadDays] 與 [reminderHour]:[reminderMinute] 輸出對應的
+     * `DTSTART`／`DTEND`（+30 分鐘，自動處理跨午夜）與 `VALARM`（`-P3D` / `-P1D` / `PT0S`），
      * 確保行事曆提醒與 App 本機通知節奏完全一致。
      */
     fun toIcsCalendar(
@@ -806,7 +808,9 @@ object ExportImportCodec {
         bankSettings: List<BankSetting>,
         today: LocalDate = LocalDate.now(),
         reminderLeadDays: Set<ReminderLeadDay> = ReminderLeadDay.DEFAULT_SET,
-        charityDonations: List<CharityDonation> = emptyList()
+        charityDonations: List<CharityDonation> = emptyList(),
+        reminderHour: Int = 9,
+        reminderMinute: Int = 0
     ): String {
         val bankMap = bankSettings
             .filter { it.bankName.isNotBlank() }
@@ -814,6 +818,8 @@ object ExportImportCodec {
         val orderedLeadDays = ReminderLeadDay.ordered(
             reminderLeadDays.ifEmpty { ReminderLeadDay.DEFAULT_SET }
         )
+        val reminderTime = LocalTime.of(reminderHour.coerceIn(0, 23), reminderMinute.coerceIn(0, 59))
+        val icsDateTimeFmt = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss", Locale.US)
         val dtStamp = ICS_STAMP_FMT.format(Instant.now())
         val sb = StringBuilder()
         sb.appendLine("BEGIN:VCALENDAR")
@@ -824,12 +830,13 @@ object ExportImportCodec {
         items.filter { !it.isPaidOff }.forEach { item ->
             val dueDay = bankMap[item.bankName.trim().lowercase()]?.paymentDueDay ?: item.billingDay
             val startDate = ReminderScheduleEngine.nextDueDate(today, dueDay)
-            val dateStr = startDate.format(ICS_DATE_FMT)
+            val startDateTime = LocalDateTime.of(startDate, reminderTime)
+            val endDateTime = startDateTime.plusMinutes(30)
             sb.appendLine("BEGIN:VEVENT")
             sb.appendLine("UID:${item.id}@dream-bar.app")
             sb.appendLine("DTSTAMP:$dtStamp")
-            sb.appendLine("DTSTART:${dateStr}T090000")
-            sb.appendLine("DTEND:${dateStr}T093000")
+            sb.appendLine("DTSTART:${startDateTime.format(icsDateTimeFmt)}")
+            sb.appendLine("DTEND:${endDateTime.format(icsDateTimeFmt)}")
             sb.appendLine("RRULE:FREQ=MONTHLY;COUNT=${item.remainingPeriods.coerceAtLeast(1)}")
             sb.appendLine("SUMMARY:[圓夢進度] ${item.bankName} - ${item.itemName} (NT$${item.currentPeriodAmount})")
             sb.appendLine("DESCRIPTION:銀行：${item.bankName}\\n夢想項目：${item.itemName}\\n本期夢想投入：NT$${item.currentPeriodAmount}\\n尚餘期數：${item.remainingPeriods}/${item.totalPeriods}")
@@ -854,7 +861,6 @@ object ExportImportCodec {
             .forEach { rawDonation ->
                 val donation = CharityDonationEngine.applyBankCreditCardDueDay(rawDonation, bankSettings)
                 val nextDate = CharityDonationEngine.nextDeductionDate(donation, today) ?: return@forEach
-                val dateStr = nextDate.format(ICS_DATE_FMT)
                 val rrule = when (donation.frequency) {
                     CharityDonationFrequency.MONTHLY -> "FREQ=MONTHLY"
                     CharityDonationFrequency.QUARTERLY -> "FREQ=MONTHLY;INTERVAL=3"
@@ -879,11 +885,13 @@ object ExportImportCodec {
                 } else {
                     "每月/期 ${donation.deductionDay} 日"
                 }
+                val startDateTime = LocalDateTime.of(nextDate, reminderTime)
+                val endDateTime = startDateTime.plusMinutes(30)
                 sb.appendLine("BEGIN:VEVENT")
                 sb.appendLine("UID:charity-${donation.id}@dream-bar.app")
                 sb.appendLine("DTSTAMP:$dtStamp")
-                sb.appendLine("DTSTART:${dateStr}T090000")
-                sb.appendLine("DTEND:${dateStr}T093000")
+                sb.appendLine("DTSTART:${startDateTime.format(icsDateTimeFmt)}")
+                sb.appendLine("DTEND:${endDateTime.format(icsDateTimeFmt)}")
                 sb.appendLine("RRULE:$rrule")
                 sb.appendLine("SUMMARY:[愛心捐款] ${donation.organizationName}$bankSuffix (NT$$dueAmount)")
                 sb.appendLine("DESCRIPTION:受贈機構：${donation.organizationName}\\n定額金額：NT$$dueAmount\\n扣款日：$scheduleDesc")

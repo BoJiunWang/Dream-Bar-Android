@@ -82,7 +82,7 @@ class CharityFormBehaviorUiTest {
 
         composeRule.onNodeWithTag("charity_form_deduction_day_input")
             .performScrollTo()
-            .assertTextContains("25")
+            .assertTextContains("25", substring = true)
 
         // 切換為銀行轉帳後應解除連動提示
         composeRule.onNodeWithTag("charity_method_bank_transfer")

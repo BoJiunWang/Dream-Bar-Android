@@ -829,8 +829,8 @@ fun BankSettingsDialog(
     var editingId by remember { mutableStateOf<String?>(null) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
     var bankName by remember { mutableStateOf("") }
-    var closingDay by remember { mutableStateOf("15") }
-    var dueDay by remember { mutableStateOf("28") }
+    var closingDay by remember { mutableStateOf(15) }
+    var dueDay by remember { mutableStateOf(28) }
     var validationError by remember { mutableStateOf(false) }
 
     val configuredNames = remember(bankSettings) {
@@ -851,8 +851,8 @@ fun BankSettingsDialog(
         if (matched != null) {
             editingId = matched.id
             bankName = matched.bankName
-            closingDay = matched.statementClosingDay.toString()
-            dueDay = matched.paymentDueDay.toString()
+            closingDay = matched.statementClosingDay.coerceIn(1, 31)
+            dueDay = matched.paymentDueDay.coerceIn(1, 31)
         } else {
             editingId = null
             bankName = name
@@ -860,10 +860,7 @@ fun BankSettingsDialog(
     }
 
     val bankNameInvalid = validationError && bankName.trim().isEmpty()
-    val closingDayInvalid = validationError && closingDay.toIntOrNull()?.let { it in 1..31 } != true
-    val dueDayInvalid = validationError && dueDay.toIntOrNull()?.let { it in 1..31 } != true
     val fieldInvalidMsg = stringResource(R.string.validation_field_invalid)
-    val dayRangeMsg = stringResource(R.string.validation_day_range)
 
     BasicAlertDialog(
         onDismissRequest = onDismiss,
@@ -933,35 +930,19 @@ fun BankSettingsDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
-                    ExpressiveTextField(
-                        value = closingDay,
-                        onValueChange = {
-                            closingDay = it.filter { c -> c.isDigit() }.take(2)
-                            validationError = false
-                        },
+                    ExpressiveDayOfMonthField(
+                        day = closingDay,
+                        onDaySelected = { closingDay = it },
                         label = stringResource(R.string.bank_field_closing),
-                        isError = closingDayInvalid,
-                        supportingText = dayRangeMsg.takeIf { closingDayInvalid },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = MaterialTheme.typography.bodyLarge.tabular(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("bank_setting_closing_input")
+                        fieldTestTag = "bank_setting_closing_input",
+                        modifier = Modifier.weight(1f)
                     )
-                    ExpressiveTextField(
-                        value = dueDay,
-                        onValueChange = {
-                            dueDay = it.filter { c -> c.isDigit() }.take(2)
-                            validationError = false
-                        },
+                    ExpressiveDayOfMonthField(
+                        day = dueDay,
+                        onDaySelected = { dueDay = it },
                         label = stringResource(R.string.bank_field_due),
-                        isError = dueDayInvalid,
-                        supportingText = dayRangeMsg.takeIf { dueDayInvalid },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = MaterialTheme.typography.bodyLarge.tabular(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("bank_setting_due_input")
+                        fieldTestTag = "bank_setting_due_input",
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
@@ -974,8 +955,8 @@ fun BankSettingsDialog(
                             onClick = {
                                 editingId = null
                                 bankName = ""
-                                closingDay = "15"
-                                dueDay = "28"
+                                closingDay = 15
+                                dueDay = 28
                                 validationError = false
                             },
                             variant = ExpressiveButtonVariant.TEXT,
@@ -987,9 +968,7 @@ fun BankSettingsDialog(
                     ExpressiveButton(
                         onClick = {
                             val trimmedName = bankName.trim()
-                            val cDay = closingDay.toIntOrNull()
-                            val dDay = dueDay.toIntOrNull()
-                            if (trimmedName.isEmpty() || cDay == null || cDay !in 1..31 || dDay == null || dDay !in 1..31) {
+                            if (trimmedName.isEmpty()) {
                                 validationError = true
                                 return@ExpressiveButton
                             }
@@ -1000,8 +979,8 @@ fun BankSettingsDialog(
                             val setting = BankSetting(
                                 id = existing?.id ?: "",
                                 bankName = trimmedName,
-                                statementClosingDay = cDay,
-                                paymentDueDay = dDay,
+                                statementClosingDay = closingDay.coerceIn(1, 31),
+                                paymentDueDay = dueDay.coerceIn(1, 31),
                                 createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                                 updatedAt = System.currentTimeMillis()
                             )
@@ -1009,8 +988,8 @@ fun BankSettingsDialog(
                             onSavedFeedback(trimmedName)
                             editingId = null
                             bankName = ""
-                            closingDay = "15"
-                            dueDay = "28"
+                            closingDay = 15
+                            dueDay = 28
                             validationError = false
                         },
                         variant = ExpressiveButtonVariant.FILLED,
@@ -1097,8 +1076,8 @@ fun BankSettingsDialog(
                                                 pendingDeleteId = null
                                                 editingId = bank.id
                                                 bankName = bank.bankName
-                                                closingDay = bank.statementClosingDay.toString()
-                                                dueDay = bank.paymentDueDay.toString()
+                                                closingDay = bank.statementClosingDay.coerceIn(1, 31)
+                                                dueDay = bank.paymentDueDay.coerceIn(1, 31)
                                                 validationError = false
                                             },
                                             icon = Icons.Default.Edit,

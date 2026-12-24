@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
@@ -71,6 +72,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -130,6 +132,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveTimeScrollPickerDialog
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveConnectedButtonGroup
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
@@ -182,6 +185,7 @@ fun ToolsSettingsScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onGlobalReminderToggle: (Boolean) -> Unit,
     onReminderLeadDaysChange: (Set<ReminderLeadDay>) -> Unit = {},
+    onReminderTimeChange: (Int, Int) -> Unit = { _, _ -> },
     onManageBanksClick: () -> Unit,
     onDeleteBank: (String, String) -> Unit,
     onAddCustomCategory: (String) -> Unit,
@@ -225,6 +229,7 @@ fun ToolsSettingsScreen(
     var newCategoryInput by remember { mutableStateOf("") }
     var categoryDuplicateError by remember { mutableStateOf(false) }
     var pendingDeleteCategory by remember { mutableStateOf<String?>(null) }
+    var showReminderTimePicker by remember { mutableStateOf(false) }
     var customStyleInput by remember(preferences.customSpriteStyleNote) {
         mutableStateOf(preferences.customSpriteStyleNote)
     }
@@ -822,9 +827,10 @@ fun ToolsSettingsScreen(
                     )
                 }
 
-                // 2-1. 繳款提醒（WorkManager 09:00）與 .ics 行事曆匯出
+                // 2-1. 繳款提醒（WorkManager 自訂時間）與 .ics 行事曆匯出
                 item(key = "reminders_card") {
                     val activeLeadDays = preferences.reminderLeadDays.ifEmpty { ReminderLeadDay.DEFAULT_SET }
+                    val formattedReminderTime = preferences.formattedReminderTime()
                     val leadDayJoiner = stringResource(R.string.reminder_lead_joiner)
                     val label3Days = stringResource(R.string.reminder_lead_3_days)
                     val label1Day = stringResource(R.string.reminder_lead_1_day)
@@ -850,20 +856,77 @@ fun ToolsSettingsScreen(
                         Spacer(modifier = Modifier.height(14.dp))
 
                         ExpressiveSwitchRow(
-                            title = stringResource(R.string.reminder_global_switch),
-                            subtitle = stringResource(R.string.reminder_global_desc, selectedTimingSummary),
+                            title = stringResource(R.string.reminder_global_switch, formattedReminderTime),
+                            subtitle = stringResource(R.string.reminder_global_desc, selectedTimingSummary, formattedReminderTime),
                             checked = preferences.globalReminderEnabled,
                             onCheckedChange = onGlobalReminderToggle,
                             switchModifier = Modifier.testTag("global_reminder_switch")
                         )
 
-                        // 工具箱統一多選提醒時機（前 3 天／前 1 天／當天），採用 M3 Expressive 彈簧展開與多選連接按鈕
+                        // 工具箱每日提醒時間（M3 Expressive ScrollField 雙輪彈窗）與統一多選提醒時機（前 3 天／前 1 天／當天）
                         AnimatedVisibility(
                             visible = preferences.globalReminderEnabled,
                             enter = fadeIn(motion.fastEffectsSpec()) + expandVertically(motion.defaultSpatialSpec()),
                             exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.defaultSpatialSpec())
                         ) {
-                            Column(modifier = Modifier.padding(top = 10.dp)) {
+                            Column(
+                                modifier = Modifier.padding(top = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                ExpressiveSurfacePanel(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showReminderTimePicker = true }
+                                        .testTag("reminder_time_picker_row")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Schedule,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = stringResource(R.string.reminder_time_row_title),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.reminder_time_row_hint),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Surface(
+                                            shape = MaterialTheme.shapes.large,
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ) {
+                                            Text(
+                                                text = formattedReminderTime,
+                                                style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
+                                                modifier = Modifier
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                                    .testTag("reminder_time_value_text")
+                                            )
+                                        }
+                                    }
+                                }
+
                                 ExpressiveSurfacePanel(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                     contentPadding = PaddingValues(12.dp)
@@ -961,7 +1024,9 @@ fun ToolsSettingsScreen(
                                     items = uiState.installments,
                                     bankSettings = uiState.bankSettings,
                                     reminderLeadDays = activeLeadDays,
-                                    charityDonations = uiState.charityDonations
+                                    charityDonations = uiState.charityDonations,
+                                    reminderHour = preferences.reminderHour,
+                                    reminderMinute = preferences.reminderMinute
                                 )
                                 ShareCardRenderer.shareTextFile(
                                     context = context,
@@ -2167,6 +2232,18 @@ fun ToolsSettingsScreen(
                 }
             }
         }
+    }
+
+    if (showReminderTimePicker) {
+        ExpressiveTimeScrollPickerDialog(
+            initialHour = preferences.reminderHour,
+            initialMinute = preferences.reminderMinute,
+            onDismiss = { showReminderTimePicker = false },
+            onConfirm = { hour, minute ->
+                onReminderTimeChange(hour, minute)
+                showReminderTimePicker = false
+            }
+        )
     }
 }
 
