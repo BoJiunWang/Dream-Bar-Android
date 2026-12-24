@@ -568,6 +568,8 @@ class FirebaseServerPromptTemplateTest {
             assertTrue(content.contains("{{voiceStyle}}"))
             assertTrue(content.contains("{{priorityTriggers}}"))
             assertTrue(content.contains("{{recentBibleRefs}}"))
+            assertTrue("小精靈模板 $fileName 必須支援 DAILY_EXPENSE 焦點類型", content.contains("DAILY_EXPENSE"))
+            assertTrue("小精靈模板 $fileName 必須支援 OPEN_DAILY_EXPENSES 互動晶片", content.contains("OPEN_DAILY_EXPENSES"))
         }
 
         val statementTemplates = listOf(

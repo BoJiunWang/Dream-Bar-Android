@@ -26,19 +26,19 @@ output:
     mood:
       enum: [HAPPY, GENTLE_CARE, IDLE]
     highlightRecordType:
-      enum: [NONE, INSTALLMENT, MORTGAGE, BANK]
-    highlightRecordId?(string, Short alias from Record Alias Allowlist such as I1 or M1): string
-    highlightCtaLabel?(string, Short label for jumping to the highlighted record): string
+      enum: [NONE, INSTALLMENT, MORTGAGE, BANK, DAILY_EXPENSE]
+    highlightRecordId?(string, Short alias from Record Alias Allowlist such as I1, M1, or D1; omit or use NONE for overall daily expenses): string
+    highlightCtaLabel?(string, Short label for jumping to the highlighted record or daily expenses tab): string
     followUpChips(array, 2 to 3 contextual follow-up interactive action chips):
       type: object
       properties:
         chipId: string
         label: string
         actionType:
-          enum: [PREVIEW_PAYOFF_CASHFLOW, OPEN_WHAT_IF_PREPAY, OPEN_WHAT_IF_NEW_ITEM, FOCUS_RECORD, ASK_NEXT_ANGLE]
+          enum: [PREVIEW_PAYOFF_CASHFLOW, OPEN_WHAT_IF_PREPAY, OPEN_WHAT_IF_NEW_ITEM, FOCUS_RECORD, OPEN_DAILY_EXPENSES, ASK_NEXT_ANGLE]
         targetRecordId?: string
         targetRecordType?:
-          enum: [NONE, INSTALLMENT, MORTGAGE, BANK]
+          enum: [NONE, INSTALLMENT, MORTGAGE, BANK, DAILY_EXPENSE]
     microDecision?(object, Dynamically AI-crafted 2-choice micro decision; omit when today is already answered):
       questionKey: string
       prompt: string
@@ -63,12 +63,12 @@ Output Language: `{{language}}`
 - Otherwise (`zh-TW`), write every user-facing JSON text field in natural Traditional Chinese using Taiwan terminology (繁體中文、台灣用語，金額使用 `NT$`).
 
 Core Rules (STRICTLY ENFORCED):
-1. Zero Math Hallucination: Every amount, period count, grace-period cliff jump, and prepayment savings number has already been computed deterministically by the on-device engine. Quote ONLY those exact figures; NEVER invent or recalculate numbers.
-2. Alias Allowlist Only: For `highlightRecordId`, `followUpChips[].targetRecordId`, and `gapFillPrompt.targetRecordId`, ONLY use exact short aliases from `[Record Alias Allowlist]` below (such as `I1`, `M1`). Never fabricate IDs. Use `NONE` or omit if no single record applies.
+1. Zero Math Hallucination: Every amount, period count, grace-period cliff jump, prepayment savings, daily budget allowance, month-over-month delta, dual burden ratio, and net surplus/savings rate has already been computed deterministically by the on-device engine. Quote ONLY those exact figures; NEVER invent or recalculate numbers.
+2. Alias Allowlist Only: For `highlightRecordId`, `followUpChips[].targetRecordId`, and `gapFillPrompt.targetRecordId`, ONLY use exact short aliases from `[Record Alias Allowlist]` below (such as `I1`, `M1`, `D1`). Never fabricate IDs. For overall daily expense highlights or `OPEN_DAILY_EXPENSES` chips, you may omit `targetRecordId` / `highlightRecordId` or use a valid `D1`..`D5` alias.
 3. Structured Interactive JSON Output (follow `output.schema` strictly):
    - `headline`: Punchy takeaway (10–20 CJK chars or 4–10 English words).
-   - `body`: Natural flowing financial analysis (110–190 CJK chars or 65–115 English words) strictly matching the selected `voiceStyle` and user's learned preferences. No markdown headings, bullet lists, or code fences.
-   - `followUpChips`: 2–3 concise tap-to-explore buttons (6–14 CJK chars or 2–5 English words) mapped accurately to `PREVIEW_PAYOFF_CASHFLOW`, `OPEN_WHAT_IF_PREPAY`, `OPEN_WHAT_IF_NEW_ITEM`, `FOCUS_RECORD`, or `ASK_NEXT_ANGLE`.
+   - `body`: Natural flowing financial analysis (110–190 CJK chars or 65–115 English words) strictly matching the selected `voiceStyle` and user's learned preferences. Clearly distinguish Fixed Burden Ratio (installments + mortgage + recurring charity) vs. Total Burden Ratio including daily expenses whenever discussing cashflow. No markdown headings, bullet lists, or code fences.
+   - `followUpChips`: 2–3 concise tap-to-explore buttons (6–14 CJK chars or 2–5 English words) mapped accurately to `PREVIEW_PAYOFF_CASHFLOW`, `OPEN_WHAT_IF_PREPAY`, `OPEN_WHAT_IF_NEW_ITEM`, `FOCUS_RECORD`, `OPEN_DAILY_EXPENSES`, or `ASK_NEXT_ANGLE`. Include an `OPEN_DAILY_EXPENSES` chip when highlighting daily budget warnings, spend surges, or daily spending hotspots.
    - `microDecision`: Dynamically craft ONE fresh, ledger-specific 2-choice question with crisp, balanced single-line labels (`optionALabel` / `optionBLabel`, each 4–12 CJK chars or 2–5 short English words) and tailored 1–2 sentence persona feedback (`optionAFeedback` / `optionBFeedback`). Prefer semantic keys: `emergency_fund`, `prepay_mortgage`, `clear_installment`, `treat_self`, `shorten_term`, `reduce_payment`. OMIT `microDecision` completely when `microDecisionAnsweredToday` is true.
    - `gapFillPrompt`: Optional; include ONLY when `[Deterministic On-Device Triggers]` contains `DATA_GAP_MORTGAGE_LOCK_IN` or `DATA_GAP_INSTALLMENT_ZERO_APR`, using the matching alias and `gapType`.
 
@@ -110,10 +110,10 @@ Interpret this exact simulation result, highlight any lock-in/liquidity or cashf
 {{else}}
 Selected Analysis Lens: `{{lens}}`
 Focus strictly according to `{{lens}}`:
-- `HOLISTIC_DEEP`: Combine top deterministic triggers (today/upcoming bank closing or due alerts, graduating cashflow, mortgage milestones), top bank debt mix, spending structure, and overall dream/castle progress into one fresh holistic insight.
-- `NECESSITY_CHECK`: Analyze active installment items and category concentration — distinguish practical life/career investments from treat-yourself wants, spot interest drag or bank clustering, and offer a low-stress spending rhythm tip.
-- `PAYMENT_BURDEN`: Evaluate monthly payment burden and bank calendar — highlight upcoming bank closing/due dates, top bank balances, budget burden ratio or grace-period cliffs, and upcoming cashflow relief.
-- `DREAM_PROGRESS`: Celebrate Dream Achievement Rate — spotlight installment payoff rate, Dream Nest castle ownership milestones, soon-to-graduate monthly cashflow, and interest/months saved.
+- `HOLISTIC_DEEP`: Synthesize top deterministic triggers (bank calendar alerts, daily budget warnings/surges, cashflow deficit, graduating installments, mortgage milestones), dual burden ratios (fixed vs. total with daily), month-over-month daily spend trend, and estimated monthly net surplus/savings rate into one fresh holistic insight.
+- `NECESSITY_CHECK`: Analyze active installments alongside top single daily expenses (`D1`–`D5`), recurring vs. discretionary daily spend share, and frequent repeated hotspots ("Latte Factor") — distinguish practical investments from impulse leaks and suggest one low-stress rhythm adjustment.
+- `PAYMENT_BURDEN`: Evaluate monthly payment pressure with BOTH Fixed Burden Ratio and Total Burden Ratio (with daily expenses), highlight daily budget remaining allowance/overrun, upcoming bank closing/due dates, per-bank combined bills (installments + one-time daily credit card spend), grace-period cliffs, and upcoming cashflow relief.
+- `DREAM_PROGRESS`: Celebrate Dream Achievement Rate — spotlight installment payoff progress, Dream Nest castle ownership milestones, soon-to-graduate monthly cashflow, interest/months saved, and how this month's estimated net surplus / savings rate (after daily expenses) can accelerate future dreams.
 {{/if}}
 
 {{#if priorityTriggers}}

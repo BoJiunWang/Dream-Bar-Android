@@ -38,14 +38,27 @@ enum class DebtTriggerType {
     DATA_GAP_MORTGAGE_LOCK_IN,
 
     /** Phase 3 缺口：0% 分期尚未確認是否無帳外手續費 */
-    DATA_GAP_INSTALLMENT_ZERO_APR
+    DATA_GAP_INSTALLMENT_ZERO_APR,
+
+    /** 日常小帳月預算已超支（>= 100%） */
+    DAILY_BUDGET_EXCEEDED,
+
+    /** 日常小帳月預算達警戒線（80%–99%，附剩餘日均建議額度） */
+    DAILY_BUDGET_WARNING,
+
+    /** 本月日常花費較上月顯著激增（增幅 >= 25% 且增量 >= NT$2,000） */
+    DAILY_SPEND_SURGE,
+
+    /** 全帳現金流預警（含日常總支出已超支月收入，或含日常總支出負擔比 >= 85%） */
+    TOTAL_CASHFLOW_DEFICIT
 }
 
 enum class TargetRecordType {
     NONE,
     INSTALLMENT,
     MORTGAGE,
-    BANK
+    BANK,
+    DAILY_EXPENSE
 }
 
 /**
@@ -110,7 +123,10 @@ enum class FollowUpActionType {
     FOCUS_RECORD,
 
     /** 切換下一個深度剖析視角再聽一段 */
-    ASK_NEXT_ANGLE
+    ASK_NEXT_ANGLE,
+
+    /** 收合泡泡並一鍵跳轉至「帳本 → 日常小帳」檢視本月明細與預算 */
+    OPEN_DAILY_EXPENSES
 }
 
 enum class GapFillType {
@@ -317,14 +333,19 @@ data class StructuredSpriteInsight(
             } else {
                 null
             }
-            // 白名單校驗：若有提供 bundle 且模型回傳的 ID 不在帳本白名單中，直接清空避免壞連結
+            val isOverallDailyHighlight = rawHighlightType == TargetRecordType.DAILY_EXPENSE &&
+                (rawHighlightId == null || rawHighlightId.equals("NONE", ignoreCase = true))
+            // 白名單校驗：若有提供 bundle 且模型回傳的 ID 不在帳本白名單中，直接清空避免壞連結；
+            // 若模型聚焦整體「日常小帳」且未指定單筆 ID（或為 NONE），則保留 DAILY_EXPENSE 供跳轉日常小帳頁
             val finalHighlightType = when {
                 resolvedHighlight != null -> resolvedHighlight.recordType
+                isOverallDailyHighlight -> TargetRecordType.DAILY_EXPENSE
                 bundle == null && rawHighlightId != null -> rawHighlightType
                 else -> TargetRecordType.NONE
             }
             val finalHighlightId = when {
                 resolvedHighlight != null -> resolvedHighlight.realRecordId
+                isOverallDailyHighlight -> null
                 bundle == null -> rawHighlightId
                 else -> null
             }
@@ -342,11 +363,17 @@ data class StructuredSpriteInsight(
                         } else {
                             null
                         }
+                        val resolvedChipType = when {
+                            resolvedChipTarget != null -> resolvedChipTarget.recordType
+                            parsedChip.actionType == FollowUpActionType.OPEN_DAILY_EXPENSES ->
+                                TargetRecordType.DAILY_EXPENSE
+                            else -> parsedChip.targetRecordType
+                        }
                         add(
                             parsedChip.copy(
                                 targetRecordId = resolvedChipTarget?.realRecordId
                                     ?: if (bundle == null) parsedChip.targetRecordId else null,
-                                targetRecordType = resolvedChipTarget?.recordType ?: parsedChip.targetRecordType
+                                targetRecordType = resolvedChipType
                             )
                         )
                     }

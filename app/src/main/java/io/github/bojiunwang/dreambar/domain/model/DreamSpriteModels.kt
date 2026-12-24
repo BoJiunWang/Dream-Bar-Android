@@ -116,21 +116,47 @@ data class SpriteLedgerSnapshot(
     val maxDailyWhispersOverride: Int? = null,
     val spriteAiEnabled: Boolean = AiModelConfig.DEFAULT_SPRITE_AI_ENABLED
 ) {
-    /** 分期＋築巢＋常態愛心捐款（月均換算）每月合計固定支出 */
+    /** 分期＋築巢＋常態愛心捐款（月均換算）每月合計固定承諾支出 */
     val totalMonthlyOutflow: Long
         get() = installmentMonthlyDue +
             mortgagePortfolio.totalMonthlyPayment +
             charityPortfolio.monthlyEquivalentRecurringTotal
 
+    /** 全帳本月合計支出：固定承諾支出（分期＋築巢＋常態公益）＋ 本月日常小帳總花費 */
+    val totalMonthlyOutflowWithDaily: Long
+        get() = totalMonthlyOutflow + dailyExpensePortfolio.monthTotal.coerceAtLeast(0L)
+
     /** 實際用於計算負擔比的月收入（統一取自多元收入投資組合之有效月收入） */
     val effectiveMonthlyIncomeForBurden: Long?
         get() = incomePortfolio.effectiveMonthlyIncome.takeIf { incomePortfolio.hasAnyIncome && it > 0L }
 
-    /** 若使用者有設定收入，計算月繳負擔比（百分比，0.0..999.0）；未填則回傳 null */
+    /** 固定負擔比（分期＋築巢＋常態公益 ÷ 有效月收入，百分比 0.0..999.0）；未填收入則回傳 null */
     val monthlyBurdenRatioPercent: Double?
         get() {
             val income = effectiveMonthlyIncomeForBurden ?: return null
             return (totalMonthlyOutflow.toDouble() / income.toDouble()) * 100.0
+        }
+
+    /** 含日常全支出負擔比（固定承諾＋本月日常小帳 ÷ 有效月收入，百分比）；未填收入則回傳 null */
+    val totalBurdenRatioWithDailyPercent: Double?
+        get() {
+            val income = effectiveMonthlyIncomeForBurden ?: return null
+            return (totalMonthlyOutflowWithDaily.toDouble() / income.toDouble()) * 100.0
+        }
+
+    /** 預估本月全帳淨結餘（有效月收入 − 含日常全支出；負值代表本月總花費已透支）；未填收入則回傳 null */
+    val estimatedMonthlyNetSurplus: Long?
+        get() {
+            val income = effectiveMonthlyIncomeForBurden ?: return null
+            return income - totalMonthlyOutflowWithDaily
+        }
+
+    /** 預估本月儲蓄率（預估淨結餘 ÷ 有效月收入 × 100%，透支時可為負值）；未填收入則回傳 null */
+    val estimatedSavingsRatePercent: Double?
+        get() {
+            val income = effectiveMonthlyIncomeForBurden ?: return null
+            val surplus = estimatedMonthlyNetSurplus ?: return null
+            return (surplus.toDouble() / income.toDouble()) * 100.0
         }
 
     /** 每日語錄額度（預設 10 句，支援 Firebase Remote Config 動態調整並限制於 1..50 安全區間） */

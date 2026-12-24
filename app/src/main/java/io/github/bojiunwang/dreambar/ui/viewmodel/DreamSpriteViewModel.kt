@@ -453,10 +453,18 @@ class DreamSpriteViewModel(
             FollowUpActionType.FOCUS_RECORD -> {
                 val targetId = chip.targetRecordId
                 val targetType = chip.targetRecordType
-                if (!targetId.isNullOrBlank() && targetType != TargetRecordType.NONE) {
+                if (targetType == TargetRecordType.DAILY_EXPENSE) {
+                    closeBubble()
+                    onFocusRecord(TargetRecordType.DAILY_EXPENSE, targetId.orEmpty())
+                } else if (!targetId.isNullOrBlank() && targetType != TargetRecordType.NONE) {
                     closeBubble()
                     onFocusRecord(targetType, targetId)
                 }
+            }
+
+            FollowUpActionType.OPEN_DAILY_EXPENSES -> {
+                closeBubble()
+                onFocusRecord(TargetRecordType.DAILY_EXPENSE, chip.targetRecordId.orEmpty())
             }
 
             FollowUpActionType.PREVIEW_PAYOFF_CASHFLOW -> {

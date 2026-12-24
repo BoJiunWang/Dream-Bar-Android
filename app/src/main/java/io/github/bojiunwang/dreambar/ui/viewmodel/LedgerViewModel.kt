@@ -670,9 +670,25 @@ class LedgerViewModel(
     fun clearLedgerFiltersForFocus() {
         _filters.update {
             it.copy(
+                ledgerSubTab = LedgerSubTab.INSTALLMENTS,
                 searchQuery = "",
                 selectedBank = null,
                 statusFilter = LedgerStatusFilter.ALL
+            )
+        }
+    }
+
+    /**
+     * 從圓夢小精靈互動晶片或亮點卡跳轉日常小帳時，切換至日常小帳分頁並重設為當月未篩選檢視，避免目標遭舊篩選隱藏。
+     */
+    fun focusDailyExpensesFromAi() {
+        _filters.update {
+            it.copy(
+                ledgerSubTab = LedgerSubTab.DAILY_EXPENSES,
+                selectedExpenseMonth = YearMonth.now(),
+                dailyExpenseSearchQuery = "",
+                dailyExpenseCategoryFilter = null,
+                dailyExpensePaymentFilter = null
             )
         }
     }

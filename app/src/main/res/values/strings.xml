@@ -498,6 +498,7 @@
     <string name="sprite_style_sharp_realist">毒舌醒腦</string>
     <string name="sprite_highlight_mortgage_tag">築巢進度焦點</string>
     <string name="sprite_highlight_installment_tag">夢想計畫焦點</string>
+    <string name="sprite_highlight_daily_expense_tag">日常小帳焦點</string>
     <string name="sprite_highlight_jump_cta">前往查看</string>
     <string name="sprite_micro_decision_title">二選一財務微決策</string>
     <string name="sprite_decision_learned_hint">小精靈已記住這次的財務偏好，未來分析會更貼合你 ✨</string>
