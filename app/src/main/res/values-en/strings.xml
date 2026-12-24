@@ -196,8 +196,8 @@
     <string name="lang_en">English</string>
 
     <string name="section_reminders">Reminders &amp; Calendar</string>
-    <string name="reminder_global_switch">Daily 09:00 Progress Reminders</string>
-    <string name="reminder_global_desc">Notify locally at 09:00 on selected timings (%1$s)</string>
+    <string name="reminder_global_switch">Daily %1$s Progress Reminders</string>
+    <string name="reminder_global_desc">Notify locally at %2$s on selected timings (%1$s)</string>
     <string name="reminder_lead_days_label">Reminder Timing (Multi-select)</string>
     <string name="reminder_lead_days_hint">Applies to daily notifications and .ics export (keep at least one)</string>
     <string name="reminder_lead_3_days">3d before</string>
@@ -1094,5 +1094,21 @@
     <string name="statement_err_ai_failed">Our AI helper hit a brief snag—check your connection and try again.</string>
     <string name="statement_err_no_transactions">No charges or installments turned up here—repick the transaction detail pages!</string>
     <string name="statement_err_unlock_failed">Hit a snag unlocking this PDF—please pick the file and try again.</string>
+    <string name="reminder_time_row_title">Daily Reminder Time</string>
+    <string name="reminder_time_row_hint">Pick a cozy time of day for your gentle nudge</string>
+    <string name="reminder_time_picker_title">Choose Daily Reminder Time</string>
+    <string name="reminder_time_picker_subtitle">Scroll the wheels or tap a quick preset — syncs with notifications &amp; .ics</string>
+    <string name="scroll_picker_hour_label">Hour</string>
+    <string name="scroll_picker_minute_label">Min</string>
+    <string name="scroll_picker_hour_cd">Select reminder hour</string>
+    <string name="scroll_picker_minute_cd">Select reminder minute</string>
+    <string name="scroll_picker_hour_item_cd">%1$d hours</string>
+    <string name="scroll_picker_minute_item_cd">%1$d minutes</string>
+    <string name="scroll_picker_presets_label">Quick presets</string>
+    <string name="day_of_month_display">Day %1$d</string>
+    <string name="day_of_month_picker_subtitle">Scroll to pick your monthly day (auto-clamps on shorter months)</string>
+    <string name="day_of_month_wheel_cd">Select day of month</string>
+    <string name="day_of_month_item_cd">Day %1$d</string>
+    <string name="day_of_month_preset_chip">%1$d</string>
 </resources>
 

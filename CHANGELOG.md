@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 新增共用 M3 Expressive `ScrollField`（Material 3 `1.6.0-alpha03`）滾輪選擇元件（`ExpressiveScrollPickers.kt`）：封裝 `ExpressiveScrollWheel`（`overshootSelectionAnimationSpec`、`flingBehavior` 與觸覺刻度回饋）、`ExpressiveTimeScrollPickerDialog`（24h 雙輪時間選擇＋即時預覽膠囊＋常用時段快選）、`ExpressiveDayOfMonthScrollPickerDialog`（每月 1–31 日滾輪＋快選）與 `ExpressiveDayOfMonthField`（含中英雙語 `@Preview` 與完整三語系字串）。
+- 新增「每日提醒時間」自訂偏好設定與排程同步（`AppPreferences`、`PreferencesRepository`、`LedgerViewModel`、`ReminderScheduler.computeNextTriggerDelayMs`、`ExportImportCodec.toIcsCalendar`、`MainActivity`），工具箱提醒設定支援自訂 `HH:mm` 並同步套用至 WorkManager 排程與 `.ics` 匯出（含跨午夜 `DTEND` 計算）。
+- 新增 `ExpressiveScrollPickersTest` 與擴充 `ReminderScheduleEngineTest` 驗證自訂提醒時間排程延遲、跨午夜 `.ics` 匯出與 M3 `ScrollField` 雙輪／單輪互動與鎖定行為。
+
 ### Changed
+- 全 App 「每月 1–31 日」欄位統一導入 `ExpressiveDayOfMonthField`（`BankSettingsDialog` 結帳日／繳款日、`MortgageFormDialog` 房貸繳款日、`CharityDonationFormDialog` 公益扣款日、`StatementReviewSection` 新銀行結帳日／繳款日），取代原本數字鍵盤輸入並省去越界格式驗證樣板。
 - 升級 `androidx-activity-compose` 至 `1.13.1`、`androidx-compose-material3` 至 `1.6.0-alpha03`（`gradle/libs.versions.toml`）。
 
 ### Removed

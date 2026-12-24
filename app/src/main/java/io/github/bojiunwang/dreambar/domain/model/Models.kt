@@ -268,6 +268,8 @@ data class AppPreferences(
     val language: AppLanguage = AppLanguage.ZH_TW,
     val globalReminderEnabled: Boolean = true,
     val reminderLeadDays: Set<ReminderLeadDay> = ReminderLeadDay.DEFAULT_SET,
+    val reminderHour: Int = 9,
+    val reminderMinute: Int = 0,
     val customCategories: List<String> = emptyList(),
     val autoCheckUpdates: Boolean = true,
     val includeMortgagesInDashboard: Boolean = false,
@@ -281,7 +283,16 @@ data class AppPreferences(
     val dreamSpriteEnabled: Boolean = true,
     val spriteVoiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
     val customSpriteStyleNote: String = ""
-)
+) {
+    /** 格式化每日提醒時間為 24 小時制 `HH:mm` 字串，並防禦越界數值。 */
+    fun formattedReminderTime(): String =
+        String.format(
+            java.util.Locale.US,
+            "%02d:%02d",
+            reminderHour.coerceIn(0, 23),
+            reminderMinute.coerceIn(0, 59)
+        )
+}
 
 enum class LedgerStatusFilter { ALL, ACTIVE, ALMOST_DONE, PAID_OFF }
 

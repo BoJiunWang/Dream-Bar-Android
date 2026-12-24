@@ -167,8 +167,8 @@ fun CharityDonationFormDialog(
         )
     }
     var showCustomMonthMinHint by remember { mutableStateOf(false) }
-    var deductionDayText by remember(initialDonation) {
-        mutableStateOf((initialDonation?.deductionDay ?: today.dayOfMonth).toString())
+    var deductionDay by remember(initialDonation) {
+        mutableStateOf((initialDonation?.deductionDay ?: today.dayOfMonth).coerceIn(1, 31))
     }
     var paymentMethod by remember(initialDonation) {
         mutableStateOf(initialDonation?.paymentMethod ?: CharityPaymentMethod.CREDIT_CARD)
@@ -194,16 +194,15 @@ fun CharityDonationFormDialog(
     LaunchedEffect(isBankDueDayLinked, matchedBankSetting?.paymentDueDay) {
         val syncedDay = matchedBankSetting?.paymentDueDay?.coerceIn(1, 31)
         if (isBankDueDayLinked && syncedDay != null) {
-            deductionDayText = syncedDay.toString()
+            deductionDay = syncedDay
         }
     }
 
     val parsedAmount = amountText.replace(",", "").trim().toLongOrNull()
-    val parsedDay = deductionDayText.trim().toIntOrNull()?.coerceIn(1, 31) ?: today.dayOfMonth
     val effectiveDeductionDay = if (isBankDueDayLinked) {
         matchedBankSetting.paymentDueDay.coerceIn(1, 31)
     } else {
-        parsedDay
+        deductionDay.coerceIn(1, 31)
     }
     val normalizedCustomMonths = remember(customMonths, startDate, today) {
         val fallbackMonth = CharityDonationEngine.parseLocalDate(startDate)?.monthValue ?: today.monthValue
@@ -489,13 +488,9 @@ fun CharityDonationFormDialog(
                     }
 
                     if (kind == CharityDonationKind.RECURRING) {
-                        ExpressiveTextField(
-                            value = if (isBankDueDayLinked) effectiveDeductionDay.toString() else deductionDayText,
-                            onValueChange = { raw ->
-                                if (!isBankDueDayLinked) {
-                                    deductionDayText = raw.filter { it.isDigit() }.take(2)
-                                }
-                            },
+                        ExpressiveDayOfMonthField(
+                            day = effectiveDeductionDay,
+                            onDaySelected = { deductionDay = it },
                             label = stringResource(
                                 if (isBankDueDayLinked) {
                                     R.string.charity_form_deduction_day_linked_label
@@ -503,22 +498,9 @@ fun CharityDonationFormDialog(
                                     R.string.charity_form_deduction_day_label
                                 }
                             ),
-                            readOnly = isBankDueDayLinked,
-                            trailingIcon = if (isBankDueDayLinked) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Link,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .weight(0.85f)
-                                .testTag("charity_form_deduction_day_input")
+                            locked = isBankDueDayLinked,
+                            fieldTestTag = "charity_form_deduction_day_input",
+                            modifier = Modifier.weight(0.85f)
                         )
                     }
                 }
@@ -756,7 +738,7 @@ fun CharityDonationFormDialog(
                             val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
                             startDate = picked.format(DateTimeFormatter.ISO_LOCAL_DATE)
                             if (isNew && !isBankDueDayLinked) {
-                                deductionDayText = picked.dayOfMonth.toString()
+                                deductionDay = picked.dayOfMonth.coerceIn(1, 31)
                             }
                         }
                         showDatePicker = false

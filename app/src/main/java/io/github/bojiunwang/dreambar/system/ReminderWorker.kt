@@ -314,9 +314,31 @@ object ReminderScheduler {
     private const val UNIQUE_WORK_NAME = "daily_installment_0900_reminder"
 
     /**
-     * 使用 java.time.ZonedDateTime 計算距離下一次當地 09:00 的延遲毫秒數並註冊每日週期任務。
+     * 計算距離下一次指定當地時間（`hour:minute`）的延遲毫秒數；
+     * 若今日該時間已過，自動排至明日同一時間，並維持至少 60 秒安全下限避免立即重複觸發。
      */
-    fun syncSchedule(context: Context, enabled: Boolean) {
+    internal fun computeNextTriggerDelayMs(
+        now: ZonedDateTime,
+        hour: Int,
+        minute: Int
+    ): Long {
+        val targetTime = LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+        var nextTrigger = now.with(targetTime)
+        if (!nextTrigger.isAfter(now)) {
+            nextTrigger = nextTrigger.plusDays(1)
+        }
+        return Duration.between(now, nextTrigger).toMillis().coerceAtLeast(60_000L)
+    }
+
+    /**
+     * 使用 java.time.ZonedDateTime 計算距離下一次指定當地提醒時間的延遲毫秒數並註冊每日週期任務。
+     */
+    fun syncSchedule(
+        context: Context,
+        enabled: Boolean,
+        hour: Int = 9,
+        minute: Int = 0
+    ) {
         val workManager = WorkManager.getInstance(context.applicationContext)
         if (!enabled) {
             workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
@@ -324,12 +346,7 @@ object ReminderScheduler {
         }
 
         NotificationHelper.ensureChannel(context)
-        val now = ZonedDateTime.now()
-        var nextNineAm = now.with(LocalTime.of(9, 0))
-        if (!nextNineAm.isAfter(now)) {
-            nextNineAm = nextNineAm.plusDays(1)
-        }
-        val initialDelayMs = Duration.between(now, nextNineAm).toMillis().coerceAtLeast(60_000L)
+        val initialDelayMs = computeNextTriggerDelayMs(ZonedDateTime.now(), hour, minute)
 
         val request = PeriodicWorkRequestBuilder<PaymentReminderWorker>(24, TimeUnit.HOURS)
             .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)

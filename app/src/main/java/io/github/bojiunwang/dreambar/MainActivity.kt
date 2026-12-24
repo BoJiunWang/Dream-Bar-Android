@@ -448,8 +448,17 @@ private fun InstallmentLedgerRoot(
         )
     }
 
-    LaunchedEffect(preferences.globalReminderEnabled) {
-        ReminderScheduler.syncSchedule(appContext, preferences.globalReminderEnabled)
+    LaunchedEffect(
+        preferences.globalReminderEnabled,
+        preferences.reminderHour,
+        preferences.reminderMinute
+    ) {
+        ReminderScheduler.syncSchedule(
+            context = appContext,
+            enabled = preferences.globalReminderEnabled,
+            hour = preferences.reminderHour,
+            minute = preferences.reminderMinute
+        )
     }
 
     LaunchedEffect(currentUser?.uid) {
@@ -1162,6 +1171,7 @@ private fun MainAppScaffold(
                                 onLanguageChange = onLanguageApplied,
                                 onGlobalReminderToggle = ledgerViewModel::setGlobalReminderEnabled,
                                 onReminderLeadDaysChange = ledgerViewModel::setReminderLeadDays,
+                                onReminderTimeChange = ledgerViewModel::setReminderTime,
                                 onManageBanksClick = { showBankSettings = true },
                                 onDeleteBank = handleDeleteBank,
                                 onAddCustomCategory = { catName ->

@@ -5,12 +5,15 @@ import io.github.bojiunwang.dreambar.domain.engine.ReminderScheduleEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
+import io.github.bojiunwang.dreambar.system.ReminderScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /**
  * 檔案層級：Test / 圓夢提醒日期計算與 .ics 多重 VALARM 匯出單元測試
@@ -142,5 +145,67 @@ class ReminderScheduleEngineTest {
         assertFalse(icsDefault.contains("TRIGGER:-P3D"))
         assertTrue(icsDefault.contains("TRIGGER:-P1D"))
         assertTrue(icsDefault.contains("TRIGGER:PT0S"))
+    }
+
+    @Test
+    fun computeNextTriggerDelayMs_handlesFuturePastAndClamping() {
+        val zone = ZoneId.of("Asia/Taipei")
+        val now = ZonedDateTime.of(2026, 12, 24, 10, 0, 0, 0, zone)
+
+        // 同日未來時間：10:00 -> 21:30 = 11 小時 30 分
+        val futureDelay = ReminderScheduler.computeNextTriggerDelayMs(now, 21, 30)
+        assertEquals(690L * 60_000L, futureDelay)
+
+        // 同日已過時間：10:00 -> 明日 09:00 = 23 小時
+        val pastDelay = ReminderScheduler.computeNextTriggerDelayMs(now, 9, 0)
+        assertEquals(23L * 60L * 60_000L, pastDelay)
+
+        // 越界值防禦：99:99 -> 23:59
+        val clampedDelay = ReminderScheduler.computeNextTriggerDelayMs(now, 99, 99)
+        assertEquals((13L * 60L + 59L) * 60_000L, clampedDelay)
+    }
+
+    @Test
+    fun toIcsCalendar_usesCustomReminderTimeAndWrapsMidnight() {
+        val item = InstallmentItem(
+            id = "inst-ics-custom",
+            itemName = "耳機",
+            bankName = "玉山銀行",
+            totalAmount = 6_000L,
+            totalPeriods = 6,
+            remainingPeriods = 3,
+            amountPerPeriod = 1_000L,
+            billingDay = 28,
+            purchaseDate = "2026-10-01",
+            category = "ELECTRONICS"
+        )
+        val banks = listOf(
+            BankSetting(
+                id = "b1",
+                bankName = "玉山銀行",
+                statementClosingDay = 15,
+                paymentDueDay = 28
+            )
+        )
+
+        val icsEvening = ExportImportCodec.toIcsCalendar(
+            items = listOf(item),
+            bankSettings = banks,
+            today = LocalDate.of(2026, 11, 10),
+            reminderHour = 21,
+            reminderMinute = 45
+        )
+        assertTrue(icsEvening.contains("DTSTART:20261128T214500"))
+        assertTrue(icsEvening.contains("DTEND:20261128T221500"))
+
+        val icsMidnight = ExportImportCodec.toIcsCalendar(
+            items = listOf(item),
+            bankSettings = banks,
+            today = LocalDate.of(2026, 11, 10),
+            reminderHour = 23,
+            reminderMinute = 45
+        )
+        assertTrue(icsMidnight.contains("DTSTART:20261128T234500"))
+        assertTrue(icsMidnight.contains("DTEND:20261129T001500"))
     }
 }

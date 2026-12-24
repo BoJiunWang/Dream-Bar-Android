@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -61,6 +62,8 @@ class PreferencesRepository(private val context: Context) :
         val LANGUAGE_TAG = stringPreferencesKey("language_tag")
         val GLOBAL_REMINDER = booleanPreferencesKey("global_reminder_enabled")
         val REMINDER_LEAD_DAYS = stringPreferencesKey("reminder_lead_days")
+        val REMINDER_HOUR = intPreferencesKey("reminder_hour")
+        val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
         val CUSTOM_CATEGORIES_JSON = stringPreferencesKey("custom_categories_json")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val INCLUDE_MORTGAGES_IN_DASHBOARD = booleanPreferencesKey("include_mortgages_in_dashboard")
@@ -92,6 +95,8 @@ class PreferencesRepository(private val context: Context) :
             ?: LocaleHelper.getSavedLanguage(context)
         val reminder = prefs[Keys.GLOBAL_REMINDER] ?: true
         val reminderLeadDays = decodeReminderLeadDays(prefs[Keys.REMINDER_LEAD_DAYS])
+        val reminderHour = (prefs[Keys.REMINDER_HOUR] ?: 9).coerceIn(0, 23)
+        val reminderMinute = (prefs[Keys.REMINDER_MINUTE] ?: 0).coerceIn(0, 59)
         val customCategories = decodeCategories(prefs[Keys.CUSTOM_CATEGORIES_JSON])
         val autoCheck = prefs[Keys.AUTO_CHECK_UPDATES] ?: true
         val includeMortgages = prefs[Keys.INCLUDE_MORTGAGES_IN_DASHBOARD] ?: false
@@ -117,6 +122,8 @@ class PreferencesRepository(private val context: Context) :
             language = language,
             globalReminderEnabled = reminder,
             reminderLeadDays = reminderLeadDays,
+            reminderHour = reminderHour,
+            reminderMinute = reminderMinute,
             customCategories = customCategories,
             autoCheckUpdates = autoCheck,
             includeMortgagesInDashboard = includeMortgages,
@@ -165,6 +172,14 @@ class PreferencesRepository(private val context: Context) :
         if (days.isEmpty()) return
         val encoded = ReminderLeadDay.ordered(days).joinToString(",") { it.name }
         context.appPreferencesDataStore.edit { it[Keys.REMINDER_LEAD_DAYS] = encoded }
+    }
+
+    /** 儲存使用者透過 M3 Expressive ScrollField 滾輪設定的每日提醒時間（24 小時制）。 */
+    suspend fun setReminderTime(hour: Int, minute: Int) {
+        context.appPreferencesDataStore.edit {
+            it[Keys.REMINDER_HOUR] = hour.coerceIn(0, 23)
+            it[Keys.REMINDER_MINUTE] = minute.coerceIn(0, 59)
+        }
     }
 
     suspend fun addCustomCategory(rawName: String) {

@@ -1113,6 +1113,13 @@ class LedgerViewModel(
         viewModelScope.launch { preferencesRepository.setReminderLeadDays(days) }
     }
 
+    /**
+     * 更新工具箱每日提醒時間（24 小時制時／分），交由 DataStore 持久化並由 MainActivity 同步重排 WorkManager。
+     */
+    fun setReminderTime(hour: Int, minute: Int) {
+        viewModelScope.launch { preferencesRepository.setReminderTime(hour, minute) }
+    }
+
     fun addCustomCategory(name: String) {
         viewModelScope.launch { preferencesRepository.addCustomCategory(name) }
     }

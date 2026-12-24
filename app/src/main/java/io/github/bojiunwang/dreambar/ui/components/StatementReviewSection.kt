@@ -508,55 +508,27 @@ private fun StatementBankResolutionCard(
                     .testTag("statement_new_bank_name_input")
             )
             Spacer(modifier = Modifier.height(10.dp))
-            var closingDayText by remember { mutableStateOf(resolution.statementClosingDay.toString()) }
-            var dueDayText by remember { mutableStateOf(resolution.paymentDueDay.toString()) }
-            // 當外部模型數值被切換（例如重選銀行或重新解析）且與目前輸入文字解析結果不同時同步回填
-            LaunchedEffect(resolution.statementClosingDay) {
-                if (closingDayText.toIntOrNull() != resolution.statementClosingDay) {
-                    closingDayText = resolution.statementClosingDay.toString()
-                }
-            }
-            LaunchedEffect(resolution.paymentDueDay) {
-                if (dueDayText.toIntOrNull() != resolution.paymentDueDay) {
-                    dueDayText = resolution.paymentDueDay.toString()
-                }
-            }
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ExpressiveTextField(
-                    value = closingDayText,
-                    onValueChange = { raw ->
-                        val digits = raw.filter { it.isDigit() }.take(2)
-                        closingDayText = digits
-                        if (digits.isNotEmpty()) {
-                            val day = digits.toIntOrNull()?.coerceIn(1, 31) ?: return@ExpressiveTextField
-                            onUpdateBankResolution { it.copy(statementClosingDay = day) }
-                        }
+                ExpressiveDayOfMonthField(
+                    day = resolution.statementClosingDay,
+                    onDaySelected = { day ->
+                        onUpdateBankResolution { it.copy(statementClosingDay = day) }
                     },
                     label = stringResource(R.string.bank_field_closing),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("statement_new_bank_closing_input")
+                    fieldTestTag = "statement_new_bank_closing_input",
+                    modifier = Modifier.weight(1f)
                 )
-                ExpressiveTextField(
-                    value = dueDayText,
-                    onValueChange = { raw ->
-                        val digits = raw.filter { it.isDigit() }.take(2)
-                        dueDayText = digits
-                        if (digits.isNotEmpty()) {
-                            val day = digits.toIntOrNull()?.coerceIn(1, 31) ?: return@ExpressiveTextField
-                            onUpdateBankResolution { it.copy(paymentDueDay = day) }
-                        }
+                ExpressiveDayOfMonthField(
+                    day = resolution.paymentDueDay,
+                    onDaySelected = { day ->
+                        onUpdateBankResolution { it.copy(paymentDueDay = day) }
                     },
                     label = stringResource(R.string.bank_field_due),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("statement_new_bank_due_input")
+                    fieldTestTag = "statement_new_bank_due_input",
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
