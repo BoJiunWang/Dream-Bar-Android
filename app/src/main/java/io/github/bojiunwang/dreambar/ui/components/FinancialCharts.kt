@@ -725,7 +725,10 @@ fun RemainingBalanceAreaChartCard(
                 text = stringResource(R.string.bank_summary_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 24.dp)
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 24.dp)
             )
         } else {
             // 選中點位詳細資訊卡（M3 Expressive AnimatedContent 平滑切換數值）

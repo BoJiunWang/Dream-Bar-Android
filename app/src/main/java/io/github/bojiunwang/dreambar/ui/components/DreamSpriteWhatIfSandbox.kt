@@ -141,6 +141,7 @@ fun DreamSpriteWhatIfSandbox(
                 enabled = !isStreaming,
                 variant = ExpressiveButtonVariant.FILLED,
                 size = ExpressiveButtonSize.SMALL,
+                hasStartIcon = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("sprite_whatif_confirm_btn")

@@ -58,6 +58,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -188,10 +189,11 @@ fun LedgerScreen(
             )
 
             val aiPdfCd = stringResource(R.string.ledger_ai_import_pdf_cd)
+            // 與左側 ExpressiveConnectedButtonGroup 同用 SMALL（40dp），維持頂部操作列視覺齊平
             ExpressiveButton(
                 onClick = onImportPdfStatement,
                 variant = ExpressiveButtonVariant.TONAL,
-                size = ExpressiveButtonSize.EXTRA_SMALL,
+                size = ExpressiveButtonSize.SMALL,
                 hasStartIcon = true,
                 modifier = Modifier
                     .semantics { contentDescription = aiPdfCd }
@@ -200,9 +202,9 @@ fun LedgerScreen(
                 Icon(
                     imageVector = Icons.Default.AutoAwesome,
                     contentDescription = null,
-                    modifier = Modifier.size(ExpressiveButtonSize.EXTRA_SMALL.iconSize())
+                    modifier = Modifier.size(ExpressiveButtonSize.SMALL.iconSize())
                 )
-                Spacer(modifier = Modifier.width(ExpressiveButtonSize.EXTRA_SMALL.iconSpacing()))
+                Spacer(modifier = Modifier.width(ExpressiveButtonSize.SMALL.iconSpacing()))
                 Text(
                     text = stringResource(R.string.ledger_ai_import_pdf_btn),
                     maxLines = 1,
@@ -420,7 +422,7 @@ fun LedgerScreen(
                     ExpressiveCard(
                         modifier = Modifier.padding(vertical = 20.dp),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentPadding = PaddingValues(32.dp)
+                        contentPadding = PaddingValues(24.dp)
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -428,7 +430,7 @@ fun LedgerScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(64.dp)
+                                    .size(60.dp)
                                     .clip(MaterialTheme.shapes.large)
                                     .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
@@ -437,20 +439,22 @@ fun LedgerScreen(
                                     imageVector = Icons.Default.CreditCard,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(30.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
                                 text = stringResource(R.string.ledger_empty_title),
                                 style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = stringResource(R.string.ledger_empty_desc),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }

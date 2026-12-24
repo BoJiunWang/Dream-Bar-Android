@@ -131,6 +131,7 @@ fun ShareCardDialog(
                     },
                     variant = ExpressiveButtonVariant.FILLED,
                     size = ExpressiveButtonSize.SMALL,
+                    hasStartIcon = true,
                     modifier = Modifier.testTag("share_card_confirm_btn")
                 ) {
                     Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))

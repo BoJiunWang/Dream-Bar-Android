@@ -140,13 +140,14 @@
     <string name="bank_deleted_toast">已刪除「%1$s」的銀行設定</string>
     <string name="bank_settings_short">銀行設定</string>
     <string name="section_bank_settings">銀行與帳單日設定</string>
-    <string name="section_bank_settings_desc">設定各銀行或貸款機構的每月結帳日與自動扣款日，支援到期自動推進進度與 09:00 準時提醒。</string>
+    <string name="section_bank_settings_desc">設定各銀行或貸款機構的每月結帳日與自動扣款日，支援到期自動推進進度與每日準時提醒。</string>
     <string name="bank_manage_action">新增／管理銀行</string>
 
     <!-- Custom Categories -->
     <string name="section_custom_categories">自訂夢想分類</string>
     <string name="section_custom_categories_desc">除了 7 種內建分類外，可自由打造專屬分類，建立夢想計畫與統計圓餅圖皆會同步套用。</string>
     <string name="custom_category_input_label">輸入新分類名稱（最多 40 字）</string>
+    <string name="custom_category_input_placeholder">例：毛孩照護、露營裝備、進修學習</string>
     <string name="custom_category_add_btn">新增</string>
     <string name="custom_category_empty_hint">尚未建立自訂分類，可於此處新增，或在「新增夢想計畫」表單中直接輸入。</string>
     <string name="custom_category_added_toast">已新增自訂分類「%1$s」</string>
@@ -211,9 +212,9 @@
     <string name="reminder_test_sent">測試通知已發送，請查看狀態列！</string>
     <string name="reminder_export_ics">匯出全部至行事曆 (.ics)</string>
     <string name="notification_channel_name">夢想進度提醒</string>
-    <string name="notification_channel_desc">依工具箱提醒設定於繳款日前 09:00 發送本機通知</string>
+    <string name="notification_channel_desc">依工具箱提醒設定於指定時間發送本機通知</string>
     <string name="test_notif_title">夢想進度條測試通知 ✨</string>
-    <string name="test_notif_body">你的每日 09:00 圓夢提醒已準備就緒！</string>
+    <string name="test_notif_body">你的每日圓夢提醒已準備就緒！</string>
     <string name="reminder_due_in_3_days_title">3 天後圓夢推進：%1$s</string>
     <string name="reminder_due_today_title">今天推進進度：%1$s ✨</string>
     <string name="reminder_due_tomorrow_title">明天即將推進：%1$s</string>
@@ -442,7 +443,7 @@
     <string name="ai_model_config_source_remote">已連上雲端最新模板</string>
     <string name="ai_model_config_source_default">使用預設模板路由</string>
     <string name="ai_model_config_source_uninitialized">本機安心守護模式</string>
-    <string name="ai_model_config_active_summary">小精靈：%1$s（備援：%2$s）\n帳單解析：%3$s（備援：%4$s）</string>
+    <string name="ai_model_config_active_summary">小精靈：%1$s\n備援：%2$s\n帳單解析：%3$s\n備援：%4$s</string>
     <string name="ai_model_config_last_sync_time">最近雲端充電：%1$s（最長靜候 %2$d 秒）</string>
     <string name="ai_model_config_status_not_fetched">剛啟程暖身中，點下方按鈕就能連上雲端（最長靜候 %1$d 秒）</string>
     <string name="ai_model_config_status_throttled">小精靈剛充完電小憩一下，稍後會自動再去看看（最長靜候 %1$d 秒）</string>
@@ -605,6 +606,7 @@
     <string name="nav_charity">愛心</string>
     <string name="charity_title">愛心公益</string>
     <string name="charity_subtitle">常態定額行善、累積微光與暖心扣款提醒 💛</string>
+    <string name="charity_hero_active_caption">穩定累積的溫柔力量</string>
     <string name="charity_add">新增愛心捐款</string>
     <string name="charity_dashboard_card_title">愛心公益</string>
     <string name="charity_dashboard_toggle">計入本月夢想投入與帳單</string>

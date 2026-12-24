@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
@@ -198,17 +199,20 @@ private fun MortgageEmptyStateCard(
             Text(
                 text = stringResource(R.string.mortgage_empty_title),
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
             )
             Text(
                 text = stringResource(R.string.mortgage_empty_desc),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(4.dp))
             ExpressiveButton(
                 onClick = onAddMortgageClick,
                 variant = ExpressiveButtonVariant.FILLED,
+                hasStartIcon = true,
                 modifier = Modifier.testTag("mortgage_empty_add_btn")
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -697,6 +701,7 @@ private fun MortgageLoanCard(
                 onClick = onOpenDetail,
                 variant = ExpressiveButtonVariant.TONAL,
                 size = ExpressiveButtonSize.EXTRA_SMALL,
+                hasStartIcon = true,
                 modifier = Modifier.testTag("mortgage_detail_btn_${loan.id}")
             ) {
                 Icon(Icons.Default.TableRows, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -707,6 +712,7 @@ private fun MortgageLoanCard(
                 onClick = onOpenPrepayment,
                 variant = ExpressiveButtonVariant.FILLED,
                 size = ExpressiveButtonSize.EXTRA_SMALL,
+                hasStartIcon = true,
                 modifier = Modifier.testTag("mortgage_prepay_btn_${loan.id}")
             ) {
                 Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -716,7 +722,8 @@ private fun MortgageLoanCard(
             ExpressiveButton(
                 onClick = onOpenRateChange,
                 variant = ExpressiveButtonVariant.OUTLINED,
-                size = ExpressiveButtonSize.EXTRA_SMALL
+                size = ExpressiveButtonSize.EXTRA_SMALL,
+                hasStartIcon = true
             ) {
                 Icon(Icons.Default.Speed, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(modifier = Modifier.width(4.dp))
@@ -725,7 +732,8 @@ private fun MortgageLoanCard(
             ExpressiveButton(
                 onClick = onOpenReconcile,
                 variant = ExpressiveButtonVariant.OUTLINED,
-                size = ExpressiveButtonSize.EXTRA_SMALL
+                size = ExpressiveButtonSize.EXTRA_SMALL,
+                hasStartIcon = true
             ) {
                 Icon(Icons.Default.Radar, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(modifier = Modifier.width(4.dp))

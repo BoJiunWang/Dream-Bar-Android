@@ -134,19 +134,20 @@
     <string name="bank_cancel_edit">Cancel Edit</string>
     <string name="bank_quick_pick">Quick Select Bank</string>
     <string name="bank_unconfigured_hint">Banks in your list without a schedule yet</string>
-    <string name="bank_empty_hint">No banks configured yet. Add closing and due days for auto-progress and timely 09:00 reminders.</string>
+    <string name="bank_empty_hint">No banks configured yet. Add closing and due days for auto-progress and timely daily reminders.</string>
     <string name="validation_day_range">Enter a day from 1 to 31</string>
     <string name="bank_saved_toast">Saved schedule for %1$s</string>
     <string name="bank_deleted_toast">Deleted schedule for %1$s</string>
     <string name="bank_settings_short">Banks</string>
     <string name="section_bank_settings">Banks &amp; Billing Schedules</string>
-    <string name="section_bank_settings_desc">Set each bank or lender\'s monthly closing and due day for auto-progress updates and 09:00 reminders.</string>
+    <string name="section_bank_settings_desc">Set each bank or lender\'s monthly closing and due day for auto-progress updates and daily reminders.</string>
     <string name="bank_manage_action">Add / Manage Banks</string>
 
     <!-- Custom Categories -->
     <string name="section_custom_categories">Custom Categories</string>
     <string name="section_custom_categories_desc">Create your own categories alongside the 7 built-in presets for dream plans and breakdown charts.</string>
     <string name="custom_category_input_label">New category name (max 40 chars)</string>
+    <string name="custom_category_input_placeholder">e.g., Pets, Camping, Courses</string>
     <string name="custom_category_add_btn">Add</string>
     <string name="custom_category_empty_hint">No custom categories yet. Add one here or type directly when adding a dream.</string>
     <string name="custom_category_added_toast">Added custom category \"%1$s\"</string>
@@ -211,9 +212,9 @@
     <string name="reminder_test_sent">Test notification sent — check your status bar!</string>
     <string name="reminder_export_ics">Export All to Calendar (.ics)</string>
     <string name="notification_channel_name">Dream Bar Reminders</string>
-    <string name="notification_channel_desc">09:00 notifications based on your Tools reminder timing</string>
+    <string name="notification_channel_desc">Daily notifications at your chosen time in Tools reminders</string>
     <string name="test_notif_title">Dream Bar Test Notification ✨</string>
-    <string name="test_notif_body">Your daily 09:00 dream reminder is up and running!</string>
+    <string name="test_notif_body">Your daily dream reminder is up and running!</string>
     <string name="reminder_due_in_3_days_title">Dream Boost in 3 Days: %1$s</string>
     <string name="reminder_due_today_title">Progress Day Today: %1$s ✨</string>
     <string name="reminder_due_tomorrow_title">Coming Up Tomorrow: %1$s</string>
@@ -442,7 +443,7 @@
     <string name="ai_model_config_source_remote">Cloud Templates Active</string>
     <string name="ai_model_config_source_default">Default Template Route</string>
     <string name="ai_model_config_source_uninitialized">Local Cozy Guard Mode</string>
-    <string name="ai_model_config_active_summary">Sprite: %1$s (Backup: %2$s)\nStatement: %3$s (Backup: %4$s)</string>
+    <string name="ai_model_config_active_summary">Sprite: %1$s\nBackup: %2$s\nStatement: %3$s\nBackup: %4$s</string>
     <string name="ai_model_config_last_sync_time">Last cloud refresh: %1$s (%2$ds grace window)</string>
     <string name="ai_model_config_status_not_fetched">Warming up — tap below to fetch cloud settings (%1$ds grace window)</string>
     <string name="ai_model_config_status_throttled">Sprite is taking a quick breather and will recheck soon (%1$ds grace window)</string>
@@ -605,6 +606,7 @@
     <string name="nav_charity">Charity</string>
     <string name="charity_title">Charity Giving</string>
     <string name="charity_subtitle">Recurring kindness, streaks &amp; gentle due reminders 💛</string>
+    <string name="charity_hero_active_caption">Steady monthly kindness</string>
     <string name="charity_add">Add Charity Donation</string>
     <string name="charity_dashboard_card_title">Charity Giving</string>
     <string name="charity_dashboard_toggle">Include in Monthly Fuel &amp; Bills</string>

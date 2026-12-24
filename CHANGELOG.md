@@ -7,7 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- 修正「雲端 AI 模板設定」主／備援模板摘要（`ai_model_config_active_summary`）因括號接在主模板後方導致備援文案斷行截斷的問題，中英文改為四行獨立呈現（`小精靈`／`備援`／`帳單解析`／`備援`）並包入 `ExpressiveSurfacePanel` 統一層級。
+- 修正「愛心公益」Hero 右側 KPI 子卡副標截斷（`常態定額行善、累積微...` / `Recurring kindness, st...`），新增精簡雙語副標 `charity_hero_active_caption` 並移除 `maxLines = 1` 省略號截斷。
+- 修正「多元收入與類別管理」工作表（`IncomeManagementSheet.kt`）在窄螢幕下右側「單筆收入」篩選晶片被新增按鈕擠壓截斷的問題，改為 `FlowRow` 自然換行，並維持按鈕與晶片高度齊平及工作表零跳動。
+- 修正 `ToolsSettingsScreen.kt` 銀行設定、通知管道與測試通知中過時寫死的 `09:00` 文案（三語系同步），改為符合可自訂每日提醒時間的敘述。
+- 修正 `ToolsSettingsScreen.kt` 自訂夢想分類輸入框 placeholder 與上方標籤重複問題，新增雙語範例提示 `custom_category_input_placeholder`。
+
 ### Changed
+- 統一全 App 空狀態卡片視覺規格（`LedgerScreen`、`CharityScreen`、`DailyExpenseLedgerSection`、`MortgageScreen`、`DashboardScreen`、`FinancialCharts`）：統一 `24.dp` 內距、`60.dp` 圖示容器、`titleLarge` 置中標題與 `bodyMedium` 置中說明。
+- 統一 `LedgerScreen` 頂部「AI 帳單」按鈕高度為 `ExpressiveButtonSize.SMALL`（40dp）以對齊左側 `ExpressiveConnectedButtonGroup`；統一 `ToolsSettingsScreen` 提醒設定內嵌套面板圓角／內距、`CharityScreen` 卡片內面板圓角及刪除鍵安全間距（`8.dp`）。
+- 補齊 `ToolsSettingsScreen` 提醒時間點擊列與匯出動態公式開關列的 `.clip(...)` 水波紋邊界與無障礙角色；全面補齊含起始圖示 `ExpressiveButton` 的 `hasStartIcon = true` 以套用官方 M3 Expressive 起始內距 Token。
 - 抽離 `ExpressiveScrollPickers.kt` 內層對話框內容為無 Window 包裝之 `ExpressiveTimeScrollPickerContent` 與 `ExpressiveDayOfMonthScrollPickerContent`（並依截圖檢視結果微調標題與預覽膠囊間距、將 `ExpressiveScrollWheel` 預設高度由 `120.dp` 調整為 `156.dp` 避免上下相鄰數字貼邊），支援免模擬器 `android preview render` 正確輸出中英雙語 PNG 預覽圖。
 - 於 `AGENTS.md` 新增 **Android CLI Visual QA & Screenshot Guidelines**，確立 `android preview render`（含彈窗 `*Content` 拆分鐵律）與無頭模擬器 `android screen capture` 截圖驗收標準流程。
 
