@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -167,7 +169,7 @@ fun IncomeManagementSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun IncomeManagementSheetContent(
     portfolio: IncomePortfolioSummary,
@@ -313,18 +315,17 @@ internal fun IncomeManagementSheetContent(
                     }
                 }
 
-                // 篩選晶片與主按鈕
+                // 篩選晶片與主按鈕：改用 FlowRow 自動換行，避免窄螢幕下右側篩選晶片被按鈕擠壓裁切
                 item(key = "filter_and_add") {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(rememberScrollState())
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             IncomeRecordFilter.entries.forEach { filter ->
                                 val label = when (filter) {
@@ -341,7 +342,6 @@ internal fun IncomeManagementSheetContent(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
                         // 採用 EXTRA_SMALL（32.dp）並移除上下內距，確保與左側 FilterChip（FilterChipDefaults.Height = 32.dp，
                         // 無上下內距）在繁中／英文字型行高下視覺高度皆 100% 齊平，同時由 M3 自動維持 48dp 無障礙觸控目標。
                         ExpressiveButton(

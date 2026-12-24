@@ -483,10 +483,10 @@ class ToolsSettingsGroupingAndCopyTest {
                 assertFalse("英文 AI 設定文案應避免冷硬字眼「$word」：$text", text.contains(word, ignoreCase = true))
             }
         }
-        assertTrue(zhFormattedSamples[0].contains("小精靈：dream-sprite-structured-v1"))
-        assertTrue(zhFormattedSamples[0].contains("\n帳單解析：statement-parser-v1"))
-        assertTrue(enFormattedSamples[0].contains("Sprite: dream-sprite-structured-v1"))
-        assertTrue(enFormattedSamples[0].contains("\nStatement: statement-parser-v1"))
+        assertTrue(zhFormattedSamples[0].contains("小精靈：dream-sprite-structured-v1\n備援：dream-sprite-structured-fallback-v1"))
+        assertTrue(zhFormattedSamples[0].contains("\n帳單解析：statement-parser-v1\n備援：statement-parser-fallback-v1"))
+        assertTrue(enFormattedSamples[0].contains("Sprite: dream-sprite-structured-v1\nBackup: dream-sprite-structured-fallback-v1"))
+        assertTrue(enFormattedSamples[0].contains("\nStatement: statement-parser-v1\nBackup: statement-parser-fallback-v1"))
         assertTrue(zhFormattedSamples[1].contains("25"))
         assertTrue(enFormattedSamples[1].contains("25s"))
         assertTrue(baseContext.getString(R.string.statement_err_ai_template_not_found).contains("Firebase Console"))

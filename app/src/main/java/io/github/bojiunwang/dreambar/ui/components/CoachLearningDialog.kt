@@ -261,6 +261,7 @@ fun CoachLearningDialog(
                     onClick = { confirmingReset = true },
                     variant = ExpressiveButtonVariant.TEXT,
                     size = ExpressiveButtonSize.SMALL,
+                    hasStartIcon = true,
                     modifier = Modifier.testTag("sprite_reset_learning_btn")
                 ) {
                     Icon(

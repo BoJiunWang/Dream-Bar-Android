@@ -802,6 +802,7 @@ private fun DreamSpriteWhisperBubble(
                         enabled = !uiState.isStreaming,
                         variant = ExpressiveButtonVariant.FILLED,
                         size = ExpressiveButtonSize.SMALL,
+                        hasStartIcon = true,
                         modifier = Modifier.testTag("sprite_analyze_btn")
                     ) {
                         Icon(

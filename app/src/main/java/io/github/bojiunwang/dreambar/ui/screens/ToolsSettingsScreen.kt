@@ -439,6 +439,7 @@ fun ToolsSettingsScreen(
                         ExpressiveButton(
                             onClick = onManageBanksClick,
                             variant = ExpressiveButtonVariant.TONAL,
+                            hasStartIcon = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("tools_manage_banks_btn")
@@ -600,7 +601,7 @@ fun ToolsSettingsScreen(
                                         newCategoryInput = it.take(40)
                                         categoryDuplicateError = false
                                     },
-                                    placeholder = stringResource(R.string.custom_category_input_label),
+                                    placeholder = stringResource(R.string.custom_category_input_placeholder),
                                     isError = categoryDuplicateError,
                                     modifier = Modifier
                                         .weight(1f)
@@ -874,10 +875,12 @@ fun ToolsSettingsScreen(
                             ) {
                                 ExpressiveSurfacePanel(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                                    shape = MaterialTheme.shapes.large,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { showReminderTimePicker = true }
+                                        .clip(MaterialTheme.shapes.large)
+                                        .clickable(role = Role.Button) { showReminderTimePicker = true }
                                         .testTag("reminder_time_picker_row")
                                 ) {
                                     Row(
@@ -928,7 +931,8 @@ fun ToolsSettingsScreen(
 
                                 ExpressiveSurfacePanel(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    contentPadding = PaddingValues(12.dp)
+                                    shape = MaterialTheme.shapes.large,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                                 ) {
                                     Text(
                                         text = stringResource(R.string.reminder_lead_days_label),
@@ -1037,6 +1041,7 @@ fun ToolsSettingsScreen(
                             enabled = uiState.summary.activeCount > 0 ||
                                 uiState.charityPortfolio.activeRecurringCount > 0,
                             variant = ExpressiveButtonVariant.OUTLINED,
+                            hasStartIcon = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("export_ics_btn")
@@ -1253,6 +1258,7 @@ fun ToolsSettingsScreen(
                                 onClick = { onPreviewCelebration(CelebrationMode.NEW_INSTALLMENT) },
                                 variant = ExpressiveButtonVariant.TONAL,
                                 size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
                                 modifier = Modifier.testTag("preview_anim_new")
                             ) {
                                 Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -1271,6 +1277,7 @@ fun ToolsSettingsScreen(
                                 onClick = { onPreviewCelebration(CelebrationMode.PAID_OFF) },
                                 variant = ExpressiveButtonVariant.FILLED,
                                 size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
                                 modifier = Modifier.testTag("preview_anim_paidoff")
                             ) {
                                 Icon(Icons.Default.Celebration, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -1309,6 +1316,7 @@ fun ToolsSettingsScreen(
                                 },
                                 variant = ExpressiveButtonVariant.TONAL,
                                 size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("widget_customize_button")
@@ -1339,6 +1347,7 @@ fun ToolsSettingsScreen(
                                 },
                                 variant = ExpressiveButtonVariant.FILLED,
                                 size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("widget_pin_button")
@@ -1599,90 +1608,98 @@ fun ToolsSettingsScreen(
                             )
                         }
 
-                        // 以 Polite LiveRegion 群組狀態文字，非同步更新完成時由無障礙服務溫和播報且不移動焦點
-                        Column(
+                        // 以 ExpressiveSurfacePanel 統一巢狀面板層級，並以 Polite LiveRegion 群組狀態文字，
+                        // 讓非同步更新完成時由無障礙服務溫和播報且不移動焦點；備援模板已各自換行避免截斷
+                        ExpressiveSurfacePanel(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = MaterialTheme.shapes.large,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics { liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite }
                         ) {
-                            ExpressiveBadge(
-                                text = stringResource(sourceLabelRes),
-                                leadingIcon = if (isRemoteConfigActive) {
-                                    Icons.Default.CloudDone
-                                } else {
-                                    Icons.Default.CloudOff
-                                },
-                                containerColor = if (isRemoteConfigActive) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                                contentColor = if (isRemoteConfigActive) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                horizontalPadding = 10.dp,
-                                verticalPadding = 5.dp,
-                                modifier = Modifier.testTag("ai_model_config_source_badge")
-                            )
-                            if (!activeAiConfig.spriteAiEnabled || !activeAiConfig.statementParserAiEnabled) {
-                                Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (!activeAiConfig.spriteAiEnabled) {
-                                        ExpressiveBadge(
-                                            text = stringResource(R.string.ai_model_config_sprite_paused_badge),
-                                            leadingIcon = Icons.Default.Autorenew,
-                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            horizontalPadding = 10.dp,
-                                            verticalPadding = 5.dp,
-                                            modifier = Modifier.testTag("ai_model_config_sprite_paused_badge")
-                                        )
-                                    }
-                                    if (!activeAiConfig.statementParserAiEnabled) {
-                                        ExpressiveBadge(
-                                            text = stringResource(R.string.ai_model_config_statement_paused_badge),
-                                            leadingIcon = Icons.Default.Autorenew,
-                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            horizontalPadding = 10.dp,
-                                            verticalPadding = 5.dp,
-                                            modifier = Modifier.testTag("ai_model_config_statement_paused_badge")
-                                        )
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ExpressiveBadge(
+                                    text = stringResource(sourceLabelRes),
+                                    leadingIcon = if (isRemoteConfigActive) {
+                                        Icons.Default.CloudDone
+                                    } else {
+                                        Icons.Default.CloudOff
+                                    },
+                                    containerColor = if (isRemoteConfigActive) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    contentColor = if (isRemoteConfigActive) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    horizontalPadding = 10.dp,
+                                    verticalPadding = 5.dp,
+                                    modifier = Modifier.testTag("ai_model_config_source_badge")
+                                )
+                                if (!activeAiConfig.spriteAiEnabled || !activeAiConfig.statementParserAiEnabled) {
+                                    Row(
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (!activeAiConfig.spriteAiEnabled) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.ai_model_config_sprite_paused_badge),
+                                                leadingIcon = Icons.Default.Autorenew,
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                horizontalPadding = 10.dp,
+                                                verticalPadding = 5.dp,
+                                                modifier = Modifier.testTag("ai_model_config_sprite_paused_badge")
+                                            )
+                                        }
+                                        if (!activeAiConfig.statementParserAiEnabled) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.ai_model_config_statement_paused_badge),
+                                                leadingIcon = Icons.Default.Autorenew,
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                horizontalPadding = 10.dp,
+                                                verticalPadding = 5.dp,
+                                                modifier = Modifier.testTag("ai_model_config_statement_paused_badge")
+                                            )
+                                        }
                                     }
                                 }
+                                Text(
+                                    text = stringResource(
+                                        R.string.ai_model_config_active_summary,
+                                        activeAiConfig.spritePrimaryTemplateId,
+                                        activeAiConfig.spriteFallbackTemplateId,
+                                        activeAiConfig.statementPrimaryTemplateId,
+                                        activeAiConfig.statementFallbackTemplateId
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("ai_model_config_summary")
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.ai_model_config_quota_summary,
+                                        activeAiConfig.spriteMaxDailyWhispers
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("ai_model_config_quota_summary")
+                                )
+                                Text(
+                                    text = fetchMetaText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("ai_model_config_fetch_meta")
+                                )
                             }
-                            Text(
-                                text = stringResource(
-                                    R.string.ai_model_config_active_summary,
-                                    activeAiConfig.spritePrimaryTemplateId,
-                                    activeAiConfig.spriteFallbackTemplateId,
-                                    activeAiConfig.statementPrimaryTemplateId,
-                                    activeAiConfig.statementFallbackTemplateId
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.testTag("ai_model_config_summary")
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.ai_model_config_quota_summary,
-                                    activeAiConfig.spriteMaxDailyWhispers
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.testTag("ai_model_config_quota_summary")
-                            )
-                            Text(
-                                text = fetchMetaText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.testTag("ai_model_config_fetch_meta")
-                            )
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -1691,6 +1708,7 @@ fun ToolsSettingsScreen(
                             enabled = !aiModelConfigSnapshot.isRefreshing,
                             variant = ExpressiveButtonVariant.TONAL,
                             size = ExpressiveButtonSize.SMALL,
+                            hasStartIcon = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("ai_model_config_sync_btn")
@@ -1766,6 +1784,7 @@ fun ToolsSettingsScreen(
                                     onClick = onMigrateGuestClick,
                                     enabled = !uiState.isMigrating,
                                     variant = ExpressiveButtonVariant.FILLED,
+                                    hasStartIcon = true,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1782,6 +1801,7 @@ fun ToolsSettingsScreen(
                             ExpressiveButton(
                                 onClick = onSignOutClick,
                                 variant = ExpressiveButtonVariant.OUTLINED,
+                                hasStartIcon = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("sign_out_button")
@@ -1843,14 +1863,16 @@ fun ToolsSettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(
-                                // 整列 toggleable：標籤與狀態合併給 TalkBack
+                                // 整列 toggleable：先裁切圓角再註冊 toggleable，確保水波紋邊界乾淨且高度滿足觸控目標
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
                                     .toggleable(
                                         value = includeSheetsFormulas,
                                         role = Role.Switch,
                                         onValueChange = { includeSheetsFormulas = it }
-                                    ),
+                                    )
+                                    .padding(vertical = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {

@@ -188,6 +188,14 @@ class IncomeSheetLayoutStabilityTest {
             "Expected add button height ($addBtnHeight dp) to match filter chip height ($filterAllHeight dp)",
             abs(addBtnHeight - filterAllHeight) <= 1f
         )
+
+        // 3. 驗證 FlowRow 排版後右側篩選晶片未超出工作表邊界被截斷
+        val sheetBounds = composeRule.onNodeWithTag("sheet_wrapper").getUnclippedBoundsInRoot()
+        val lastFilterBounds = composeRule.onNodeWithTag("income_filter_one_time_bonus").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected last filter chip right (${lastFilterBounds.right}) to stay within sheet right (${sheetBounds.right})",
+            lastFilterBounds.right <= sheetBounds.right
+        )
     }
 
     @Test

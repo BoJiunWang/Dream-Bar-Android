@@ -162,7 +162,8 @@ fun MortgageDetailDialog(
                             ExpressiveButton(
                                 onClick = onOpenPrepayment,
                                 variant = ExpressiveButtonVariant.FILLED,
-                                size = ExpressiveButtonSize.SMALL
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true
                             ) {
                                 Icon(Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -171,7 +172,8 @@ fun MortgageDetailDialog(
                             ExpressiveButton(
                                 onClick = onOpenRateChange,
                                 variant = ExpressiveButtonVariant.TONAL,
-                                size = ExpressiveButtonSize.SMALL
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true
                             ) {
                                 Icon(Icons.Default.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -180,7 +182,8 @@ fun MortgageDetailDialog(
                             ExpressiveButton(
                                 onClick = { onOpenReconcile(summary.currentPeriodIndex) },
                                 variant = ExpressiveButtonVariant.OUTLINED,
-                                size = ExpressiveButtonSize.SMALL
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true
                             ) {
                                 Icon(Icons.Default.Radar, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))

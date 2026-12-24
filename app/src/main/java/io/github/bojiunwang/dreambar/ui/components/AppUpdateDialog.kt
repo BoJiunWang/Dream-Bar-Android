@@ -302,6 +302,7 @@ fun AppUpdateDialog(
                         onClick = onCancelDownload,
                         variant = ExpressiveButtonVariant.OUTLINED,
                         size = ExpressiveButtonSize.SMALL,
+                        hasStartIcon = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_cancel_download_btn")
@@ -321,6 +322,7 @@ fun AppUpdateDialog(
                         onClick = { InAppUpdateManager.openInstallPermissionSettings(context) },
                         variant = ExpressiveButtonVariant.FILLED,
                         size = ExpressiveButtonSize.SMALL,
+                        hasStartIcon = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_open_permission_btn")
@@ -338,6 +340,7 @@ fun AppUpdateDialog(
                         onClick = onInstallReadyApk,
                         variant = ExpressiveButtonVariant.TONAL,
                         size = ExpressiveButtonSize.SMALL,
+                        hasStartIcon = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_install_ready_btn")
@@ -357,6 +360,7 @@ fun AppUpdateDialog(
                         onClick = onInstallReadyApk,
                         variant = ExpressiveButtonVariant.FILLED,
                         size = ExpressiveButtonSize.SMALL,
+                        hasStartIcon = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_install_ready_btn")
@@ -379,6 +383,7 @@ fun AppUpdateDialog(
                         },
                         variant = ExpressiveButtonVariant.FILLED,
                         size = ExpressiveButtonSize.SMALL,
+                        hasStartIcon = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_retry_download_btn")
@@ -405,6 +410,7 @@ fun AppUpdateDialog(
                         },
                         variant = ExpressiveButtonVariant.FILLED,
                         size = ExpressiveButtonSize.SMALL,
+                        hasStartIcon = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("update_download_apk_btn")
@@ -430,6 +436,7 @@ fun AppUpdateDialog(
                     onClick = { openExternalUrl(context, release.htmlUrl) },
                     variant = ExpressiveButtonVariant.OUTLINED,
                     size = ExpressiveButtonSize.SMALL,
+                    hasStartIcon = true,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(
