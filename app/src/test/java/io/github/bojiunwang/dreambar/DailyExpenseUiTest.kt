@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -162,11 +163,19 @@ class DailyExpenseUiTest {
             }
         }
 
+        // 驗證「品項名稱」排序於「金額」之前，與夢想清單新增表單順序一致
+        val titleTop = composeRule.onNodeWithTag("daily_form_title_input").getUnclippedBoundsInRoot().top
+        val amountTop = composeRule.onNodeWithTag("daily_form_amount_input").getUnclippedBoundsInRoot().top
+        assertTrue(
+            "日常小帳表單品項名稱應位於金額上方（titleTop=$titleTop, amountTop=$amountTop）",
+            titleTop < amountTop
+        )
+
         // 預設為現金，刷卡銀行欄位不應存在
         composeRule.onNodeWithTag("daily_form_bank_input").assertDoesNotExist()
 
         // 輸入金額並新增行內自訂分類
-        composeRule.onNodeWithTag("daily_form_amount_input").performTextInput("480")
+        composeRule.onNodeWithTag("daily_form_amount_input").performScrollTo().performTextInput("480")
         composeRule.onNodeWithTag("daily_cat_inline_add_btn").performScrollTo().performClick()
         composeRule.onNodeWithTag("daily_cat_inline_input").performScrollTo().performTextInput("毛孩點心")
         composeRule.onNodeWithTag("daily_cat_inline_confirm_btn").performScrollTo().performClick()
@@ -186,6 +195,79 @@ class DailyExpenseUiTest {
         assertEquals("毛孩點心", savedExpense?.category)
         assertEquals(DailyPaymentMethod.CREDIT_CARD, savedExpense?.paymentMethod)
         assertEquals("玉山銀行", savedExpense?.bankName)
+    }
+
+    @Test
+    fun ledgerAndDailySearchBars_focusAndAcceptInputImmediatelyOnTap() {
+        var installmentQuery = ""
+        var dailyQuery = ""
+        val month = YearMonth.of(2026, 5)
+        val dailySummary = DailyExpenseEngine.summarize(
+            allExpenses = emptyList(),
+            templates = emptyList(),
+            selectedMonth = month,
+            monthlyBudget = 12_000L,
+            referenceDate = LocalDate.of(2026, 5, 15)
+        )
+
+        composeRule.setContent {
+            var currentSubTab by remember { mutableStateOf(LedgerSubTab.INSTALLMENTS) }
+            var instSearch by remember { mutableStateOf("") }
+            var dailySearch by remember { mutableStateOf("") }
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                LedgerScreen(
+                    uiState = LedgerUiState(
+                        dailyExpensePortfolio = dailySummary,
+                        currentMonthDailyExpensePortfolio = dailySummary,
+                        filters = LedgerFilterState(
+                            searchQuery = instSearch,
+                            ledgerSubTab = currentSubTab,
+                            selectedExpenseMonth = month,
+                            dailyExpenseSearchQuery = dailySearch
+                        )
+                    ),
+                    isEnglish = false,
+                    onSearchChange = {
+                        instSearch = it
+                        installmentQuery = it
+                    },
+                    onBankFilterChange = {},
+                    onStatusFilterChange = {},
+                    onSortChange = {},
+                    onAdjustPeriod = { _, _ -> },
+                    onEditItem = {},
+                    onShareItemCard = {},
+                    onDeleteItem = {},
+                    onSubTabChange = { currentSubTab = it },
+                    onDailySearchChange = {
+                        dailySearch = it
+                        dailyQuery = it
+                    }
+                )
+            }
+        }
+
+        // 1. 夢想清單搜尋列點擊後立即取得焦點並可輸入（不再被收合態 SearchBar 吃掉焦點）
+        val ledgerSearch = composeRule.onNodeWithTag("ledger_search_input")
+        ledgerSearch.performClick()
+        composeRule.waitForIdle()
+        ledgerSearch.assertIsFocused()
+        ledgerSearch.performTextInput("MacBook")
+        composeRule.waitForIdle()
+        assertEquals("MacBook", installmentQuery)
+
+        // 2. 切換至日常小帳後，搜尋列點擊同樣立即取得焦點並可輸入
+        composeRule.onNodeWithTag("ledger_subtab_daily_expenses").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("daily_expense_list").performScrollToKey("daily_filters")
+        composeRule.waitForIdle()
+        val dailySearchNode = composeRule.onNodeWithTag("daily_search_input")
+        dailySearchNode.performClick()
+        composeRule.waitForIdle()
+        dailySearchNode.assertIsFocused()
+        dailySearchNode.performTextInput("拿鐵")
+        composeRule.waitForIdle()
+        assertEquals("拿鐵", dailyQuery)
     }
 
     @Test
