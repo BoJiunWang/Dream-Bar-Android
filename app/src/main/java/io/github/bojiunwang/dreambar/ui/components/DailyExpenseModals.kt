@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -191,7 +192,25 @@ fun DailyExpenseFormDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. 金額輸入 + 快選金額小按鈕
+                // 1. 品項名稱優先（與夢想清單新增表單一致，留白會自動帶入分類名稱）
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.daily_form_item_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ExpressiveTextField(
+                        value = title,
+                        onValueChange = { title = it.take(120) },
+                        placeholder = stringResource(R.string.daily_form_item_placeholder, fallbackTitle),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("daily_form_title_input")
+                    )
+                }
+
+                // 2. 金額輸入 + 快選金額小按鈕
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = stringResource(R.string.daily_form_amount_label),
@@ -232,23 +251,6 @@ fun DailyExpenseFormDialog(
                             )
                         }
                     }
-                }
-
-                // 2. 品項名稱（選填，留白會自動帶入分類名稱）
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.daily_form_item_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    ExpressiveTextField(
-                        value = title,
-                        onValueChange = { title = it.take(120) },
-                        placeholder = stringResource(R.string.daily_form_item_placeholder, fallbackTitle),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("daily_form_title_input")
-                    )
                 }
 
                 // 3. 支出分類（9 大預設＋自訂分類＋行內「+ 自訂」）

@@ -41,12 +41,12 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProgressIndicatorDefaults
-import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
-import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,8 +60,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -438,14 +441,14 @@ fun ExpressiveListRow(
 }
 
 /**
- * 官方 Material 3 Expressive 搜尋列：`SearchBar(state, inputField)` + `SearchBarDefaults.InputField`（TextFieldState 版）。
+ * Material 3 Expressive 膠囊即時搜尋列（基於官方 `TextField(state)` + `SearchBarDefaults` 外觀設計語彙）。
  *
- * 為什麼只用收合態（Why）：此處只是「即時篩選下方清單」，結果就顯示在頁面本身的清單，
- * 不需要官方 `ExpandedDockedSearchBar` / `ExpandedFullScreenSearchBar` 的建議結果容器，
- * 所以僅保留收合態 `SearchBar`；並以 `TextFieldState` 雙向同步外部 `query` 狀態，
- * 避免使用已 deprecated 的字串版 `InputField`。
+ * 為什麼不用單獨收合態的 `SearchBar(state)` + `SearchBarDefaults.InputField`（Why）：
+ * 在 Material 3 狀態式 `SearchBar` API 中，收合態的 `SearchBar` 是用來觸發展開全螢幕／停靠式
+ * `Expanded*SearchBar` 的入口，缺乏展開容器時 `SearchBarDefaults.InputField` 會攔截焦點並清除 Focus，
+ * 導致使用者點擊搜尋欄無法叫出軟鍵盤。此處只需即時篩選下方清單，因此改用標準 `TextField(state)`
+ * 套用官方 `SearchBarDefaults.inputFieldShape`、`InputFieldHeight` 與無底線色盤，點擊立即聚焦並彈出鍵盤。
  */
-// SearchBar(state) 系列屬 ExperimentalMaterial3Api，需 OptIn
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveSearchBar(
@@ -455,10 +458,11 @@ fun ExpressiveSearchBar(
     clearContentDescription: String,
     modifier: Modifier = Modifier
 ) {
-    val searchBarState = rememberSearchBarState()
     val textFieldState = rememberTextFieldState(initialText = query)
     val currentQuery by rememberUpdatedState(query)
     val currentOnQueryChange by rememberUpdatedState(onQueryChange)
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(query) {
         if (textFieldState.text.toString() != query) {
@@ -474,48 +478,60 @@ fun ExpressiveSearchBar(
             }
     }
 
-    SearchBar(
-        state = searchBarState,
-        inputField = {
-            SearchBarDefaults.InputField(
-                textFieldState = textFieldState,
-                searchBarState = searchBarState,
-                onSearch = {},
-                placeholder = {
-                    // 限制搜尋列提示為單行截斷，避免窄螢幕或大字體時撐高搜尋列
-                    Text(
-                        text = placeholder,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null
-                    )
-                },
-                trailingIcon = {
-                    if (textFieldState.text.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                textFieldState.clearText()
-                                currentOnQueryChange("")
-                            },
-                            shapes = IconButtonDefaults.shapes()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = clearContentDescription
-                            )
-                        }
-                    }
-                },
-                modifier = modifier
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    TextField(
+        state = textFieldState,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        shape = SearchBarDefaults.inputFieldShape,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = containerColor,
+            unfocusedContainerColor = containerColor,
+            disabledContainerColor = containerColor,
+            errorContainerColor = containerColor,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            errorIndicatorColor = Color.Transparent
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        onKeyboardAction = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        },
+        placeholder = {
+            // 限制搜尋列提示為單行截斷，避免窄螢幕或大字體時撐高搜尋列
+            Text(
+                text = placeholder,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         },
-        modifier = Modifier.fillMaxWidth()
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null
+            )
+        },
+        trailingIcon = {
+            if (textFieldState.text.isNotEmpty()) {
+                IconButton(
+                    onClick = {
+                        textFieldState.clearText()
+                        currentOnQueryChange("")
+                    },
+                    shapes = IconButtonDefaults.shapes()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = clearContentDescription
+                    )
+                }
+            }
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = SearchBarDefaults.InputFieldHeight)
     )
 }
 
