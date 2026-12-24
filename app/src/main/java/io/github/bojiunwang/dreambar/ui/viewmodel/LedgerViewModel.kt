@@ -380,7 +380,7 @@ class LedgerViewModel(
             refreshGuestMigrationCount()
         }
         runAutoSettlementOnce()
-        runLegacyIncomeMigrationOnce()
+        seedCustomIncomeCategoriesOnce()
         runRecurringExpenseAutoMaterializeOnce()
     }
 
@@ -551,32 +551,18 @@ class LedgerViewModel(
     }
 
     /**
-     * 舊版單一月收入預算（`monthlyIncomeBudget`）一次性無痛自動轉移為「每月固定本業薪資」紀錄，
-     * 並在新裝置同步時自動回填既有紀錄使用到的自訂收入類別，確保使用者舊設定不遺失。
+     * 新裝置同步或啟動時，將既有多元收入紀錄中出現的自訂收入類別一次性回填至偏好清單（若尚未初始化）。
      */
-    private fun runLegacyIncomeMigrationOnce() {
+    private fun seedCustomIncomeCategoriesOnce() {
         viewModelScope.launch {
             runCatching {
                 val existingRecords = localIncomeRecordsFlow.first()
                 if (existingRecords.isNotEmpty()) {
                     preferencesRepository.seedCustomIncomeCategoriesIfUnset(existingRecords.map { it.category })
-                    if (!preferencesRepository.isLegacyIncomeMigrated()) {
-                        preferencesRepository.markLegacyIncomeMigrated()
-                    }
-                    return@launch
                 }
-                if (preferencesRepository.isLegacyIncomeMigrated()) return@launch
-                val prefs = preferencesRepository.preferencesFlow.first()
-                preferencesRepository.markLegacyIncomeMigrated()
-                val legacyBudget = prefs.monthlyIncomeBudget?.takeIf { it > 0L } ?: return@launch
-                val migrated = IncomeEngine.createLegacyMigratedSalary(
-                    legacyMonthlyBudget = legacyBudget,
-                    isEnglish = prefs.language == AppLanguage.EN
-                )
-                repository.upsertIncomeRecord(currentUid, migrated, isNew = true)
             }.onFailure { err ->
                 if (err is CancellationException) throw err
-                CrashReporter.recordNonFatal("LegacyIncomeMigration", err)
+                CrashReporter.recordNonFatal("SeedCustomIncomeCategories", err)
             }
         }
     }
@@ -1255,10 +1241,6 @@ class LedgerViewModel(
         }
     }
 
-    fun setMonthlyIncomeBudget(amount: Long?) {
-        viewModelScope.launch { preferencesRepository.setMonthlyIncomeBudget(amount) }
-    }
-
     fun setIncludeBonusInBurdenRatio(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setIncludeBonusInBurdenRatio(enabled) }
     }
@@ -1289,9 +1271,6 @@ class LedgerViewModel(
             )
             if (IncomeCategory.isCustom(normalizedCategory)) {
                 preferencesRepository.addCustomIncomeCategory(normalizedCategory)
-            }
-            if (!preferencesRepository.isLegacyIncomeMigrated()) {
-                preferencesRepository.markLegacyIncomeMigrated()
             }
             val res = repository.upsertIncomeRecord(currentUid, normalized, isNew = isNew)
             res.onFailure {
@@ -1386,9 +1365,6 @@ class LedgerViewModel(
                 preferencesRepository.mergeCustomIncomeCategories(allCustomCats)
             }
             if (records.isNotEmpty()) {
-                if (!preferencesRepository.isLegacyIncomeMigrated()) {
-                    preferencesRepository.markLegacyIncomeMigrated()
-                }
                 val res = repository.upsertIncomeRecords(currentUid, records)
                 res.onFailure { _syncError.value = it.localizedMessage }
             }

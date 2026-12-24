@@ -107,20 +107,26 @@ class DreamSpriteDailyPoolPersistenceTest {
             )
         ),
         mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(emptyList()),
-        monthlyIncomeBudget = 60_000L,
+        incomePortfolio = io.github.bojiunwang.dreambar.domain.engine.IncomeEngine.summarize(
+            records = listOf(
+                io.github.bojiunwang.dreambar.domain.model.IncomeRecord(
+                    id = "inc-pool-test",
+                    title = "本業薪資",
+                    category = io.github.bojiunwang.dreambar.domain.model.IncomeCategory.SALARY.name,
+                    kind = io.github.bojiunwang.dreambar.domain.model.IncomeKind.FIXED_MONTHLY,
+                    amount = 60_000L,
+                    receivedDate = "2026-12-01"
+                )
+            ),
+            includeBonusInBurdenRatio = false,
+            referenceDate = LocalDate.of(2026, 12, 9)
+        ),
         language = AppLanguage.ZH_TW,
         voiceStyle = SpriteVoiceStyle.WARM_HUMOR,
         todayDate = LocalDate.of(2026, 12, 9)
     )
 
     private fun fakeAdvisor(): DreamSpriteAdvisor = object : DreamSpriteAdvisor {
-        override suspend fun streamInsight(
-            snapshot: SpriteLedgerSnapshot,
-            lens: SpriteInsightLens,
-            previousSpeech: String?,
-            onChunk: (String) -> Unit
-        ): String = "fallback"
-
         override suspend fun generateStructuredInsight(
             snapshot: SpriteLedgerSnapshot,
             lens: SpriteInsightLens,

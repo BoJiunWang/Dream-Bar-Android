@@ -45,62 +45,52 @@ enum class DailyPaymentMethod {
 enum class DailyExpenseCategory(
     @StringRes val labelRes: Int,
     val zhLabel: String,
-    val enLabel: String,
-    val legacyAliases: List<String> = emptyList()
+    val enLabel: String
 ) {
     FOOD(
         labelRes = R.string.daily_cat_food,
         zhLabel = "美食充電",
-        enLabel = "Foodie Fuel",
-        legacyAliases = listOf("美味食光", "餐飲", "餐飲美食", "飲食", "Food & Dining", "Food", "Dining")
+        enLabel = "Foodie Fuel"
     ),
     TRANSPORT(
         labelRes = R.string.daily_cat_transport,
         zhLabel = "移動漫遊",
-        enLabel = "On the Go",
-        legacyAliases = listOf("移動日常", "交通", "交通通勤", "Transit", "Transport", "Commute")
+        enLabel = "On the Go"
     ),
     GROCERIES(
         labelRes = R.string.daily_cat_groceries,
         zhLabel = "日常補給",
-        enLabel = "Daily Stockup",
-        legacyAliases = listOf("生活補給", "日用", "生活日用", "日用品", "Daily Needs", "Groceries", "Daily")
+        enLabel = "Daily Stockup"
     ),
     SHOPPING(
         labelRes = R.string.daily_cat_shopping,
         zhLabel = "質感好物",
-        enLabel = "Nice Finds",
-        legacyAliases = listOf("好物犒賞", "購物", "購物消費", "Shopping")
+        enLabel = "Nice Finds"
     ),
     ENTERTAINMENT(
         labelRes = R.string.daily_cat_entertainment,
         zhLabel = "快樂時光",
-        enLabel = "Fun Times",
-        legacyAliases = listOf("快樂充電", "娛樂", "娛樂休閒", "Fun & Play", "Entertainment", "Fun")
+        enLabel = "Fun Times"
     ),
     HEALTH(
         labelRes = R.string.daily_cat_health,
         zhLabel = "健康能量",
-        enLabel = "Wellness Boost",
-        legacyAliases = listOf("健康保養", "醫療", "醫療健康", "Wellness", "Health", "Medical")
+        enLabel = "Wellness Boost"
     ),
     HOUSING_BILLS(
         labelRes = R.string.daily_cat_housing_bills,
         zhLabel = "小窩帳單",
-        enLabel = "Cozy Home Bills",
-        legacyAliases = listOf("居家帳單", "房租", "水電", "帳單", "訂閱", "Home & Bills", "Bills", "Utilities", "Rent")
+        enLabel = "Cozy Home Bills"
     ),
     LEARNING(
         labelRes = R.string.daily_cat_learning,
         zhLabel = "升級充電",
-        enLabel = "Level Up",
-        legacyAliases = listOf("自我升級", "學習", "學習進修", "教育", "Education", "Learning")
+        enLabel = "Level Up"
     ),
     OTHER(
         labelRes = R.string.daily_cat_other,
         zhLabel = "生活彩蛋",
-        enLabel = "Life Surprises",
-        legacyAliases = listOf("其他日常", "其他", "其他支出", "Other Daily", "Other")
+        enLabel = "Life Surprises"
     );
 
     companion object {
@@ -117,8 +107,7 @@ enum class DailyExpenseCategory(
             return entries.firstOrNull { preset ->
                 preset.name.equals(trimmed, ignoreCase = true) ||
                     compactKey(preset.zhLabel) == compact ||
-                    compactKey(preset.enLabel) == compact ||
-                    preset.legacyAliases.any { alias -> compactKey(alias) == compact }
+                    compactKey(preset.enLabel) == compact
             }
         }
 

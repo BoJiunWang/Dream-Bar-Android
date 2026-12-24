@@ -103,7 +103,7 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("settings_auth_badge").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("check_update_btn").fetchSemanticsNodes().isEmpty())
 
-        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.0.6.4 版號
+        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.1.0 版號
         composeRule.onNodeWithTag("toolbox_cat_system").performScrollTo().performClick()
         composeRule.onNodeWithTag("toolbox_cat_system").assertIsSelected()
         composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("check_update_btn"))
@@ -140,8 +140,8 @@ class ToolsSettingsGroupingAndCopyTest {
 
     @Test
     fun versionAndPositiveDreamBarStringsStayUnified() {
-        assertEquals("1.0.6.4", BuildConfig.VERSION_NAME)
-        assertEquals(16, BuildConfig.VERSION_CODE)
+        assertEquals("1.1.0", BuildConfig.VERSION_NAME)
+        assertEquals(17, BuildConfig.VERSION_CODE)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val activeCountText = context.getString(R.string.kpi_active_count, 3, 2)
@@ -260,12 +260,70 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("ai_model_config_source_badge").assertIsDisplayed()
         composeRule.onNodeWithText("已連上雲端最新模板").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_model_config_summary").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_model_config_quota_summary").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_model_config_fetch_meta").assertIsDisplayed()
         // 確認舊版 GitHub Prompt 同步控制項已完全移除，統一改由 Firebase Server Prompt Templates 託管
         assertTrue(composeRule.onAllNodesWithTag("sprite_prompt_sync_btn").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithTag("sprite_prompt_auto_update_switch").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("ai_model_config_sync_btn").assertIsEnabled().performClick()
         assertEquals(1, syncClickedCount)
+    }
+
+    @Test
+    fun aiModelConfigSectionShowsQuotaOverrideAndMaintenanceBadgesWhenPaused() {
+        val pausedSnapshot = AiModelConfigSnapshot(
+            config = AiModelConfig.DEFAULT.copy(
+                spriteMaxDailyWhispers = 15,
+                spriteAiEnabled = false,
+                statementParserAiEnabled = false
+            ),
+            source = AiModelConfigSource.REMOTE,
+            lastFetchStatus = AiModelFetchStatus.SUCCESS,
+            lastFetchTimeMillis = 1_766_391_600_000L,
+            isRefreshing = false
+        )
+
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                ToolsSettingsScreen(
+                    uiState = LedgerUiState(),
+                    preferences = AppPreferences(),
+                    userEmail = null,
+                    userName = null,
+                    isSigningIn = false,
+                    onGoogleSignInClick = {},
+                    onSignOutClick = {},
+                    onMigrateGuestClick = {},
+                    onThemeChange = {},
+                    onDynamicColorToggle = {},
+                    onLatinFontChange = {},
+                    onCjkFontChange = {},
+                    onLanguageChange = {},
+                    onGlobalReminderToggle = {},
+                    onReminderLeadDaysChange = {},
+                    onManageBanksClick = {},
+                    onDeleteBank = { _, _ -> },
+                    onAddCustomCategory = {},
+                    onDeleteCustomCategory = {},
+                    updateState = AppUpdateState.Idle,
+                    onAutoCheckUpdatesToggle = {},
+                    onCheckForUpdate = {},
+                    onOpenUpdateDialog = {},
+                    onPreviewCelebration = {},
+                    onImportInstallments = {},
+                    onImportBanks = {},
+                    onShowMessage = {},
+                    aiModelConfigSnapshot = pausedSnapshot
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("toolbox_cat_ai_sprite").performScrollTo().performClick()
+        composeRule.onNodeWithTag("tools_settings_list")
+            .performScrollToNode(hasTestTag("ai_model_config_sync_btn"))
+        composeRule.onNodeWithTag("ai_model_config_sprite_paused_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_model_config_statement_paused_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("小精靈每日悄悄話額度：15 次").assertIsDisplayed()
     }
 
     @Test
@@ -338,7 +396,10 @@ class ToolsSettingsGroupingAndCopyTest {
             R.string.ai_model_config_status_failure,
             R.string.ai_model_config_sync_btn,
             R.string.ai_model_config_sync_throttled_toast,
-            R.string.ai_model_config_sync_unavailable_toast
+            R.string.ai_model_config_sync_unavailable_toast,
+            R.string.ai_model_config_sprite_paused_badge,
+            R.string.ai_model_config_statement_paused_badge,
+            R.string.statement_err_ai_paused
         )
         allConfigKeys.forEach { resId ->
             val zhText = baseContext.getString(resId)
@@ -379,7 +440,8 @@ class ToolsSettingsGroupingAndCopyTest {
                 AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
             ),
-            baseContext.getString(R.string.ai_model_config_sync_error_toast, "network")
+            baseContext.getString(R.string.ai_model_config_sync_error_toast, "network"),
+            baseContext.getString(R.string.ai_model_config_quota_summary, 10)
         )
         val enFormattedSamples = listOf(
             enContext.getString(
@@ -408,7 +470,8 @@ class ToolsSettingsGroupingAndCopyTest {
                 AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
             ),
-            enContext.getString(R.string.ai_model_config_sync_error_toast, "network")
+            enContext.getString(R.string.ai_model_config_sync_error_toast, "network"),
+            enContext.getString(R.string.ai_model_config_quota_summary, 10)
         )
         zhFormattedSamples.forEach { text ->
             zhNegativeWords.forEach { word ->

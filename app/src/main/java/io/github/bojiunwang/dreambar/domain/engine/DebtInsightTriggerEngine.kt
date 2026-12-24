@@ -289,7 +289,7 @@ object DebtInsightTriggerEngine {
             append(snapshot.installmentActiveCount).append('|')
             append(snapshot.installmentMonthlyDue).append('|')
             append(snapshot.installmentRemainingDebt).append('|')
-            append(snapshot.monthlyIncomeBudget ?: -1L).append('|')
+            append(snapshot.effectiveMonthlyIncomeForBurden ?: -1L).append('|')
             snapshot.activeInstallments.sortedBy { it.id }.forEach {
                 append(it.id).append(':').append(it.remainingPeriods).append(':')
                     .append(it.trueZeroAprConfirmed).append(':').append(it.handlingFeeAmount).append(';')

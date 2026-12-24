@@ -411,7 +411,20 @@ class CharityDonationEngineTest {
             bankSettings = emptyList(),
             mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(emptyList()),
             charityPortfolio = charityPortfolio,
-            monthlyIncomeBudget = 50000L,
+            incomePortfolio = io.github.bojiunwang.dreambar.domain.engine.IncomeEngine.summarize(
+                records = listOf(
+                    io.github.bojiunwang.dreambar.domain.model.IncomeRecord(
+                        id = "inc-charity-test",
+                        title = "本業薪資",
+                        category = io.github.bojiunwang.dreambar.domain.model.IncomeCategory.SALARY.name,
+                        kind = io.github.bojiunwang.dreambar.domain.model.IncomeKind.FIXED_MONTHLY,
+                        amount = 50000L,
+                        receivedDate = "2026-04-01"
+                    )
+                ),
+                includeBonusInBurdenRatio = false,
+                referenceDate = today
+            ),
             language = AppLanguage.ZH_TW,
             todayDate = today
         )

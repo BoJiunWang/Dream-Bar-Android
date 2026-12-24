@@ -24,4 +24,16 @@
         <key>ai_fallback_timeout_ms</key>
         <value>35000</value>
     </entry>
+    <entry>
+        <key>ai_sprite_max_daily_whispers</key>
+        <value>10</value>
+    </entry>
+    <entry>
+        <key>ai_sprite_enabled</key>
+        <value>true</value>
+    </entry>
+    <entry>
+        <key>ai_statement_parser_enabled</key>
+        <value>true</value>
+    </entry>
 </defaultsMap>

@@ -7,18 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
 ### Added
 - 新增共用 M3 Expressive `ScrollField`（Material 3 `1.6.0-alpha03`）滾輪選擇元件（`ExpressiveScrollPickers.kt`）：封裝 `ExpressiveScrollWheel`（`overshootSelectionAnimationSpec`、`flingBehavior` 與觸覺刻度回饋）、`ExpressiveTimeScrollPickerDialog`（24h 雙輪時間選擇＋即時預覽膠囊＋常用時段快選）、`ExpressiveDayOfMonthScrollPickerDialog`（每月 1–31 日滾輪＋快選）與 `ExpressiveDayOfMonthField`（含中英雙語 `@Preview` 與完整三語系字串）。
 - 新增「每日提醒時間」自訂偏好設定與排程同步（`AppPreferences`、`PreferencesRepository`、`LedgerViewModel`、`ReminderScheduler.computeNextTriggerDelayMs`、`ExportImportCodec.toIcsCalendar`、`MainActivity`），工具箱提醒設定支援自訂 `HH:mm` 並同步套用至 WorkManager 排程與 `.ics` 匯出（含跨午夜 `DTEND` 計算）。
 - 新增 `ExpressiveScrollPickersTest` 與擴充 `ReminderScheduleEngineTest` 驗證自訂提醒時間排程延遲、跨午夜 `.ics` 匯出與 M3 `ScrollField` 雙輪／單輪互動與鎖定行為。
+- 產出可直接匯入 Firebase Console 的 `firebase-prompt-templates/remoteconfig.template.json` 與完整匯入／安全升版指南（`firebase-prompt-templates/README.md`），涵蓋 3 組 Parameter Groups 共 9 項雲端 AI 控制參數。
+- 新增 Remote Config 動態小精靈每日點按額度（`ai_sprite_max_daily_whispers`，安全區間 `1..50`）與雙功能緊急保養開關（`ai_sprite_enabled`、`ai_statement_parser_enabled`），並於 `FirebaseDreamSpriteAdvisor`、`FirebaseStatementAiParser`、`DreamSpriteViewModel`、`StatementImportViewModel`、`MainActivity` 與設定頁即時生效，暫停時顯示親切雙語保養提示且保留已快取悄悄話與 What-If 試算沙盒。
+- 升級 `FirebaseTemplateModelRunner` 為多階去重 404 自動降級鏈（`遠端主模板 → 遠端備援模板 → 內建 v1 主模板 → 內建 v1 備援模板`）：若 Remote Config 誤切至尚未發佈的新版模板 ID（404）或遇逾時／429／503，自動平滑降級不中斷服務；遇到 400／401／403／App Check 驗證錯誤則維持即時快速失敗。
+- 擴充 `FirebaseServerPromptTemplateTest` 完整驗證主／備援模板路由、404 多階降級至 v1、403 快速失敗、緊急開關阻斷、`statementPages` 巢狀 `JSONObject` 序列化、4 份 `.prompt` 契約與 `remoteconfig.template.json` 一致性。
 
 ### Changed
+- 確立 **1.1.0 乾淨基準版本**（`versionName = "1.1.0"`、`versionCode = 17`，`app/build.gradle.kts`）：Room 維持 Schema `v8` 並掛載 `fallbackToDestructiveMigration(dropAllTables = true)`，確保既裝 v8 裝置覆蓋升級時 100% 保留現有帳本資料。
 - 全 App 「每月 1–31 日」欄位統一導入 `ExpressiveDayOfMonthField`（`BankSettingsDialog` 結帳日／繳款日、`MortgageFormDialog` 房貸繳款日、`CharityDonationFormDialog` 公益扣款日、`StatementReviewSection` 新銀行結帳日／繳款日），取代原本數字鍵盤輸入並省去越界格式驗證樣板。
 - 升級 `androidx-activity-compose` 至 `1.13.1`、`androidx-compose-material3` 至 `1.6.0-alpha03`（`gradle/libs.versions.toml`）。
+- 演進 Firebase Remote Config 設定（`AiModelConfig`、`FirebaseAiModelConfigProvider`、`remote_config_defaults.xml`、`ToolsSettingsScreen`、`values`／`values-zh-rTW`／`values-en`）：全面支援 4 組 Template ID、主／備援逾時秒數、小精靈每日額度與雙緊急開關，設定頁同步呈現每日額度摘要與雲端保養狀態徽章。
+- `ExportImportCodec.parseJsonBackup` 嚴格收斂為 v6 基準 JSON 物件格式（`version == 6`），遇到過期舊版或純陣列備份將明確回傳錯誤。
+- `GitHubReleaseUpdateChecker` 收斂為單一零配額靜態 `latest.json` 清單與 ETag 快取流程。
 
 ### Removed
 - 移除 `gradle/libs.versions.toml` 與 `app/build.gradle.kts` 中 14 組未使用／已註解的套件與對應 `[versions]` 宣告：Navigation Compose、Coil、Retrofit、OkHttp／Logging Interceptor、Moshi／Codegen、Accompanist Permissions、Play Services Location 與 CameraX 4 套件（`camera-core`、`camera-camera2`、`camera-lifecycle`、`camera-view`）。
 - 進一步移除 `app/build.gradle.kts` 中 5 組未使用或已由上層 `api` 傳遞涵蓋的依賴項目並同步清理 `gradle/libs.versions.toml`（`androidx-lifecycle-runtime-ktx`、`androidx-espresso-core`、`androidx-compose-material-icons-core`、`androidx-room-runtime`、`kotlinx-coroutines-core`），另移除 3 條未使用的測試 scope 宣告（`testImplementation(libs.androidx.junit)`、`androidTestImplementation(platform(libs.androidx.compose.bom))`、`androidTestImplementation(libs.androidx.compose.ui.test.junit4)`）。
+- 移除 Room v1–v7 歷史資料庫遷移腳本（`MIGRATION_1_2`..`MIGRATION_7_8`，`LedgerDatabase`）。
+- 移除舊版單筆月收入預算偏好（`monthlyIncomeBudget`、`MONTHLY_INCOME_BUDGET`、`LEGACY_INCOME_MIGRATED`、`runLegacyIncomeMigrationOnce`、`IncomeEngine.createLegacyMigratedSalary`、`setMonthlyIncomeBudget` 與未使用回呼），月收基準統一改由多元收入投資組合提供。
+- 移除舊版 JSON 備份格式相容（v1–v5 與純陣列 `[...]`，`ExportImportCodec`）。
+- 移除 GitHub 舊版 Release 轉址相容鏈（`fallbackViaLatestRedirect`、`peekLatestRedirect`、`headAsset`、`extractTagFromRedirectLocation`，`GitHubReleaseUpdateChecker`）。
+- 移除三大分類列舉之歷史舊別名對照（`InstallmentCategory`、`DailyExpenseCategory`、`IncomeCategory` 的 `legacyAliases`）、純文字 AI 串流介面橋接（`DreamSpriteAdvisor.streamInsight`）、舊版小精靈方法別名（`DreamSpriteViewModel.requestNextWhisper`）以及文件內的舊版 Remote Config 保留提醒。
 
 ## [1.0.6.4] - 2026-12-24
 

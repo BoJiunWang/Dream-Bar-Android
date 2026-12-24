@@ -105,7 +105,6 @@ data class SpriteLedgerSnapshot(
     val charityPortfolio: CharityPortfolioSummary = CharityPortfolioSummary(),
     val incomePortfolio: IncomePortfolioSummary = IncomePortfolioSummary(),
     val dailyExpensePortfolio: DailyExpensePortfolioSummary = DailyExpensePortfolioSummary(),
-    val monthlyIncomeBudget: Long?,
     val language: AppLanguage,
     val todayDate: LocalDate = LocalDate.now(),
     val voiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
@@ -113,7 +112,9 @@ data class SpriteLedgerSnapshot(
     val recentBibleRefs: List<String> = emptyList(),
     val coachProfile: UserFinancialCoachProfile = UserFinancialCoachProfile(),
     val microDecisionAnsweredToday: Boolean = false,
-    val recentAnsweredDecisionKeys: List<String> = emptyList()
+    val recentAnsweredDecisionKeys: List<String> = emptyList(),
+    val maxDailyWhispersOverride: Int? = null,
+    val spriteAiEnabled: Boolean = AiModelConfig.DEFAULT_SPRITE_AI_ENABLED
 ) {
     /** 分期＋築巢＋常態愛心捐款（月均換算）每月合計固定支出 */
     val totalMonthlyOutflow: Long
@@ -121,12 +122,9 @@ data class SpriteLedgerSnapshot(
             mortgagePortfolio.totalMonthlyPayment +
             charityPortfolio.monthlyEquivalentRecurringTotal
 
-    /** 實際用於計算負擔比的月收入（優先採用多元收入摘要之有效月收入，兼容舊版單筆月預算） */
+    /** 實際用於計算負擔比的月收入（統一取自多元收入投資組合之有效月收入） */
     val effectiveMonthlyIncomeForBurden: Long?
-        get() = when {
-            incomePortfolio.hasAnyIncome -> incomePortfolio.effectiveMonthlyIncome.takeIf { it > 0L }
-            else -> monthlyIncomeBudget?.takeIf { it > 0L }
-        }
+        get() = incomePortfolio.effectiveMonthlyIncome.takeIf { incomePortfolio.hasAnyIncome && it > 0L }
 
     /** 若使用者有設定收入，計算月繳負擔比（百分比，0.0..999.0）；未填則回傳 null */
     val monthlyBurdenRatioPercent: Double?
@@ -135,26 +133,22 @@ data class SpriteLedgerSnapshot(
             return (totalMonthlyOutflow.toDouble() / income.toDouble()) * 100.0
         }
 
-    /** 每日語錄上限（預設 10 句） */
+    /** 每日語錄額度（預設 10 句，支援 Firebase Remote Config 動態調整並限制於 1..50 安全區間） */
     val effectiveMaxDailyWhispers: Int
-        get() = MAX_DAILY_SPRITE_WHISPERS
+        get() = (maxDailyWhispersOverride ?: MAX_DAILY_SPRITE_WHISPERS)
+            .coerceIn(
+                AiModelConfig.MIN_SPRITE_MAX_DAILY_WHISPERS,
+                AiModelConfig.MAX_SPRITE_MAX_DAILY_WHISPERS
+            )
 }
 
 /**
  * 圓夢小精靈深度分析顧問介面（由 Data 層 FirebaseDreamSpriteAdvisor 透過 Server Prompt Templates 實作）。
- * 同時保留純文字串流介面（向下相容既有測試假物件）與結構化互動輸出介面（Structured Output）。
+ * 自 1.1.0 基準版本起全面採用結構化互動輸出（Structured Output），不再保留純文字串流舊介面。
  */
 interface DreamSpriteAdvisor {
-    suspend fun streamInsight(
-        snapshot: SpriteLedgerSnapshot,
-        lens: SpriteInsightLens,
-        previousSpeech: String?,
-        onChunk: (String) -> Unit
-    ): String
-
     /**
      * 產生可驅動互動 UI 的結構化財務洞察。
-     * 預設委派至 `streamInsight` 並平滑封裝，確保既有測試假物件零破壞相容。
      */
     suspend fun generateStructuredInsight(
         snapshot: SpriteLedgerSnapshot,
@@ -163,25 +157,7 @@ interface DreamSpriteAdvisor {
         previousSpeech: String?,
         whatIfScenario: WhatIfScenario? = null,
         onStatusChunk: (String) -> Unit = {}
-    ): StructuredSpriteInsight {
-        val raw = streamInsight(
-            snapshot = snapshot,
-            lens = lens,
-            previousSpeech = previousSpeech,
-            onChunk = onStatusChunk
-        ).trim()
-        val parsed = StructuredSpriteInsight.fromJsonString(raw, analysisBundle)
-        if (parsed != null) return parsed
-        val topTrigger = analysisBundle.triggers.firstOrNull()
-        return StructuredSpriteInsight(
-            headline = "",
-            body = raw,
-            mood = if ((snapshot.monthlyBurdenRatioPercent ?: 0.0) >= 50.0) SpriteMood.GENTLE_CARE else SpriteMood.HAPPY,
-            highlightRecordType = topTrigger?.recordType ?: TargetRecordType.NONE,
-            highlightRecordId = topTrigger?.recordId,
-            highlightRecordName = topTrigger?.recordDisplayName
-        )
-    }
+    ): StructuredSpriteInsight
 }
 
 /**

@@ -455,6 +455,9 @@
     <string name="ai_model_config_sync_throttled_toast">Just synced a moment ago — give Sprite a quick breather and try again</string>
     <string name="ai_model_config_sync_unavailable_toast">Running in local cozy mode with default template routes ready</string>
     <string name="ai_model_config_sync_error_toast">Cloud signal wandered off (%1$s) — staying steady on current settings</string>
+    <string name="ai_model_config_quota_summary">Daily Dream Sprite allowance: %1$d whispers</string>
+    <string name="ai_model_config_sprite_paused_badge">Sprite cloud tune-up</string>
+    <string name="ai_model_config_statement_paused_badge">Statement AI tune-up</string>
     <string name="sprite_style_section_title">Sprite Voice Style (Ledger Tone Only)</string>
     <string name="sprite_style_section_desc">Pick your favorite sprite voice or add a short tone preference. Only financial &amp; dream coaching styles are supported here.</string>
     <string name="sprite_style_warm_humor">Warm &amp; Witty</string>
@@ -1091,6 +1094,7 @@
     <string name="statement_err_ai_format_invalid">AI hit a tiny formatting hiccup—try again or scan fewer pages at once.</string>
     <string name="statement_err_ai_timeout">Scanning took a bit too long—try fewer pages or retry in a moment.</string>
     <string name="statement_err_ai_template_not_found">The cloud statement scanner template wasn\'t found—please publish it in Firebase Console and try again.</string>
+    <string name="statement_err_ai_paused">AI statement scanning is getting a quick tune-up and will be back shortly.</string>
     <string name="statement_err_ai_failed">Our AI helper hit a brief snag—check your connection and try again.</string>
     <string name="statement_err_no_transactions">No charges or installments turned up here—repick the transaction detail pages!</string>
     <string name="statement_err_unlock_failed">Hit a snag unlocking this PDF—please pick the file and try again.</string>

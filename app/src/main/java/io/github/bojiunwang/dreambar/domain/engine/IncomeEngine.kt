@@ -25,7 +25,6 @@ object IncomeEngine {
 
     const val MAX_AMOUNT: Long = 100_000_000L
     const val MAX_CUSTOM_CATEGORIES: Int = 30
-    const val LEGACY_MIGRATED_SALARY_ID: String = "legacy_monthly_salary"
 
     private val ISO_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
 
@@ -206,30 +205,6 @@ object IncomeEngine {
         return records
             .filter { IncomeCategory.isSameCategory(it.category, deletedCategory) }
             .map { it.copy(category = IncomeCategory.OTHER.name, updatedAt = nowMillis) }
-    }
-
-    /**
-     * 將舊版單一「月收入預算（monthlyIncomeBudget）」無痛轉換成一筆預設「本業薪資」固定月收紀錄。
-     */
-    fun createLegacyMigratedSalary(
-        legacyMonthlyBudget: Long,
-        isEnglish: Boolean,
-        referenceDate: LocalDate = LocalDate.now(),
-        nowMillis: Long = System.currentTimeMillis()
-    ): IncomeRecord {
-        val safeAmount = legacyMonthlyBudget.coerceIn(1L, MAX_AMOUNT)
-        return IncomeRecord(
-            id = LEGACY_MIGRATED_SALARY_ID,
-            title = if (isEnglish) IncomeCategory.SALARY.enLabel else IncomeCategory.SALARY.zhLabel,
-            category = IncomeCategory.SALARY.name,
-            kind = IncomeKind.FIXED_MONTHLY,
-            amount = safeAmount,
-            receivedDate = referenceDate.format(ISO_DATE_FMT),
-            active = true,
-            notes = "",
-            createdAt = nowMillis,
-            updatedAt = nowMillis
-        )
     }
 
     /**

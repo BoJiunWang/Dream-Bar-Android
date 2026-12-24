@@ -155,7 +155,18 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
                 statementPrimaryTemplateId = remoteConfig.getString(KEY_STATEMENT_PRIMARY_TEMPLATE_ID),
                 statementFallbackTemplateId = remoteConfig.getString(KEY_STATEMENT_FALLBACK_TEMPLATE_ID),
                 primaryTimeoutMs = remoteConfig.getLong(KEY_PRIMARY_TIMEOUT_MS),
-                fallbackTimeoutMs = remoteConfig.getLong(KEY_FALLBACK_TIMEOUT_MS)
+                fallbackTimeoutMs = remoteConfig.getLong(KEY_FALLBACK_TIMEOUT_MS),
+                spriteMaxDailyWhispers = readIntOrNull(remoteConfig, KEY_SPRITE_MAX_DAILY_WHISPERS),
+                spriteAiEnabled = readBooleanWithDefault(
+                    remoteConfig = remoteConfig,
+                    key = KEY_SPRITE_AI_ENABLED,
+                    defaultValue = AiModelConfig.DEFAULT_SPRITE_AI_ENABLED
+                ),
+                statementParserAiEnabled = readBooleanWithDefault(
+                    remoteConfig = remoteConfig,
+                    key = KEY_STATEMENT_PARSER_AI_ENABLED,
+                    defaultValue = AiModelConfig.DEFAULT_STATEMENT_PARSER_AI_ENABLED
+                )
             )
             val sources = ALL_KEYS.map { key -> remoteConfig.getValue(key).source }
             val info = remoteConfig.info
@@ -174,6 +185,32 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
         return snapshot
     }
 
+    /**
+     * 當 `setDefaultsAsync` 尚未完成或遠端未建立該鍵時，Firebase SDK 會回傳 `VALUE_SOURCE_STATIC`
+     * 並將布林預設解析為 `false`；此防呆確保冷啟動競態不會誤觸緊急停用開關。
+     */
+    private fun readBooleanWithDefault(
+        remoteConfig: FirebaseRemoteConfig,
+        key: String,
+        defaultValue: Boolean
+    ): Boolean {
+        val value = remoteConfig.getValue(key)
+        return if (value.source == FirebaseRemoteConfig.VALUE_SOURCE_STATIC) {
+            defaultValue
+        } else {
+            value.asBoolean()
+        }
+    }
+
+    private fun readIntOrNull(
+        remoteConfig: FirebaseRemoteConfig,
+        key: String
+    ): Int? {
+        val value = remoteConfig.getValue(key)
+        if (value.source == FirebaseRemoteConfig.VALUE_SOURCE_STATIC) return null
+        return runCatching { value.asLong().toInt() }.getOrNull()
+    }
+
     private fun safeLogWarning(message: String) {
         try {
             Log.w(TAG, message)
@@ -190,6 +227,9 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
         const val KEY_STATEMENT_FALLBACK_TEMPLATE_ID = "ai_statement_fallback_template_id"
         const val KEY_PRIMARY_TIMEOUT_MS = "ai_primary_timeout_ms"
         const val KEY_FALLBACK_TIMEOUT_MS = "ai_fallback_timeout_ms"
+        const val KEY_SPRITE_MAX_DAILY_WHISPERS = "ai_sprite_max_daily_whispers"
+        const val KEY_SPRITE_AI_ENABLED = "ai_sprite_enabled"
+        const val KEY_STATEMENT_PARSER_AI_ENABLED = "ai_statement_parser_enabled"
 
         val ALL_KEYS: Set<String> = setOf(
             KEY_SPRITE_PRIMARY_TEMPLATE_ID,
@@ -197,7 +237,10 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
             KEY_STATEMENT_PRIMARY_TEMPLATE_ID,
             KEY_STATEMENT_FALLBACK_TEMPLATE_ID,
             KEY_PRIMARY_TIMEOUT_MS,
-            KEY_FALLBACK_TIMEOUT_MS
+            KEY_FALLBACK_TIMEOUT_MS,
+            KEY_SPRITE_MAX_DAILY_WHISPERS,
+            KEY_SPRITE_AI_ENABLED,
+            KEY_STATEMENT_PARSER_AI_ENABLED
         )
 
         /**

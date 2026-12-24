@@ -35,8 +35,8 @@ import java.util.UUID
  *
  * 為什麼這樣設計（Why）：
  * 1. 全面改用 `java.time`（`LocalDate`、`LocalDateTime`、`Instant`、`DateTimeFormatter`）。
- * 2. 完整匯出／還原首期金額（`firstPeriodAmount`）、年利率（`interestRate`）與築巢房貸（`mortgages`），
- *    並保持完全向下相容舊版僅含 `installments` 之 JSON 備份檔。
+ * 2. 自 1.1.0 基準版本起，匯出與還原統一對齊 v6 完整 JSON 備份結構（含分期、築巢房貸、愛心捐款、多元收入、
+ *    一般日常支出、固定開銷範本、自訂分類與月預算），不再相容 v1–v5 與純陣列舊備份格式。
  */
 data class LedgerBackupPayload(
     val installments: List<InstallmentItem>,
@@ -52,6 +52,8 @@ data class LedgerBackupPayload(
 )
 
 object ExportImportCodec {
+
+    const val BACKUP_SCHEMA_VERSION = 6
 
     private val ISO_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     private val ISO_DATETIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
@@ -190,7 +192,7 @@ object ExportImportCodec {
         monthlyDailyBudget: Long? = null
     ): String {
         val root = JSONObject()
-        root.put("version", 6)
+        root.put("version", BACKUP_SCHEMA_VERSION)
         root.put("exportedAt", LocalDateTime.now().format(ISO_DATETIME_FMT))
 
         val instArray = JSONArray()
@@ -377,10 +379,19 @@ object ExportImportCodec {
     }
 
     /**
-     * 還原 JSON 備份（向下相容 v1~v5 備份與純陣列格式）。
+     * 還原完整 JSON 備份（自 1.1.0 基準版本起嚴格限定 v6 物件格式，拒絕舊版 v1–v5 與純陣列格式）。
      */
     fun parseJsonBackup(rawJson: String): Result<LedgerBackupPayload> = runCatching {
         val trimmed = rawJson.trim()
+        require(trimmed.startsWith("{")) {
+            "Unsupported backup format: only v$BACKUP_SCHEMA_VERSION JSON object backup is supported."
+        }
+        val root = JSONObject(trimmed)
+        val version = root.optInt("version", -1)
+        require(version == BACKUP_SCHEMA_VERSION) {
+            "Unsupported backup version ($version): only v$BACKUP_SCHEMA_VERSION baseline backup is supported."
+        }
+
         val now = System.currentTimeMillis()
         val todayStr = LocalDate.now().format(ISO_DATE_FMT)
 
@@ -395,7 +406,7 @@ object ExportImportCodec {
         val customExpenseCategories = mutableListOf<String>()
         var monthlyDailyBudget: Long? = null
 
-        fun parseInstallmentArray(arr: JSONArray) {
+        root.optJSONArray("installments")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
                 val name = obj.optString("itemName", "").trim()
@@ -447,13 +458,7 @@ object ExportImportCodec {
                 )
             }
         }
-
-        if (trimmed.startsWith("[")) {
-            parseInstallmentArray(JSONArray(trimmed))
-        } else {
-            val root = JSONObject(trimmed)
-            root.optJSONArray("installments")?.let { parseInstallmentArray(it) }
-            root.optJSONArray("bankSettings")?.let { arr ->
+        root.optJSONArray("bankSettings")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val bankName = obj.optString("bankName", "").trim()
@@ -707,9 +712,8 @@ object ExportImportCodec {
                     }
                 }
             }
-            if (root.has("monthlyDailyBudget") && !root.isNull("monthlyDailyBudget")) {
-                monthlyDailyBudget = root.optLong("monthlyDailyBudget", 0L).takeIf { it > 0L }
-            }
+        if (root.has("monthlyDailyBudget") && !root.isNull("monthlyDailyBudget")) {
+            monthlyDailyBudget = root.optLong("monthlyDailyBudget", 0L).takeIf { it > 0L }
         }
 
         LedgerBackupPayload(

@@ -1,0 +1,82 @@
+{
+  "parameterGroups": {
+    "AI Prompt Templates": {
+      "description": "Firebase AI Logic Server Prompt Templates 主／備援版本路由（修改後即可免發版切換新版本模板）",
+      "parameters": {
+        "ai_sprite_primary_template_id": {
+          "defaultValue": {
+            "value": "dream-sprite-structured-v1"
+          },
+          "description": "圓夢小精靈主模板 Template ID（建議對應已 Lock 的正式版模板）",
+          "valueType": "STRING"
+        },
+        "ai_sprite_fallback_template_id": {
+          "defaultValue": {
+            "value": "dream-sprite-structured-fallback-v1"
+          },
+          "description": "圓夢小精靈備援模板 Template ID（主模板逾時、限流或 404 時自動接手）",
+          "valueType": "STRING"
+        },
+        "ai_statement_primary_template_id": {
+          "defaultValue": {
+            "value": "statement-parser-v1"
+          },
+          "description": "AI 信用卡 PDF 帳單解析主模板 Template ID（建議對應已 Lock 的正式版模板）",
+          "valueType": "STRING"
+        },
+        "ai_statement_fallback_template_id": {
+          "defaultValue": {
+            "value": "statement-parser-fallback-v1"
+          },
+          "description": "AI 信用卡 PDF 帳單解析備援模板 Template ID（主模板逾時、限流或 404 時自動接手）",
+          "valueType": "STRING"
+        }
+      }
+    },
+    "AI Timeouts & Quota": {
+      "description": "分段逾時保護與圓夢小精靈每日雲端點按額度控制",
+      "parameters": {
+        "ai_primary_timeout_ms": {
+          "defaultValue": {
+            "value": "25000"
+          },
+          "description": "主模板逾時切換毫秒數（App 會自動限制在 5000–120000 毫秒之間）",
+          "valueType": "NUMBER"
+        },
+        "ai_fallback_timeout_ms": {
+          "defaultValue": {
+            "value": "35000"
+          },
+          "description": "備援與降級模板單次逾時上限毫秒數（App 會自動限制在 5000–120000 毫秒之間）",
+          "valueType": "NUMBER"
+        },
+        "ai_sprite_max_daily_whispers": {
+          "defaultValue": {
+            "value": "10"
+          },
+          "description": "圓夢小精靈每日雲端 AI 點按分析額度（App 會自動限制在 1–50 次之間）",
+          "valueType": "NUMBER"
+        }
+      }
+    },
+    "AI Emergency Switches": {
+      "description": "線上緊急保養開關（關閉後不發送雲端 AI 請求，改以親切保養提示保護額度與體驗）",
+      "parameters": {
+        "ai_sprite_enabled": {
+          "defaultValue": {
+            "value": "true"
+          },
+          "description": "圓夢小精靈雲端 AI 總開關（false 時暫停雲端呼叫，保留已快取陪伴語與情境試算沙盒）",
+          "valueType": "BOOLEAN"
+        },
+        "ai_statement_parser_enabled": {
+          "defaultValue": {
+            "value": "true"
+          },
+          "description": "AI 信用卡 PDF 帳單解析總開關（false 時顯示雲端保養提示並避免進入耗時渲染）",
+          "valueType": "BOOLEAN"
+        }
+      }
+    }
+  }
+}

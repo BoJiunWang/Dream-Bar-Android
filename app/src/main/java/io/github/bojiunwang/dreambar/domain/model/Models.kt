@@ -16,50 +16,42 @@ import io.github.bojiunwang.dreambar.R
 enum class InstallmentCategory(
     @StringRes val labelRes: Int,
     val zhLabel: String,
-    val enLabel: String,
-    val legacyAliases: List<String> = emptyList()
+    val enLabel: String
 ) {
     ELECTRONICS(
         labelRes = R.string.cat_electronics,
         zhLabel = "3C 逸品",
-        enLabel = "Tech & Gear",
-        legacyAliases = listOf("3C電子", "Electronics")
+        enLabel = "Tech & Gear"
     ),
     APPLIANCES(
         labelRes = R.string.cat_appliances,
         zhLabel = "居家電器",
-        enLabel = "Home & Appliances",
-        legacyAliases = listOf("家電家具")
+        enLabel = "Home & Appliances"
     ),
     TRAVEL(
         labelRes = R.string.cat_travel,
         zhLabel = "旅行探險",
-        enLabel = "Travel",
-        legacyAliases = listOf("交通旅遊", "Travel & Transit")
+        enLabel = "Travel"
     ),
     INSURANCE_MEDICAL(
         labelRes = R.string.cat_insurance_medical,
         zhLabel = "健康保障",
-        enLabel = "Health & Care",
-        legacyAliases = listOf("保險醫療", "Insurance & Medical")
+        enLabel = "Health & Care"
     ),
     EDUCATION(
         labelRes = R.string.cat_education,
         zhLabel = "學習升級",
-        enLabel = "Learning",
-        legacyAliases = listOf("教育進修", "Education")
+        enLabel = "Learning"
     ),
     SHOPPING(
         labelRes = R.string.cat_shopping,
         zhLabel = "生活好物",
-        enLabel = "Lifestyle",
-        legacyAliases = listOf("購物消費", "Shopping")
+        enLabel = "Lifestyle"
     ),
     OTHER(
         labelRes = R.string.cat_other,
         zhLabel = "其他夢想",
-        enLabel = "Other Dreams",
-        legacyAliases = listOf("其他", "Other")
+        enLabel = "Other Dreams"
     );
 
     companion object {
@@ -70,7 +62,7 @@ enum class InstallmentCategory(
             value.trim().replace(WHITESPACE_REGEX, "").lowercase()
 
         /**
-         * 嘗試比對內建分類（Enum 代碼、現行繁中／英文標籤與舊版相容別名，忽略大小寫與空白差異）；
+         * 嘗試比對內建分類（Enum 代碼與現行繁中／英文標籤，忽略大小寫與空白差異）；
          * 未命中代表為使用者自訂分類。
          */
         fun findPresetOrNull(raw: String?): InstallmentCategory? {
@@ -80,8 +72,7 @@ enum class InstallmentCategory(
             return entries.firstOrNull { preset ->
                 preset.name.equals(trimmed, ignoreCase = true) ||
                     compactKey(preset.zhLabel) == compact ||
-                    compactKey(preset.enLabel) == compact ||
-                    preset.legacyAliases.any { alias -> compactKey(alias) == compact }
+                    compactKey(preset.enLabel) == compact
             }
         }
 
@@ -116,7 +107,7 @@ enum class InstallmentCategory(
         }
 
         /**
-         * 判斷兩筆分類字串是否指向相同分類（例如 "ELECTRONICS"、"3C電子" 與 "3C 逸品" 視為同一分類）。
+         * 判斷兩筆分類字串是否指向相同分類（例如 "ELECTRONICS" 與 "3C 逸品" 視為同一分類）。
          */
         fun isSameCategory(a: String?, b: String?): Boolean =
             normalizeForStorage(a).equals(normalizeForStorage(b), ignoreCase = true)
@@ -277,7 +268,6 @@ data class AppPreferences(
     val includeDailyExpensesInDashboard: Boolean = false,
     val monthlyDailyBudget: Long? = null,
     val customExpenseCategories: List<String> = emptyList(),
-    val monthlyIncomeBudget: Long? = null,
     val customIncomeCategories: List<String> = emptyList(),
     val includeBonusInBurdenRatio: Boolean = false,
     val dreamSpriteEnabled: Boolean = true,

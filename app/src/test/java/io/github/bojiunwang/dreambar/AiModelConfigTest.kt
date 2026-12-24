@@ -34,6 +34,9 @@ class AiModelConfigTest {
         assertEquals("statement-parser-fallback-v1", defaultConfig.statementFallbackTemplateId)
         assertEquals(25_000L, defaultConfig.primaryTimeoutMs)
         assertEquals(35_000L, defaultConfig.fallbackTimeoutMs)
+        assertEquals(10, defaultConfig.spriteMaxDailyWhispers)
+        assertEquals(true, defaultConfig.spriteAiEnabled)
+        assertEquals(true, defaultConfig.statementParserAiEnabled)
     }
 
     @Test
@@ -44,7 +47,10 @@ class AiModelConfigTest {
             statementPrimaryTemplateId = "statement-parser-v2",
             statementFallbackTemplateId = "statement_parser_fast_v2",
             primaryTimeoutMs = 40_000L,
-            fallbackTimeoutMs = 60_000L
+            fallbackTimeoutMs = 60_000L,
+            spriteMaxDailyWhispers = 18,
+            spriteAiEnabled = false,
+            statementParserAiEnabled = false
         )
         assertEquals("dream-sprite-structured-v2", valid.spritePrimaryTemplateId)
         assertEquals("dream_sprite_backup_v2", valid.spriteFallbackTemplateId)
@@ -52,6 +58,9 @@ class AiModelConfigTest {
         assertEquals("statement_parser_fast_v2", valid.statementFallbackTemplateId)
         assertEquals(40_000L, valid.primaryTimeoutMs)
         assertEquals(60_000L, valid.fallbackTimeoutMs)
+        assertEquals(18, valid.spriteMaxDailyWhispers)
+        assertFalse(valid.spriteAiEnabled)
+        assertFalse(valid.statementParserAiEnabled)
 
         val invalidAndClamped = AiModelConfig.resolve(
             spritePrimaryTemplateId = "-invalid-leading-dash",
@@ -59,7 +68,10 @@ class AiModelConfigTest {
             statementPrimaryTemplateId = "path/traversal/bad",
             statementFallbackTemplateId = "a".repeat(65),
             primaryTimeoutMs = 100L,
-            fallbackTimeoutMs = 999_999L
+            fallbackTimeoutMs = 999_999L,
+            spriteMaxDailyWhispers = 999,
+            spriteAiEnabled = null,
+            statementParserAiEnabled = null
         )
         assertEquals(AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID, invalidAndClamped.spritePrimaryTemplateId)
         assertEquals(AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID, invalidAndClamped.spriteFallbackTemplateId)
@@ -67,21 +79,26 @@ class AiModelConfigTest {
         assertEquals(AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID, invalidAndClamped.statementFallbackTemplateId)
         assertEquals(AiModelConfig.MIN_TIMEOUT_MS, invalidAndClamped.primaryTimeoutMs)
         assertEquals(AiModelConfig.MAX_TIMEOUT_MS, invalidAndClamped.fallbackTimeoutMs)
+        assertEquals(AiModelConfig.MAX_SPRITE_MAX_DAILY_WHISPERS, invalidAndClamped.spriteMaxDailyWhispers)
+        assertEquals(true, invalidAndClamped.spriteAiEnabled)
+        assertEquals(true, invalidAndClamped.statementParserAiEnabled)
 
-        val nonPositiveTimeouts = AiModelConfig.resolve(
+        val nonPositiveValues = AiModelConfig.resolve(
             spritePrimaryTemplateId = null,
             spriteFallbackTemplateId = "",
             statementPrimaryTemplateId = "   ",
             statementFallbackTemplateId = null,
             primaryTimeoutMs = 0L,
-            fallbackTimeoutMs = -5L
+            fallbackTimeoutMs = -5L,
+            spriteMaxDailyWhispers = 0
         )
-        assertEquals(AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID, nonPositiveTimeouts.spritePrimaryTemplateId)
-        assertEquals(AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID, nonPositiveTimeouts.spriteFallbackTemplateId)
-        assertEquals(AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID, nonPositiveTimeouts.statementPrimaryTemplateId)
-        assertEquals(AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID, nonPositiveTimeouts.statementFallbackTemplateId)
-        assertEquals(AiModelConfig.DEFAULT_PRIMARY_TIMEOUT_MS, nonPositiveTimeouts.primaryTimeoutMs)
-        assertEquals(AiModelConfig.DEFAULT_FALLBACK_TIMEOUT_MS, nonPositiveTimeouts.fallbackTimeoutMs)
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID, nonPositiveValues.spritePrimaryTemplateId)
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID, nonPositiveValues.spriteFallbackTemplateId)
+        assertEquals(AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID, nonPositiveValues.statementPrimaryTemplateId)
+        assertEquals(AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID, nonPositiveValues.statementFallbackTemplateId)
+        assertEquals(AiModelConfig.DEFAULT_PRIMARY_TIMEOUT_MS, nonPositiveValues.primaryTimeoutMs)
+        assertEquals(AiModelConfig.DEFAULT_FALLBACK_TIMEOUT_MS, nonPositiveValues.fallbackTimeoutMs)
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_MAX_DAILY_WHISPERS, nonPositiveValues.spriteMaxDailyWhispers)
     }
 
     @Test
@@ -206,6 +223,18 @@ class AiModelConfigTest {
         assertEquals(
             AiModelConfig.DEFAULT_FALLBACK_TIMEOUT_MS.toString(),
             map[FirebaseAiModelConfigProvider.KEY_FALLBACK_TIMEOUT_MS]
+        )
+        assertEquals(
+            AiModelConfig.DEFAULT_SPRITE_MAX_DAILY_WHISPERS.toString(),
+            map[FirebaseAiModelConfigProvider.KEY_SPRITE_MAX_DAILY_WHISPERS]
+        )
+        assertEquals(
+            AiModelConfig.DEFAULT_SPRITE_AI_ENABLED.toString(),
+            map[FirebaseAiModelConfigProvider.KEY_SPRITE_AI_ENABLED]
+        )
+        assertEquals(
+            AiModelConfig.DEFAULT_STATEMENT_PARSER_AI_ENABLED.toString(),
+            map[FirebaseAiModelConfigProvider.KEY_STATEMENT_PARSER_AI_ENABLED]
         )
     }
 }
