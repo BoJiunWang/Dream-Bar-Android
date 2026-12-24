@@ -984,6 +984,7 @@ fun StatementImportErrorReason.toStringRes(): Int = when (this) {
     StatementImportErrorReason.AI_FORMAT_INVALID -> R.string.statement_err_ai_format_invalid
     StatementImportErrorReason.AI_TIMEOUT -> R.string.statement_err_ai_timeout
     StatementImportErrorReason.AI_TEMPLATE_NOT_FOUND -> R.string.statement_err_ai_template_not_found
+    StatementImportErrorReason.AI_TEMPORARILY_PAUSED -> R.string.statement_err_ai_paused
     StatementImportErrorReason.AI_FAILED -> R.string.statement_err_ai_failed
     StatementImportErrorReason.NO_TRANSACTIONS_FOUND -> R.string.statement_err_no_transactions
     StatementImportErrorReason.UNLOCK_FAILED -> R.string.statement_err_unlock_failed

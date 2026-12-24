@@ -137,7 +137,20 @@ class InteractiveAiEnginesTest {
             installmentEstimatedPayoffMonth = "2027-08",
             activeInstallments = listOf(inst1, inst2),
             mortgagePortfolio = portfolio,
-            monthlyIncomeBudget = 70_000L,
+            incomePortfolio = io.github.bojiunwang.dreambar.domain.engine.IncomeEngine.summarize(
+                records = listOf(
+                    io.github.bojiunwang.dreambar.domain.model.IncomeRecord(
+                        id = "inc-interactive-test",
+                        title = "本業薪資",
+                        category = io.github.bojiunwang.dreambar.domain.model.IncomeCategory.SALARY.name,
+                        kind = io.github.bojiunwang.dreambar.domain.model.IncomeKind.FIXED_MONTHLY,
+                        amount = 70_000L,
+                        receivedDate = "2026-12-01"
+                    )
+                ),
+                includeBonusInBurdenRatio = false,
+                referenceDate = today
+            ),
             language = AppLanguage.ZH_TW,
             todayDate = today
         )
@@ -254,13 +267,6 @@ class InteractiveAiEnginesTest {
     fun `viewModel caches per-persona insight, records micro-decisions, persists gap fills, and resets learning`() = runTest {
         var apiCalls = 0
         val fakeAdvisor = object : DreamSpriteAdvisor {
-            override suspend fun streamInsight(
-                snapshot: SpriteLedgerSnapshot,
-                lens: SpriteInsightLens,
-                previousSpeech: String?,
-                onChunk: (String) -> Unit
-            ): String = "legacy"
-
             override suspend fun generateStructuredInsight(
                 snapshot: SpriteLedgerSnapshot,
                 lens: SpriteInsightLens,

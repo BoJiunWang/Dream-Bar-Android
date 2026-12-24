@@ -9,6 +9,7 @@ import io.github.bojiunwang.dreambar.core.CrashReporter
 import io.github.bojiunwang.dreambar.core.hasValidSessionAppCheck
 import io.github.bojiunwang.dreambar.core.invalidateSessionAppCheck
 import io.github.bojiunwang.dreambar.core.verifyAppCheckBeforeAiCall
+import io.github.bojiunwang.dreambar.data.remote.AiFeaturePausedException
 import io.github.bojiunwang.dreambar.data.remote.AiTemplateNotFoundException
 import io.github.bojiunwang.dreambar.data.remote.FirebaseDreamSpriteAdvisor
 import io.github.bojiunwang.dreambar.domain.engine.BibleWisdomCatalog
@@ -17,6 +18,7 @@ import io.github.bojiunwang.dreambar.domain.engine.DebtInsightTriggerEngine
 import io.github.bojiunwang.dreambar.domain.engine.SpriteLedgerContextBuilder
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionType
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfig
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.BibleVerseHistoryStore
 import io.github.bojiunwang.dreambar.domain.model.CoachLearningStore
@@ -88,7 +90,7 @@ class InMemorySpriteDailyPoolStore : SpriteDailyPoolStore {
     }
 
     override suspend fun savePool(pool: DailySpritePool) {
-        cached = pool.copy(whispers = pool.whispers.take(MAX_DAILY_SPRITE_WHISPERS))
+        cached = pool.copy(whispers = pool.whispers.take(AiModelConfig.MAX_SPRITE_MAX_DAILY_WHISPERS))
     }
 
     override suspend fun clearPool() {
@@ -387,13 +389,6 @@ class DreamSpriteViewModel(
             whatIfScenario = null,
             allowCachedStyleReuse = isPendingStyleSwitch
         )
-    }
-
-    /**
-     * 向下相容別名：等同套用目前選取選項並開始分析／輪播。
-     */
-    fun requestNextWhisper(snapshot: SpriteLedgerSnapshot) {
-        analyzeSelectedLens(snapshot)
     }
 
     /**
@@ -948,7 +943,30 @@ class DreamSpriteViewModel(
             return
         }
 
-        // 未達今日上限：選取下一個深度分析視角向 Gemini 生成全新結構化剖析
+        // 遠端緊急開關已暫停小精靈雲端 AI：不執行安全驗證與雲端請求，保留今日快取語錄與試算沙盒，改顯示親切保養提示
+        if (!snapshot.spriteAiEnabled) {
+            _uiState.update { state ->
+                state.copy(
+                    isExpanded = true,
+                    activeVoiceStyle = snapshot.voiceStyle,
+                    selectedVoiceStyle = snapshot.voiceStyle,
+                    cachedStylesToday = cachedStyles,
+                    mood = SpriteMood.GENTLE_CARE,
+                    analysisBundle = analysisBundle,
+                    isVerifyingSecurity = false,
+                    isStreaming = false,
+                    errorMessage = buildAiPausedMessage(snapshot.language),
+                    isUsingOfflineFallback = false,
+                    dailyWhispers = existing,
+                    maxDailyCount = dailyCap,
+                    coachProfile = coachProfile,
+                    recentLogs = recentLogs
+                )
+            }
+            return
+        }
+
+        // 未達今日額度：選取下一個深度分析視角向 Gemini 生成全新結構化剖析
         val lenses = SpriteInsightLens.entries
         val chosenLens = preferredLens ?: lenses[existing.size % lenses.size]
         val previousSummary = SpriteLedgerContextBuilder.buildPreviousSpeechSummary(existing)
@@ -1151,6 +1169,12 @@ class DreamSpriteViewModel(
                     "呼叫 AI 前的 reCAPTCHA 安全驗證未通過（${e.detailMessage}），請確認網路連線後重試。"
             }
             handleFailure(errorMsg = message, offlineFallback = null, analysisBundle = analysisBundle)
+        } catch (e: AiFeaturePausedException) {
+            handleFailure(
+                errorMsg = buildAiPausedMessage(snapshot.language),
+                offlineFallback = null,
+                analysisBundle = analysisBundle
+            )
         } catch (e: AiTemplateNotFoundException) {
             CrashReporter.recordNonFatal("DreamSpriteTemplateNotFound", e)
             try {
@@ -1413,6 +1437,13 @@ class DreamSpriteViewModel(
             else -> SpriteMood.HAPPY
         }
     }
+
+    private fun buildAiPausedMessage(language: AppLanguage): String =
+        if (language == AppLanguage.EN) {
+            "Dream Sprite's cloud AI is getting a quick tune-up and will be back shortly. You can still browse today's saved whispers or explore the What-If simulator!"
+        } else {
+            "圓夢小精靈的雲端 AI 正在例行升級保養中，稍後就會回來！你仍可瀏覽今日已收藏的悄悄話或使用情境試算。"
+        }
 
     private fun newLogId(): String = "ailog_${UUID.randomUUID().toString().replace("-", "").take(12)}"
 }

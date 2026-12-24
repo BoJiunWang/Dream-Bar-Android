@@ -2,6 +2,7 @@ package io.github.bojiunwang.dreambar.data.remote
 
 import android.graphics.Bitmap
 import android.util.Base64
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfig
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfigProvider
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
@@ -14,16 +15,16 @@ import java.io.ByteArrayOutputStream
 
 /**
  * 檔案層級：Data / Firebase AI Logic Server Prompt Templates 多模態信用卡 PDF 帳單解析實作
- * 套用模式：Adapter Pattern + Split-Timeout Automatic Failover Strategy + Dependency Inversion
+ * 套用模式：Adapter Pattern + Multi-Tier Automatic Failover Strategy + Dependency Inversion
  * 原生 API：Firebase AI Logic (`Firebase.ai.templateGenerativeModel()`) + Multimodal Inline Base64 Images
  *
  * 為什麼這樣設計（Why）：
  * 1. 將帳單萃取規則、排除條件與結構化 JSON Output Schema 全面託管於 Firebase Console Server Prompt Templates
  *    （預設主模板 `statement-parser-v1`、備援模板 `statement-parser-fallback-v1`），客戶端僅傳送已渲染頁圖之
  *    JPEG Base64 編碼、原生提取文字輔助與分類清單變數，未來優化辨識準確率免改 code 免發版。
- * 2. 主／備援 Template ID 與分段逾時皆由 [AiModelConfigProvider]（Firebase Remote Config）動態提供；
- *    遇到暫時性逾時／429／503 時自動切換備援模板，遇到 404（雲端模板尚未建立）則即時轉譯為
- *    [StatementImportErrorReason.AI_TEMPLATE_NOT_FOUND]，提供使用者清楚可行動的提示。
+ * 2. 主／備援 Template ID、分段逾時與緊急開關皆由 [AiModelConfigProvider]（Firebase Remote Config）動態提供；
+ *    若遠端暫停帳單 AI 解析，立即在編碼前阻斷並回報 [StatementImportErrorReason.AI_TEMPORARILY_PAUSED]；
+ *    若遠端新版模板 404 或逾時／429／503，則依序自動降級至遠端備援與內建 `v1` 穩定模板。
  */
 private const val TAG = "StatementAiParser"
 private const val STATEMENT_JPEG_QUALITY = 82
@@ -44,6 +45,12 @@ class FirebaseStatementAiParser(
     ): ParsedStatementDocument {
         require(pages.isNotEmpty()) { "At least one page is required for AI statement parsing." }
 
+        // 每次解析即時讀取最新生效的 Remote Config 模板路由與緊急開關；關閉時連 Base64 編碼與雲端呼叫都直接略過
+        val modelConfig = modelConfigProvider.currentConfig()
+        if (!modelConfig.statementParserAiEnabled) {
+            throw StatementImportException(StatementImportErrorReason.AI_TEMPORARILY_PAUSED)
+        }
+
         val inputs = buildStatementTemplateInputs(
             pages = pages,
             knownBanks = knownBanks,
@@ -52,14 +59,14 @@ class FirebaseStatementAiParser(
             isEnglish = isEnglish
         )
 
-        // 每次解析即時讀取最新生效的 Remote Config 模板路由設定，確保雲端切換 Template ID 後立即套用
-        val modelConfig = modelConfigProvider.currentConfig()
         val rawJson = try {
             executeTemplateWithFailover(
                 tag = TAG,
                 runner = templateRunner,
                 primaryTemplateId = modelConfig.statementPrimaryTemplateId,
                 fallbackTemplateId = modelConfig.statementFallbackTemplateId,
+                defaultPrimaryTemplateId = AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID,
+                defaultFallbackTemplateId = AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID,
                 modelConfig = modelConfig,
                 inputs = inputs
             )

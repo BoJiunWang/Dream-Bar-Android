@@ -455,6 +455,9 @@
     <string name="ai_model_config_sync_throttled_toast">小精靈剛同步過正在小憩，等一下再試就充飽囉</string>
     <string name="ai_model_config_sync_unavailable_toast">目前為本機安心模式，預設模板路由隨時待命</string>
     <string name="ai_model_config_sync_error_toast">雲端訊號暫時迷路了（%1$s），先沿用原本設定繼續陪你</string>
+    <string name="ai_model_config_quota_summary">小精靈每日悄悄話額度：%1$d 次</string>
+    <string name="ai_model_config_sprite_paused_badge">小精靈雲端保養中</string>
+    <string name="ai_model_config_statement_paused_badge">帳單 AI 保養中</string>
     <string name="sprite_style_section_title">小精靈說話風格（僅限帳務分析語氣）</string>
     <string name="sprite_style_section_desc">挑選最合拍的小精靈說話風格，或補充一點小偏好；為守護帳務陪伴品質，系統僅支援理財與圓夢相關語氣設定。</string>
     <string name="sprite_style_warm_humor">溫暖微幽默</string>
@@ -1091,6 +1094,7 @@
     <string name="statement_err_ai_format_invalid">AI 剛才整理格式打結了一下，再試一次或少選幾頁會更穩喔</string>
     <string name="statement_err_ai_timeout">辨識時間稍微久了一點，減少單次勾選頁數或稍後再試會更快喔</string>
     <string name="statement_err_ai_template_not_found">尚未在雲端找到對應的帳單辨識模板，請先於 Firebase Console 建立後再試喔</string>
+    <string name="statement_err_ai_paused">AI 帳單辨識正在例行升級保養中，稍後就會回來陪你整理帳單喔</string>
     <string name="statement_err_ai_failed">AI 小幫手暫時忙線中，檢查一下網路再試一次吧</string>
     <string name="statement_err_no_transactions">這幾頁沒有找到消費或分期明細喔！返回改勾選消費明細頁再試一次吧</string>
     <string name="statement_err_unlock_failed">解鎖這份 PDF 時遇到一點狀況，重新選取檔案再試一次吧</string>

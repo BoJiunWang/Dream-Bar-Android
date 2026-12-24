@@ -616,22 +616,18 @@ private fun MainAppScaffold(
         uiState.charityPortfolio,
         uiState.currentMonthDailyExpensePortfolio,
         uiState.incomePortfolio,
-        preferences.monthlyIncomeBudget,
         preferences.language,
         preferences.spriteVoiceStyle,
         preferences.customSpriteStyleNote,
-        coachProfile
+        coachProfile,
+        aiModelConfigSnapshot.config.spriteMaxDailyWhispers,
+        aiModelConfigSnapshot.config.spriteAiEnabled
     ) {
         val installmentOnlySummary = FinancialSummaryCalculator.calculateSummary(
             items = uiState.installments,
             bankSettings = uiState.bankSettings,
             includeMortgages = false
         )
-        val effectiveIncome = if (uiState.incomePortfolio.hasAnyIncome) {
-            uiState.incomePortfolio.effectiveMonthlyIncome.takeIf { it > 0L }
-        } else {
-            preferences.monthlyIncomeBudget
-        }
         SpriteLedgerSnapshot(
             installmentMonthlyDue = installmentOnlySummary.monthlyDueTotal,
             installmentRemainingDebt = installmentOnlySummary.remainingDebtTotal,
@@ -646,11 +642,12 @@ private fun MainAppScaffold(
             charityPortfolio = uiState.charityPortfolio,
             dailyExpensePortfolio = uiState.currentMonthDailyExpensePortfolio,
             incomePortfolio = uiState.incomePortfolio,
-            monthlyIncomeBudget = effectiveIncome,
             language = preferences.language,
             voiceStyle = preferences.spriteVoiceStyle,
             customStyleNote = preferences.customSpriteStyleNote,
-            coachProfile = coachProfile
+            coachProfile = coachProfile,
+            maxDailyWhispersOverride = aiModelConfigSnapshot.config.spriteMaxDailyWhispers,
+            spriteAiEnabled = aiModelConfigSnapshot.config.spriteAiEnabled
         )
     }
 
@@ -774,7 +771,11 @@ private fun MainAppScaffold(
     LaunchedEffect(pendingSharedPdfUri) {
         val pdfUri = pendingSharedPdfUri?.second ?: return@LaunchedEffect
         currentDestination = AppDestination.LEDGER
-        statementImportViewModel.openPdfUri(pdfUri)
+        if (!FirebaseAiModelConfigProvider.shared.currentConfig().statementParserAiEnabled) {
+            snackbarHostState.showSnackbar(context.getString(R.string.statement_err_ai_paused))
+        } else {
+            statementImportViewModel.openPdfUri(pdfUri)
+        }
         onSharedPdfUriConsumed()
     }
 
@@ -1074,7 +1075,15 @@ private fun MainAppScaffold(
                                     )
                                 },
                                 onImportPdfStatement = {
-                                    pdfPickerLauncher.launch(arrayOf("application/pdf"))
+                                    if (!aiModelConfigSnapshot.config.statementParserAiEnabled) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.statement_err_ai_paused)
+                                            )
+                                        }
+                                    } else {
+                                        pdfPickerLauncher.launch(arrayOf("application/pdf"))
+                                    }
                                 },
                                 highlightedItemId = highlightedInstallmentId,
                                 onHighlightConsumed = { highlightedInstallmentId = null }
@@ -1231,7 +1240,6 @@ private fun MainAppScaffold(
                                 },
                                 onToggleIncludeBonusInBurden = ledgerViewModel::setIncludeBonusInBurdenRatio,
                                 onDreamSpriteToggle = ledgerViewModel::setDreamSpriteEnabled,
-                                onMonthlyIncomeBudgetSave = ledgerViewModel::setMonthlyIncomeBudget,
                                 aiModelConfigSnapshot = aiModelConfigSnapshot,
                                 onSyncAiModelConfigClick = {
                                     scope.launch {
@@ -1294,14 +1302,6 @@ private fun MainAppScaffold(
             onPreviousWhisper = { dreamSpriteViewModel.showPreviousWhisper(spriteSnapshot) },
             onNextCachedWhisper = { dreamSpriteViewModel.showNextCachedWhisper(spriteSnapshot) },
             onRetryInsight = { dreamSpriteViewModel.retryCurrentInsight(spriteSnapshot) },
-            onSaveMonthlyBudget = { budget ->
-                ledgerViewModel.setMonthlyIncomeBudget(budget)
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        context.getString(R.string.sprite_settings_budget_saved)
-                    )
-                }
-            },
             onOpenIncomeSheet = {
                 initialIncomeSheetTab = IncomeSheetTab.RECORDS
                 showIncomeSheet = true

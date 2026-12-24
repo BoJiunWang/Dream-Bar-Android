@@ -8,8 +8,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.github.bojiunwang.dreambar.data.local.AndroidPdfStatementReader
+import io.github.bojiunwang.dreambar.data.remote.FirebaseAiModelConfigProvider
 import io.github.bojiunwang.dreambar.data.remote.FirebaseStatementAiParser
 import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
+import io.github.bojiunwang.dreambar.domain.model.AiModelConfigProvider
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
@@ -49,7 +51,8 @@ import kotlinx.coroutines.launch
 class StatementImportViewModel(
     application: Application,
     private val pdfReader: StatementPdfReader = AndroidPdfStatementReader(application.applicationContext),
-    private val aiParser: StatementAiParser = FirebaseStatementAiParser()
+    private val aiParser: StatementAiParser = FirebaseStatementAiParser(),
+    private val modelConfigProvider: AiModelConfigProvider = FirebaseAiModelConfigProvider.shared
 ) : AndroidViewModel(application) {
 
     private val _sessionState = MutableStateFlow<StatementImportSessionState>(StatementImportSessionState.Idle)
@@ -197,6 +200,17 @@ class StatementImportViewModel(
             ?: return
         val sortedPages = pageState.selectedPages.sorted()
         if (sortedPages.isEmpty()) return
+
+        // 遠端緊急開關已暫停帳單 AI 解析時，於算繪高解析頁圖前即刻中止，避免浪費裝置算力與等待時間
+        if (!modelConfigProvider.currentConfig().statementParserAiEnabled) {
+            cachedPageSelection = pageState
+            _sessionState.value = StatementImportSessionState.Error(
+                fileName = pageState.fileName,
+                reason = StatementImportErrorReason.AI_TEMPORARILY_PAUSED,
+                canReturnToPageSelection = true
+            )
+            return
+        }
 
         activeJob?.cancel()
         cachedPageSelection = pageState

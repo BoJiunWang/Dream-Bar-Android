@@ -71,10 +71,8 @@ class PreferencesRepository(private val context: Context) :
         val INCLUDE_DAILY_EXPENSES_IN_DASHBOARD = booleanPreferencesKey("include_daily_expenses_in_dashboard")
         val MONTHLY_DAILY_BUDGET = longPreferencesKey("monthly_daily_budget")
         val CUSTOM_EXPENSE_CATEGORIES_JSON = stringPreferencesKey("custom_expense_categories_json")
-        val MONTHLY_INCOME_BUDGET = longPreferencesKey("monthly_income_budget")
         val CUSTOM_INCOME_CATEGORIES_JSON = stringPreferencesKey("custom_income_categories_json")
         val INCLUDE_BONUS_IN_BURDEN_RATIO = booleanPreferencesKey("include_bonus_in_burden_ratio")
-        val LEGACY_INCOME_MIGRATED = booleanPreferencesKey("legacy_income_migrated")
         val DREAM_SPRITE_ENABLED = booleanPreferencesKey("dream_sprite_enabled")
         val SPRITE_VOICE_STYLE = stringPreferencesKey("sprite_voice_style")
         val CUSTOM_SPRITE_STYLE_NOTE = stringPreferencesKey("custom_sprite_style_note")
@@ -104,7 +102,6 @@ class PreferencesRepository(private val context: Context) :
         val includeDailyExpenses = prefs[Keys.INCLUDE_DAILY_EXPENSES_IN_DASHBOARD] ?: false
         val monthlyDailyBudget = prefs[Keys.MONTHLY_DAILY_BUDGET]?.takeIf { it > 0L }
         val customExpenseCategories = decodeExpenseCategories(prefs[Keys.CUSTOM_EXPENSE_CATEGORIES_JSON])
-        val monthlyBudget = prefs[Keys.MONTHLY_INCOME_BUDGET]?.takeIf { it > 0L }
         val customIncomeCategories = decodeIncomeCategories(prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON])
         val includeBonusInBurdenRatio = prefs[Keys.INCLUDE_BONUS_IN_BURDEN_RATIO] ?: false
         val spriteEnabled = prefs[Keys.DREAM_SPRITE_ENABLED] ?: true
@@ -131,7 +128,6 @@ class PreferencesRepository(private val context: Context) :
             includeDailyExpensesInDashboard = includeDailyExpenses,
             monthlyDailyBudget = monthlyDailyBudget,
             customExpenseCategories = customExpenseCategories,
-            monthlyIncomeBudget = monthlyBudget,
             customIncomeCategories = customIncomeCategories,
             includeBonusInBurdenRatio = includeBonusInBurdenRatio,
             dreamSpriteEnabled = spriteEnabled,
@@ -320,17 +316,6 @@ class PreferencesRepository(private val context: Context) :
         }
     }
 
-    suspend fun setMonthlyIncomeBudget(amount: Long?) {
-        context.appPreferencesDataStore.edit { prefs ->
-            val sanitized = amount?.takeIf { it > 0L }
-            if (sanitized == null) {
-                prefs.remove(Keys.MONTHLY_INCOME_BUDGET)
-            } else {
-                prefs[Keys.MONTHLY_INCOME_BUDGET] = sanitized
-            }
-        }
-    }
-
     suspend fun setIncludeBonusInBurdenRatio(enabled: Boolean) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.INCLUDE_BONUS_IN_BURDEN_RATIO] = enabled
@@ -405,17 +390,6 @@ class PreferencesRepository(private val context: Context) :
             val merged = (decodeIncomeCategories(prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON]) + incoming)
                 .distinctBy { it.lowercase() }
             prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON] = encodeCategories(merged)
-        }
-    }
-
-    suspend fun isLegacyIncomeMigrated(): Boolean {
-        val prefs = context.appPreferencesDataStore.data.first()
-        return prefs[Keys.LEGACY_INCOME_MIGRATED] ?: false
-    }
-
-    suspend fun markLegacyIncomeMigrated() {
-        context.appPreferencesDataStore.edit { prefs ->
-            prefs[Keys.LEGACY_INCOME_MIGRATED] = true
         }
     }
 

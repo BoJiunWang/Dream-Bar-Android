@@ -9,8 +9,8 @@ import io.github.bojiunwang.dreambar.R
  * 套用模式：Value Object Pattern + Immutable Domain Model
  *
  * 為什麼這樣設計（Why）：
- * 原本 App 僅有單一 `monthlyIncomeBudget` 數值，無法區分本業月薪、打工兼職與不定期獎金，
- * 也無法支援使用者自訂收入類別。獨立出純 Kotlin 不可變領域模型（`@Immutable`）：
+ * 以多元收入領域模型統一管理本業月薪、打工兼職、不定期獎金與使用者自訂收入類別，
+ * 獨立出純 Kotlin 不可變領域模型（`@Immutable`）：
  * 1. 不耦合 Room Entity 或 Firestore DTO，確保 Domain 計算引擎可在 JVM 上快速單元測試；
  * 2. 以 `IncomeCategory` 正規化內建鍵值與自訂字串，避免中英文語系切換後分類對不上；
  * 3. 明確區分「每月固定收入」與「單筆不定期獎金」，讓負擔比計算規則清楚透明。
@@ -38,50 +38,43 @@ enum class IncomeCategory(
     @StringRes val labelRes: Int,
     val zhLabel: String,
     val enLabel: String,
-    val defaultKind: IncomeKind,
-    val legacyAliases: List<String> = emptyList()
+    val defaultKind: IncomeKind
 ) {
     SALARY(
         labelRes = R.string.income_cat_salary,
         zhLabel = "本業薪資",
         enLabel = "Base Salary",
-        defaultKind = IncomeKind.FIXED_MONTHLY,
-        legacyAliases = listOf("月薪", "薪資", "Salary", "Monthly Salary")
+        defaultKind = IncomeKind.FIXED_MONTHLY
     ),
     PART_TIME(
         labelRes = R.string.income_cat_part_time,
         zhLabel = "打工兼職",
         enLabel = "Part-Time / Gig",
-        defaultKind = IncomeKind.FIXED_MONTHLY,
-        legacyAliases = listOf("打工", "兼職", "打工薪資", "Part-time", "Side Gig", "Freelance")
+        defaultKind = IncomeKind.FIXED_MONTHLY
     ),
     BONUS(
         labelRes = R.string.income_cat_bonus,
         zhLabel = "績效獎金",
         enLabel = "Performance Bonus",
-        defaultKind = IncomeKind.ONE_TIME_BONUS,
-        legacyAliases = listOf("獎金", "三節獎金", "Bonus")
+        defaultKind = IncomeKind.ONE_TIME_BONUS
     ),
     YEAR_END_BONUS(
         labelRes = R.string.income_cat_year_end_bonus,
         zhLabel = "年終獎金",
         enLabel = "Year-End Bonus",
-        defaultKind = IncomeKind.ONE_TIME_BONUS,
-        legacyAliases = listOf("年終", "Year End Bonus")
+        defaultKind = IncomeKind.ONE_TIME_BONUS
     ),
     INVESTMENT(
         labelRes = R.string.income_cat_investment,
         zhLabel = "投資配息",
         enLabel = "Dividends & Yield",
-        defaultKind = IncomeKind.ONE_TIME_BONUS,
-        legacyAliases = listOf("配息", "股息", "利息", "Investment", "Dividends")
+        defaultKind = IncomeKind.ONE_TIME_BONUS
     ),
     OTHER(
         labelRes = R.string.income_cat_other,
         zhLabel = "其他收入",
         enLabel = "Other Income",
-        defaultKind = IncomeKind.ONE_TIME_BONUS,
-        legacyAliases = listOf("其他", "Other")
+        defaultKind = IncomeKind.ONE_TIME_BONUS
     );
 
     companion object {
@@ -93,7 +86,7 @@ enum class IncomeCategory(
             value.trim().replace(WHITESPACE_REGEX, "").lowercase()
 
         /**
-         * 嘗試比對內建 6 種收入類別（Enum 代碼、繁中／英文標籤或相容別名）；
+         * 嘗試比對內建 6 種收入類別（Enum 代碼與現行繁中／英文標籤）；
          * 回傳 null 表示屬於使用者自訂收入類別。
          */
         fun findPresetOrNull(raw: String?): IncomeCategory? {
@@ -103,8 +96,7 @@ enum class IncomeCategory(
             return entries.firstOrNull { preset ->
                 preset.name.equals(trimmed, ignoreCase = true) ||
                     compactKey(preset.zhLabel) == compact ||
-                    compactKey(preset.enLabel) == compact ||
-                    preset.legacyAliases.any { alias -> compactKey(alias) == compact }
+                    compactKey(preset.enLabel) == compact
             }
         }
 

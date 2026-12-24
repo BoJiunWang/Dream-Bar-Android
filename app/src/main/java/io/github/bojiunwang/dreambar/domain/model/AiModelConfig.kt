@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 
 /**
- * 應用程式共用之 Firebase Server Prompt Templates 路由與逾時設定。
+ * 應用程式共用之 Firebase Server Prompt Templates 路由、逾時、每日額度與緊急開關設定。
  *
  * 標註 `@Immutable` 可提示 Compose 編譯器此資料類別建立後不會變動，避免不必要的重組。
  */
@@ -31,7 +31,10 @@ data class AiModelConfig(
     val statementPrimaryTemplateId: String,
     val statementFallbackTemplateId: String,
     val primaryTimeoutMs: Long,
-    val fallbackTimeoutMs: Long
+    val fallbackTimeoutMs: Long,
+    val spriteMaxDailyWhispers: Int = DEFAULT_SPRITE_MAX_DAILY_WHISPERS,
+    val spriteAiEnabled: Boolean = DEFAULT_SPRITE_AI_ENABLED,
+    val statementParserAiEnabled: Boolean = DEFAULT_STATEMENT_PARSER_AI_ENABLED
 ) {
     companion object {
         const val DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID = "dream-sprite-structured-v1"
@@ -40,21 +43,29 @@ data class AiModelConfig(
         const val DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID = "statement-parser-fallback-v1"
         const val DEFAULT_PRIMARY_TIMEOUT_MS = 25_000L
         const val DEFAULT_FALLBACK_TIMEOUT_MS = 35_000L
+        const val DEFAULT_SPRITE_MAX_DAILY_WHISPERS = 10
+        const val DEFAULT_SPRITE_AI_ENABLED = true
+        const val DEFAULT_STATEMENT_PARSER_AI_ENABLED = true
 
         const val MIN_TIMEOUT_MS = 5_000L
         const val MAX_TIMEOUT_MS = 120_000L
+        const val MIN_SPRITE_MAX_DAILY_WHISPERS = 1
+        const val MAX_SPRITE_MAX_DAILY_WHISPERS = 50
 
         // Firebase Console Server Prompt Template ID 允許英數字開頭，並包含英數字、連字號與底線（長度 1..64）
         private val VALID_TEMPLATE_ID_REGEX = Regex("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
 
-        /** 出廠預設模板路由（離線啟動、無 `google-services.json` 或遠端值不合法時皆回退至此）。 */
+        /** 出廠預設模板路由與控制參數（離線啟動、無 `google-services.json` 或遠端值不合法時皆回退至此）。 */
         val DEFAULT = AiModelConfig(
             spritePrimaryTemplateId = DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
             spriteFallbackTemplateId = DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID,
             statementPrimaryTemplateId = DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID,
             statementFallbackTemplateId = DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID,
             primaryTimeoutMs = DEFAULT_PRIMARY_TIMEOUT_MS,
-            fallbackTimeoutMs = DEFAULT_FALLBACK_TIMEOUT_MS
+            fallbackTimeoutMs = DEFAULT_FALLBACK_TIMEOUT_MS,
+            spriteMaxDailyWhispers = DEFAULT_SPRITE_MAX_DAILY_WHISPERS,
+            spriteAiEnabled = DEFAULT_SPRITE_AI_ENABLED,
+            statementParserAiEnabled = DEFAULT_STATEMENT_PARSER_AI_ENABLED
         )
 
         /**
@@ -63,6 +74,7 @@ data class AiModelConfig(
          * 關鍵防呆：
          * - Template ID 必須符合安全格式（無空白、無路徑斜線或特殊符號），避免誤填導致所有 AI 呼叫 404。
          * - 逾時毫秒數若為空值或小於等於 0，回退至預設值；其餘限制在 5～120 秒合理區間內。
+         * - 每日小精靈點按額度若為空值或小於等於 0，回退至預設 10 次；其餘限制在 1～50 次避免極端值。
          */
         fun resolve(
             spritePrimaryTemplateId: String?,
@@ -70,7 +82,10 @@ data class AiModelConfig(
             statementPrimaryTemplateId: String?,
             statementFallbackTemplateId: String?,
             primaryTimeoutMs: Long?,
-            fallbackTimeoutMs: Long?
+            fallbackTimeoutMs: Long?,
+            spriteMaxDailyWhispers: Int? = null,
+            spriteAiEnabled: Boolean? = null,
+            statementParserAiEnabled: Boolean? = null
         ): AiModelConfig {
             return AiModelConfig(
                 spritePrimaryTemplateId = sanitizeTemplateId(
@@ -90,7 +105,10 @@ data class AiModelConfig(
                     fallback = DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID
                 ),
                 primaryTimeoutMs = sanitizeTimeout(primaryTimeoutMs, DEFAULT_PRIMARY_TIMEOUT_MS),
-                fallbackTimeoutMs = sanitizeTimeout(fallbackTimeoutMs, DEFAULT_FALLBACK_TIMEOUT_MS)
+                fallbackTimeoutMs = sanitizeTimeout(fallbackTimeoutMs, DEFAULT_FALLBACK_TIMEOUT_MS),
+                spriteMaxDailyWhispers = sanitizeMaxDailyWhispers(spriteMaxDailyWhispers),
+                spriteAiEnabled = spriteAiEnabled ?: DEFAULT_SPRITE_AI_ENABLED,
+                statementParserAiEnabled = statementParserAiEnabled ?: DEFAULT_STATEMENT_PARSER_AI_ENABLED
             )
         }
 
@@ -106,6 +124,11 @@ data class AiModelConfig(
         private fun sanitizeTimeout(raw: Long?, fallback: Long): Long {
             if (raw == null || raw <= 0L) return fallback
             return raw.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)
+        }
+
+        private fun sanitizeMaxDailyWhispers(raw: Int?): Int {
+            if (raw == null || raw <= 0) return DEFAULT_SPRITE_MAX_DAILY_WHISPERS
+            return raw.coerceIn(MIN_SPRITE_MAX_DAILY_WHISPERS, MAX_SPRITE_MAX_DAILY_WHISPERS)
         }
     }
 }

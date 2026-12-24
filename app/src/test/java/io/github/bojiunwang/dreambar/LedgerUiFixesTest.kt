@@ -377,11 +377,11 @@ class LedgerUiFixesTest {
         )
         assertEquals(
             io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.ELECTRONICS,
-            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.findPresetOrNull("3C電子")
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.findPresetOrNull("ELECTRONICS")
         )
         assertEquals(
             "3C 逸品",
-            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.displayLabel("3C電子", isEnglish = false)
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.displayLabel("ELECTRONICS", isEnglish = false)
         )
         assertEquals(
             "Tech & Gear",
@@ -389,7 +389,7 @@ class LedgerUiFixesTest {
         )
         assertEquals(
             "居家電器",
-            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.displayLabel("家電家具", isEnglish = false)
+            io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.displayLabel("APPLIANCES", isEnglish = false)
         )
         org.junit.Assert.assertFalse(
             io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.isCustom("3C 逸品")
@@ -401,7 +401,7 @@ class LedgerUiFixesTest {
             io.github.bojiunwang.dreambar.domain.model.InstallmentCategory.isCustom("毛小孩")
         )
 
-        // 2. 新增夢想表單預設與快選列顯示「3C 逸品」與設定中的自訂分類，且不再出現舊稱「3C電子」
+        // 2. 新增夢想表單預設與快選列顯示「3C 逸品」與設定中的自訂分類
         var savedCategory: String? = null
         composeRule.setContent {
             InstallmentLedgerTheme {
@@ -417,7 +417,6 @@ class LedgerUiFixesTest {
             }
         }
 
-        composeRule.onAllNodesWithText("3C電子").assertCountEquals(0)
         // 先捲動外層直向表單至分類快選列下方，再檢查橫向快選晶片與預設分類值
         composeRule.onNodeWithText("夢想筆記（選填）").performScrollTo()
         composeRule.onNodeWithTag("input_category").assertIsDisplayed()
@@ -433,9 +432,9 @@ class LedgerUiFixesTest {
     }
 
     @Test
-    fun ledgerCard_rendersLegacyCategoryAsUnifiedPresetLabel() {
-        val legacyItem = InstallmentItem(
-            id = "inst-legacy-cat",
+    fun ledgerCard_rendersStandardCategoryAsUnifiedPresetLabel() {
+        val item = InstallmentItem(
+            id = "inst-std-cat",
             itemName = "AirPods Max",
             bankName = "玉山銀行",
             totalAmount = 18_000L,
@@ -444,15 +443,15 @@ class LedgerUiFixesTest {
             amountPerPeriod = 3_000L,
             billingDay = 15,
             purchaseDate = "2026-10-01",
-            category = "3C電子"
+            category = "ELECTRONICS"
         )
 
         composeRule.setContent {
             InstallmentLedgerTheme {
                 LedgerScreen(
                     uiState = LedgerUiState(
-                        installments = listOf(legacyItem),
-                        filteredInstallments = listOf(legacyItem),
+                        installments = listOf(item),
+                        filteredInstallments = listOf(item),
                         availableBanks = listOf("玉山銀行")
                     ),
                     isEnglish = false,
@@ -468,7 +467,6 @@ class LedgerUiFixesTest {
             }
         }
 
-        composeRule.onAllNodesWithText("3C電子").assertCountEquals(0)
         composeRule.onNodeWithText("3C 逸品").assertIsDisplayed()
     }
 

@@ -137,7 +137,7 @@ class IncomeManagementEngineTest {
         )
         assertEquals(
             IncomeCategoryValidationResult.DuplicateBuiltin,
-            IncomeEngine.validateCategoryName("Part-time", existing)
+            IncomeEngine.validateCategoryName("Part-Time / Gig", existing)
         )
         assertEquals(
             IncomeCategoryValidationResult.DuplicateBuiltin,
@@ -215,20 +215,7 @@ class IncomeManagementEngineTest {
     }
 
     @Test
-    fun `createLegacyMigratedSalary converts legacy single monthly budget into fixed salary record`() {
-        val zh = IncomeEngine.createLegacyMigratedSalary(legacyMonthlyBudget = 62_000L, isEnglish = false)
-        assertEquals(IncomeKind.FIXED_MONTHLY, zh.kind)
-        assertEquals(IncomeCategory.SALARY.name, zh.category)
-        assertEquals(62_000L, zh.amount)
-        assertEquals(IncomeCategory.SALARY.zhLabel, zh.title)
-        assertTrue(zh.active)
-
-        val en = IncomeEngine.createLegacyMigratedSalary(legacyMonthlyBudget = 62_000L, isEnglish = true)
-        assertEquals(IncomeCategory.SALARY.enLabel, en.title)
-    }
-
-    @Test
-    fun `JSON v5 backup round-trip preserves incomeRecords and customIncomeCategories while v4 stays compatible`() {
+    fun `JSON v6 backup round-trip preserves incomeRecords and customIncomeCategories while rejecting legacy formats`() {
         val records = listOf(
             IncomeRecord(
                 id = "inc_a",
@@ -250,7 +237,7 @@ class IncomeManagementEngineTest {
                 active = true
             )
         )
-        val jsonV5 = ExportImportCodec.toJsonBackup(
+        val jsonV6 = ExportImportCodec.toJsonBackup(
             items = emptyList(),
             bankSettings = emptyList(),
             mortgages = emptyList(),
@@ -258,22 +245,22 @@ class IncomeManagementEngineTest {
             incomeRecords = records,
             customIncomeCategories = listOf("家教兼職", "接案設計")
         )
-        assertTrue(jsonV5.contains("\"version\": 6"))
+        assertTrue(jsonV6.contains("\"version\": 6"))
 
-        val parsedV5 = ExportImportCodec.parseJsonBackup(jsonV5).getOrThrow()
-        assertEquals(2, parsedV5.incomeRecords.size)
-        assertEquals("inc_a", parsedV5.incomeRecords[0].id)
-        assertEquals(60_000L, parsedV5.incomeRecords[0].amount)
-        assertEquals(IncomeKind.FIXED_MONTHLY, parsedV5.incomeRecords[0].kind)
-        assertEquals("家教兼職", parsedV5.incomeRecords[1].category)
-        assertEquals("2026-12-10", parsedV5.incomeRecords[1].receivedDate)
-        assertEquals(listOf("家教兼職", "接案設計"), parsedV5.customIncomeCategories)
+        val parsedV6 = ExportImportCodec.parseJsonBackup(jsonV6).getOrThrow()
+        assertEquals(2, parsedV6.incomeRecords.size)
+        assertEquals("inc_a", parsedV6.incomeRecords[0].id)
+        assertEquals(60_000L, parsedV6.incomeRecords[0].amount)
+        assertEquals(IncomeKind.FIXED_MONTHLY, parsedV6.incomeRecords[0].kind)
+        assertEquals("家教兼職", parsedV6.incomeRecords[1].category)
+        assertEquals("2026-12-10", parsedV6.incomeRecords[1].receivedDate)
+        assertEquals(listOf("家教兼職", "接案設計"), parsedV6.customIncomeCategories)
 
-        // 向下相容舊版 v4（無 incomeRecords 與 customIncomeCategories 欄位）
+        // 1.1.0 基準版本已移除舊版 v4 與純陣列備份相容，應明確回傳失敗
         val legacyV4 = """{"version":4,"bankSettings":[],"installments":[],"mortgages":[],"charityDonations":[]}"""
-        val parsedV4 = ExportImportCodec.parseJsonBackup(legacyV4).getOrThrow()
-        assertTrue(parsedV4.incomeRecords.isEmpty())
-        assertTrue(parsedV4.customIncomeCategories.isEmpty())
+        assertTrue(ExportImportCodec.parseJsonBackup(legacyV4).isFailure)
+        val legacyArray = """[{"itemName":"Old","bankName":"玉山銀行","totalAmount":12000,"totalPeriods":6}]"""
+        assertTrue(ExportImportCodec.parseJsonBackup(legacyArray).isFailure)
     }
 
     @Test
@@ -311,13 +298,11 @@ class IncomeManagementEngineTest {
             activeInstallments = emptyList(),
             mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(emptyList()),
             incomePortfolio = portfolioOff,
-            monthlyIncomeBudget = portfolioOff.effectiveMonthlyIncome,
             language = AppLanguage.ZH_TW,
             todayDate = refDate
         )
         val snapshotOn = snapshotOff.copy(
-            incomePortfolio = portfolioOn,
-            monthlyIncomeBudget = portfolioOn.effectiveMonthlyIncome
+            incomePortfolio = portfolioOn
         )
 
         val ctxOff = SpriteLedgerContextBuilder.buildLedgerDigest(snapshotOff)

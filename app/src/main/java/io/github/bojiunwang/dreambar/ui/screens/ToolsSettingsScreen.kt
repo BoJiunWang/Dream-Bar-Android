@@ -209,7 +209,6 @@ fun ToolsSettingsScreen(
     onOpenIncomeSheet: (IncomeSheetTab) -> Unit = {},
     onToggleIncludeBonusInBurden: (Boolean) -> Unit = {},
     onDreamSpriteToggle: (Boolean) -> Unit = {},
-    onMonthlyIncomeBudgetSave: (Long?) -> Unit = {},
     aiModelConfigSnapshot: AiModelConfigSnapshot = AiModelConfigSnapshot(),
     onSyncAiModelConfigClick: () -> Unit = {},
     onSpriteVoiceStyleChange: (SpriteVoiceStyle) -> Unit = {},
@@ -1628,6 +1627,35 @@ fun ToolsSettingsScreen(
                                 verticalPadding = 5.dp,
                                 modifier = Modifier.testTag("ai_model_config_source_badge")
                             )
+                            if (!activeAiConfig.spriteAiEnabled || !activeAiConfig.statementParserAiEnabled) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (!activeAiConfig.spriteAiEnabled) {
+                                        ExpressiveBadge(
+                                            text = stringResource(R.string.ai_model_config_sprite_paused_badge),
+                                            leadingIcon = Icons.Default.Autorenew,
+                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            horizontalPadding = 10.dp,
+                                            verticalPadding = 5.dp,
+                                            modifier = Modifier.testTag("ai_model_config_sprite_paused_badge")
+                                        )
+                                    }
+                                    if (!activeAiConfig.statementParserAiEnabled) {
+                                        ExpressiveBadge(
+                                            text = stringResource(R.string.ai_model_config_statement_paused_badge),
+                                            leadingIcon = Icons.Default.Autorenew,
+                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            horizontalPadding = 10.dp,
+                                            verticalPadding = 5.dp,
+                                            modifier = Modifier.testTag("ai_model_config_statement_paused_badge")
+                                        )
+                                    }
+                                }
+                            }
                             Text(
                                 text = stringResource(
                                     R.string.ai_model_config_active_summary,
@@ -1639,6 +1667,15 @@ fun ToolsSettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.testTag("ai_model_config_summary")
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.ai_model_config_quota_summary,
+                                    activeAiConfig.spriteMaxDailyWhispers
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("ai_model_config_quota_summary")
                             )
                             Text(
                                 text = fetchMetaText,

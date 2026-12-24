@@ -301,7 +301,7 @@ class DailyExpenseEngineTest {
         )
         assertEquals(
             DailyExpenseCategoryValidationResult.DuplicateBuiltin,
-            DailyExpenseEngine.validateCustomCategory("美味食光", existing)
+            DailyExpenseEngine.validateCustomCategory("Foodie Fuel", existing)
         )
         assertEquals(
             DailyExpenseCategoryValidationResult.DuplicateBuiltin,
@@ -399,12 +399,9 @@ class DailyExpenseEngineTest {
         assertEquals(listOf("毛孩花費"), restored.customExpenseCategories)
         assertEquals(18_000L, restored.monthlyDailyBudget)
 
-        // 向下相容舊版 v5（無 dailyExpenses / recurringExpenses / monthlyDailyBudget 欄位）
+        // 1.1.0 基準版本嚴格限定 v6 格式，舊版 v5 JSON 應明確拒絕
         val legacyV5Json = """{"version":5,"installments":[],"bankSettings":[]}"""
-        val legacyParsed = ExportImportCodec.parseJsonBackup(legacyV5Json).getOrThrow()
-        assertTrue(legacyParsed.dailyExpenses.isEmpty())
-        assertTrue(legacyParsed.recurringExpenses.isEmpty())
-        assertNull(legacyParsed.monthlyDailyBudget)
+        assertTrue(ExportImportCodec.parseJsonBackup(legacyV5Json).isFailure)
 
         // 日常支出 CSV（含 UTF-8 BOM 與逗號跳脫）
         val csv = ExportImportCodec.toDailyExpensesCsvUtf8(expenses, isEnglish = false)

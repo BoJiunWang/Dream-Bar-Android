@@ -16,9 +16,17 @@ import io.github.bojiunwang.dreambar.domain.model.SpriteMood
 import io.github.bojiunwang.dreambar.core.AppCheckVerificationException
 import io.github.bojiunwang.dreambar.data.remote.AiTemplateNotFoundException
 import io.github.bojiunwang.dreambar.domain.engine.DebtInsightTriggerEngine
+import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.engine.SpriteStyleGuard
+import io.github.bojiunwang.dreambar.domain.model.DebtAnalysisBundle
+import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
+import io.github.bojiunwang.dreambar.domain.model.IncomeKind
+import io.github.bojiunwang.dreambar.domain.model.IncomePortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.SpriteSecurityVerifier
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
+import io.github.bojiunwang.dreambar.domain.model.StructuredSpriteInsight
+import io.github.bojiunwang.dreambar.domain.model.WhatIfScenario
 import io.github.bojiunwang.dreambar.ui.viewmodel.DreamSpriteViewModel
 import io.github.bojiunwang.dreambar.ui.viewmodel.InMemoryBibleVerseHistoryStore
 import io.github.bojiunwang.dreambar.ui.viewmodel.InMemorySpriteDailyPoolStore
@@ -65,6 +73,30 @@ class DreamSpriteContextBuilderTest {
         Dispatchers.resetMain()
     }
 
+    private fun structuredAdvisor(
+        block: suspend (SpriteLedgerSnapshot, SpriteInsightLens, (String) -> Unit) -> String
+    ): DreamSpriteAdvisor = object : DreamSpriteAdvisor {
+        override suspend fun generateStructuredInsight(
+            snapshot: SpriteLedgerSnapshot,
+            lens: SpriteInsightLens,
+            analysisBundle: DebtAnalysisBundle,
+            previousSpeech: String?,
+            whatIfScenario: WhatIfScenario?,
+            onStatusChunk: (String) -> Unit
+        ): StructuredSpriteInsight {
+            val reply = block(snapshot, lens, onStatusChunk)
+            return StructuredSpriteInsight(
+                headline = "",
+                body = reply,
+                mood = if ((snapshot.monthlyBurdenRatioPercent ?: 0.0) >= 50.0) {
+                    SpriteMood.GENTLE_CARE
+                } else {
+                    SpriteMood.HAPPY
+                }
+            )
+        }
+    }
+
     private fun sampleSnapshot(
         monthlyBudget: Long? = 80_000L,
         language: AppLanguage = AppLanguage.ZH_TW,
@@ -83,7 +115,7 @@ class DreamSpriteContextBuilderTest {
                 amountPerPeriod = 5_000L,
                 billingDay = 7,
                 purchaseDate = "2026-01-01",
-                category = "3C電子",
+                category = "ELECTRONICS",
                 notes = "工作剪輯機"
             ),
             InstallmentItem(
@@ -96,7 +128,7 @@ class DreamSpriteContextBuilderTest {
                 amountPerPeriod = 7_000L,
                 billingDay = 9,
                 purchaseDate = "2026-10-01",
-                category = "家電家具",
+                category = "APPLIANCES",
                 notes = "解放雙手"
             )
         )
@@ -129,6 +161,24 @@ class DreamSpriteContextBuilderTest {
             loans = listOf(sampleLoan),
             referenceDate = todayDate
         )
+        val incomePortfolio = if (monthlyBudget != null && monthlyBudget > 0L) {
+            IncomeEngine.summarize(
+                records = listOf(
+                    IncomeRecord(
+                        id = "inc-sample",
+                        title = "本業薪資",
+                        category = IncomeCategory.SALARY.name,
+                        kind = IncomeKind.FIXED_MONTHLY,
+                        amount = monthlyBudget,
+                        receivedDate = "2026-12-01"
+                    )
+                ),
+                includeBonusInBurdenRatio = false,
+                referenceDate = todayDate
+            )
+        } else {
+            IncomePortfolioSummary()
+        }
         return SpriteLedgerSnapshot(
             installmentMonthlyDue = installmentMonthlyDue,
             installmentRemainingDebt = 32_000L,
@@ -140,7 +190,7 @@ class DreamSpriteContextBuilderTest {
             activeInstallments = sampleItems,
             bankSettings = banks,
             mortgagePortfolio = portfolio,
-            monthlyIncomeBudget = monthlyBudget,
+            incomePortfolio = incomePortfolio,
             language = language,
             todayDate = todayDate
         )
@@ -199,18 +249,11 @@ class DreamSpriteContextBuilderTest {
     @Test
     fun `viewModel enforces daily 10-whisper limit then rotates cached whispers with zero extra API calls`() = runTest {
         var apiCalls = 0
-        val fakeAdvisor = object : DreamSpriteAdvisor {
-            override suspend fun streamInsight(
-                snapshot: SpriteLedgerSnapshot,
-                lens: SpriteInsightLens,
-                previousSpeech: String?,
-                onChunk: (String) -> Unit
-            ): String {
-                apiCalls++
-                val reply = "今日第 $apiCalls 句深度財務解析（${lens.name}）✨"
-                onChunk(reply)
-                return reply
-            }
+        val fakeAdvisor = structuredAdvisor { _, lens, onChunk ->
+            apiCalls++
+            val reply = "今日第 $apiCalls 句深度財務解析（${lens.name}）✨"
+            onChunk(reply)
+            reply
         }
         var currentDay = "2026-12-07"
         val store = InMemorySpriteDailyPoolStore()
@@ -284,16 +327,9 @@ class DreamSpriteContextBuilderTest {
     @Test
     fun `viewModel surfaces error transparently and retries cleanly`() = runTest {
         var shouldFail = true
-        val fakeAdvisor = object : DreamSpriteAdvisor {
-            override suspend fun streamInsight(
-                snapshot: SpriteLedgerSnapshot,
-                lens: SpriteInsightLens,
-                previousSpeech: String?,
-                onChunk: (String) -> Unit
-            ): String {
-                if (shouldFail) throw IllegalStateException("Network unavailable")
-                return "今天剛好是玉山銀行結帳日喔，你超棒的！✨"
-            }
+        val fakeAdvisor = structuredAdvisor { _, _, _ ->
+            if (shouldFail) throw IllegalStateException("Network unavailable")
+            "今天剛好是玉山銀行結帳日喔，你超棒的！✨"
         }
         val passVerifier = object : SpriteSecurityVerifier {
             override suspend fun verifyBeforeAi() = Unit
@@ -420,21 +456,14 @@ class DreamSpriteContextBuilderTest {
         var allowVerification = false
         var sessionVerified = false
         var failAiWithAppCheck = false
-        val fakeAdvisor = object : DreamSpriteAdvisor {
-            override suspend fun streamInsight(
-                snapshot: SpriteLedgerSnapshot,
-                lens: SpriteInsightLens,
-                previousSpeech: String?,
-                onChunk: (String) -> Unit
-            ): String {
-                aiCalls++
-                if (failAiWithAppCheck) {
-                    throw IllegalStateException("Firebase App Check token is invalid (403)")
-                }
-                val reply = "已通過 reCAPTCHA 驗證的深度分析 #$aiCalls ✨"
-                onChunk(reply)
-                return reply
+        val fakeAdvisor = structuredAdvisor { _, _, onChunk ->
+            aiCalls++
+            if (failAiWithAppCheck) {
+                throw IllegalStateException("Firebase App Check token is invalid (403)")
             }
+            val reply = "已通過 reCAPTCHA 驗證的深度分析 #$aiCalls ✨"
+            onChunk(reply)
+            reply
         }
         val fakeVerifier = object : SpriteSecurityVerifier {
             override fun isSessionVerified(): Boolean = sessionVerified
@@ -647,22 +676,15 @@ class DreamSpriteContextBuilderTest {
             "新的一天加油！歌羅西書 3:23 鼓勵你甘心樂意前行。"
         )
 
-        val fakeAdvisor = object : DreamSpriteAdvisor {
-            override suspend fun streamInsight(
-                snapshot: SpriteLedgerSnapshot,
-                lens: SpriteInsightLens,
-                previousSpeech: String?,
-                onChunk: (String) -> Unit
-            ): String {
-                observedRecentRefs += snapshot.recentBibleRefs
-                if (shouldFail) {
-                    throw IllegalStateException("Simulated transient AI failure")
-                }
-                val reply = scriptedReplies[callCount % scriptedReplies.size]
-                callCount++
-                onChunk(reply)
-                return reply
+        val fakeAdvisor = structuredAdvisor { snapshot, _, onChunk ->
+            observedRecentRefs += snapshot.recentBibleRefs
+            if (shouldFail) {
+                throw IllegalStateException("Simulated transient AI failure")
             }
+            val reply = scriptedReplies[callCount % scriptedReplies.size]
+            callCount++
+            onChunk(reply)
+            reply
         }
         val passVerifier = object : SpriteSecurityVerifier {
             override fun isSessionVerified(): Boolean = true
@@ -715,15 +737,8 @@ class DreamSpriteContextBuilderTest {
 
     @Test
     fun `viewModel surfaces missing Server Prompt Template ID clearly without consuming quota`() = runTest {
-        val missingTemplateAdvisor = object : DreamSpriteAdvisor {
-            override suspend fun streamInsight(
-                snapshot: SpriteLedgerSnapshot,
-                lens: SpriteInsightLens,
-                previousSpeech: String?,
-                onChunk: (String) -> Unit
-            ): String {
-                throw AiTemplateNotFoundException("dream-sprite-structured-v1")
-            }
+        val missingTemplateAdvisor = structuredAdvisor { _, _, _ ->
+            throw AiTemplateNotFoundException("dream-sprite-structured-v1")
         }
         val passVerifier = object : SpriteSecurityVerifier {
             override fun isSessionVerified(): Boolean = true
@@ -748,6 +763,56 @@ class DreamSpriteContextBuilderTest {
         val enError = vm.uiState.value.errorMessage.orEmpty()
         assertTrue(enError.contains("dream-sprite-structured-v1"))
         assertTrue(enError.contains("Firebase Console"))
+    }
+
+    @Test
+    fun `viewModel respects Remote Config daily whisper quota override and emergency pause switch`() = runTest {
+        var apiCalls = 0
+        var verifyCalls = 0
+        val advisor = structuredAdvisor { _, _, onChunk ->
+            apiCalls++
+            val text = "遠端配額第 $apiCalls 則分析"
+            onChunk(text)
+            text
+        }
+        val verifier = object : SpriteSecurityVerifier {
+            override fun isSessionVerified(): Boolean = false
+            override suspend fun verifyBeforeAi() {
+                verifyCalls++
+            }
+        }
+        val vm = DreamSpriteViewModel(
+            advisor = advisor,
+            poolStore = InMemorySpriteDailyPoolStore(),
+            securityVerifier = verifier,
+            todayProvider = { "2026-12-24" }
+        )
+
+        // 1. 遠端緊急關閉小精靈 AI：零驗證、零呼叫，顯示雙語親切保養提示
+        vm.analyzeSelectedLens(sampleSnapshot(language = AppLanguage.ZH_TW).copy(spriteAiEnabled = false))
+        advanceUntilIdle()
+        assertEquals(0, verifyCalls)
+        assertEquals(0, apiCalls)
+        assertTrue(vm.uiState.value.errorMessage.orEmpty().contains("保養"))
+        assertEquals(SpriteMood.GENTLE_CARE, vm.uiState.value.mood)
+
+        vm.analyzeSelectedLens(sampleSnapshot(language = AppLanguage.EN).copy(spriteAiEnabled = false))
+        advanceUntilIdle()
+        assertEquals(0, verifyCalls)
+        assertEquals(0, apiCalls)
+        assertTrue(vm.uiState.value.errorMessage.orEmpty().contains("tune-up"))
+
+        // 2. 遠端將每日額度調整為 3 次：滿 3 次後自動輪播不再多呼叫 AI
+        val cappedSnap = sampleSnapshot().copy(maxDailyWhispersOverride = 3, spriteAiEnabled = true)
+        repeat(5) { idx ->
+            vm.selectLens(SpriteInsightLens.entries[idx % SpriteInsightLens.entries.size])
+            vm.analyzeSelectedLens(cappedSnap)
+            advanceUntilIdle()
+        }
+        assertEquals(3, apiCalls)
+        assertEquals(3, vm.uiState.value.dailyGeneratedCount)
+        assertEquals(3, vm.uiState.value.maxDailyCount)
+        assertTrue(vm.uiState.value.isDailyLimitReached)
     }
 }
 

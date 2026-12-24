@@ -3,8 +3,10 @@ package io.github.bojiunwang.dreambar
 import android.graphics.Bitmap
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.ServerException
+import io.github.bojiunwang.dreambar.data.remote.AiFeaturePausedException
 import io.github.bojiunwang.dreambar.data.remote.AiTemplateModelRunner
 import io.github.bojiunwang.dreambar.data.remote.AiTemplateNotFoundException
+import io.github.bojiunwang.dreambar.data.remote.FirebaseAiModelConfigProvider
 import io.github.bojiunwang.dreambar.data.remote.FirebaseDreamSpriteAdvisor
 import io.github.bojiunwang.dreambar.data.remote.FirebaseStatementAiParser
 import io.github.bojiunwang.dreambar.domain.engine.DebtInsightTriggerEngine
@@ -101,7 +103,7 @@ class FirebaseServerPromptTemplateTest {
                 amountPerPeriod = 5_000L,
                 billingDay = 15,
                 purchaseDate = "2026-05-01",
-                category = "3C電子"
+                category = "ELECTRONICS"
             )
         ),
         bankSettings = listOf(
@@ -111,7 +113,20 @@ class FirebaseServerPromptTemplateTest {
             loans = emptyList(),
             referenceDate = LocalDate.of(2026, 12, 23)
         ),
-        monthlyIncomeBudget = 60_000L,
+        incomePortfolio = io.github.bojiunwang.dreambar.domain.engine.IncomeEngine.summarize(
+            records = listOf(
+                io.github.bojiunwang.dreambar.domain.model.IncomeRecord(
+                    id = "inc-1",
+                    title = "本業薪資",
+                    category = io.github.bojiunwang.dreambar.domain.model.IncomeCategory.SALARY.name,
+                    kind = io.github.bojiunwang.dreambar.domain.model.IncomeKind.FIXED_MONTHLY,
+                    amount = 60_000L,
+                    receivedDate = "2026-12-01"
+                )
+            ),
+            includeBonusInBurdenRatio = false,
+            referenceDate = LocalDate.of(2026, 12, 23)
+        ),
         language = AppLanguage.ZH_TW,
         todayDate = LocalDate.of(2026, 12, 23)
     )
@@ -223,20 +238,57 @@ class FirebaseServerPromptTemplateTest {
     }
 
     @Test
-    fun spriteAdvisor_failsFastWithTemplateNotFoundExceptionOn404() = runTest {
+    fun spriteAdvisor_autoDowngradesToBuiltInV1WhenRemoteV2Returns404() = runTest {
         val calledTemplates = mutableListOf<String>()
-        val runner = AiTemplateModelRunner { templateId, _, _ ->
+        val remoteV2Config = AiModelConfig.DEFAULT.copy(
+            spritePrimaryTemplateId = "dream-sprite-structured-v2",
+            spriteFallbackTemplateId = "dream-sprite-structured-fallback-v2"
+        )
+        val runner = AiTemplateModelRunner { templateId, _, onChunk ->
             calledTemplates += templateId
-            throw createServerException("HTTP 404 NOT_FOUND: Template does not exist")
+            if (templateId.endsWith("-v2")) {
+                throw createServerException("HTTP 404 NOT_FOUND: Template '$templateId' does not exist")
+            }
+            onChunk(validSpriteJson)
+            validSpriteJson
         }
         val advisor = FirebaseDreamSpriteAdvisor(
-            modelConfigProvider = StaticModelConfigProvider(),
+            modelConfigProvider = StaticModelConfigProvider(remoteV2Config),
             templateRunner = runner
+        )
+        val snap = sampleSpriteSnapshot()
+        val insight = advisor.generateStructuredInsight(
+            snapshot = snap,
+            lens = SpriteInsightLens.HOLISTIC_DEEP,
+            analysisBundle = DebtInsightTriggerEngine.analyze(snap),
+            previousSpeech = null
+        )
+
+        assertEquals(
+            listOf(
+                "dream-sprite-structured-v2",
+                "dream-sprite-structured-fallback-v2",
+                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID
+            ),
+            calledTemplates
+        )
+        assertEquals("玉山分期穩穩前進中！", insight.headline)
+    }
+
+    @Test
+    fun spriteAdvisor_throwsTemplateNotFoundWhenAllCandidatesReturn404AndFailsFastOn403() = runTest {
+        val notFoundCalls = mutableListOf<String>()
+        val notFoundAdvisor = FirebaseDreamSpriteAdvisor(
+            modelConfigProvider = StaticModelConfigProvider(),
+            templateRunner = AiTemplateModelRunner { templateId, _, _ ->
+                notFoundCalls += templateId
+                throw createServerException("HTTP 404 NOT_FOUND: Template does not exist")
+            }
         )
         val snap = sampleSpriteSnapshot()
 
         try {
-            advisor.generateStructuredInsight(
+            notFoundAdvisor.generateStructuredInsight(
                 snapshot = snap,
                 lens = SpriteInsightLens.HOLISTIC_DEEP,
                 analysisBundle = DebtInsightTriggerEngine.analyze(snap),
@@ -245,8 +297,99 @@ class FirebaseServerPromptTemplateTest {
             fail("Expected AiTemplateNotFoundException")
         } catch (e: AiTemplateNotFoundException) {
             assertEquals(AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID, e.templateId)
-            // 404 不應浪費時間嘗試備援
-            assertEquals(1, calledTemplates.size)
+            // 預設設定僅有去重後的 2 組 v1 候選模板，兩組皆 404 才回報缺模板
+            assertEquals(
+                listOf(
+                    AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                    AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID
+                ),
+                notFoundCalls
+            )
+        }
+
+        // 非暫時性 403 / App Check 錯誤必須在第一次就快速失敗，不重試後續降級鏈
+        val authFailCalls = mutableListOf<String>()
+        val authFailAdvisor = FirebaseDreamSpriteAdvisor(
+            modelConfigProvider = StaticModelConfigProvider(
+                AiModelConfig.DEFAULT.copy(spritePrimaryTemplateId = "dream-sprite-structured-v2")
+            ),
+            templateRunner = AiTemplateModelRunner { templateId, _, _ ->
+                authFailCalls += templateId
+                throw createServerException("HTTP 403 Forbidden: App Check token invalid")
+            }
+        )
+        try {
+            authFailAdvisor.generateStructuredInsight(
+                snapshot = snap,
+                lens = SpriteInsightLens.HOLISTIC_DEEP,
+                analysisBundle = DebtInsightTriggerEngine.analyze(snap),
+                previousSpeech = null
+            )
+            fail("Expected ServerException(403)")
+        } catch (_: ServerException) {
+            assertEquals(listOf("dream-sprite-structured-v2"), authFailCalls)
+        }
+    }
+
+    @Test
+    fun emergencyKillSwitchesBlockSpriteAndStatementAiWithoutInvokingRunner() = runTest {
+        var spriteRunnerCalls = 0
+        val pausedSpriteAdvisor = FirebaseDreamSpriteAdvisor(
+            modelConfigProvider = StaticModelConfigProvider(
+                AiModelConfig.DEFAULT.copy(spriteAiEnabled = false)
+            ),
+            templateRunner = AiTemplateModelRunner { _, _, _ ->
+                spriteRunnerCalls++
+                validSpriteJson
+            }
+        )
+        val snap = sampleSpriteSnapshot()
+        try {
+            pausedSpriteAdvisor.generateStructuredInsight(
+                snapshot = snap,
+                lens = SpriteInsightLens.HOLISTIC_DEEP,
+                analysisBundle = DebtInsightTriggerEngine.analyze(snap),
+                previousSpeech = null
+            )
+            fail("Expected AiFeaturePausedException")
+        } catch (e: AiFeaturePausedException) {
+            assertEquals("sprite", e.featureName)
+            assertEquals(0, spriteRunnerCalls)
+        }
+
+        var statementRunnerCalls = 0
+        var bitmapEncodeCalls = 0
+        val pausedStatementParser = FirebaseStatementAiParser(
+            modelConfigProvider = StaticModelConfigProvider(
+                AiModelConfig.DEFAULT.copy(statementParserAiEnabled = false)
+            ),
+            templateRunner = AiTemplateModelRunner { _, _, _ ->
+                statementRunnerCalls++
+                validStatementJson
+            },
+            bitmapEncoder = {
+                bitmapEncodeCalls++
+                "YmFzZTY0"
+            }
+        )
+        val page = RenderedStatementPage(
+            pageIndex = 0,
+            bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888),
+            extractedTextHint = ""
+        )
+        try {
+            pausedStatementParser.parseStatementPages(
+                pages = listOf(page),
+                knownBanks = emptyList(),
+                customDailyCategories = emptyList(),
+                customInstallmentCategories = emptyList(),
+                isEnglish = false
+            )
+            fail("Expected StatementImportException(AI_TEMPORARILY_PAUSED)")
+        } catch (e: StatementImportException) {
+            assertEquals(StatementImportErrorReason.AI_TEMPORARILY_PAUSED, e.reason)
+            assertEquals(0, statementRunnerCalls)
+            assertEquals(0, bitmapEncodeCalls)
         }
     }
 
@@ -335,6 +478,41 @@ class FirebaseServerPromptTemplateTest {
             failoverCalls
         )
 
+        // 遠端切換至尚未發佈的 v2 帳單模板時，404 自動降級回內建 v1 主模板不中斷
+        val v2DowngradeCalls = mutableListOf<String>()
+        val v2DowngradeParser = FirebaseStatementAiParser(
+            modelConfigProvider = StaticModelConfigProvider(
+                AiModelConfig.DEFAULT.copy(
+                    statementPrimaryTemplateId = "statement-parser-v2",
+                    statementFallbackTemplateId = "statement-parser-fallback-v2"
+                )
+            ),
+            templateRunner = AiTemplateModelRunner { templateId, _, _ ->
+                v2DowngradeCalls += templateId
+                if (templateId.endsWith("-v2")) {
+                    throw createServerException("404 NOT_FOUND template missing")
+                }
+                validStatementJson
+            },
+            bitmapEncoder = { "YmFzZTY0" }
+        )
+        val downgradedDoc = v2DowngradeParser.parseStatementPages(
+            pages = listOf(page),
+            knownBanks = emptyList(),
+            customDailyCategories = emptyList(),
+            customInstallmentCategories = emptyList(),
+            isEnglish = false
+        )
+        assertNotNull(downgradedDoc)
+        assertEquals(
+            listOf(
+                "statement-parser-v2",
+                "statement-parser-fallback-v2",
+                AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
+            ),
+            v2DowngradeCalls
+        )
+
         val notFoundCalls = mutableListOf<String>()
         val notFoundParser = FirebaseStatementAiParser(
             modelConfigProvider = StaticModelConfigProvider(),
@@ -355,7 +533,13 @@ class FirebaseServerPromptTemplateTest {
             fail("Expected StatementImportException(AI_TEMPLATE_NOT_FOUND)")
         } catch (e: StatementImportException) {
             assertEquals(StatementImportErrorReason.AI_TEMPLATE_NOT_FOUND, e.reason)
-            assertEquals(1, notFoundCalls.size)
+            assertEquals(
+                listOf(
+                    AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID,
+                    AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID
+                ),
+                notFoundCalls
+            )
         }
     }
 
@@ -406,5 +590,60 @@ class FirebaseServerPromptTemplateTest {
         }
 
         assertTrue("缺少 Firebase Console 上架指引 README.md", File(templatesDir, "README.md").exists())
+
+        // 驗證可直接匯入 Firebase Console 的 remoteconfig.template.json 鍵名與預設值與 App 100% 一致
+        val remoteConfigFile = File(templatesDir, "remoteconfig.template.json")
+        assertTrue("缺少 remoteconfig.template.json", remoteConfigFile.exists())
+        val rcRoot = JSONObject(remoteConfigFile.readText(Charsets.UTF_8))
+        val groups = rcRoot.getJSONObject("parameterGroups")
+        val extractedDefaults = mutableMapOf<String, String>()
+        val groupNames = groups.keys()
+        while (groupNames.hasNext()) {
+            val groupName = groupNames.next()
+            val params = groups.getJSONObject(groupName).getJSONObject("parameters")
+            val paramKeys = params.keys()
+            while (paramKeys.hasNext()) {
+                val key = paramKeys.next()
+                val paramObj = params.getJSONObject(key)
+                extractedDefaults[key] = paramObj.getJSONObject("defaultValue").getString("value")
+            }
+        }
+        assertEquals(FirebaseAiModelConfigProvider.ALL_KEYS, extractedDefaults.keys)
+        assertEquals(
+            AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+            extractedDefaults[FirebaseAiModelConfigProvider.KEY_SPRITE_PRIMARY_TEMPLATE_ID]
+        )
+        assertEquals(
+            AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID,
+            extractedDefaults[FirebaseAiModelConfigProvider.KEY_SPRITE_FALLBACK_TEMPLATE_ID]
+        )
+        assertEquals(
+            AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID,
+            extractedDefaults[FirebaseAiModelConfigProvider.KEY_STATEMENT_PRIMARY_TEMPLATE_ID]
+        )
+        assertEquals(
+            AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID,
+            extractedDefaults[FirebaseAiModelConfigProvider.KEY_STATEMENT_FALLBACK_TEMPLATE_ID]
+        )
+        assertEquals(
+            AiModelConfig.DEFAULT_PRIMARY_TIMEOUT_MS.toString(),
+            extractedDefaults[FirebaseAiModelConfigProvider.KEY_PRIMARY_TIMEOUT_MS]
+        )
+        assertEquals(
+            AiModelConfig.DEFAULT_FALLBACK_TIMEOUT_MS.toString(),
+            extractedDefaults[FirebaseAiModelConfigProvider.KEY_FALLBACK_TIMEOUT_MS]
+        )
+        assertEquals(
+            AiModelConfig.DEFAULT_SPRITE_MAX_DAILY_WHISPERS.toString(),
+            extractedDefaults[FirebaseAiModelConfigProvider.KEY_SPRITE_MAX_DAILY_WHISPERS]
+        )
+        assertEquals(
+            AiModelConfig.DEFAULT_SPRITE_AI_ENABLED.toString(),
+            extractedDefaults[FirebaseAiModelConfigProvider.KEY_SPRITE_AI_ENABLED]
+        )
+        assertEquals(
+            AiModelConfig.DEFAULT_STATEMENT_PARSER_AI_ENABLED.toString(),
+            extractedDefaults[FirebaseAiModelConfigProvider.KEY_STATEMENT_PARSER_AI_ENABLED]
+        )
     }
 }

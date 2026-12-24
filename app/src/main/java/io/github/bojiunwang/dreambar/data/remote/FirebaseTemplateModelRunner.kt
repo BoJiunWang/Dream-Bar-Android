@@ -53,6 +53,13 @@ class AiTemplateNotFoundException(
 ) : Exception("Firebase Server Prompt Template '$templateId' was not found.", cause)
 
 /**
+ * 明確標示 Firebase Remote Config 緊急開關已暫時停用該雲端 AI 功能（例行保養或流量控管中）。
+ */
+class AiFeaturePausedException(
+    val featureName: String
+) : Exception("Firebase Remote Config has temporarily paused cloud AI for '$featureName'.")
+
+/**
  * 執行 Firebase Server Prompt Template 並以串流回傳累積文字的純介面（DIP 隔離 SDK）。
  */
 fun interface AiTemplateModelRunner {
@@ -96,7 +103,33 @@ class FirebaseAiTemplateModelRunner : AiTemplateModelRunner {
 }
 
 /**
- * 共用「主模板 → 備援模板」分段逾時容錯執行器。
+ * 建立去重且保序的候選模板鏈：`[遠端主模板, 遠端備援模板, 內建 v1 主模板, 內建 v1 備援模板]`。
+ *
+ * 為什麼這樣設計（Why）：
+ * 當營運透過 Remote Config 誤切到尚未建立或拼錯字的新版 Template ID（如 `v2`）導致 404 時，
+ * 系統會先嘗試遠端備援，再自動無縫降級回內建已驗證的 `v1` 主／備援模板，避免影響線上使用者；
+ * 同時透過 `linkedSetOf` 去重，確保預設情境下不會重複呼叫相同的 `v1` 模板。
+ */
+internal fun buildCandidateTemplateIds(
+    primaryTemplateId: String,
+    fallbackTemplateId: String,
+    defaultPrimaryTemplateId: String = primaryTemplateId,
+    defaultFallbackTemplateId: String = fallbackTemplateId
+): List<String> = linkedSetOf(
+    primaryTemplateId.trim(),
+    fallbackTemplateId.trim(),
+    defaultPrimaryTemplateId.trim(),
+    defaultFallbackTemplateId.trim()
+).filter { it.isNotEmpty() }
+
+/**
+ * 共用「多階安全降級（遠端主 → 遠端備援 → 內建 v1 主 → 內建 v1 備援）」分段逾時容錯執行器。
+ *
+ * 容錯策略：
+ * - 遇到逾時（`TimeoutCancellationException`）、暫時性錯誤（429 / 503 / 504 / QuotaExceeded）
+ *   或模板不存在（`404 / NOT_FOUND`）時，記錄警訊並自動降級至下一個候選模板，確保使用者不中斷。
+ * - 遇到不可恢復錯誤（`CancellationException`、400 / 401 / 403 / App Check 驗證失敗）立即快速失敗，不浪費重試。
+ * - 若所有候選模板皆因 404 失敗，才統一拋出 [AiTemplateNotFoundException] 供 UI 引導排查。
  */
 internal suspend fun executeTemplateWithFailover(
     tag: String,
@@ -105,59 +138,87 @@ internal suspend fun executeTemplateWithFailover(
     fallbackTemplateId: String,
     modelConfig: AiModelConfig,
     inputs: Map<String, Any>,
+    defaultPrimaryTemplateId: String = primaryTemplateId,
+    defaultFallbackTemplateId: String = fallbackTemplateId,
     onAccumulatedChunk: (String) -> Unit = {}
 ): String {
-    try {
-        return withTimeout(modelConfig.primaryTimeoutMs) {
-            runner.streamTemplateText(
-                templateId = primaryTemplateId,
-                inputs = inputs,
-                onAccumulatedChunk = onAccumulatedChunk
-            )
-        }
-    } catch (e: TimeoutCancellationException) {
-        currentCoroutineContext().ensureActive()
-        safeLogTemplateWarning(
-            tag,
-            "Primary template ($primaryTemplateId) timed out after ${modelConfig.primaryTimeoutMs}ms; falling back to $fallbackTemplateId",
-            e
-        )
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: AiTemplateNotFoundException) {
-        throw e
-    } catch (e: Exception) {
-        if (isTemplateNotFoundError(e)) {
-            throw AiTemplateNotFoundException(templateId = primaryTemplateId, cause = e)
-        }
-        if (!isTransientTemplateAiFailure(e)) {
+    val candidates = buildCandidateTemplateIds(
+        primaryTemplateId = primaryTemplateId,
+        fallbackTemplateId = fallbackTemplateId,
+        defaultPrimaryTemplateId = defaultPrimaryTemplateId,
+        defaultFallbackTemplateId = defaultFallbackTemplateId
+    )
+    require(candidates.isNotEmpty()) { "At least one candidate template ID is required." }
+
+    var lastError: Throwable? = null
+    var sawNotFound = false
+
+    for ((index, candidateId) in candidates.withIndex()) {
+        val timeoutMs = if (index == 0) modelConfig.primaryTimeoutMs else modelConfig.fallbackTimeoutMs
+        val nextCandidateId = candidates.getOrNull(index + 1)
+
+        try {
+            return withTimeout(timeoutMs) {
+                runner.streamTemplateText(
+                    templateId = candidateId,
+                    inputs = inputs,
+                    onAccumulatedChunk = onAccumulatedChunk
+                )
+            }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            lastError = e
+            if (nextCandidateId != null) {
+                safeLogTemplateWarning(
+                    tag,
+                    "Template ($candidateId) timed out after ${timeoutMs}ms; falling back to $nextCandidateId",
+                    e
+                )
+            }
+        } catch (e: CancellationException) {
             throw e
+        } catch (e: AiTemplateNotFoundException) {
+            sawNotFound = true
+            lastError = e
+            if (nextCandidateId != null) {
+                safeLogTemplateWarning(
+                    tag,
+                    "Template ($candidateId) returned 404 NOT_FOUND; auto-downgrading to $nextCandidateId",
+                    e
+                )
+            }
+        } catch (e: Exception) {
+            if (isTemplateNotFoundError(e)) {
+                sawNotFound = true
+                lastError = AiTemplateNotFoundException(templateId = primaryTemplateId, cause = e)
+                if (nextCandidateId != null) {
+                    safeLogTemplateWarning(
+                        tag,
+                        "Template ($candidateId) returned 404 NOT_FOUND; auto-downgrading to $nextCandidateId",
+                        e
+                    )
+                }
+                continue
+            }
+            if (!isTransientTemplateAiFailure(e)) {
+                // 非暫時性錯誤（如 400 / 401 / 403 / App Check 失敗）直接拋出，避免無意義降級重試
+                throw e
+            }
+            lastError = e
+            if (nextCandidateId != null) {
+                safeLogTemplateWarning(
+                    tag,
+                    "Template ($candidateId) hit transient error; falling back to $nextCandidateId",
+                    e
+                )
+            }
         }
-        safeLogTemplateWarning(
-            tag,
-            "Primary template ($primaryTemplateId) hit transient error; falling back to $fallbackTemplateId",
-            e
-        )
     }
 
-    return try {
-        withTimeout(modelConfig.fallbackTimeoutMs) {
-            runner.streamTemplateText(
-                templateId = fallbackTemplateId,
-                inputs = inputs,
-                onAccumulatedChunk = onAccumulatedChunk
-            )
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: AiTemplateNotFoundException) {
-        throw e
-    } catch (e: Exception) {
-        if (isTemplateNotFoundError(e)) {
-            throw AiTemplateNotFoundException(templateId = fallbackTemplateId, cause = e)
-        }
-        throw e
+    if (sawNotFound && (lastError is AiTemplateNotFoundException || (lastError != null && isTemplateNotFoundError(lastError)))) {
+        throw AiTemplateNotFoundException(templateId = primaryTemplateId, cause = lastError)
     }
+    throw lastError ?: IllegalStateException("Template execution exhausted all candidates without a result.")
 }
 
 internal fun isTemplateNotFoundError(e: Throwable): Boolean {
