@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 修正 `ToolsSettingsScreen.kt` 自訂夢想分類輸入框 placeholder 與上方標籤重複問題，新增雙語範例提示 `custom_category_input_placeholder`。
 
 ### Changed
+- 移除懸浮圓夢小精靈（`DreamSpriteOverlay`）的實心圓底、硬裁切與 8dp 圓環陰影，改以無硬邊柔焦放射光暈搭配無界水波紋自然浮動於畫面上方，並同步柔化展開對話泡泡的邊框與陰影層級。
 - 統一全 App 空狀態卡片視覺規格（`LedgerScreen`、`CharityScreen`、`DailyExpenseLedgerSection`、`MortgageScreen`、`DashboardScreen`、`FinancialCharts`）：統一 `24.dp` 內距、`60.dp` 圖示容器、`titleLarge` 置中標題與 `bodyMedium` 置中說明。
 - 統一 `LedgerScreen` 頂部「AI 帳單」按鈕高度為 `ExpressiveButtonSize.SMALL`（40dp）以對齊左側 `ExpressiveConnectedButtonGroup`；統一 `ToolsSettingsScreen` 提醒設定內嵌套面板圓角／內距、`CharityScreen` 卡片內面板圓角及刪除鍵安全間距（`8.dp`）。
 - 補齊 `ToolsSettingsScreen` 提醒時間點擊列與匯出動態公式開關列的 `.clip(...)` 水波紋邊界與無障礙角色；全面補齊含起始圖示 `ExpressiveButton` 的 `hasStartIcon = true` 以套用官方 M3 Expressive 起始內距 Token。

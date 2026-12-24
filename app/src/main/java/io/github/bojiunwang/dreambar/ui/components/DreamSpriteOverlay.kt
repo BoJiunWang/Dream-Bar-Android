@@ -58,6 +58,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,7 +72,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -278,15 +280,16 @@ fun DreamSpriteOverlay(
                         )
                     }
                     .size(spriteSizeDp)
-                    .shadow(
-                        elevation = 8.dp,
-                        shape = CircleShape,
-                        ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.26f),
-                        spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                    )
-                    .clip(CircleShape)
+                    // 改用無硬邊的極輕柔放射光暈取代實心圓底與 shadow，移除貼紙圓盤感並維持複雜背景上的柔和分離度
                     .background(
-                        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f)
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.0f to MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.56f),
+                                0.52f to MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.24f),
+                                0.78f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.08f),
+                                1.0f to Color.Transparent
+                            )
+                        )
                     )
                     .pointerInput(minX, maxX, minY, maxY) {
                         detectDragGestures(
@@ -316,6 +319,8 @@ fun DreamSpriteOverlay(
                         )
                     }
                     .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = false, radius = 36.dp),
                         role = Role.Button,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -329,7 +334,7 @@ fun DreamSpriteOverlay(
             ) {
                 DreamSpriteMascot(
                     mood = uiState.mood,
-                    size = 66.dp,
+                    size = 70.dp,
                     isStartled = isStartled
                 )
             }
@@ -419,10 +424,10 @@ private fun DreamSpriteWhisperBubble(
         shape = bubbleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 6.dp,
-        shadowElevation = 14.dp,
+        shadowElevation = 8.dp,
         border = BorderStroke(
-            width = 1.2.dp,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+            width = 0.75.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
         ),
         modifier = Modifier
             .fillMaxWidth()
