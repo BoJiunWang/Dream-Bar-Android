@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 新增 AI 辨識 PDF 信用卡帳單「本期分期扣款狀態」自動判定與手動切換（`StatementSettlementStatus`、`StatementReconciliationEngine`、`StatementImportViewModel`、`StatementReviewSection`、`StatementImportEngineTest`、`StatementImportUiTest`）：依帳單年月與銀行結帳／繳款日自動推算扣款日，判定本期未扣（含本期）或本期已扣（扣本期），支援核對頁一鍵切換重算所有分期剩餘期數，並於寫入時對齊 `lastAutoSettledCycle` 防止重複扣期。
+- 產出 4 份可直接貼入 Firebase Console 建立的 Firebase AI Logic Server Prompt Templates（Dotprompt `.prompt` 格式）與完整上架操作手冊（`firebase-prompt-templates/`）：
+  - `dream-sprite-structured-v1.prompt` / `dream-sprite-structured-fallback-v1.prompt`（含六種人設、聖經經文去重規則、安全護欄與完整 JSON Output Schema）。
+  - `statement-parser-v1.prompt` / `statement-parser-fallback-v1.prompt`（支援 `{{#each statementPages}}` 與 `{{media type=mimeType data=imageBase64}}` 多模態頁圖辨識與嚴格 JSON 輸出）。
+- 新增共用 `FirebaseAiTemplateModelRunner` 與 `executeTemplateWithFailover` 容錯層（`FirebaseTemplateModelRunner`），集中封裝 `@OptIn(PublicPreviewAPI::class)` `Firebase.ai.templateGenerativeModel()` 串流呼叫、暫時性錯誤／分段逾時自動切換備援，以及 404 雲端模板未建立快速提示（`AiTemplateNotFoundException`、`StatementImportErrorReason.AI_TEMPLATE_NOT_FOUND`）。
+- 新增 `FirebaseServerPromptTemplateTest` 完整驗證主／備援模板路由、逾時與 503/429 容錯切換、404 快速失敗、`statementPages` 巢狀 `JSONObject` 序列化與 4 份 `.prompt` 契約完整性。
+
+### Changed
+- 全面將「圓夢小精靈（`FirebaseDreamSpriteAdvisor`）」與「AI 辨識 PDF 信用卡帳單（`FirebaseStatementAiParser`）」切換為 **Firebase AI Logic Server Prompt Templates**，客戶端僅傳送精簡結構化輸入變數與 JPEG Base64 頁圖，所有系統提示詞、模型名稱、思考參數與 JSON Schema 均移至 Firebase 雲端託管。
+- 演進 Firebase Remote Config 設定（`AiModelConfig`、`FirebaseAiModelConfigProvider`、`remote_config_defaults.xml`、`ToolsSettingsScreen`、`values`／`values-zh-rTW`／`values-en`）：由直連模型名稱與 `ThinkingLevel` 改為動態路由 4 組 Template ID（`ai_sprite_primary_template_id`、`ai_sprite_fallback_template_id`、`ai_statement_primary_template_id`、`ai_statement_fallback_template_id`）與主／備援逾時秒數，並同步更新設定頁「雲端 AI 模板設定」顯示摘要。
+
+### Removed
+- 移除舊版 GitHub 遠端 Prompt 熱更新機制（`GitHubSpritePromptSyncer`、`.github/workflows/publish-sprite-prompt.yml`、`prompts/dream_sprite_prompt.json`、`SpritePromptConfig`、APK `prompts` assets 打包、DataStore 偏好欄位與設定頁同步區塊），全面收斂為 Firebase Server Prompt Templates 單一架構（保留 `GitHubReleaseUpdateChecker` 系統 APK 更新檢查功能）。
+
 ## [1.0.6.3] - 2026-12-23
 
 ### Added

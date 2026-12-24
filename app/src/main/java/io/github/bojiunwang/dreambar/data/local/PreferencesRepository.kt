@@ -25,7 +25,6 @@ import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
 import io.github.bojiunwang.dreambar.domain.model.BibleVerseHistoryStore
 import io.github.bojiunwang.dreambar.domain.model.SpriteDailyPoolStore
 import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
-import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.widget.DreamWidgetDisplayConfig
@@ -74,8 +73,6 @@ class PreferencesRepository(private val context: Context) :
         val INCLUDE_BONUS_IN_BURDEN_RATIO = booleanPreferencesKey("include_bonus_in_burden_ratio")
         val LEGACY_INCOME_MIGRATED = booleanPreferencesKey("legacy_income_migrated")
         val DREAM_SPRITE_ENABLED = booleanPreferencesKey("dream_sprite_enabled")
-        val AUTO_UPDATE_SPRITE_PROMPT = booleanPreferencesKey("auto_update_sprite_prompt")
-        val SPRITE_PROMPT_CONFIG_JSON = stringPreferencesKey("sprite_prompt_config_json")
         val SPRITE_VOICE_STYLE = stringPreferencesKey("sprite_voice_style")
         val CUSTOM_SPRITE_STYLE_NOTE = stringPreferencesKey("custom_sprite_style_note")
         val SPRITE_DAILY_POOL_JSON = stringPreferencesKey("sprite_daily_pool_json")
@@ -106,8 +103,6 @@ class PreferencesRepository(private val context: Context) :
         val customIncomeCategories = decodeIncomeCategories(prefs[Keys.CUSTOM_INCOME_CATEGORIES_JSON])
         val includeBonusInBurdenRatio = prefs[Keys.INCLUDE_BONUS_IN_BURDEN_RATIO] ?: false
         val spriteEnabled = prefs[Keys.DREAM_SPRITE_ENABLED] ?: true
-        val autoUpdatePrompt = prefs[Keys.AUTO_UPDATE_SPRITE_PROMPT] ?: true
-        val promptConfigJson = prefs[Keys.SPRITE_PROMPT_CONFIG_JSON]?.takeIf { it.isNotBlank() }
         val voiceStyle = SpriteVoiceStyle.entries.firstOrNull { it.name == prefs[Keys.SPRITE_VOICE_STYLE] }
             ?: SpriteVoiceStyle.WARM_HUMOR
         val customStyleNote = when (val res = SpriteStyleGuard.validateCustomStyle(prefs[Keys.CUSTOM_SPRITE_STYLE_NOTE].orEmpty())) {
@@ -133,8 +128,6 @@ class PreferencesRepository(private val context: Context) :
             customIncomeCategories = customIncomeCategories,
             includeBonusInBurdenRatio = includeBonusInBurdenRatio,
             dreamSpriteEnabled = spriteEnabled,
-            autoUpdateSpritePrompt = autoUpdatePrompt,
-            spritePromptConfigJson = promptConfigJson,
             spriteVoiceStyle = voiceStyle,
             customSpriteStyleNote = customStyleNote
         )
@@ -414,24 +407,6 @@ class PreferencesRepository(private val context: Context) :
     suspend fun setDreamSpriteEnabled(enabled: Boolean) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.DREAM_SPRITE_ENABLED] = enabled
-        }
-    }
-
-    suspend fun setAutoUpdateSpritePrompt(enabled: Boolean) {
-        context.appPreferencesDataStore.edit { prefs ->
-            prefs[Keys.AUTO_UPDATE_SPRITE_PROMPT] = enabled
-        }
-    }
-
-    suspend fun saveSpritePromptConfig(config: SpritePromptConfig) {
-        context.appPreferencesDataStore.edit { prefs ->
-            prefs[Keys.SPRITE_PROMPT_CONFIG_JSON] = config.toJsonString()
-        }
-    }
-
-    suspend fun clearSpritePromptConfig() {
-        context.appPreferencesDataStore.edit { prefs ->
-            prefs.remove(Keys.SPRITE_PROMPT_CONFIG_JSON)
         }
     }
 

@@ -1,19 +1,19 @@
 package io.github.bojiunwang.dreambar.domain.model
 
 import androidx.compose.runtime.Immutable
-import org.json.JSONObject
 import java.time.LocalDate
 
 /**
- * 檔案層級：Domain / 圓夢小精靈 AI 深度分析模型、每日 10 句輪播池與遠端 Prompt 設定模型
+ * 檔案層級：Domain / 圓夢小精靈 AI 深度分析模型與每日 10 句輪播池契約
  * 套用模式：Dependency Inversion Principle（純 Kotlin 介面隔離 AI 與本地儲存實作）+ Immutable State Models
  *
  * 為什麼這樣設計（Why）：
  * 1. 使用者無須打字互動，點擊童話城堡小精靈即跳出一段基於真實帳本（含今日銀行結帳／繳款日、各銀行尚欠分期）
- *    的深度財務分析悄悄話。
+ *    的結構化深度財務分析悄悄話。
  * 2. 透過 `DailySpritePool` 與 `SpriteDailyPoolStore`，一天最多向 Gemini 產生 10 句不同角度深度語錄，
  *    滿額後自動於今日池內輪播（跨日歸零更新）。
- * 3. `SpritePromptConfig` 封裝從 GitHub Actions 發布的最新 Prompt JSON，讓提示詞無需發版即可熱更新。
+ * 3. 所有提示詞、人設與輸出 Schema 已全面託管於 Firebase AI Logic Server Prompt Templates，
+ *    Domain 層僅傳遞純淨的帳本快照、語氣代碼與安全驗證後的口吻偏好。
  */
 
 const val MAX_DAILY_SPRITE_WHISPERS = 10
@@ -90,124 +90,6 @@ data class DailySpritePool(
     val whispers: List<DailySpriteWhisper> = emptyList()
 )
 
-/**
- * 由 GitHub `prompts/dream_sprite_prompt.json`（Schema v2 / v3）經 Action 發布之動態 Prompt 設定檔。
- * 集中管理系統主提示詞、六種語氣風格提示詞與四大分析視角提示詞，並支援結構化互動指引。
- */
-@Immutable
-data class SpritePromptConfig(
-    val version: String,
-    val assetName: String = "",
-    val updatedAt: String = "",
-    val maxDailyWhispers: Int = MAX_DAILY_SPRITE_WHISPERS,
-    val systemPromptZh: String,
-    val systemPromptEn: String,
-    val structuredSystemPromptZh: String = "",
-    val structuredSystemPromptEn: String = "",
-    val voiceStylePromptsZh: Map<SpriteVoiceStyle, String> = emptyMap(),
-    val voiceStylePromptsEn: Map<SpriteVoiceStyle, String> = emptyMap(),
-    val lensPromptsZh: Map<SpriteInsightLens, String> = emptyMap(),
-    val lensPromptsEn: Map<SpriteInsightLens, String> = emptyMap()
-) {
-    fun toJsonString(): String {
-        val zhStyleObj = JSONObject().apply {
-            voiceStylePromptsZh.forEach { (style, prompt) -> put(style.name, prompt) }
-        }
-        val enStyleObj = JSONObject().apply {
-            voiceStylePromptsEn.forEach { (style, prompt) -> put(style.name, prompt) }
-        }
-        val zhLensObj = JSONObject().apply {
-            lensPromptsZh.forEach { (lens, prompt) -> put(lens.name, prompt) }
-        }
-        val enLensObj = JSONObject().apply {
-            lensPromptsEn.forEach { (lens, prompt) -> put(lens.name, prompt) }
-        }
-        return JSONObject().apply {
-            put("schemaVersion", CURRENT_SCHEMA_VERSION)
-            put("version", version)
-            put("assetName", assetName)
-            put("updatedAt", updatedAt)
-            put("maxDailyWhispers", maxDailyWhispers)
-            put("systemPromptZh", systemPromptZh)
-            put("systemPromptEn", systemPromptEn)
-            if (structuredSystemPromptZh.isNotBlank()) put("structuredSystemPromptZh", structuredSystemPromptZh)
-            if (structuredSystemPromptEn.isNotBlank()) put("structuredSystemPromptEn", structuredSystemPromptEn)
-            put("voiceStylePromptsZh", zhStyleObj)
-            put("voiceStylePromptsEn", enStyleObj)
-            put("lensPromptsZh", zhLensObj)
-            put("lensPromptsEn", enLensObj)
-        }.toString()
-    }
-
-    companion object {
-        const val MIN_SUPPORTED_SCHEMA_VERSION = 2
-        const val CURRENT_SCHEMA_VERSION = 3
-
-        fun fromJsonString(raw: String, fallbackAssetName: String = ""): SpritePromptConfig? {
-            if (raw.isBlank()) return null
-            return runCatching {
-                val obj = JSONObject(raw)
-                // Schema v2 起強制整合語氣風格 prompt，v1 舊版快取直接淘汰待自動同步更新
-                if (obj.optInt("schemaVersion", 0) < MIN_SUPPORTED_SCHEMA_VERSION) return null
-
-                val sysZh = obj.optString("systemPromptZh", "").trim()
-                val sysEn = obj.optString("systemPromptEn", "").trim()
-                if (sysZh.isEmpty() && sysEn.isEmpty()) return null
-
-                val voiceZh = parseVoiceStyleMap(obj.optJSONObject("voiceStylePromptsZh"))
-                val voiceEn = parseVoiceStyleMap(obj.optJSONObject("voiceStylePromptsEn"))
-                if (voiceZh.isEmpty() && voiceEn.isEmpty()) return null
-
-                val publishedVersion = obj.optString("publishedVersion", "").trim()
-                val baseVersion = obj.optString("version", "").trim()
-                val resolvedVersion = publishedVersion.ifBlank { baseVersion }.ifBlank { "remote" }
-                val assetName = obj.optString("assetName", "").trim().ifBlank { fallbackAssetName }
-                val updatedAt = obj.optString("updatedAt", "").trim()
-                val maxDaily = obj.optInt("maxDailyWhispers", MAX_DAILY_SPRITE_WHISPERS).coerceIn(1, 50)
-
-                SpritePromptConfig(
-                    version = resolvedVersion,
-                    assetName = assetName,
-                    updatedAt = updatedAt,
-                    maxDailyWhispers = maxDaily,
-                    systemPromptZh = sysZh,
-                    systemPromptEn = sysEn,
-                    structuredSystemPromptZh = obj.optString("structuredSystemPromptZh", "").trim(),
-                    structuredSystemPromptEn = obj.optString("structuredSystemPromptEn", "").trim(),
-                    voiceStylePromptsZh = voiceZh,
-                    voiceStylePromptsEn = voiceEn,
-                    lensPromptsZh = parseLensMap(obj.optJSONObject("lensPromptsZh")),
-                    lensPromptsEn = parseLensMap(obj.optJSONObject("lensPromptsEn"))
-                )
-            }.getOrNull()
-        }
-
-        private fun parseVoiceStyleMap(obj: JSONObject?): Map<SpriteVoiceStyle, String> {
-            if (obj == null) return emptyMap()
-            return buildMap {
-                SpriteVoiceStyle.entries.forEach { style ->
-                    val text = obj.optString(style.name, "").trim()
-                    if (text.isNotEmpty()) {
-                        put(style, text)
-                    }
-                }
-            }
-        }
-
-        private fun parseLensMap(obj: JSONObject?): Map<SpriteInsightLens, String> {
-            if (obj == null) return emptyMap()
-            return buildMap {
-                SpriteInsightLens.entries.forEach { lens ->
-                    val text = obj.optString(lens.name, "").trim()
-                    if (text.isNotEmpty()) {
-                        put(lens, text)
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Immutable
 data class SpriteLedgerSnapshot(
     val installmentMonthlyDue: Long,
@@ -226,7 +108,6 @@ data class SpriteLedgerSnapshot(
     val monthlyIncomeBudget: Long?,
     val language: AppLanguage,
     val todayDate: LocalDate = LocalDate.now(),
-    val promptConfig: SpritePromptConfig? = null,
     val voiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
     val customStyleNote: String = "",
     val recentBibleRefs: List<String> = emptyList(),
@@ -254,14 +135,14 @@ data class SpriteLedgerSnapshot(
             return (totalMonthlyOutflow.toDouble() / income.toDouble()) * 100.0
         }
 
-    /** 實際生效之每日語錄上限（可由 GitHub Prompt 設定檔遠端調整，預設 10 句） */
+    /** 每日語錄上限（預設 10 句） */
     val effectiveMaxDailyWhispers: Int
-        get() = promptConfig?.maxDailyWhispers?.coerceIn(1, 50) ?: MAX_DAILY_SPRITE_WHISPERS
+        get() = MAX_DAILY_SPRITE_WHISPERS
 }
 
 /**
- * 圓夢小精靈深度分析顧問介面（由 Data 層 FirebaseDreamSpriteAdvisor 實作）。
- * 同時保留純文字串流介面（向下相容）與結構化互動輸出介面（Structured Output）。
+ * 圓夢小精靈深度分析顧問介面（由 Data 層 FirebaseDreamSpriteAdvisor 透過 Server Prompt Templates 實作）。
+ * 同時保留純文字串流介面（向下相容既有測試假物件）與結構化互動輸出介面（Structured Output）。
  */
 interface DreamSpriteAdvisor {
     suspend fun streamInsight(

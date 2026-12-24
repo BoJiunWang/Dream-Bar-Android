@@ -3,7 +3,6 @@ package io.github.bojiunwang.dreambar.data.remote
 import android.content.Context
 import android.util.Log
 import com.google.firebase.Firebase
-import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.remoteconfig.ConfigUpdate
 import com.google.firebase.remoteconfig.ConfigUpdateListener
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
@@ -19,7 +18,6 @@ import io.github.bojiunwang.dreambar.domain.model.AiModelConfigRefreshResult
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSnapshot
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSource
 import io.github.bojiunwang.dreambar.domain.model.AiModelFetchStatus
-import io.github.bojiunwang.dreambar.domain.model.AiThinkingLevel
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,45 +27,23 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.tasks.await
 
 /**
- * 檔案層級：Data / Firebase Remote Config 動態 AI 模型設定轉接層
+ * 檔案層級：Data / Firebase Remote Config 動態 Server Prompt Template 路由設定轉接層
  * 套用模式：Adapter Pattern + Graceful Degradation（比照 `CrashReporter` 守衛策略）
  * 原生 API：Firebase Remote Config (`Firebase.remoteConfig` + 即時監聽 `ConfigUpdateListener`)
  *
  * 為什麼這樣設計（Why）：
- * 1. Firebase AI Logic 官方不建議在正式 App 使用 `-latest` 模型別名，且不允許省略 `modelName`。
- *    改用 Firebase Remote Config 管理主／備援模型與 `ThinkingLevel` 後，日後切換模型或調整逾時
- *    只需要在 Firebase Console 發布新參數即可熱更新，無須修改程式碼或重新上架 APK。
+ * 1. 模型、思考深度、提示詞與 JSON Output Schema 均已搬上 Firebase AI Logic Server Prompt Templates，
+ *    客戶端只需掌握「各功能的主／備援 Template ID 與分段逾時」。搭配 Remote Config 管理 Template ID，
+ *    即可在 Firebase Console 鎖定新版本模板（如 `v2`）後一鍵切換上線，免修改程式碼或重發 APK。
  * 2. 所有存取前皆先檢查 `FirebaseStartupGuard`，確保缺少 `google-services.json`（開源建置、CI）
- *    或處於 Robolectric 單元測試環境時能優雅降級回 [AiModelConfig.DEFAULT]（`gemini-helium` + `MEDIUM`），
- *    不會拋出未初始化例外。
- */
-
-/**
- * 將純領域的 [AiThinkingLevel] 映射為 Firebase AI Logic SDK 的 [ThinkingLevel]。
- *
- * 集中定義於 Data 層可讓小精靈與帳單解析器等所有 AI 服務共用同一份轉換邏輯。
- */
-fun AiThinkingLevel.toFirebaseThinkingLevel(): ThinkingLevel = when (this) {
-    AiThinkingLevel.MINIMAL -> ThinkingLevel.MINIMAL
-    AiThinkingLevel.LOW -> ThinkingLevel.LOW
-    AiThinkingLevel.MEDIUM -> ThinkingLevel.MEDIUM
-    AiThinkingLevel.HIGH -> ThinkingLevel.HIGH
-}
-
-/**
- * 以 Firebase Remote Config 實作的 [AiModelConfigProvider]。
- *
- * 新手重點：
- * - `setDefaultsAsync(R.xml.remote_config_defaults)` 會在尚未連上雲端前提供出廠預設值。
- * - `minimumFetchIntervalInSeconds` 在 Debug 設為 60 秒方便開發測試，Release 設為 3600 秒（1 小時）避免過度請求。
- * - `addOnConfigUpdateListener` 可在 Console 發布更新後自動呼叫 `activate()`，下次 AI 呼叫立即套用新模型。
+ *    或處於 Robolectric 單元測試環境時能優雅降級回 [AiModelConfig.DEFAULT]，不會拋出未初始化例外。
  */
 class FirebaseAiModelConfigProvider : AiModelConfigProvider {
 
     // 以 AtomicBoolean 確保冷啟動與 Activity 重建期間只初始化與註冊監聽器一次
     private val initialized = AtomicBoolean(false)
 
-    // 以 StateFlow 對外暴露設定來源、生效模型與上次同步狀態，供設定頁響應式更新
+    // 以 StateFlow 對外暴露設定來源、生效模板 ID 與上次同步狀態，供設定頁響應式更新
     private val _configSnapshot = MutableStateFlow(AiModelConfigSnapshot())
     override val configSnapshot: StateFlow<AiModelConfigSnapshot> = _configSnapshot.asStateFlow()
 
@@ -95,7 +71,7 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
                 .addOnCompleteListener { refreshSnapshotFromFirebase() }
             remoteConfig.fetchAndActivate()
                 .addOnCompleteListener { refreshSnapshotFromFirebase() }
-            // 即時監聽：僅當 AI 模型相關鍵值有異動時啟用最新設定並同步更新狀態快照
+            // 即時監聽：僅當 AI 模板路由相關鍵值有異動時啟用最新設定並同步更新狀態快照
             remoteConfig.addOnConfigUpdateListener(object : ConfigUpdateListener {
                 override fun onUpdate(configUpdate: ConfigUpdate) {
                     if (configUpdate.updatedKeys.any { it in ALL_KEYS }) {
@@ -118,8 +94,8 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
     }
 
     /**
-     * 讀取目前生效中的 AI 模型設定。
-     * 每次建立 AI 請求前即時讀取，確保剛 `activate()` 的新模型能立即套用。
+     * 讀取目前生效中的 AI 模板路由設定。
+     * 每次建立 AI 請求前即時讀取，確保剛 `activate()` 的新 Template ID 能立即套用。
      */
     override fun currentConfig(): AiModelConfig = refreshSnapshotFromFirebase(
         isRefreshing = _configSnapshot.value.isRefreshing
@@ -174,10 +150,10 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
         val snapshot = runCatching {
             val remoteConfig = Firebase.remoteConfig
             val config = AiModelConfig.resolve(
-                primaryModel = remoteConfig.getString(KEY_PRIMARY_MODEL),
-                primaryThinkingLevel = remoteConfig.getString(KEY_PRIMARY_THINKING_LEVEL),
-                fallbackModel = remoteConfig.getString(KEY_FALLBACK_MODEL),
-                fallbackThinkingLevel = remoteConfig.getString(KEY_FALLBACK_THINKING_LEVEL),
+                spritePrimaryTemplateId = remoteConfig.getString(KEY_SPRITE_PRIMARY_TEMPLATE_ID),
+                spriteFallbackTemplateId = remoteConfig.getString(KEY_SPRITE_FALLBACK_TEMPLATE_ID),
+                statementPrimaryTemplateId = remoteConfig.getString(KEY_STATEMENT_PRIMARY_TEMPLATE_ID),
+                statementFallbackTemplateId = remoteConfig.getString(KEY_STATEMENT_FALLBACK_TEMPLATE_ID),
                 primaryTimeoutMs = remoteConfig.getLong(KEY_PRIMARY_TIMEOUT_MS),
                 fallbackTimeoutMs = remoteConfig.getLong(KEY_FALLBACK_TIMEOUT_MS)
             )
@@ -191,7 +167,7 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
                 isRefreshing = isRefreshing
             )
         }.getOrElse { error ->
-            safeLogWarning("Failed to read Remote Config AI values; falling back to default: ${error.message}")
+            safeLogWarning("Failed to read Remote Config AI template values; falling back to default: ${error.message}")
             AiModelConfigSnapshot(isRefreshing = isRefreshing)
         }
         _configSnapshot.value = snapshot
@@ -208,25 +184,25 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
     companion object {
         private const val TAG = "AiModelConfigProvider"
 
-        const val KEY_PRIMARY_MODEL = "ai_primary_model"
-        const val KEY_PRIMARY_THINKING_LEVEL = "ai_primary_thinking_level"
-        const val KEY_FALLBACK_MODEL = "ai_fallback_model"
-        const val KEY_FALLBACK_THINKING_LEVEL = "ai_fallback_thinking_level"
+        const val KEY_SPRITE_PRIMARY_TEMPLATE_ID = "ai_sprite_primary_template_id"
+        const val KEY_SPRITE_FALLBACK_TEMPLATE_ID = "ai_sprite_fallback_template_id"
+        const val KEY_STATEMENT_PRIMARY_TEMPLATE_ID = "ai_statement_primary_template_id"
+        const val KEY_STATEMENT_FALLBACK_TEMPLATE_ID = "ai_statement_fallback_template_id"
         const val KEY_PRIMARY_TIMEOUT_MS = "ai_primary_timeout_ms"
         const val KEY_FALLBACK_TIMEOUT_MS = "ai_fallback_timeout_ms"
 
         val ALL_KEYS: Set<String> = setOf(
-            KEY_PRIMARY_MODEL,
-            KEY_PRIMARY_THINKING_LEVEL,
-            KEY_FALLBACK_MODEL,
-            KEY_FALLBACK_THINKING_LEVEL,
+            KEY_SPRITE_PRIMARY_TEMPLATE_ID,
+            KEY_SPRITE_FALLBACK_TEMPLATE_ID,
+            KEY_STATEMENT_PRIMARY_TEMPLATE_ID,
+            KEY_STATEMENT_FALLBACK_TEMPLATE_ID,
             KEY_PRIMARY_TIMEOUT_MS,
             KEY_FALLBACK_TIMEOUT_MS
         )
 
         /**
          * 依各參數的實際來源判斷整體是否已吃到 Firebase 雲端值。
-         * 只要至少一個 AI 設定鍵來自 `VALUE_SOURCE_REMOTE`，即視為雲端設定已生效。
+         * 只要至少一個 AI 模板路由鍵來自 `VALUE_SOURCE_REMOTE`，即視為雲端設定已生效。
          */
         internal fun resolveConfigSource(
             sources: Collection<Int>,

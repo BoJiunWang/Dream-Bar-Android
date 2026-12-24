@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
@@ -26,6 +27,7 @@ import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
 import io.github.bojiunwang.dreambar.domain.model.StatementLineKind
 import io.github.bojiunwang.dreambar.domain.model.StatementMatchInfo
 import io.github.bojiunwang.dreambar.domain.model.StatementPdfPagePreview
+import io.github.bojiunwang.dreambar.domain.model.StatementSettlementStatus
 import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.ui.components.StatementImportSheet
@@ -301,5 +303,98 @@ class StatementImportUiTest {
             .assertIsEnabled()
             .performClick()
         assertTrue(commitCalled)
+    }
+
+    @Test
+    fun statementImportSheet_reviewScreen_togglesSettlementStatusAndRecalculatesRemainingPeriods() {
+        composeRule.setContent {
+            var status by remember { mutableStateOf(StatementSettlementStatus.PENDING_PAYMENT) }
+            var isManual by remember { mutableStateOf(false) }
+            var items by remember {
+                mutableStateOf(
+                    listOf(
+                        ReviewableStatementItem(
+                            id = "inst-last",
+                            title = "Apple Store 最後一期",
+                            amount = 3_000L,
+                            transactionDate = "2026-12-05",
+                            originalKind = StatementLineKind.INSTALLMENT,
+                            targetDestination = StatementTargetDestination.INSTALLMENT,
+                            currentPeriod = 12,
+                            totalPeriods = 12,
+                            remainingPeriods = 1,
+                            totalInstallmentAmount = 36_000L,
+                            dailyCategory = DailyExpenseCategory.OTHER.name,
+                            installmentCategory = InstallmentCategory.ELECTRONICS.name,
+                            notes = "",
+                            matchInfo = StatementMatchInfo.NewItem,
+                            decision = StatementItemDecision.ADD_NEW
+                        )
+                    )
+                )
+            }
+
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                StatementImportSheet(
+                    sessionState = StatementImportSessionState.ReviewReady(
+                        fileName = "202612_esun.pdf",
+                        statementMonth = "2026-12",
+                        bankResolution = StatementBankResolution(
+                            detectedBankName = "玉山銀行",
+                            matchedExistingBank = null,
+                            mode = StatementBankMode.CREATE_NEW,
+                            selectedExistingBankName = "",
+                            newBankName = "玉山銀行",
+                            statementClosingDay = 10,
+                            paymentDueDay = 28
+                        ),
+                        items = items,
+                        settlementStatus = status,
+                        inferredDueDateIso = "2026-12-28",
+                        isSettlementStatusManual = isManual
+                    ),
+                    existingBanks = emptyList(),
+                    customDailyCategories = emptyList(),
+                    customInstallmentCategories = emptyList(),
+                    isEnglish = false,
+                    onPickAnotherPdf = {},
+                    onSubmitPassword = {},
+                    onTogglePageSelection = {},
+                    onToggleSelectAllPages = {},
+                    onAnalyzeSelectedPages = {},
+                    onReturnToPageSelection = {},
+                    onUpdateBankResolution = {},
+                    onUpdateSettlementStatus = { next ->
+                        status = next
+                        isManual = true
+                        items = StatementReconciliationEngine.recalculateForSettlementStatus(items, next)
+                    },
+                    onUpdateReviewItem = { _, _ -> },
+                    onSwitchItemDestination = { _, _ -> },
+                    onConfirmCommit = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        // 預設顯示「本期未扣（含本期）」與自動判定繳款日提示，且 12/12 顯示剩 1 期
+        composeRule.onNodeWithTag("statement_review_list")
+            .performScrollToNode(hasTestTag("statement_settlement_card"))
+        composeRule.onNodeWithTag("statement_settlement_card").assertIsDisplayed()
+        composeRule.onNodeWithText("2026-12-28", substring = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("statement_review_list")
+            .performScrollToNode(hasTestTag("statement_item_card_inst-last"))
+        composeRule.onNodeWithText("第 12/12 期（剩 1 期）", substring = true).assertIsDisplayed()
+
+        // 切換至「本期已扣（扣本期）」後，清單即時重算為剩 0 期
+        composeRule.onNodeWithTag("statement_review_list")
+            .performScrollToNode(hasTestTag("statement_settlement_paid"))
+        composeRule.onNodeWithTag("statement_settlement_paid").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("statement_review_list")
+            .performScrollToNode(hasTestTag("statement_item_card_inst-last"))
+        composeRule.onNodeWithText("第 12/12 期（剩 0 期）", substring = true).assertIsDisplayed()
     }
 }

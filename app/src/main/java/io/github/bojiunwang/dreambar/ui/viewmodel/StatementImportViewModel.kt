@@ -26,6 +26,7 @@ import io.github.bojiunwang.dreambar.domain.model.StatementImportSessionState
 import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
 import io.github.bojiunwang.dreambar.domain.model.StatementMatchInfo
 import io.github.bojiunwang.dreambar.domain.model.StatementPdfReader
+import io.github.bojiunwang.dreambar.domain.model.StatementSettlementStatus
 import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -248,7 +249,7 @@ class StatementImportViewModel(
                     return@launch
                 }
 
-                val (bankResolution, reviewItems) = StatementReconciliationEngine.reconcile(
+                val reconciled = StatementReconciliationEngine.reconcileWithDetails(
                     parsed = parsed,
                     existingBanks = existingBanks,
                     existingInstallments = existingInstallments,
@@ -258,9 +259,12 @@ class StatementImportViewModel(
                 _sessionState.value = StatementImportSessionState.ReviewReady(
                     fileName = pageState.fileName,
                     statementMonth = parsed.statementMonth,
-                    bankResolution = bankResolution,
-                    items = reviewItems,
-                    warnings = parsed.warnings
+                    bankResolution = reconciled.bankResolution,
+                    items = reconciled.items,
+                    warnings = parsed.warnings,
+                    settlementStatus = reconciled.settlementStatus,
+                    inferredDueDateIso = reconciled.inferredDueDate?.toString(),
+                    isSettlementStatusManual = false
                 )
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Statement AI analysis timed out", e)
@@ -311,7 +315,24 @@ class StatementImportViewModel(
         }
     }
 
-    /** 更新審核畫面中的銀行配對／新銀行設定，並於銀行名稱變更時即時重跑重複比對。 */
+    /**
+     * 使用者在核對頁手動切換「本期未扣／本期已扣」狀態時，一鍵重算所有分期的剩餘期數與比對建議期數。
+     */
+    fun updateSettlementStatus(status: StatementSettlementStatus) {
+        val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return
+        if (current.settlementStatus == status && current.isSettlementStatusManual) return
+        val recalculatedItems = StatementReconciliationEngine.recalculateForSettlementStatus(
+            currentItems = current.items,
+            settlementStatus = status
+        )
+        _sessionState.value = current.copy(
+            settlementStatus = status,
+            isSettlementStatusManual = true,
+            items = recalculatedItems
+        )
+    }
+
+    /** 更新審核畫面中的銀行配對／新銀行設定，並於銀行名稱或繳款日變更時即時重跑比對與未手動覆寫的扣款日判定。 */
     fun updateBankResolution(
         transform: (StatementBankResolution) -> StatementBankResolution,
         existingInstallments: List<InstallmentItem>,
@@ -323,18 +344,39 @@ class StatementImportViewModel(
             current.bankResolution.effectiveBankName,
             ignoreCase = true
         )
-        val updatedItems = if (bankChanged) {
-            StatementReconciliationEngine.reReconcileForBankChange(
+        val updatedDueDate = StatementReconciliationEngine.resolveStatementDueDate(
+            statementMonth = current.statementMonth,
+            closingDay = updatedBank.statementClosingDay,
+            paymentDueDay = updatedBank.paymentDueDay
+        )
+        val nextSettlementStatus = if (current.isSettlementStatusManual) {
+            current.settlementStatus
+        } else {
+            StatementReconciliationEngine.inferSettlementStatus(updatedDueDate)
+        }
+        val recalculatedItems = if (nextSettlementStatus != current.settlementStatus) {
+            StatementReconciliationEngine.recalculateForSettlementStatus(
                 currentItems = current.items,
-                newBankName = updatedBank.effectiveBankName,
-                existingInstallments = existingInstallments,
-                existingDailyExpenses = existingDailyExpenses
+                settlementStatus = nextSettlementStatus
             )
         } else {
             current.items
         }
+        val updatedItems = if (bankChanged) {
+            StatementReconciliationEngine.reReconcileForBankChange(
+                currentItems = recalculatedItems,
+                newBankName = updatedBank.effectiveBankName,
+                existingInstallments = existingInstallments,
+                existingDailyExpenses = existingDailyExpenses,
+                settlementStatus = nextSettlementStatus
+            )
+        } else {
+            recalculatedItems
+        }
         _sessionState.value = current.copy(
             bankResolution = updatedBank,
+            settlementStatus = nextSettlementStatus,
+            inferredDueDateIso = updatedDueDate?.toString(),
             items = updatedItems
         )
     }
@@ -351,8 +393,10 @@ class StatementImportViewModel(
         _sessionState.value = current.copy(items = nextItems)
     }
 
-    /** 快速切換單筆項目的歸屬目標（日常小帳 ↔ 圓夢分期），並同步初始化合理期數。 */
+    /** 快速切換單筆項目的歸屬目標（日常小帳 ↔ 圓夢分期），並依目前帳單扣款狀態初始化合理剩餘期數。 */
     fun switchItemDestination(itemId: String, destination: StatementTargetDestination) {
+        val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return
+        val activeStatus = current.settlementStatus
         updateReviewItem(itemId) { item ->
             if (item.targetDestination == destination) return@updateReviewItem item
             val nextTotalPeriods = if (destination == StatementTargetDestination.INSTALLMENT) {
@@ -362,7 +406,11 @@ class StatementImportViewModel(
             }
             val nextCurrentPeriod = item.currentPeriod.coerceIn(1, nextTotalPeriods)
             val nextRemaining = if (destination == StatementTargetDestination.INSTALLMENT) {
-                if (nextTotalPeriods == 1) 1 else (nextTotalPeriods - nextCurrentPeriod).coerceIn(0, nextTotalPeriods)
+                StatementReconciliationEngine.calculateRemainingPeriods(
+                    currentPeriod = nextCurrentPeriod,
+                    totalPeriods = nextTotalPeriods,
+                    settlementStatus = activeStatus
+                )
             } else {
                 1
             }
@@ -398,7 +446,9 @@ class StatementImportViewModel(
         val request = StatementReconciliationEngine.buildCommitRequest(
             bankResolution = current.bankResolution,
             items = current.items,
-            existingBanks = existingBanks
+            existingBanks = existingBanks,
+            statementMonth = current.statementMonth,
+            settlementStatus = current.settlementStatus
         )
         if (request.totalActionCount <= 0) return null
         _sessionState.value = StatementImportSessionState.Importing(fileName = current.fileName)

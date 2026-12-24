@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <defaultsMap>
     <entry>
-        <key>ai_primary_model</key>
-        <value>gemini-helium</value>
+        <key>ai_sprite_primary_template_id</key>
+        <value>dream-sprite-structured-v1</value>
     </entry>
     <entry>
-        <key>ai_primary_thinking_level</key>
-        <value>MEDIUM</value>
+        <key>ai_sprite_fallback_template_id</key>
+        <value>dream-sprite-structured-fallback-v1</value>
     </entry>
     <entry>
-        <key>ai_fallback_model</key>
-        <value>gemini-3.5-flash-lite</value>
+        <key>ai_statement_primary_template_id</key>
+        <value>statement-parser-v1</value>
     </entry>
     <entry>
-        <key>ai_fallback_thinking_level</key>
-        <value>MINIMAL</value>
+        <key>ai_statement_fallback_template_id</key>
+        <value>statement-parser-fallback-v1</value>
     </entry>
     <entry>
         <key>ai_primary_timeout_ms</key>

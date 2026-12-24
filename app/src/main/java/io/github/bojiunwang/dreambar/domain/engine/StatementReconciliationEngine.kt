@@ -17,14 +17,18 @@ import io.github.bojiunwang.dreambar.domain.model.StatementInstallmentUpsert
 import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
 import io.github.bojiunwang.dreambar.domain.model.StatementLineKind
 import io.github.bojiunwang.dreambar.domain.model.StatementMatchInfo
+import io.github.bojiunwang.dreambar.domain.model.StatementSettlementStatus
 import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 
 /**
- * 檔案層級：Domain / PDF 帳單銀行配對、重複偵測與批次寫入轉換引擎
+ * 檔案層級：Domain / PDF 帳單銀行配對、重複偵測、扣款日判定與批次寫入轉換引擎
  * 套用模式：Pure Domain Service（零 Android／SDK 依賴，100% 可單元測試）
  *
  * 為什麼這樣設計（Why）：
@@ -32,12 +36,28 @@ import kotlin.math.abs
  *    純帳單明細交由本機確定性演算法比對現有銀行設定、分期帳本與日常小帳，既省 Token 又保護隱私。
  * 2. 明確區分四種真實帳單情境：單筆刷卡（預設進日常小帳，可改轉分期）、分期（進圓夢分期）、
  *    已存在項目（標記並預設略過，可改選更新或仍要新增）、以及新銀行（預填結帳與繳款日一併建立）。
+ * 3. 與 [AutoSettlementEngine] 共用同一套「結帳日入帳、繳款日完成」時間軸：
+ *    當銀行於結帳日寄出帳單、尚未到達繳款日時，自動將本期計入剩餘期數（如 12/12 剩 1 期），
+ *    並於寫入時精準對齊 `lastAutoSettledCycle`，確保到達扣款日才準時扣減且永不重複扣期。
  */
+
+/** 帳單比對完成後的完整結果（含銀行設定、明細草稿、自動判定扣款狀態與推算繳款日）。 */
+data class StatementReconciliationResult(
+    val bankResolution: StatementBankResolution,
+    val items: List<ReviewableStatementItem>,
+    val settlementStatus: StatementSettlementStatus,
+    val inferredDueDate: LocalDate?
+)
+
 object StatementReconciliationEngine {
 
     const val MAX_SELECTABLE_PAGES = 8
     const val DEFAULT_CLOSING_DAY = 10
     const val DEFAULT_DUE_DAY = 25
+
+    private val CYCLE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM", Locale.US)
+    private val YEAR_MONTH_SEP_REGEX = Regex("^(\\d{3,4})\\D+(\\d{1,2})(?:\\D.*)?$")
+    private val YEAR_MONTH_COMPACT_REGEX = Regex("^(\\d{3,4})(\\d{2})$")
 
     private val BANK_SUFFIXES = listOf(
         "國際商業銀行", "商業銀行", "銀行信用卡", "信用卡中心", "信用卡",
@@ -167,15 +187,156 @@ object StatementReconciliationEngine {
     }
 
     /**
-     * 將 AI 解析結果與現有帳本（銀行設定、圓夢分期、日常小帳）完整比對，產出審核頁所需的銀行與明細草稿。
+     * 容錯解析帳單年月字串為 [YearMonth]（支援 `YYYY-MM`、`YYYY/MM`、`YYYY年MM月`、民國年 `115/11` 或緊湊格式 `202612` / `11511`）。
      */
-    fun reconcile(
+    fun parseStatementYearMonth(raw: String?): YearMonth? {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return null
+
+        val matched = YEAR_MONTH_SEP_REGEX.matchEntire(text)
+            ?: YEAR_MONTH_COMPACT_REGEX.matchEntire(text)
+            ?: return null
+        val rawYear = matched.groupValues[1].toIntOrNull() ?: return null
+        val month = matched.groupValues[2].toIntOrNull() ?: return null
+        val year = if (rawYear in 100..250) rawYear + 1911 else rawYear
+        if (year !in 1900..2200 || month !in 1..12) return null
+        return runCatching { YearMonth.of(year, month) }.getOrNull()
+    }
+
+    /**
+     * 依帳單年月與銀行結帳／繳款日推算該期帳單的實際銀行繳款日（與 [AutoSettlementEngine.firstDueYearMonth] 同源）：
+     * - 若 `paymentDueDay < closingDay` 代表跨月繳款（例如 20 日結帳、次月 5 日繳款），繳款月份為帳單月 + 1；
+     * - 否則為同月繳款，並自動收斂月底日期（如 2 月 28 日、4 月 30 日）。
+     */
+    fun resolveStatementDueDate(
+        statementMonth: String?,
+        closingDay: Int,
+        paymentDueDay: Int
+    ): LocalDate? {
+        val closingYm = parseStatementYearMonth(statementMonth) ?: return null
+        val safeClosing = closingDay.coerceIn(1, 31)
+        val safeDue = paymentDueDay.coerceIn(1, 31)
+        val dueYm = if (safeDue < safeClosing) closingYm.plusMonths(1) else closingYm
+        return AutoSettlementEngine.dueDateInMonth(dueYm, safeDue)
+    }
+
+    /**
+     * 依推算出的帳單繳款日與 [today] 自動判定本期扣款狀態：
+     * - 若無帳單年月（保守貼近剛出帳匯入情境）或今天早於繳款日 → [StatementSettlementStatus.PENDING_PAYMENT]；
+     * - 若今天已達或超過繳款日 → [StatementSettlementStatus.PAID]。
+     */
+    fun inferSettlementStatus(
+        dueDate: LocalDate?,
+        today: LocalDate = LocalDate.now()
+    ): StatementSettlementStatus {
+        return if (dueDate == null || today.isBefore(dueDate)) {
+            StatementSettlementStatus.PENDING_PAYMENT
+        } else {
+            StatementSettlementStatus.PAID
+        }
+    }
+
+    /**
+     * 依「帳單顯示的第 [currentPeriod] / [totalPeriods] 期」與扣款狀態計算剩餘期數：
+     * - [StatementSettlementStatus.PENDING_PAYMENT]（本期尚未扣款）：剩餘期數含本期，例如 `12/12 -> 1`、`5/12 -> 8`。
+     * - [StatementSettlementStatus.PAID]（本期已扣款）：扣除本期，例如 `12/12 -> 0`、`5/12 -> 7`。
+     */
+    fun calculateRemainingPeriods(
+        currentPeriod: Int,
+        totalPeriods: Int,
+        settlementStatus: StatementSettlementStatus
+    ): Int {
+        val safeTotal = totalPeriods.coerceIn(1, 360)
+        val safeCurrent = currentPeriod.coerceIn(1, safeTotal)
+        return when (settlementStatus) {
+            StatementSettlementStatus.PENDING_PAYMENT ->
+                (safeTotal - safeCurrent + 1).coerceIn(1, safeTotal)
+            StatementSettlementStatus.PAID ->
+                (safeTotal - safeCurrent).coerceIn(0, safeTotal)
+        }
+    }
+
+    /**
+     * 當使用者在核對頁切換「本期未扣／本期已扣」或更改銀行繳款日觸發重算時，
+     * 一鍵更新所有分期草稿的 `remainingPeriods` 與既有分期比對建議期數。
+     */
+    fun recalculateForSettlementStatus(
+        currentItems: List<ReviewableStatementItem>,
+        settlementStatus: StatementSettlementStatus
+    ): List<ReviewableStatementItem> {
+        return currentItems.map { item ->
+            val isInstallmentLike = item.originalKind == StatementLineKind.INSTALLMENT ||
+                item.targetDestination == StatementTargetDestination.INSTALLMENT
+            if (!isInstallmentLike) {
+                item
+            } else {
+                val recalculated = calculateRemainingPeriods(
+                    currentPeriod = item.currentPeriod,
+                    totalPeriods = item.totalPeriods,
+                    settlementStatus = settlementStatus
+                )
+                val updatedMatch = when (val match = item.matchInfo) {
+                    is StatementMatchInfo.ExistingInstallment -> match.copy(
+                        suggestedRemainingPeriods = recalculated.coerceIn(
+                            0,
+                            match.existing.totalPeriods.coerceAtLeast(item.totalPeriods)
+                        )
+                    )
+                    else -> match
+                }
+                item.copy(
+                    remainingPeriods = recalculated,
+                    matchInfo = updatedMatch
+                )
+            }
+        }
+    }
+
+    /**
+     * 計算寫入分期時的 `lastAutoSettledCycle (yyyy-MM)` 基準週期，確保與 [AutoSettlementEngine.evaluate] 零誤差銜接：
+     * - [StatementSettlementStatus.PENDING_PAYMENT]：對齊 `max(本期繳款月 - 1, 今日最近已過繳款月)`，
+     *   讓當期匯入當天不會被提早扣期，待銀行繳款日一到準時自動扣減這 1 期。
+     * - [StatementSettlementStatus.PAID]：對齊 `max(本期繳款月, 今日最近已過繳款月)`，
+     *   確保提前繳款在繳款日當天不重複扣第 2 次，且補匯舊帳單時不會瞬間誤扣多期。
+     */
+    fun resolveAutoSettledCycle(
+        statementMonth: String?,
+        bankSetting: BankSetting?,
+        fallbackClosingDay: Int,
+        effectiveDueDay: Int,
+        settlementStatus: StatementSettlementStatus,
+        today: LocalDate = LocalDate.now()
+    ): String {
+        val safeClosingDay = (bankSetting?.statementClosingDay ?: fallbackClosingDay).coerceIn(1, 31)
+        val safeDueDay = effectiveDueDay.coerceIn(1, 31)
+        val dueDate = resolveStatementDueDate(
+            statementMonth = statementMonth,
+            closingDay = safeClosingDay,
+            paymentDueDay = safeDueDay
+        )
+        val latestElapsedYm = AutoSettlementEngine.latestElapsedDueYearMonth(today, safeDueDay)
+        val dueYm = dueDate?.let { YearMonth.from(it) } ?: when (settlementStatus) {
+            StatementSettlementStatus.PENDING_PAYMENT -> latestElapsedYm.plusMonths(1)
+            StatementSettlementStatus.PAID -> latestElapsedYm
+        }
+        val baselineYm = when (settlementStatus) {
+            StatementSettlementStatus.PENDING_PAYMENT -> maxOf(dueYm.minusMonths(1), latestElapsedYm)
+            StatementSettlementStatus.PAID -> maxOf(dueYm, latestElapsedYm)
+        }
+        return baselineYm.format(CYCLE_FMT)
+    }
+
+    /**
+     * 將 AI 解析結果與現有帳本（銀行設定、圓夢分期、日常小帳）完整比對，產出審核頁所需的銀行、明細草稿與自動判定扣款狀態。
+     */
+    fun reconcileWithDetails(
         parsed: ParsedStatementDocument,
         existingBanks: List<BankSetting>,
         existingInstallments: List<InstallmentItem>,
         existingDailyExpenses: List<DailyExpense>,
-        today: LocalDate = LocalDate.now()
-    ): Pair<StatementBankResolution, List<ReviewableStatementItem>> {
+        today: LocalDate = LocalDate.now(),
+        settlementStatusOverride: StatementSettlementStatus? = null
+    ): StatementReconciliationResult {
         val detectedBank = parsed.bankName?.trim().orEmpty()
         val matchedBank = matchExistingBank(detectedBank, existingBanks)
 
@@ -207,6 +368,13 @@ object StatementReconciliationEngine {
             )
         }
 
+        val inferredDueDate = resolveStatementDueDate(
+            statementMonth = parsed.statementMonth,
+            closingDay = bankResolution.statementClosingDay,
+            paymentDueDay = bankResolution.paymentDueDay
+        )
+        val settlementStatus = settlementStatusOverride ?: inferSettlementStatus(inferredDueDate, today)
+
         val targetBankName = bankResolution.effectiveBankName
         val todayIso = today.toString()
         // 避免同一張帳單兩筆相同小額消費重複配對到同一筆既有日常紀錄
@@ -225,9 +393,13 @@ object StatementReconciliationEngine {
             } else {
                 1
             }
-            // 本期帳單已出帳至第 currentPeriod 期，因此扣除當期後剩餘 (totalPeriods - currentPeriod) 期
+            // 依本期繳款日與今天自動判定（或手動覆寫）計算剩餘期數：未到扣款日時含本期（12/12 -> 1），已過則扣本期（12/12 -> 0）
             val remainingPeriods = if (isInstallment) {
-                (totalPeriods - currentPeriod).coerceIn(0, totalPeriods)
+                calculateRemainingPeriods(
+                    currentPeriod = currentPeriod,
+                    totalPeriods = totalPeriods,
+                    settlementStatus = settlementStatus
+                )
             } else {
                 1
             }
@@ -244,6 +416,7 @@ object StatementReconciliationEngine {
                 targetBankName = targetBankName,
                 totalPeriods = totalPeriods,
                 remainingPeriods = remainingPeriods,
+                settlementStatus = settlementStatus,
                 existingInstallments = existingInstallments,
                 existingDailyExpenses = existingDailyExpenses,
                 consumedExistingDailyIds = consumedExistingDailyIds
@@ -288,7 +461,34 @@ object StatementReconciliationEngine {
             )
         }
 
-        return bankResolution to reviewItems
+        return StatementReconciliationResult(
+            bankResolution = bankResolution,
+            items = reviewItems,
+            settlementStatus = settlementStatus,
+            inferredDueDate = inferredDueDate
+        )
+    }
+
+    /**
+     * 將 AI 解析結果與現有帳本（銀行設定、圓夢分期、日常小帳）完整比對，產出審核頁所需的銀行與明細草稿。
+     */
+    fun reconcile(
+        parsed: ParsedStatementDocument,
+        existingBanks: List<BankSetting>,
+        existingInstallments: List<InstallmentItem>,
+        existingDailyExpenses: List<DailyExpense>,
+        today: LocalDate = LocalDate.now(),
+        settlementStatusOverride: StatementSettlementStatus? = null
+    ): Pair<StatementBankResolution, List<ReviewableStatementItem>> {
+        val result = reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = existingBanks,
+            existingInstallments = existingInstallments,
+            existingDailyExpenses = existingDailyExpenses,
+            today = today,
+            settlementStatusOverride = settlementStatusOverride
+        )
+        return result.bankResolution to result.items
     }
 
     /**
@@ -299,7 +499,8 @@ object StatementReconciliationEngine {
         currentItems: List<ReviewableStatementItem>,
         newBankName: String,
         existingInstallments: List<InstallmentItem>,
-        existingDailyExpenses: List<DailyExpense>
+        existingDailyExpenses: List<DailyExpense>,
+        settlementStatus: StatementSettlementStatus = StatementSettlementStatus.PENDING_PAYMENT
     ): List<ReviewableStatementItem> {
         val consumedDailyIds = mutableSetOf<String>()
         return currentItems.map { item ->
@@ -318,6 +519,7 @@ object StatementReconciliationEngine {
                 targetBankName = newBankName,
                 totalPeriods = item.totalPeriods,
                 remainingPeriods = item.remainingPeriods,
+                settlementStatus = settlementStatus,
                 existingInstallments = existingInstallments,
                 existingDailyExpenses = existingDailyExpenses,
                 consumedExistingDailyIds = consumedDailyIds
@@ -345,6 +547,7 @@ object StatementReconciliationEngine {
         targetBankName: String,
         totalPeriods: Int,
         remainingPeriods: Int,
+        settlementStatus: StatementSettlementStatus,
         existingInstallments: List<InstallmentItem>,
         existingDailyExpenses: List<DailyExpense>,
         consumedExistingDailyIds: Set<String>
@@ -439,7 +642,11 @@ object StatementReconciliationEngine {
         if (bestSingleInstallment != null) {
             return StatementMatchInfo.ExistingInstallment(
                 existing = bestSingleInstallment,
-                suggestedRemainingPeriods = 0,
+                suggestedRemainingPeriods = calculateRemainingPeriods(
+                    currentPeriod = 1,
+                    totalPeriods = 1,
+                    settlementStatus = settlementStatus
+                ),
                 suggestedAmountPerPeriod = line.amount
             )
         }
@@ -448,14 +655,16 @@ object StatementReconciliationEngine {
     }
 
     /**
-     * 將使用者審核完成的銀行與明細清單轉為最終批次寫入請求。
+     * 將使用者審核完成的銀行與明細清單轉為最終批次寫入請求，並依帳單年月與本期扣款狀態精準對齊分期自動結算週期。
      */
     fun buildCommitRequest(
         bankResolution: StatementBankResolution,
         items: List<ReviewableStatementItem>,
         existingBanks: List<BankSetting>,
         nowMillis: Long = System.currentTimeMillis(),
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        statementMonth: String? = null,
+        settlementStatus: StatementSettlementStatus = StatementSettlementStatus.PENDING_PAYMENT
     ): StatementImportCommitRequest {
         val effectiveBankName = bankResolution.effectiveBankName.trim()
         val matchedExisting = existingBanks.firstOrNull {
@@ -481,6 +690,14 @@ object StatementReconciliationEngine {
         val effectiveBankSetting = matchedExisting ?: newBankSetting
         val effectiveDueDay = effectiveBankSetting?.paymentDueDay
             ?: bankResolution.effectivePaymentDueDay
+        val alignedCycle = resolveAutoSettledCycle(
+            statementMonth = statementMonth,
+            bankSetting = effectiveBankSetting,
+            fallbackClosingDay = bankResolution.statementClosingDay,
+            effectiveDueDay = effectiveDueDay,
+            settlementStatus = settlementStatus,
+            today = today
+        )
         val todayIso = today.toString()
 
         val installmentUpserts = mutableListOf<StatementInstallmentUpsert>()
@@ -511,10 +728,9 @@ object StatementReconciliationEngine {
                                 notes = draft.notes.ifBlank { match.existing.notes },
                                 updatedAt = nowMillis
                             )
-                            val safeCycle = AutoSettlementEngine.safeCycleBaseline(baseUpdated, effectiveBankSetting, today)
                             installmentUpserts.add(
                                 StatementInstallmentUpsert(
-                                    item = baseUpdated.copy(lastAutoSettledCycle = safeCycle),
+                                    item = baseUpdated.copy(lastAutoSettledCycle = alignedCycle),
                                     isNew = false
                                 )
                             )
@@ -546,10 +762,9 @@ object StatementReconciliationEngine {
                                 safeTitle = safeTitle,
                                 safeDate = safeDate,
                                 effectiveBankName = effectiveBankName,
-                                effectiveBankSetting = effectiveBankSetting,
                                 effectiveDueDay = effectiveDueDay,
+                                alignedCycle = alignedCycle,
                                 nowMillis = nowMillis,
-                                today = today,
                                 installmentUpserts = installmentUpserts,
                                 dailyUpserts = dailyUpserts
                             )
@@ -563,10 +778,9 @@ object StatementReconciliationEngine {
                         safeTitle = safeTitle,
                         safeDate = safeDate,
                         effectiveBankName = effectiveBankName,
-                        effectiveBankSetting = effectiveBankSetting,
                         effectiveDueDay = effectiveDueDay,
+                        alignedCycle = alignedCycle,
                         nowMillis = nowMillis,
-                        today = today,
                         installmentUpserts = installmentUpserts,
                         dailyUpserts = dailyUpserts
                     )
@@ -588,10 +802,9 @@ object StatementReconciliationEngine {
         safeTitle: String,
         safeDate: String,
         effectiveBankName: String,
-        effectiveBankSetting: BankSetting?,
         effectiveDueDay: Int,
+        alignedCycle: String,
         nowMillis: Long,
-        today: LocalDate,
         installmentUpserts: MutableList<StatementInstallmentUpsert>,
         dailyUpserts: MutableList<StatementDailyExpenseUpsert>
     ) {
@@ -642,10 +855,9 @@ object StatementReconciliationEngine {
                     createdAt = nowMillis,
                     updatedAt = nowMillis
                 )
-                val safeCycle = AutoSettlementEngine.safeCycleBaseline(baseItem, effectiveBankSetting, today)
                 installmentUpserts.add(
                     StatementInstallmentUpsert(
-                        item = baseItem.copy(lastAutoSettledCycle = safeCycle),
+                        item = baseItem.copy(lastAutoSettledCycle = alignedCycle),
                         isNew = true
                     )
                 )

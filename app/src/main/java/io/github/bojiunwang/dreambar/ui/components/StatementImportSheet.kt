@@ -99,6 +99,7 @@ import io.github.bojiunwang.dreambar.domain.model.StatementBankResolution
 import io.github.bojiunwang.dreambar.domain.model.StatementImportErrorReason
 import io.github.bojiunwang.dreambar.domain.model.StatementImportSessionState
 import io.github.bojiunwang.dreambar.domain.model.StatementPdfPagePreview
+import io.github.bojiunwang.dreambar.domain.model.StatementSettlementStatus
 import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
@@ -130,6 +131,7 @@ fun StatementImportSheet(
     onAnalyzeSelectedPages: () -> Unit,
     onReturnToPageSelection: () -> Unit,
     onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit,
+    onUpdateSettlementStatus: (StatementSettlementStatus) -> Unit = {},
     onUpdateReviewItem: (String, (ReviewableStatementItem) -> ReviewableStatementItem) -> Unit,
     onSwitchItemDestination: (String, StatementTargetDestination) -> Unit,
     onConfirmCommit: () -> Unit,
@@ -344,6 +346,7 @@ fun StatementImportSheet(
                             customInstallmentCategories = customInstallmentCategories,
                             isEnglish = isEnglish,
                             onUpdateBankResolution = onUpdateBankResolution,
+                            onUpdateSettlementStatus = onUpdateSettlementStatus,
                             onUpdateReviewItem = onUpdateReviewItem,
                             onSwitchItemDestination = onSwitchItemDestination,
                             onConfirmCommit = onConfirmCommit
@@ -980,6 +983,7 @@ fun StatementImportErrorReason.toStringRes(): Int = when (this) {
     StatementImportErrorReason.RENDER_FAILED -> R.string.statement_err_render_failed
     StatementImportErrorReason.AI_FORMAT_INVALID -> R.string.statement_err_ai_format_invalid
     StatementImportErrorReason.AI_TIMEOUT -> R.string.statement_err_ai_timeout
+    StatementImportErrorReason.AI_TEMPLATE_NOT_FOUND -> R.string.statement_err_ai_template_not_found
     StatementImportErrorReason.AI_FAILED -> R.string.statement_err_ai_failed
     StatementImportErrorReason.NO_TRANSACTIONS_FOUND -> R.string.statement_err_no_transactions
     StatementImportErrorReason.UNLOCK_FAILED -> R.string.statement_err_unlock_failed

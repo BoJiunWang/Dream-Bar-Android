@@ -4,8 +4,10 @@ import android.app.Application
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
+import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
@@ -26,6 +28,7 @@ import io.github.bojiunwang.dreambar.domain.model.StatementLineKind
 import io.github.bojiunwang.dreambar.domain.model.StatementMatchInfo
 import io.github.bojiunwang.dreambar.domain.model.StatementPdfPagePreview
 import io.github.bojiunwang.dreambar.domain.model.StatementPdfReader
+import io.github.bojiunwang.dreambar.domain.model.StatementSettlementStatus
 import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
 import io.github.bojiunwang.dreambar.ui.viewmodel.StatementImportViewModel
 import kotlinx.coroutines.Dispatchers
@@ -258,11 +261,12 @@ class StatementImportEngineTest {
         assertEquals("國泰世華", bankResolution.effectiveBankName)
         assertEquals(4, items.size)
 
-        // 第 1 筆命中既有分期：預設略過，且建議剩餘期數 = 12 - 3 = 9
+        // 第 1 筆命中既有分期：2026-05-15 早於扣款日 2026-05-25（自動判定為本期未扣），預設略過，建議剩餘期數 = 12 - 3 + 1 = 10
         val instItem = items[0]
         assertTrue(instItem.matchInfo is StatementMatchInfo.ExistingInstallment)
         assertEquals(StatementItemDecision.SKIP, instItem.decision)
-        assertEquals(9, (instItem.matchInfo as StatementMatchInfo.ExistingInstallment).suggestedRemainingPeriods)
+        assertEquals(10, instItem.remainingPeriods)
+        assertEquals(10, (instItem.matchInfo as StatementMatchInfo.ExistingInstallment).suggestedRemainingPeriods)
 
         // 第 2 筆命中既有日常小帳：預設略過
         val dupDaily = items[1]
@@ -298,7 +302,10 @@ class StatementImportEngineTest {
         val commitRequest = StatementReconciliationEngine.buildCommitRequest(
             bankResolution = bankResolution,
             items = editedItems,
-            existingBanks = existingBanks
+            existingBanks = existingBanks,
+            today = LocalDate.of(2026, 5, 15),
+            statementMonth = "2026-05",
+            settlementStatus = StatementSettlementStatus.PENDING_PAYMENT
         )
 
         assertNull(commitRequest.newBankSetting)
@@ -306,7 +313,8 @@ class StatementImportEngineTest {
         assertEquals(2, commitRequest.installmentUpserts.size)
         val updatedInst = commitRequest.installmentUpserts.first { !it.isNew }
         assertEquals("inst-1", updatedInst.item.id)
-        assertEquals(9, updatedInst.item.remainingPeriods)
+        assertEquals(10, updatedInst.item.remainingPeriods)
+        assertEquals("2026-04", updatedInst.item.lastAutoSettledCycle)
 
         val convertedInst = commitRequest.installmentUpserts.first { it.isNew }
         assertEquals("無印良品", convertedInst.item.itemName)
@@ -355,6 +363,329 @@ class StatementImportEngineTest {
         assertEquals(4, request.newBankSetting?.paymentDueDay)
         assertEquals(1, request.dailyExpenseUpserts.size)
         assertEquals("富邦銀行", request.dailyExpenseUpserts[0].expense.bankName)
+    }
+
+    @Test
+    fun settlementInference_beforeDueDateIncludesCurrentPeriodAndAutoSettlesOnDueDate() {
+        val bank = BankSetting(
+            id = "b-esun",
+            bankName = "玉山銀行",
+            statementClosingDay = 10,
+            paymentDueDay = 28
+        )
+        val parsed = ParsedStatementDocument(
+            bankName = "玉山商業銀行",
+            statementMonth = "2026-12",
+            statementClosingDay = 10,
+            paymentDueDay = 28,
+            items = listOf(
+                ParsedStatementLine(
+                    merchantName = "Apple Store 分期 12/12",
+                    transactionDate = "2026-12-01",
+                    amount = 3_000L,
+                    kind = StatementLineKind.INSTALLMENT,
+                    currentPeriod = 12,
+                    totalPeriods = 12,
+                    totalInstallmentAmount = 36_000L,
+                    suggestedInstallmentCategory = InstallmentCategory.ELECTRONICS.name
+                ),
+                ParsedStatementLine(
+                    merchantName = "Dyson 吹風機 05/12",
+                    transactionDate = "2026-12-02",
+                    amount = 1_500L,
+                    kind = StatementLineKind.INSTALLMENT,
+                    currentPeriod = 5,
+                    totalPeriods = 12,
+                    totalInstallmentAmount = 18_000L,
+                    suggestedInstallmentCategory = InstallmentCategory.OTHER.name
+                )
+            )
+        )
+
+        // 剛出帳匯入（2026-12-12 早於扣款日 2026-12-28）→ 自動判定「本期未扣」，12/12 剩 1 期、5/12 剩 8 期
+        val importDate = LocalDate.of(2026, 12, 12)
+        val reconciled = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = listOf(bank),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            today = importDate
+        )
+
+        assertEquals(StatementSettlementStatus.PENDING_PAYMENT, reconciled.settlementStatus)
+        assertEquals(LocalDate.of(2026, 12, 28), reconciled.inferredDueDate)
+        assertEquals(1, reconciled.items[0].remainingPeriods)
+        assertEquals(8, reconciled.items[1].remainingPeriods)
+
+        val commit = StatementReconciliationEngine.buildCommitRequest(
+            bankResolution = reconciled.bankResolution,
+            items = reconciled.items,
+            existingBanks = listOf(bank),
+            today = importDate,
+            statementMonth = parsed.statementMonth,
+            settlementStatus = reconciled.settlementStatus
+        )
+        val savedItems = commit.installmentUpserts.map { it.item }
+        assertEquals(2, savedItems.size)
+        assertTrue(savedItems.all { it.lastAutoSettledCycle == "2026-11" })
+
+        // 扣款日前開啟 App（2026-12-22）：不應提早扣期
+        val beforeDueEval = AutoSettlementEngine.evaluate(
+            items = savedItems,
+            bankSettings = listOf(bank),
+            today = LocalDate.of(2026, 12, 22)
+        )
+        assertTrue(beforeDueEval.updatedItems.isEmpty())
+
+        // 到達銀行扣款日當天（2026-12-28）：準時扣減這 1 期，12/12 歸零並觸發 PAID_OFF 慶祝、5/12 變剩 7 期
+        val onDueEval = AutoSettlementEngine.evaluate(
+            items = savedItems,
+            bankSettings = listOf(bank),
+            today = LocalDate.of(2026, 12, 28)
+        )
+        assertEquals(2, onDueEval.updatedItems.size)
+        val settledLastPeriod = onDueEval.updatedItems.first { it.itemName.contains("Apple") }
+        val settledMidPeriod = onDueEval.updatedItems.first { it.itemName.contains("Dyson") }
+        assertEquals(0, settledLastPeriod.remainingPeriods)
+        assertEquals("2026-12", settledLastPeriod.lastAutoSettledCycle)
+        assertEquals(7, settledMidPeriod.remainingPeriods)
+        assertEquals("2026-12", settledMidPeriod.lastAutoSettledCycle)
+        assertEquals(
+            CelebrationMode.PAID_OFF,
+            onDueEval.celebrationEvents.first { it.itemName.contains("Apple") }.mode
+        )
+        assertEquals(
+            CelebrationMode.SINGLE_PERIOD,
+            onDueEval.celebrationEvents.first { it.itemName.contains("Dyson") }.mode
+        )
+    }
+
+    @Test
+    fun settlementInference_crossMonthDueDateAndEarlyPaidPreventDoubleDeduction() {
+        // 跨月繳款銀行：每月 20 日結帳、次月 5 日扣款
+        val crossMonthBank = BankSetting(
+            id = "b-cross",
+            bankName = "富邦銀行",
+            statementClosingDay = 20,
+            paymentDueDay = 5
+        )
+        val parsed = ParsedStatementDocument(
+            bankName = "台北富邦",
+            statementMonth = "115/11", // 民國 115 年 11 月帳單 → 2026-11，跨月扣款日為 2026-12-05
+            statementClosingDay = 20,
+            paymentDueDay = 5,
+            items = listOf(
+                ParsedStatementLine(
+                    merchantName = "Sony 耳機 12/12",
+                    transactionDate = "115/11/10",
+                    amount = 1_000L,
+                    kind = StatementLineKind.INSTALLMENT,
+                    currentPeriod = 12,
+                    totalPeriods = 12
+                ),
+                ParsedStatementLine(
+                    merchantName = "iPad Air 05/12",
+                    transactionDate = "115/11/12",
+                    amount = 2_000L,
+                    kind = StatementLineKind.INSTALLMENT,
+                    currentPeriod = 5,
+                    totalPeriods = 12
+                )
+            )
+        )
+
+        // 12/04 尚未到達 12/05 扣款日 → 自動判定 PENDING_PAYMENT
+        val beforeDue = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = listOf(crossMonthBank),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            today = LocalDate.of(2026, 12, 4)
+        )
+        assertEquals(LocalDate.of(2026, 12, 5), beforeDue.inferredDueDate)
+        assertEquals(StatementSettlementStatus.PENDING_PAYMENT, beforeDue.settlementStatus)
+        assertEquals(1, beforeDue.items[0].remainingPeriods)
+        assertEquals(8, beforeDue.items[1].remainingPeriods)
+
+        // 12/05 扣款日當天匯入 → 自動判定 PAID（12/12 剩 0 期、5/12 剩 7 期）
+        val onDue = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = listOf(crossMonthBank),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            today = LocalDate.of(2026, 12, 5)
+        )
+        assertEquals(StatementSettlementStatus.PAID, onDue.settlementStatus)
+        assertEquals(0, onDue.items[0].remainingPeriods)
+        assertEquals(7, onDue.items[1].remainingPeriods)
+
+        // 提早繳款情境：12/01 手動切換為「本期已扣」，重算為 0 期與 7 期，寫入後於 12/05 絕不重複扣第 2 次
+        val toggledPaidItems = StatementReconciliationEngine.recalculateForSettlementStatus(
+            currentItems = beforeDue.items,
+            settlementStatus = StatementSettlementStatus.PAID
+        )
+        assertEquals(0, toggledPaidItems[0].remainingPeriods)
+        assertEquals(7, toggledPaidItems[1].remainingPeriods)
+
+        val earlyPaidCommit = StatementReconciliationEngine.buildCommitRequest(
+            bankResolution = beforeDue.bankResolution,
+            items = toggledPaidItems,
+            existingBanks = listOf(crossMonthBank),
+            today = LocalDate.of(2026, 12, 1),
+            statementMonth = parsed.statementMonth,
+            settlementStatus = StatementSettlementStatus.PAID
+        )
+        val midItem = earlyPaidCommit.installmentUpserts.map { it.item }.first { it.itemName.contains("iPad") }
+        assertEquals(7, midItem.remainingPeriods)
+        assertEquals("2026-12", midItem.lastAutoSettledCycle)
+
+        // 12/05 扣款日當天不重複扣期
+        val sameCycleEval = AutoSettlementEngine.evaluate(
+            items = listOf(midItem),
+            bankSettings = listOf(crossMonthBank),
+            today = LocalDate.of(2026, 12, 5)
+        )
+        assertTrue(sameCycleEval.updatedItems.isEmpty())
+
+        // 次月 2027-01-05 扣款日正常推進 1 期（7 -> 6）
+        val nextCycleEval = AutoSettlementEngine.evaluate(
+            items = listOf(midItem),
+            bankSettings = listOf(crossMonthBank),
+            today = LocalDate.of(2027, 1, 5)
+        )
+        assertEquals(1, nextCycleEval.updatedItems.size)
+        assertEquals(6, nextCycleEval.updatedItems[0].remainingPeriods)
+        assertEquals("2027-01", nextCycleEval.updatedItems[0].lastAutoSettledCycle)
+    }
+
+    @Test
+    fun settlementInference_historicalStatementDoesNotOverDeductOnImportDay() {
+        val bank = BankSetting(
+            id = "b-hist",
+            bankName = "玉山銀行",
+            statementClosingDay = 10,
+            paymentDueDay = 25
+        )
+        val parsed = ParsedStatementDocument(
+            bankName = "玉山銀行",
+            statementMonth = "2026-10",
+            statementClosingDay = 10,
+            paymentDueDay = 25,
+            items = listOf(
+                ParsedStatementLine(
+                    merchantName = "冷氣分期 04/12",
+                    transactionDate = "2026-10-03",
+                    amount = 2_500L,
+                    kind = StatementLineKind.INSTALLMENT,
+                    currentPeriod = 4,
+                    totalPeriods = 12
+                )
+            )
+        )
+
+        val importToday = LocalDate.of(2026, 12, 22)
+        val reconciled = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = listOf(bank),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            today = importToday
+        )
+        assertEquals(StatementSettlementStatus.PAID, reconciled.settlementStatus)
+        assertEquals(8, reconciled.items[0].remainingPeriods)
+
+        val commit = StatementReconciliationEngine.buildCommitRequest(
+            bankResolution = reconciled.bankResolution,
+            items = reconciled.items,
+            existingBanks = listOf(bank),
+            today = importToday,
+            statementMonth = parsed.statementMonth,
+            settlementStatus = reconciled.settlementStatus
+        )
+        val saved = commit.installmentUpserts.single().item
+        // 以今日最近已過繳款月 2026-11 為下限，避免補匯舊帳單後隔天瞬間多扣 2 期
+        assertEquals("2026-11", saved.lastAutoSettledCycle)
+
+        val immediateEval = AutoSettlementEngine.evaluate(
+            items = listOf(saved),
+            bankSettings = listOf(bank),
+            today = importToday
+        )
+        assertTrue(immediateEval.updatedItems.isEmpty())
+    }
+
+    @Test
+    fun statementImportViewModel_togglesSettlementStatusAndRecalculatesPeriods() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val futureMonth = LocalDate.now().plusMonths(1)
+            val futureMonthStr = "%04d-%02d".format(futureMonth.year, futureMonth.monthValue)
+            val fakeReader = FakeStatementPdfReader(requiredPassword = null, pageCount = 1)
+            val fakeParser = FakeStatementAiParser(
+                result = ParsedStatementDocument(
+                    bankName = "玉山銀行",
+                    statementMonth = futureMonthStr,
+                    statementClosingDay = 10,
+                    paymentDueDay = 25,
+                    items = listOf(
+                        ParsedStatementLine(
+                            merchantName = "MacBook 12/12",
+                            transactionDate = futureMonth.withDayOfMonth(5).toString(),
+                            amount = 3_500L,
+                            kind = StatementLineKind.INSTALLMENT,
+                            currentPeriod = 12,
+                            totalPeriods = 12,
+                            totalInstallmentAmount = 42_000L
+                        ),
+                        ParsedStatementLine(
+                            merchantName = "藍瓶咖啡",
+                            transactionDate = futureMonth.withDayOfMonth(6).toString(),
+                            amount = 180L,
+                            kind = StatementLineKind.SINGLE
+                        )
+                    )
+                )
+            )
+            val app: Application = RuntimeEnvironment.getApplication()
+            val vm = StatementImportViewModel(app, fakeReader, fakeParser)
+
+            vm.openPdfUri(Uri.parse("content://test/future_statement.pdf"))
+            advanceUntilIdle()
+            vm.analyzeSelectedPages(
+                existingBanks = emptyList(),
+                existingInstallments = emptyList(),
+                existingDailyExpenses = emptyList(),
+                customDailyCategories = emptyList(),
+                customInstallmentCategories = emptyList(),
+                isEnglish = false
+            )
+            advanceUntilIdle()
+
+            // 未來繳款日自動判定為「本期未扣」，12/12 剩 1 期
+            val initial = vm.sessionState.value as StatementImportSessionState.ReviewReady
+            assertEquals(StatementSettlementStatus.PENDING_PAYMENT, initial.settlementStatus)
+            assertFalse(initial.isSettlementStatusManual)
+            assertEquals(1, initial.items[0].remainingPeriods)
+
+            // 切換為「本期已扣」→ 一鍵重算 12/12 為 0 期
+            vm.updateSettlementStatus(StatementSettlementStatus.PAID)
+            val afterPaid = vm.sessionState.value as StatementImportSessionState.ReviewReady
+            assertEquals(StatementSettlementStatus.PAID, afterPaid.settlementStatus)
+            assertTrue(afterPaid.isSettlementStatusManual)
+            assertEquals(0, afterPaid.items[0].remainingPeriods)
+
+            // 再切回「本期未扣」→ 恢復為 1 期，且將單筆改轉分期亦遵循本期未扣規則（1/1 剩 1 期）
+            vm.updateSettlementStatus(StatementSettlementStatus.PENDING_PAYMENT)
+            val afterPending = vm.sessionState.value as StatementImportSessionState.ReviewReady
+            assertEquals(1, afterPending.items[0].remainingPeriods)
+
+            vm.switchItemDestination(afterPending.items[1].id, StatementTargetDestination.INSTALLMENT)
+            val afterConvert = vm.sessionState.value as StatementImportSessionState.ReviewReady
+            assertEquals(1, afterConvert.items[1].remainingPeriods)
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test

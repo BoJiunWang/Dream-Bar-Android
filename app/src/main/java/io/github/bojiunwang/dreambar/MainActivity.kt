@@ -96,7 +96,6 @@ import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
 import io.github.bojiunwang.dreambar.data.remote.FirebaseAiModelConfigProvider
 import io.github.bojiunwang.dreambar.data.remote.FirestoreLedgerDataSource
-import io.github.bojiunwang.dreambar.data.remote.SpritePromptSyncState
 import io.github.bojiunwang.dreambar.data.repository.HybridLedgerRepository
 import io.github.bojiunwang.dreambar.data.repository.RepositoryCoachLearningStore
 import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
@@ -115,7 +114,6 @@ import io.github.bojiunwang.dreambar.domain.model.LedgerSubTab
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.ReminderEntryType
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
-import io.github.bojiunwang.dreambar.domain.model.SpritePromptConfig
 import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.system.ReminderNotificationContract
@@ -597,26 +595,11 @@ private fun MainAppScaffold(
     val updateState by ledgerViewModel.updateState.collectAsStateWithLifecycle()
     val showUpdateDialog by ledgerViewModel.showUpdateDialog.collectAsStateWithLifecycle()
     val inAppUpdateState by ledgerViewModel.inAppUpdateState.collectAsStateWithLifecycle()
-    val spritePromptSyncState by ledgerViewModel.spritePromptSyncState.collectAsStateWithLifecycle()
     val aiModelConfigSnapshot by FirebaseAiModelConfigProvider.shared.configSnapshot.collectAsStateWithLifecycle()
     val coachProfile by ledgerViewModel.coachProfile.collectAsStateWithLifecycle()
     val spriteUiState by dreamSpriteViewModel.uiState.collectAsStateWithLifecycle()
 
-    // 直接讀取打包進 APK assets 的 prompts/dream_sprite_prompt.json 作為出廠預設，與 GitHub 熱更新共用單一真相源
-    val bundledPromptConfig = remember(context) {
-        runCatching {
-            context.assets.open("dream_sprite_prompt.json")
-                .bufferedReader(Charsets.UTF_8)
-                .use { it.readText() }
-                .let { SpritePromptConfig.fromJsonString(it, fallbackAssetName = "bundled-dream_sprite_prompt.json") }
-        }.getOrNull()
-    }
-    val activePromptConfig = remember(preferences.spritePromptConfigJson, bundledPromptConfig) {
-        preferences.spritePromptConfigJson?.let { SpritePromptConfig.fromJsonString(it) }
-            ?: bundledPromptConfig
-    }
-
-    // 獨立計算純分期摘要，並帶入銀行設定、築巢房貸、愛心公益、日常小帳、多元收入摘要、自訂語氣風格、學習畫像與遠端 Prompt
+    // 獨立計算純分期摘要，並帶入銀行設定、築巢房貸、愛心公益、日常小帳、多元收入摘要、自訂語氣風格與學習畫像
     val spriteSnapshot = remember(
         uiState.installments,
         uiState.bankSettings,
@@ -626,7 +609,6 @@ private fun MainAppScaffold(
         uiState.incomePortfolio,
         preferences.monthlyIncomeBudget,
         preferences.language,
-        activePromptConfig,
         preferences.spriteVoiceStyle,
         preferences.customSpriteStyleNote,
         coachProfile
@@ -657,7 +639,6 @@ private fun MainAppScaffold(
             incomePortfolio = uiState.incomePortfolio,
             monthlyIncomeBudget = effectiveIncome,
             language = preferences.language,
-            promptConfig = activePromptConfig,
             voiceStyle = preferences.spriteVoiceStyle,
             customStyleNote = preferences.customSpriteStyleNote,
             coachProfile = coachProfile
@@ -671,14 +652,6 @@ private fun MainAppScaffold(
         if (!hasCheckedUpdatesOnLaunch && preferences.autoCheckUpdates) {
             hasCheckedUpdatesOnLaunch = true
             ledgerViewModel.checkForAppUpdate(silent = true)
-        }
-    }
-
-    var hasSyncedSpritePromptOnLaunch by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(preferences.autoUpdateSpritePrompt) {
-        if (!hasSyncedSpritePromptOnLaunch && preferences.autoUpdateSpritePrompt) {
-            hasSyncedSpritePromptOnLaunch = true
-            ledgerViewModel.syncSpritePrompt(silent = true)
         }
     }
 
@@ -1249,38 +1222,6 @@ private fun MainAppScaffold(
                                 onToggleIncludeBonusInBurden = ledgerViewModel::setIncludeBonusInBurdenRatio,
                                 onDreamSpriteToggle = ledgerViewModel::setDreamSpriteEnabled,
                                 onMonthlyIncomeBudgetSave = ledgerViewModel::setMonthlyIncomeBudget,
-                                spritePromptSyncState = spritePromptSyncState,
-                                onAutoUpdateSpritePromptToggle = ledgerViewModel::setAutoUpdateSpritePrompt,
-                                onSyncSpritePromptClick = {
-                                    ledgerViewModel.syncSpritePrompt(silent = false) { syncResult ->
-                                        val toast = when (syncResult) {
-                                            is SpritePromptSyncState.Updated -> context.getString(
-                                                R.string.sprite_prompt_updated_toast,
-                                                syncResult.config.version
-                                            )
-                                            is SpritePromptSyncState.UpToDate -> context.getString(
-                                                R.string.sprite_prompt_uptodate_toast,
-                                                syncResult.version
-                                            )
-                                            is SpritePromptSyncState.Error -> context.getString(
-                                                R.string.sprite_prompt_error_toast,
-                                                syncResult.detail
-                                            )
-                                            else -> null
-                                        }
-                                        if (toast != null) {
-                                            scope.launch { snackbarHostState.showSnackbar(toast) }
-                                        }
-                                    }
-                                },
-                                onResetSpritePromptClick = {
-                                    ledgerViewModel.resetSpritePromptToDefault()
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            context.getString(R.string.sprite_prompt_reset_toast)
-                                        )
-                                    }
-                                },
                                 aiModelConfigSnapshot = aiModelConfigSnapshot,
                                 onSyncAiModelConfigClick = {
                                     scope.launch {
@@ -1300,18 +1241,18 @@ private fun MainAppScaffold(
                                             snap.source == AiModelConfigSource.REMOTE && result.activatedNewConfig ->
                                                 context.getString(
                                                     R.string.ai_model_config_sync_updated_toast,
-                                                    snap.config.primaryModel,
-                                                    snap.config.primaryThinkingLevel.name
+                                                    snap.config.spritePrimaryTemplateId,
+                                                    snap.config.statementPrimaryTemplateId
                                                 )
                                             snap.source == AiModelConfigSource.REMOTE -> context.getString(
                                                 R.string.ai_model_config_sync_remote_uptodate_toast,
-                                                snap.config.primaryModel,
-                                                snap.config.primaryThinkingLevel.name
+                                                snap.config.spritePrimaryTemplateId,
+                                                snap.config.statementPrimaryTemplateId
                                             )
                                             else -> context.getString(
                                                 R.string.ai_model_config_sync_default_toast,
-                                                snap.config.primaryModel,
-                                                snap.config.primaryThinkingLevel.name
+                                                snap.config.spritePrimaryTemplateId,
+                                                snap.config.statementPrimaryTemplateId
                                             )
                                         }
                                         snackbarHostState.showSnackbar(toast)
@@ -1880,6 +1821,7 @@ private fun MainAppScaffold(
                 existingDailyExpenses = uiState.dailyExpenses
             )
         },
+        onUpdateSettlementStatus = statementImportViewModel::updateSettlementStatus,
         onUpdateReviewItem = statementImportViewModel::updateReviewItem,
         onSwitchItemDestination = statementImportViewModel::switchItemDestination,
         onConfirmCommit = {

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ import io.github.bojiunwang.dreambar.domain.model.StatementImportSessionState
 import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
 import io.github.bojiunwang.dreambar.domain.model.StatementLineKind
 import io.github.bojiunwang.dreambar.domain.model.StatementMatchInfo
+import io.github.bojiunwang.dreambar.domain.model.StatementSettlementStatus
 import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
@@ -97,6 +99,7 @@ fun StatementReviewContent(
     customInstallmentCategories: List<String>,
     isEnglish: Boolean,
     onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit,
+    onUpdateSettlementStatus: (StatementSettlementStatus) -> Unit = {},
     onUpdateReviewItem: (String, (ReviewableStatementItem) -> ReviewableStatementItem) -> Unit,
     onSwitchItemDestination: (String, StatementTargetDestination) -> Unit,
     onConfirmCommit: () -> Unit
@@ -138,6 +141,12 @@ fun StatementReviewContent(
     }
     val installmentCategoryOptions = remember(customInstallmentCategories) {
         InstallmentCategory.entries.map { it.name } + customInstallmentCategories
+    }
+    val hasInstallmentItems = remember(state.items) {
+        state.items.any {
+            it.originalKind == StatementLineKind.INSTALLMENT ||
+                it.targetDestination == StatementTargetDestination.INSTALLMENT
+        }
     }
 
     Column(
@@ -191,6 +200,18 @@ fun StatementReviewContent(
                     existingBanks = existingBanks,
                     onUpdateBankResolution = onUpdateBankResolution
                 )
+            }
+
+            // 1.5 本期分期扣款狀態切換卡（僅於清單包含分期或已轉分期項目時顯示）
+            if (hasInstallmentItems) {
+                item(key = "statement_settlement_card") {
+                    StatementSettlementStatusCard(
+                        settlementStatus = state.settlementStatus,
+                        inferredDueDateIso = state.inferredDueDateIso,
+                        isManualOverride = state.isSettlementStatusManual,
+                        onSelectStatus = onUpdateSettlementStatus
+                    )
+                }
             }
 
             // 2. 統計摘要與篩選晶片列
@@ -539,6 +560,115 @@ private fun StatementBankResolutionCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * 核對頁頂部的「本期分期扣款狀態」切換卡片：
+ * 讓使用者一目了然系統依繳款日推算出的預設判定，並可一鍵在「本期未扣（含本期）」與「本期已扣（扣本期）」之間切換重算所有分期剩餘期數。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StatementSettlementStatusCard(
+    settlementStatus: StatementSettlementStatus,
+    inferredDueDateIso: String?,
+    isManualOverride: Boolean,
+    onSelectStatus: (StatementSettlementStatus) -> Unit
+) {
+    val isPending = settlementStatus == StatementSettlementStatus.PENDING_PAYMENT
+
+    ExpressiveCard(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.testTag("statement_settlement_card")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Schedule,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.statement_settlement_section_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            ExpressiveBadge(
+                text = stringResource(
+                    if (isManualOverride) {
+                        R.string.statement_settlement_badge_manual
+                    } else {
+                        R.string.statement_settlement_badge_auto
+                    }
+                ),
+                containerColor = if (isPending) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.semanticColors.paidOffContainer
+                },
+                contentColor = if (isPending) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.semanticColors.onPaidOffContainer
+                },
+                modifier = Modifier.testTag("statement_settlement_mode_badge")
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        ExpressiveConnectedButtonGroup(
+            items = listOf(
+                StatementSettlementStatus.PENDING_PAYMENT,
+                StatementSettlementStatus.PAID
+            ),
+            selectedItem = settlementStatus,
+            onItemSelected = onSelectStatus,
+            labelProvider = { status ->
+                when (status) {
+                    StatementSettlementStatus.PENDING_PAYMENT ->
+                        stringResource(R.string.statement_settlement_option_pending)
+                    StatementSettlementStatus.PAID ->
+                        stringResource(R.string.statement_settlement_option_paid)
+                }
+            },
+            tagProvider = { status -> "statement_settlement_${status.name.lowercase()}" },
+            onElevatedSurface = true,
+            size = ExpressiveButtonSize.EXTRA_SMALL
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        val hintText = when {
+            isManualOverride && isPending ->
+                stringResource(R.string.statement_settlement_hint_manual_pending)
+            isManualOverride && !isPending ->
+                stringResource(R.string.statement_settlement_hint_manual_paid)
+            isPending && !inferredDueDateIso.isNullOrBlank() ->
+                stringResource(R.string.statement_settlement_hint_pending_date_fmt, inferredDueDateIso)
+            !isPending && !inferredDueDateIso.isNullOrBlank() ->
+                stringResource(R.string.statement_settlement_hint_paid_date_fmt, inferredDueDateIso)
+            else ->
+                stringResource(R.string.statement_settlement_hint_pending_no_date)
+        }
+
+        Text(
+            text = hintText,
+            style = MaterialTheme.typography.bodySmall.tabular(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("statement_settlement_hint")
+        )
     }
 }
 
@@ -1021,8 +1151,28 @@ private fun sampleReviewState(): StatementImportSessionState.ReviewReady =
                 notes = "",
                 matchInfo = StatementMatchInfo.NewItem,
                 decision = StatementItemDecision.ADD_NEW
+            ),
+            ReviewableStatementItem(
+                id = "preview-2",
+                title = "Apple Store 分期",
+                amount = 3000L,
+                transactionDate = "2026-05-05",
+                originalKind = StatementLineKind.INSTALLMENT,
+                targetDestination = StatementTargetDestination.INSTALLMENT,
+                currentPeriod = 12,
+                totalPeriods = 12,
+                remainingPeriods = 1,
+                totalInstallmentAmount = 36000L,
+                dailyCategory = DailyExpenseCategory.OTHER.name,
+                installmentCategory = InstallmentCategory.ELECTRONICS.name,
+                notes = "",
+                matchInfo = StatementMatchInfo.NewItem,
+                decision = StatementItemDecision.ADD_NEW
             )
-        )
+        ),
+        settlementStatus = StatementSettlementStatus.PENDING_PAYMENT,
+        inferredDueDateIso = "2026-05-27",
+        isSettlementStatusManual = false
     )
 
 @Preview(name = "Statement Review (zh-TW)", locale = "zh-rTW", showBackground = true)
@@ -1036,6 +1186,7 @@ private fun StatementReviewPreviewZh() {
             customInstallmentCategories = emptyList(),
             isEnglish = false,
             onUpdateBankResolution = {},
+            onUpdateSettlementStatus = {},
             onUpdateReviewItem = { _, _ -> },
             onSwitchItemDestination = { _, _ -> },
             onConfirmCommit = {}
@@ -1054,6 +1205,7 @@ private fun StatementReviewPreviewEn() {
             customInstallmentCategories = emptyList(),
             isEnglish = true,
             onUpdateBankResolution = {},
+            onUpdateSettlementStatus = {},
             onUpdateReviewItem = { _, _ -> },
             onSwitchItemDestination = { _, _ -> },
             onConfirmCommit = {}

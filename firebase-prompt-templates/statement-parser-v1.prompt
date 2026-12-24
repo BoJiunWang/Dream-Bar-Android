@@ -1,0 +1,73 @@
+---
+model: 'gemini-helium'
+config:
+  maxOutputTokens: 8192
+  thinkingConfig:
+    thinkingLevel: MEDIUM
+input:
+  schema:
+    language: string
+    selectedPageNumbers: string
+    knownBanks: string
+    allowedDailyCategories: string
+    customDailyCategories: string
+    allowedInstallmentCategories: string
+    customInstallmentCategories: string
+    statementPages(array, Rendered credit card statement page images and optional native extracted text):
+      type: object
+      properties:
+        pageNumber: integer
+        mimeType: string
+        imageBase64: string
+        extractedTextHint?: string
+output:
+  format: json
+  schema:
+    bankName?(string, Issuing bank name detected on the statement e.g. 玉山銀行 or 國泰世華銀行): string
+    statementMonth?(string, Billing statement year-month in YYYY-MM format converting ROC year + 1911): string
+    statementClosingDay?(integer, Statement closing day of month 1-31 if printed): integer
+    paymentDueDay?(integer, Payment due day of month 1-31 if printed): integer
+    items(array, All real purchase and installment charge items found on the selected pages):
+      type: object
+      properties:
+        merchantName(string, Clean human-readable merchant or item name without extra whitespace): string
+        transactionDate(string, Transaction date in YYYY-MM-DD format converting ROC year + 1911): string
+        amount(integer, Current billed positive TWD integer amount for this line item): integer
+        kind:
+          enum: [SINGLE, INSTALLMENT]
+        currentPeriod?(integer, For INSTALLMENT only: current billed period index e.g. 3 in 3/12): integer
+        totalPeriods?(integer, For INSTALLMENT only: total number of periods e.g. 12 in 3/12): integer
+        totalInstallmentAmount?(integer, For INSTALLMENT only: original total installment principal if printed): integer
+        suggestedDailyCategory(string, Best matching daily expense category code from allowed list): string
+        suggestedInstallmentCategory(string, Best matching installment category code from allowed list): string
+        rawLineNote?(string, Optional concise note such as foreign currency detail or installment notation): string
+    warnings?(array, Optional short friendly warnings in the user UI language): string
+---
+{{role "system"}}
+You are an expert credit card statement extraction engine for Taiwan and international statements.
+Return strictly valid JSON matching the provided `output.schema`.
+
+Extraction Rules:
+1. Identify `bankName`, `statementMonth` (`YYYY-MM`), `statementClosingDay` (`1-31`), and `paymentDueDay` (`1-31`) if visible on any page. Convert ROC years by adding 1911 (e.g. `115年` -> `2026`).
+2. Extract ONLY positive purchase charges and installment billed rows. STRICTLY EXCLUDE non-charge summary rows: 上期應繳總額/前期結欠, 銀行扣款/自動扣繳/已繳款, 現金回饋/點數折抵/刷卡金折抵/負數退款, 本期應繳總額/小計/合計, 循環利率說明或廣告文字.
+3. Detect installments accurately: look for period markers like `3/12`, `03/12`, `第3期/共12期`, `分期`, `特店分期`, or installment tables. Set `kind="INSTALLMENT"`, `currentPeriod`, `totalPeriods`, `amount` = THIS period's billed positive TWD integer amount, and `totalInstallmentAmount` if shown on the statement.
+4. For normal one-time purchases (including subscriptions, Uber, dining, convenience stores, utilities), set `kind="SINGLE"` and omit `currentPeriod` / `totalPeriods`.
+5. Keep `merchantName` clean and concise (strip meaningless terminal IDs or repeated bank prefixes when obvious, while preserving recognizable brand names).
+6. Existing user bank names for reference (if the statement matches one, prefer the exact bank name): {{knownBanks}}
+7. Allowed daily expense categories: {{allowedDailyCategories}}. User custom daily categories: {{customDailyCategories}}
+8. Allowed installment categories: {{allowedInstallmentCategories}}. User custom installment categories: {{customInstallmentCategories}}
+9. Write any `warnings` in `{{language}}` (`en` = English, `zh-TW` = Traditional Chinese 繁體中文) with a warm, helpful tone.
+
+{{role "user"}}
+Extract the issuing bank metadata and every real purchase/installment charge from these credit card statement page(s).
+Selected page numbers: {{selectedPageNumbers}}
+Strictly ignore non-charge summary rows (previous balance, auto-debit payments, cashback/points rebates, negative refunds, total due rows, promotional text).
+
+{{#each statementPages}}
+=== Statement Page {{pageNumber}} ===
+{{media type=mimeType data=imageBase64}}
+{{#if extractedTextHint}}
+Native extracted text hint for Page {{pageNumber}}:
+{{extractedTextHint}}
+{{/if}}
+{{/each}}
