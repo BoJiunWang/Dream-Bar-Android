@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- 抽離 `ExpressiveScrollPickers.kt` 內層對話框內容為無 Window 包裝之 `ExpressiveTimeScrollPickerContent` 與 `ExpressiveDayOfMonthScrollPickerContent`（並依截圖檢視結果微調標題與預覽膠囊間距、將 `ExpressiveScrollWheel` 預設高度由 `120.dp` 調整為 `156.dp` 避免上下相鄰數字貼邊），支援免模擬器 `android preview render` 正確輸出中英雙語 PNG 預覽圖。
+- 於 `AGENTS.md` 新增 **Android CLI Visual QA & Screenshot Guidelines**，確立 `android preview render`（含彈窗 `*Content` 拆分鐵律）與無頭模擬器 `android screen capture` 截圖驗收標準流程。
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

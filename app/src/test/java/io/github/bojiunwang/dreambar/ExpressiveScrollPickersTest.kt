@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
  * 2. `ExpressiveDayOfMonthField` 支援 `assertTextContains` 與點擊開窗選取日期；鎖定狀態不開窗。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "zh-rTW")
+@Config(sdk = [36], qualifiers = "zh-rTW-w411dp-h915dp-xxhdpi")
 class ExpressiveScrollPickersTest {
 
     @get:Rule

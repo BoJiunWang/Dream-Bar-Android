@@ -81,10 +81,31 @@
 2. **類別與函式註解（Class & Function KDoc）**：重「為什麼」而非「做什麼」，並補充 Android/Kotlin 新手關鍵知識點（如 State Hoisting、`MotionScheme.expressive()`、Edge-to-Edge、`LocaleManager`、Hilt `@Binds` vs `@Provides`）。
 3. **關鍵邏輯行內註解（Inline Comments）**：在非同步處理、原生 API 呼叫、權限檢查、狀態轉換或資料映射上方加上簡短說明。
 
+## Android CLI Visual QA & Screenshot Guidelines (畫面截圖與視覺驗收規範)
+修改或新增 Compose UI 畫面與元件時，優先運用官方 `android` CLI 進行截圖與排版驗收：
+1. **無模擬器靜態預覽（`android preview render`）**：
+   - 先以 `android preview list --build-working-dir app` 盤點可用 `@Preview`，再執行：
+     ```bash
+     android preview render --build-working-dir app --daemon --component-tree --fqn <FQN> -o /tmp/previews
+     ```
+   - 同步產出 PNG 與元件樹 JSON（含 px bounds、`fileName`、`lineNumber`、semantics），適合快速檢查雙語文案截斷、間距與層級。
+   - **彈窗 `@Preview` 拆分鐵律**：`layoutlib` 不會合成 `Dialog(...)` 獨立 Window（直接預覽會出全黑圖）。所有含 `Dialog` 的彈窗須將內層抽離為無 Window 包裝的 `internal fun *Content(...)`，由正式 `Dialog` 與 `@Preview` 共用。
+2. **無頭模擬器互動截圖（`android emulator` + `android screen capture`）**：
+   - 適用驗證真實 `Dialog`、`ScrollField` 滾輪互動、Edge-to-Edge 系統列、動態取色與多步驟流程：
+     ```bash
+     android emulator start --headless Pixel_8_Pro
+     android run --build-working-dir app --install-options="-g"
+     android screen capture -o /tmp/screen.png            # 可加 --annotate 標註互動框
+     android layout --pretty                              # 取得即時元件樹
+     android input tap "text=..." / scroll / swipe / text # 驅動 UI 操作
+     android emulator stop                                # 驗收結束必停模擬器釋放記憶體
+     ```
+   - **嚴禁提交截圖**：所有輸出 PNG／JSON 一律存放於 `/tmp` 或對話 `scratch/` 目錄，絕不 commit 進 Git。
+
 ## Standard Feature Development SOP
 當我提出新功能需求時，請固定依照以下階段推進：
 1. **討論與架構**：調用 `elephant goldfish model` skill 釐清需求，盤點 Android 原生 API 與 POSD 模式（附 Mermaid Class Diagram）。
 2. **UI/UX 規劃**：調用 `ui-ux-pro-max` skill，依 M3 Expressive 最高原則規劃畫面與雙語排版，先盤點既有 `ui/components/` 共用元件，若有新增元件需求必先討論確認必要性。
 3. **查證與分支**：透過 `Context7 MCP` 查證最新套件與 API，建立對應的 `git worktree` 分支並更新依賴／權限／語系檔。
-4. **實作與教學**：撰寫完整程式碼並落實新手教學級 KDoc 註解。
+4. **實作、視覺驗收與教學**：撰寫完整程式碼並落實新手教學級 KDoc 註解；涉及 UI 變更時以 `android preview render` 或無頭模擬器 `android screen capture` 截圖自檢。
 5. **收尾、資安檢查與 PR 合併**：更新 `CHANGELOG.md`，並在 Commit / Push 前執行 `git status` 與 `git diff --staged` 檢查，確保無任何 Private Key 或敏感資訊外洩；確認測試通過後將 worktree 分支推上遠端並建立 GitHub PR，待 `Android Build & Test` CI 通過後由 PR 合併回 `main`，再同步本地 `main` 並清理 worktree。
