@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-28
+
+### Changed
+- 應用程式版號調整為 `1.1.3`（維持 `versionCode = 17`，`app/build.gradle.kts`），以發布納入記帳月曆花費辨識度升級的 APK。
+- 升級「記帳 → 月曆」檢視（`DailyExpenseCalendarView`）的花費辨識度與色弱友善呈現：
+  - 單日花費加上明確支出貨幣前綴 **`-$`**（如 `-$450`、`-$1250`、`-$12.5k`、`-$120k`），並包入 M3 膠囊容器（一般花費 `secondaryContainer`、高於日均節奏 `errorContainer`、選中當天 `surfaceContainerLowest`）。
+  - 套用 `TextAutoSize.StepBased(minFontSize = 7.5.sp, maxFontSize = 10.sp)` 搭配 `maxLines = 1, softWrap = false`，確保 360dp 七欄網格內完整顯示零截斷。
+  - 新增底部極簡圖例列（`每日花費／高於日均節奏／有收入／有轉帳`，三語系同步）、每格合併無障礙 `contentDescription`，並將單日明細列統一為 `NT$` 與 `48dp` 最小觸控高度。
+
 ## [1.1.2] - 2026-12-28
 
 ### Added
