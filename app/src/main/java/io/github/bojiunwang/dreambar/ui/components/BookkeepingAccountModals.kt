@@ -258,7 +258,7 @@ internal fun BookkeepingAccountFormContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (!isNew && canDelete && initialAccount != null) {
+                if (canDelete && initialAccount != null) {
                     ExpressiveInlineDeleteAction(
                         isConfirming = confirmDelete,
                         onRequestDelete = { confirmDelete = true },

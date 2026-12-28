@@ -75,6 +75,16 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+  packaging {
+    jniLibs {
+      // 純 Kotlin 專案未安裝 NDK，這兩個官方 Jetpack AAR 內建的 .so 皆已預先 stripped；
+      // 跳過 NDK strip 可消除 AGP「Unable to strip」提示，且不增加 APK 體積。
+      keepDebugSymbols += setOf(
+        "**/libandroidx.graphics.path.so",
+        "**/libdatastore_shared_counter.so"
+      )
+    }
+  }
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
