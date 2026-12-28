@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -34,11 +38,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.AccountTransfer
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
@@ -61,7 +69,7 @@ import java.util.Locale
  * 主流記帳使用者經常回頭核對某一天有沒有漏記，月曆檢視能在單一畫面一目了然整月每日花費分布；
  * 若某日超過每日建議零用額度，即以 Dream Bar 語意警示色提示，點選任一天可立即查看明細並一鍵「補記這一天」。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun DailyExpenseCalendarView(
     calendarCells: List<DailyCalendarCell>,
@@ -148,19 +156,34 @@ fun DailyExpenseCalendarView(
                                 else -> null
                             }
 
+                            val a11ySummary = buildString {
+                                append(cell.dateIso)
+                                if (cell.expenseTotal > 0L && cell.inSelectedMonth) {
+                                    append(" · ")
+                                    append(if (isEnglish) "Spend NT$" else "花費 NT$")
+                                    append(numFmt.format(cell.expenseTotal))
+                                    if (overDaily) {
+                                        append(if (isEnglish) ", above daily pace" else "，高於日均節奏")
+                                    }
+                                }
+                            }
+
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = cellBg,
                                 border = border,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 52.dp)
+                                    .heightIn(min = 54.dp)
                                     .clip(MaterialTheme.shapes.medium)
                                     .selectable(
                                         selected = isSelected,
                                         role = Role.Button,
                                         onClick = { onSelectDate(cell.dateIso) }
                                     )
+                                    .semantics(mergeDescendants = true) {
+                                        contentDescription = a11ySummary
+                                    }
                                     .testTag("cal_cell_${cell.dateIso}")
                             ) {
                                 Column(
@@ -195,32 +218,151 @@ fun DailyExpenseCalendarView(
                                     }
 
                                     if (cell.expenseTotal > 0L && cell.inSelectedMonth) {
-                                        Text(
-                                            text = formatCompactCalendarAmount(cell.expenseTotal),
-                                            style = MaterialTheme.typography.labelSmall.tabular(),
-                                            color = when {
-                                                overDaily -> MaterialTheme.colorScheme.error
-                                                isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
-                                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
+                                        val pillContainer = when {
+                                            overDaily -> MaterialTheme.colorScheme.errorContainer
+                                            isSelected -> MaterialTheme.colorScheme.surfaceContainerLowest
+                                            else -> MaterialTheme.colorScheme.secondaryContainer
+                                        }
+                                        val pillContent = when {
+                                            overDaily -> MaterialTheme.colorScheme.onErrorContainer
+                                            isSelected -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.onSecondaryContainer
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(pillContainer)
+                                                .padding(horizontal = 2.dp, vertical = 1.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = formatCompactCalendarAmount(cell.expenseTotal),
+                                                style = MaterialTheme.typography.labelSmall.tabular().copy(
+                                                    lineHeight = TextUnit.Unspecified,
+                                                    fontWeight = if (overDaily) FontWeight.Bold else FontWeight.SemiBold
+                                                ),
+                                                color = pillContent,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                autoSize = TextAutoSize.StepBased(
+                                                    minFontSize = 7.5.sp,
+                                                    maxFontSize = 10.sp,
+                                                    stepSize = 0.5.sp
+                                                ),
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
                                     } else if (cell.transferCount > 0 && cell.inSelectedMonth) {
                                         Box(
                                             modifier = Modifier
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.tertiary)
-                                        )
+                                                .height(16.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.tertiary)
+                                            )
+                                        }
                                     } else {
-                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Spacer(modifier = Modifier.height(16.dp))
                                     }
                                 }
                             }
                         }
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // 月曆極簡圖例列：結合 -$ 符號、容器色與圓點，色弱與首次使用者都能一眼判讀
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "-$",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.cal_legend_expense),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (suggestedDailyAllowance != null && suggestedDailyAllowance > 0L) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.errorContainer)
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = "-$",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.cal_legend_over_pace),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(semanticColors.paidOff)
+                    )
+                    Text(
+                        text = stringResource(R.string.cal_legend_income),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.tertiary)
+                    )
+                    Text(
+                        text = stringResource(R.string.cal_legend_transfer),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -335,7 +477,7 @@ fun DailyExpenseCalendarView(
                                     }
                                 }
                                 Text(
-                                    text = "-$${numFmt.format(exp.amount)}",
+                                    text = "-NT$${numFmt.format(exp.amount)}",
                                     style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -348,8 +490,9 @@ fun DailyExpenseCalendarView(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
                                     .clip(MaterialTheme.shapes.medium)
-                                    .clickable { onEditTransfer(tr) }
+                                    .clickable(role = Role.Button) { onEditTransfer(tr) }
                                     .padding(vertical = 6.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -386,7 +529,7 @@ fun DailyExpenseCalendarView(
                                     }
                                 }
                                 Text(
-                                    text = "$${numFmt.format(tr.amount)}",
+                                    text = "NT$${numFmt.format(tr.amount)}",
                                     style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
                                     color = MaterialTheme.colorScheme.tertiary
                                 )
@@ -399,28 +542,61 @@ fun DailyExpenseCalendarView(
     }
 }
 
-private fun formatCompactCalendarAmount(amount: Long): String = when {
-    amount >= 100_000L -> "${amount / 1000}k"
-    amount >= 10_000L -> String.format(Locale.US, "%.1fk", amount / 1000.0)
-    else -> amount.toString()
+/**
+ * 將單日花費格式化為帶支出貨幣前綴 `-$` 的緊湊標籤（例如 `-$450`、`-$1250`、`-$12.5k`、`-$120k`），
+ * 搭配 [TextAutoSize.StepBased] 確保在 360dp 七欄月曆格內不換行、不省略。
+ */
+internal fun formatCompactCalendarAmount(amount: Long): String = when {
+    amount >= 100_000L -> "-$${amount / 1000}k"
+    amount >= 10_000L -> {
+        val compact = String.format(Locale.US, "%.1fk", amount / 1000.0).replace(".0k", "k")
+        "-$$compact"
+    }
+    else -> "-$$amount"
 }
 
-@Preview(name = "Calendar EN", locale = "en", showBackground = true)
-@Preview(name = "Calendar ZH-TW", locale = "zh-rTW", showBackground = true)
+private fun buildSampleCalendarCells(): List<DailyCalendarCell> = (1..28).map { d ->
+    DailyCalendarCell(
+        dateIso = "2026-12-${d.toString().padStart(2, '0')}",
+        dayOfMonth = d,
+        inSelectedMonth = true,
+        isToday = d == 27,
+        expenseTotal = when (d) {
+            3, 9, 15, 21, 27 -> 450L
+            12 -> 1_250L
+            18 -> 12_500L
+            else -> 0L
+        },
+        incomeTotal = if (d == 5) 50_000L else 0L,
+        transferCount = if (d == 10) 1 else 0
+    )
+}
+
+@Preview(name = "Calendar EN", locale = "en", showBackground = true, widthDp = 360)
 @Composable
-private fun DailyExpenseCalendarPreview() {
+private fun DailyExpenseCalendarPreviewEn() {
     InstallmentLedgerTheme {
-        val sampleCells = (1..28).map { d ->
-            DailyCalendarCell(
-                dateIso = "2026-12-${d.toString().padStart(2, '0')}",
-                dayOfMonth = d,
-                inSelectedMonth = true,
-                isToday = d == 27,
-                expenseTotal = if (d % 3 == 0) 450L else 0L
-            )
-        }
         DailyExpenseCalendarView(
-            calendarCells = sampleCells,
+            calendarCells = buildSampleCalendarCells(),
+            selectedDateIso = "2026-12-27",
+            dayGroups = emptyList(),
+            accounts = emptyList(),
+            suggestedDailyAllowance = 600L,
+            isEnglish = true,
+            onSelectDate = {},
+            onAddForDate = {},
+            onEditExpense = {},
+            onEditTransfer = {}
+        )
+    }
+}
+
+@Preview(name = "Calendar ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 360)
+@Composable
+private fun DailyExpenseCalendarPreviewZh() {
+    InstallmentLedgerTheme {
+        DailyExpenseCalendarView(
+            calendarCells = buildSampleCalendarCells(),
             selectedDateIso = "2026-12-27",
             dayGroups = emptyList(),
             accounts = emptyList(),

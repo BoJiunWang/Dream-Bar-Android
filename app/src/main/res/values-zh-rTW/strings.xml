@@ -1256,5 +1256,9 @@
     <string name="quick_entry_calc_div_cd">除</string>
     <string name="quick_entry_calc_equals_cd">等於並計算</string>
     <string name="quick_entry_show_keypad">顯示計算機</string>
+    <string name="cal_legend_expense">每日花費</string>
+    <string name="cal_legend_over_pace">高於日均節奏</string>
+    <string name="cal_legend_income">有收入</string>
+    <string name="cal_legend_transfer">有轉帳</string>
 </resources>
 
