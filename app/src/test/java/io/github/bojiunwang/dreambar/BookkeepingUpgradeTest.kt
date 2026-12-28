@@ -540,4 +540,71 @@ class BookkeepingUpgradeTest {
         }
         db.close()
     }
+
+    @Test
+    fun roomV10SinglePkToV11_migratesLosslesslyAndPassesRoomValidation() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dbName = "test_room_v10_to_v11_${System.nanoTime()}.db"
+        try {
+            val helperFactory = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory()
+            val v10Config = androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(10) {
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        // 建立完整 AI Studio v10 schema（bookkeeping_accounts 單欄主鍵 id + 舊 identity hash）
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `installments` (`id` TEXT NOT NULL, `itemName` TEXT NOT NULL, `bankName` TEXT NOT NULL, `totalAmount` INTEGER NOT NULL, `totalPeriods` INTEGER NOT NULL, `remainingPeriods` INTEGER NOT NULL, `amountPerPeriod` INTEGER NOT NULL, `firstPeriodAmount` INTEGER NOT NULL, `interestRate` REAL NOT NULL, `trueZeroAprConfirmed` INTEGER, `handlingFeeAmount` INTEGER NOT NULL, `billingDay` INTEGER NOT NULL, `purchaseDate` TEXT NOT NULL, `category` TEXT NOT NULL, `notes` TEXT NOT NULL, `reminderEnabled` INTEGER NOT NULL, `lastAutoSettledCycle` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `ownerScope` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `bank_settings` (`id` TEXT NOT NULL, `bankName` TEXT NOT NULL, `statementClosingDay` INTEGER NOT NULL, `paymentDueDay` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `ownerScope` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `mortgages` (`id` TEXT NOT NULL, `loanName` TEXT NOT NULL, `bankName` TEXT NOT NULL, `principalAmount` INTEGER NOT NULL, `totalMonths` INTEGER NOT NULL, `gracePeriodMonths` INTEGER NOT NULL, `repaymentMethod` TEXT NOT NULL, `startDate` TEXT NOT NULL, `paymentDay` INTEGER NOT NULL, `initialAnnualRate` REAL NOT NULL, `rateSegmentsJson` TEXT NOT NULL, `prepaymentsJson` TEXT NOT NULL, `paymentOverridesJson` TEXT NOT NULL, `bankActualMonthlyPayment` INTEGER, `lockInPeriodMonths` INTEGER, `earlyPrepaymentPenaltyRate` REAL NOT NULL, `lockInConfirmed` INTEGER NOT NULL, `notes` TEXT NOT NULL, `reminderEnabled` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `ownerScope` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `ai_interaction_logs` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `triggerType` TEXT, `targetRecordType` TEXT NOT NULL, `targetRecordId` TEXT, `questionKey` TEXT NOT NULL, `selectedOptionKey` TEXT NOT NULL, `selectedOptionLabel` TEXT NOT NULL, `contextMetricsJson` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `ownerScope` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `ai_coach_profiles` (`ownerScope` TEXT NOT NULL, `totalInteractions` INTEGER NOT NULL, `preferEmergencyFundCount` INTEGER NOT NULL, `preferPrepayMortgageCount` INTEGER NOT NULL, `preferClearInstallmentCount` INTEGER NOT NULL, `preferTreatSelfCount` INTEGER NOT NULL, `preferShortenTermCount` INTEGER NOT NULL, `preferReducePaymentCount` INTEGER NOT NULL, `preferredVoiceStyle` TEXT NOT NULL, `recentDecisionBulletsJson` TEXT NOT NULL, `learningVersion` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`ownerScope`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `charity_donations` (`id` TEXT NOT NULL, `organizationName` TEXT NOT NULL, `kind` TEXT NOT NULL, `frequency` TEXT NOT NULL, `amount` INTEGER NOT NULL, `startDate` TEXT NOT NULL, `deductionDay` INTEGER NOT NULL, `paymentMethod` TEXT NOT NULL, `bankName` TEXT NOT NULL, `status` TEXT NOT NULL, `pausedSince` TEXT, `amountHistoryJson` TEXT NOT NULL, `pauseIntervalsJson` TEXT NOT NULL, `customMonthsJson` TEXT NOT NULL, `reminderEnabled` INTEGER NOT NULL, `notes` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `ownerScope` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `income_records` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `category` TEXT NOT NULL, `kind` TEXT NOT NULL, `amount` INTEGER NOT NULL, `receivedDate` TEXT NOT NULL, `active` INTEGER NOT NULL, `notes` TEXT NOT NULL, `accountId` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `ownerScope` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `daily_expenses` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `amount` INTEGER NOT NULL, `category` TEXT NOT NULL, `paymentMethod` TEXT NOT NULL, `bankName` TEXT NOT NULL, `expenseDate` TEXT NOT NULL, `notes` TEXT NOT NULL, `recurringTemplateId` TEXT, `generatedCycle` TEXT, `accountId` TEXT NOT NULL, `subcategory` TEXT NOT NULL, `tagsJson` TEXT NOT NULL, `invoiceNumber` TEXT NOT NULL, `cardBillSettled` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `ownerScope` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `bookkeeping_accounts` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `type` TEXT NOT NULL, `initialBalance` INTEGER NOT NULL, `linkedBankName` TEXT NOT NULL, `includeInNetWorth` INTEGER NOT NULL, `active` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `ownerScope` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `account_transfers` (`id` TEXT NOT NULL, `fromAccountId` TEXT NOT NULL, `toAccountId` TEXT NOT NULL, `amount` INTEGER NOT NULL, `fee` INTEGER NOT NULL, `transferDate` TEXT NOT NULL, `tagsJson` TEXT NOT NULL, `notes` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `ownerScope` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `recurring_expenses` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `amount` INTEGER NOT NULL, `category` TEXT NOT NULL, `paymentMethod` TEXT NOT NULL, `bankName` TEXT NOT NULL, `dayOfMonth` INTEGER NOT NULL, `startDate` TEXT NOT NULL, `active` INTEGER NOT NULL, `notes` TEXT NOT NULL, `lastGeneratedCycle` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `ownerScope` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)")
+                        db.execSQL("INSERT OR REPLACE INTO room_master_table (id, identity_hash) VALUES(42, '52a2f62a4d6d4b2bb509af310ad1f245')")
+                        db.execSQL("INSERT INTO bookkeeping_accounts VALUES ('acc_default_cash','My Cash','CASH',3500,'',1,1,0,1000,1000,'guest')")
+                        db.execSQL("INSERT INTO account_transfers VALUES ('tr_1','acc_default_cash','acc_bank',500,15,'2026-12-20','[]','note',1000,1000,'guest')")
+                    }
+                    override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+            helperFactory.create(v10Config).writableDatabase.close()
+
+            // 不掛 fallbackToDestructiveMigration，強制驗證 MIGRATION_10_11 100% 通過 Room onValidateSchema
+            val roomDb = androidx.room.Room.databaseBuilder(
+                context,
+                io.github.bojiunwang.dreambar.data.local.LedgerDatabase::class.java,
+                dbName
+            )
+                .addMigrations(
+                    io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_8_9,
+                    io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_9_10,
+                    io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_10_11
+                )
+                .allowMainThreadQueries()
+                .build()
+            val writable = roomDb.openHelper.writableDatabase
+            writable.query("SELECT name, initialBalance FROM bookkeeping_accounts WHERE id='acc_default_cash' AND ownerScope='guest'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("My Cash", c.getString(0))
+                assertEquals(3500L, c.getLong(1))
+            }
+            writable.query("SELECT amount, fee FROM account_transfers WHERE id='tr_1'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(500L, c.getLong(0))
+                assertEquals(15L, c.getLong(1))
+            }
+            writable.execSQL("INSERT INTO bookkeeping_accounts VALUES ('acc_default_cash','Alice Cash','CASH',8000,'',1,1,0,1000,1000,'alice')")
+            writable.query("SELECT COUNT(*) FROM bookkeeping_accounts WHERE id='acc_default_cash'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(2, c.getInt(0))
+            }
+            roomDb.close()
+        } finally {
+            context.deleteDatabase(dbName)
+        }
+    }
 }
