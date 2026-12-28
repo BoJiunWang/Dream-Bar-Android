@@ -21,6 +21,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -28,21 +29,28 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.MenuOpen
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.HomeWork
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VolunteerActivism
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,8 +59,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.WideNavigationRail
@@ -69,7 +79,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -101,32 +113,40 @@ import io.github.bojiunwang.dreambar.data.repository.RepositoryCoachLearningStor
 import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.ExportImportCodec
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
+import io.github.bojiunwang.dreambar.domain.engine.TaiwanInvoiceData
+import io.github.bojiunwang.dreambar.domain.model.AccountTransfer
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSource
 import io.github.bojiunwang.dreambar.domain.model.AiModelFetchStatus
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankReminderGroup
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.DailyQuickEntryMode
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
-import io.github.bojiunwang.dreambar.domain.model.LedgerSubTab
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.ReminderEntryType
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
 import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
+import io.github.bojiunwang.dreambar.system.InvoiceQrScanner
+import io.github.bojiunwang.dreambar.system.InvoiceScanOutcome
 import io.github.bojiunwang.dreambar.system.ReminderNotificationContract
 import io.github.bojiunwang.dreambar.system.ReminderScheduler
 import io.github.bojiunwang.dreambar.system.ShareCardRenderer
 import io.github.bojiunwang.dreambar.ui.components.AppUpdateDialog
 import io.github.bojiunwang.dreambar.ui.components.BankReminderChecklistDialog
 import io.github.bojiunwang.dreambar.ui.components.BankSettingsDialog
+import io.github.bojiunwang.dreambar.ui.components.BookkeepingAccountFormDialog
+import io.github.bojiunwang.dreambar.ui.components.CategoryBudgetsDialog
 import io.github.bojiunwang.dreambar.ui.components.CharityAdjustAmountDialog
 import io.github.bojiunwang.dreambar.ui.components.CharityDonationFormDialog
 import io.github.bojiunwang.dreambar.ui.components.CustomExpenseCategoriesDialog
 import io.github.bojiunwang.dreambar.ui.components.DailyBudgetDialog
-import io.github.bojiunwang.dreambar.ui.components.DailyExpenseFormDialog
+import io.github.bojiunwang.dreambar.ui.components.DailyQuickEntrySheet
 import io.github.bojiunwang.dreambar.ui.components.DreamSpriteOverlay
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveFab
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButton
@@ -143,8 +163,10 @@ import io.github.bojiunwang.dreambar.ui.components.PayoffCelebrationModal
 import io.github.bojiunwang.dreambar.ui.components.RecurringExpensesDialog
 import io.github.bojiunwang.dreambar.ui.components.ShareCardDialog
 import io.github.bojiunwang.dreambar.ui.components.StatementImportSheet
+import io.github.bojiunwang.dreambar.ui.components.SubcategoryManagerDialog
 import io.github.bojiunwang.dreambar.ui.components.compatFadeThroughTransition
 import io.github.bojiunwang.dreambar.ui.screens.CharityScreen
+import io.github.bojiunwang.dreambar.ui.screens.DailyExpenseLedgerSection
 import io.github.bojiunwang.dreambar.ui.screens.DashboardScreen
 import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreambar.ui.screens.MortgageScreen
@@ -156,6 +178,7 @@ import io.github.bojiunwang.dreambar.ui.viewmodel.StatementImportViewModel
 import io.github.bojiunwang.dreambar.widget.DreamDashboardWidgetUpdater
 import io.github.bojiunwang.dreambar.widget.DreamWidgetIntentContract
 import io.github.bojiunwang.dreambar.widget.DreamWidgetLaunchAction
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -187,19 +210,19 @@ private enum class AppDestination(
     val titleRes: Int
 ) {
     DASHBOARD(R.string.nav_dashboard, Icons.Filled.Dashboard, Icons.Outlined.Dashboard, "nav_dashboard", R.string.dashboard_title),
+    BOOKKEEPING(
+        R.string.nav_bookkeeping,
+        Icons.AutoMirrored.Filled.ReceiptLong,
+        Icons.AutoMirrored.Outlined.ReceiptLong,
+        "nav_bookkeeping",
+        R.string.daily_dashboard_card_title
+    ),
     LEDGER(
         R.string.nav_ledger,
         Icons.AutoMirrored.Filled.FormatListBulleted,
         Icons.AutoMirrored.Outlined.FormatListBulleted,
         "nav_ledger",
         R.string.ledger_title
-    ),
-    MORTGAGE(
-        R.string.nav_mortgage,
-        Icons.Filled.HomeWork,
-        Icons.Outlined.HomeWork,
-        "nav_mortgage",
-        R.string.mortgage_title
     ),
     CHARITY(
         R.string.nav_charity,
@@ -208,7 +231,13 @@ private enum class AppDestination(
         "nav_charity",
         R.string.charity_title
     ),
-    TOOLS(R.string.nav_tools, Icons.Filled.Tune, Icons.Outlined.Tune, "nav_tools", R.string.tools_title)
+    MORTGAGE(
+        R.string.nav_mortgage,
+        Icons.Filled.HomeWork,
+        Icons.Outlined.HomeWork,
+        "nav_mortgage",
+        R.string.mortgage_title
+    )
 }
 
 class MainActivity : ComponentActivity() {
@@ -662,6 +691,7 @@ private fun MainAppScaffold(
     }
 
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.DASHBOARD) }
+    var showToolsSettings by rememberSaveable { mutableStateOf(false) }
     var showInstallmentForm by remember { mutableStateOf(false) }
     var editingInstallment by remember { mutableStateOf<InstallmentItem?>(null) }
     var showBankSettings by remember { mutableStateOf(false) }
@@ -678,8 +708,19 @@ private fun MainAppScaffold(
     var adjustAmountCharity by remember { mutableStateOf<CharityDonation?>(null) }
     var showIncomeSheet by remember { mutableStateOf(false) }
     var initialIncomeSheetTab by remember { mutableStateOf(IncomeSheetTab.RECORDS) }
-    var showDailyExpenseForm by remember { mutableStateOf(false) }
+    var showQuickEntrySheet by remember { mutableStateOf(false) }
+    var quickEntryMode by remember { mutableStateOf(DailyQuickEntryMode.EXPENSE) }
+    var quickEntryDateIso by remember { mutableStateOf(LocalDate.now().toString()) }
     var editingDailyExpense by remember { mutableStateOf<DailyExpense?>(null) }
+    var editingAccountTransfer by remember { mutableStateOf<AccountTransfer?>(null) }
+    var scannedInvoiceData by remember { mutableStateOf<TaiwanInvoiceData?>(null) }
+    var quickEntryPrefilledTransferToId by remember { mutableStateOf<String?>(null) }
+    var quickEntryPrefilledTransferAmount by remember { mutableStateOf<Long?>(null) }
+    var quickEntryPrefilledNotes by remember { mutableStateOf<String?>(null) }
+    var showAccountFormDialog by remember { mutableStateOf(false) }
+    var editingBookkeepingAccount by remember { mutableStateOf<BookkeepingAccount?>(null) }
+    var showCategoryBudgetsDialog by remember { mutableStateOf(false) }
+    var showSubcategoryManagerDialog by remember { mutableStateOf(false) }
     var showDailyBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringExpensesDialog by remember { mutableStateOf(false) }
     var showCustomExpenseCategoriesDialog by remember { mutableStateOf(false) }
@@ -689,7 +730,84 @@ private fun MainAppScaffold(
     // 新增築巢計劃或提前還款會觸發慶祝動畫彈窗（獨立 Dialog Window），先暫存 Toast 訊息並待動畫關閉後再顯示
     var pendingPostCelebrationToast by remember { mutableStateOf<String?>(null) }
 
+    val openQuickEntry: (
+        mode: DailyQuickEntryMode,
+        dateIso: String,
+        expense: DailyExpense?,
+        transfer: AccountTransfer?,
+        invoice: TaiwanInvoiceData?
+    ) -> Unit = { mode, dateIso, expense, transfer, invoice ->
+        quickEntryMode = mode
+        quickEntryDateIso = dateIso
+        editingDailyExpense = expense
+        editingAccountTransfer = transfer
+        scannedInvoiceData = invoice
+        quickEntryPrefilledTransferToId = null
+        quickEntryPrefilledTransferAmount = null
+        quickEntryPrefilledNotes = null
+        showQuickEntrySheet = true
+    }
+
+    val launchPdfStatementImport: () -> Unit = {
+        if (!FirebaseAiModelConfigProvider.shared.currentConfig().statementParserAiEnabled) {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.statement_err_ai_paused)
+                )
+            }
+        } else {
+            pdfPickerLauncher.launch(arrayOf("application/pdf"))
+        }
+    }
+
+    val launchInvoiceScan: () -> Unit = {
+        InvoiceQrScanner.scanTaiwanInvoiceQr(context) { outcome ->
+            when (outcome) {
+                is InvoiceScanOutcome.Success -> {
+                    openQuickEntry(
+                        DailyQuickEntryMode.EXPENSE,
+                        outcome.invoice.dateIso,
+                        null,
+                        null,
+                        outcome.invoice
+                    )
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(
+                                R.string.quick_entry_invoice_applied,
+                                outcome.invoice.invoiceNumber
+                            )
+                        )
+                    }
+                }
+                InvoiceScanOutcome.RightSideQrOnly -> {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.quick_entry_invoice_right_qr)
+                        )
+                    }
+                }
+                InvoiceScanOutcome.InvalidQr -> {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.quick_entry_invoice_invalid)
+                        )
+                    }
+                }
+                InvoiceScanOutcome.Cancelled -> Unit
+                is InvoiceScanOutcome.Unavailable -> {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.quick_entry_invoice_unavailable)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     val handleFocusRecord: (TargetRecordType, String) -> Unit = { recordType, recordId ->
+        showToolsSettings = false
         when (recordType) {
             TargetRecordType.INSTALLMENT -> {
                 ledgerViewModel.clearLedgerFiltersForFocus()
@@ -702,7 +820,7 @@ private fun MainAppScaffold(
             }
             TargetRecordType.DAILY_EXPENSE -> {
                 ledgerViewModel.focusDailyExpensesFromAi()
-                currentDestination = AppDestination.LEDGER
+                currentDestination = AppDestination.BOOKKEEPING
             }
             else -> Unit
         }
@@ -728,8 +846,12 @@ private fun MainAppScaffold(
         }
     }
 
-    BackHandler(enabled = currentDestination != AppDestination.DASHBOARD) {
-        currentDestination = AppDestination.DASHBOARD
+    BackHandler(enabled = showToolsSettings || currentDestination != AppDestination.DASHBOARD) {
+        if (showToolsSettings) {
+            showToolsSettings = false
+        } else {
+            currentDestination = AppDestination.DASHBOARD
+        }
     }
 
     LaunchedEffect(uiState.activeCelebration, pendingPostCelebrationToast) {
@@ -743,6 +865,7 @@ private fun MainAppScaffold(
 
     LaunchedEffect(pendingWidgetAction) {
         val action = pendingWidgetAction?.second ?: return@LaunchedEffect
+        showToolsSettings = false
         when (action) {
             DreamWidgetLaunchAction.OPEN_DASHBOARD -> {
                 currentDestination = AppDestination.DASHBOARD
@@ -753,14 +876,17 @@ private fun MainAppScaffold(
                 showInstallmentForm = true
             }
             DreamWidgetLaunchAction.OPEN_DAILY_EXPENSES -> {
-                ledgerViewModel.setLedgerSubTab(LedgerSubTab.DAILY_EXPENSES)
-                currentDestination = AppDestination.LEDGER
+                currentDestination = AppDestination.BOOKKEEPING
             }
             DreamWidgetLaunchAction.QUICK_ADD_DAILY_EXPENSE -> {
-                ledgerViewModel.setLedgerSubTab(LedgerSubTab.DAILY_EXPENSES)
-                currentDestination = AppDestination.LEDGER
-                editingDailyExpense = null
-                showDailyExpenseForm = true
+                currentDestination = AppDestination.BOOKKEEPING
+                openQuickEntry(
+                    DailyQuickEntryMode.EXPENSE,
+                    LocalDate.now().toString(),
+                    null,
+                    null,
+                    null
+                )
             }
         }
         onWidgetActionConsumed()
@@ -774,6 +900,7 @@ private fun MainAppScaffold(
 
     LaunchedEffect(pendingSharedPdfUri) {
         val pdfUri = pendingSharedPdfUri?.second ?: return@LaunchedEffect
+        showToolsSettings = false
         currentDestination = AppDestination.LEDGER
         if (!FirebaseAiModelConfigProvider.shared.currentConfig().statementParserAiEnabled) {
             snackbarHostState.showSnackbar(context.getString(R.string.statement_err_ai_paused))
@@ -809,9 +936,9 @@ private fun MainAppScaffold(
         }
     }
 
-    // exitUntilCollapsed 為官方 Medium/Large Flexible 頂欄之建議行為；切頁時重置，避免新頁停在頂端卻帶著收合狀態
+    // exitUntilCollapsed 為官方 Medium/Large Flexible 頂欄之建議行為；切頁或進出工具箱時重置，避免停在頂端卻帶著收合狀態
     val topBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
-    LaunchedEffect(currentDestination) {
+    LaunchedEffect(currentDestination, showToolsSettings) {
         topBarScrollBehavior.state.heightOffset = 0f
         topBarScrollBehavior.state.contentOffset = 0f
     }
@@ -824,14 +951,52 @@ private fun MainAppScaffold(
             modifier = Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection),
             contentWindowInsets = WindowInsets.safeDrawing,
             topBar = {
-                // 官方 Flexible 頂欄：頁面標題統一由此呈現（各頁 LazyColumn 不再自畫標題）
+                // 官方 Flexible 頂欄：保留 5 個一級主頁籤於底部，工具箱常駐右上角設定圖示（並含新版本小紅點）
                 MediumFlexibleTopAppBar(
                     title = {
                         Text(
-                            text = stringResource(currentDestination.titleRes),
+                            text = stringResource(
+                                if (showToolsSettings) R.string.tools_title else currentDestination.titleRes
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    },
+                    navigationIcon = {
+                        if (showToolsSettings) {
+                            ExpressiveIconButton(
+                                onClick = { showToolsSettings = false },
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.tools_back_cd),
+                                style = ExpressiveIconButtonStyle.STANDARD,
+                                modifier = Modifier.testTag("tools_back_button")
+                            )
+                        }
+                    },
+                    actions = {
+                        if (!showToolsSettings && !useNavRail) {
+                            val hasUpdate = updateState is AppUpdateState.UpdateAvailable
+                            val settingsCd = if (hasUpdate) {
+                                "${stringResource(R.string.nav_tools_cd)} · ${stringResource(R.string.update_dialog_title)}"
+                            } else {
+                                stringResource(R.string.nav_tools_cd)
+                            }
+                            BadgedBox(
+                                badge = {
+                                    if (hasUpdate) {
+                                        Badge()
+                                    }
+                                }
+                            ) {
+                                ExpressiveIconButton(
+                                    onClick = { showToolsSettings = true },
+                                    icon = Icons.Outlined.Settings,
+                                    contentDescription = settingsCd,
+                                    style = ExpressiveIconButtonStyle.STANDARD,
+                                    modifier = Modifier.testTag("nav_tools")
+                                )
+                            }
+                        }
                     },
                     scrollBehavior = topBarScrollBehavior
                 )
@@ -854,10 +1019,13 @@ private fun MainAppScaffold(
                 if (!useNavRail) {
                     ShortNavigationBar {
                         AppDestination.entries.forEach { dest ->
-                            val selected = currentDestination == dest
+                            val selected = !showToolsSettings && currentDestination == dest
                             ShortNavigationBarItem(
                                 selected = selected,
-                                onClick = { currentDestination = dest },
+                                onClick = {
+                                    showToolsSettings = false
+                                    currentDestination = dest
+                                },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
@@ -865,7 +1033,12 @@ private fun MainAppScaffold(
                                     )
                                 },
                                 label = {
-                                    Text(text = stringResource(dest.labelRes))
+                                    Text(
+                                        text = stringResource(dest.labelRes),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 },
                                 modifier = Modifier.testTag(dest.tag)
                             )
@@ -874,11 +1047,10 @@ private fun MainAppScaffold(
                 }
             },
             floatingActionButton = {
-                // FAB 常駐於組合，切到 Tools 時由官方 animateFloatingActionButton 播放收合動畫
+                // 5 個一級主頁籤各自對應最常用新增動作；進入工具箱時由官方 animateFloatingActionButton 播放收合動畫
                 val isMortgageTab = currentDestination == AppDestination.MORTGAGE
                 val isCharityTab = currentDestination == AppDestination.CHARITY
-                val isDailyLedgerMode = currentDestination == AppDestination.LEDGER &&
-                    uiState.filters.ledgerSubTab == LedgerSubTab.DAILY_EXPENSES
+                val isBookkeepingTab = currentDestination == AppDestination.BOOKKEEPING
                 ExpressiveFab(
                     onClick = {
                         when {
@@ -891,9 +1063,14 @@ private fun MainAppScaffold(
                                 initialCharityKind = CharityDonationKind.RECURRING
                                 showCharityForm = true
                             }
-                            isDailyLedgerMode -> {
-                                editingDailyExpense = null
-                                showDailyExpenseForm = true
+                            isBookkeepingTab -> {
+                                openQuickEntry(
+                                    DailyQuickEntryMode.EXPENSE,
+                                    LocalDate.now().toString(),
+                                    null,
+                                    null,
+                                    null
+                                )
                             }
                             else -> {
                                 editingInstallment = null
@@ -906,19 +1083,16 @@ private fun MainAppScaffold(
                         when {
                             isMortgageTab -> R.string.mortgage_add
                             isCharityTab -> R.string.charity_add
-                            isDailyLedgerMode -> R.string.daily_add_fab_cd
+                            isBookkeepingTab -> R.string.daily_add_fab_cd
                             else -> R.string.ledger_add
                         }
                     ),
-                    visible = currentDestination == AppDestination.LEDGER ||
-                        currentDestination == AppDestination.DASHBOARD ||
-                        isMortgageTab ||
-                        isCharityTab,
+                    visible = !showToolsSettings,
                     modifier = Modifier.testTag(
                         when {
                             isMortgageTab -> "fab_add_mortgage"
                             isCharityTab -> "fab_add_charity"
-                            isDailyLedgerMode -> "fab_add_daily_expense"
+                            isBookkeepingTab -> "fab_add_daily_expense"
                             else -> "fab_add_installment"
                         }
                     )
@@ -966,11 +1140,14 @@ private fun MainAppScaffold(
                         }
                     ) {
                         AppDestination.entries.forEach { dest ->
-                            val selected = currentDestination == dest
+                            val selected = !showToolsSettings && currentDestination == dest
                             WideNavigationRailItem(
                                 railExpanded = railExpanded,
                                 selected = selected,
-                                onClick = { currentDestination = dest },
+                                onClick = {
+                                    showToolsSettings = false
+                                    currentDestination = dest
+                                },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
@@ -978,189 +1155,57 @@ private fun MainAppScaffold(
                                     )
                                 },
                                 label = {
-                                    Text(text = stringResource(dest.labelRes))
+                                    Text(
+                                        text = stringResource(dest.labelRes),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 },
                                 modifier = Modifier.testTag(dest.tag)
                             )
                         }
+                        val railHasUpdate = updateState is AppUpdateState.UpdateAvailable
+                        WideNavigationRailItem(
+                            railExpanded = railExpanded,
+                            selected = showToolsSettings,
+                            onClick = { showToolsSettings = true },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (railHasUpdate) {
+                                            Badge()
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = if (showToolsSettings) Icons.Filled.Settings else Icons.Outlined.Settings,
+                                        contentDescription = stringResource(R.string.nav_tools)
+                                    )
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.nav_tools),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier.testTag("rail_nav_tools")
+                        )
                     }
                 }
 
                 Box(modifier = Modifier.weight(1f)) {
-                    // 主頁籤屬非階層平級切換，透過轉接層於 SDK 37.2 使用 M3 1.6 FadeThroughNavigationTransitions，SDK 36.1 自動對等降級
+                    // 主頁籤與工具箱透過轉接層於 SDK 37.2 使用 M3 1.6 FadeThroughNavigationTransitions，SDK 36.1 自動對等降級
                     AnimatedContent(
-                        targetState = currentDestination,
+                        targetState = showToolsSettings to currentDestination,
                         transitionSpec = { compatFadeThroughTransition() },
                         label = "main_tab_transition"
-                    ) { destination ->
-                        when (destination) {
-                            AppDestination.DASHBOARD -> DashboardScreen(
-                                uiState = uiState,
-                                isEnglish = isEnglish,
-                                onManageBanksClick = { showBankSettings = true },
-                                onDeleteBankSetting = handleDeleteBank,
-                                onDonutDimensionChange = ledgerViewModel::updateDonutDimension,
-                                onTimelineRangeChange = ledgerViewModel::updateTimelineRange,
-                                onToggleIncludeMortgages = ledgerViewModel::setIncludeMortgagesInDashboard,
-                                onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
-                                onToggleIncludeDailyExpenses = ledgerViewModel::setIncludeDailyExpensesInDashboard,
-                                onOpenCharityTab = { currentDestination = AppDestination.CHARITY },
-                                onOpenDailyExpensesTab = {
-                                    ledgerViewModel.setLedgerSubTab(LedgerSubTab.DAILY_EXPENSES)
-                                    currentDestination = AppDestination.LEDGER
-                                },
-                                onQuickAddDailyExpense = {
-                                    editingDailyExpense = null
-                                    showDailyExpenseForm = true
-                                },
-                                onOpenIncomeSheet = { tab ->
-                                    initialIncomeSheetTab = tab
-                                    showIncomeSheet = true
-                                },
-                                onToggleIncludeBonusInBurden = ledgerViewModel::setIncludeBonusInBurdenRatio
-                            )
-
-                            AppDestination.LEDGER -> LedgerScreen(
-                                uiState = uiState,
-                                isEnglish = isEnglish,
-                                onSearchChange = ledgerViewModel::updateSearchQuery,
-                                onBankFilterChange = ledgerViewModel::updateSelectedBank,
-                                onStatusFilterChange = ledgerViewModel::updateStatusFilter,
-                                onSortChange = ledgerViewModel::updateSortOption,
-                                onAdjustPeriod = ledgerViewModel::adjustRemainingPeriods,
-                                onEditItem = { item ->
-                                    editingInstallment = item
-                                    showInstallmentForm = true
-                                },
-                                onShareItemCard = { item -> shareCardItem = item },
-                                onDeleteItem = ledgerViewModel::deleteInstallment,
-                                onSubTabChange = ledgerViewModel::setLedgerSubTab,
-                                onSelectExpenseMonth = ledgerViewModel::setSelectedExpenseMonth,
-                                onDailySearchChange = ledgerViewModel::updateDailyExpenseSearchQuery,
-                                onDailyCategoryFilterChange = ledgerViewModel::updateDailyExpenseCategoryFilter,
-                                onDailyPaymentFilterChange = ledgerViewModel::updateDailyExpensePaymentFilter,
-                                onToggleIncludeDailyInDashboard = ledgerViewModel::setIncludeDailyExpensesInDashboard,
-                                onOpenAddDailyExpense = {
-                                    editingDailyExpense = null
-                                    showDailyExpenseForm = true
-                                },
-                                onEditDailyExpense = { expense ->
-                                    editingDailyExpense = expense
-                                    showDailyExpenseForm = true
-                                },
-                                onDeleteDailyExpense = { expenseId ->
-                                    ledgerViewModel.deleteDailyExpense(expenseId)
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            context.getString(R.string.daily_deleted_toast)
-                                        )
-                                    }
-                                },
-                                onOpenDailyBudgetDialog = { showDailyBudgetDialog = true },
-                                onOpenRecurringExpensesDialog = { showRecurringExpensesDialog = true },
-                                onOpenCustomExpenseCategoriesDialog = { showCustomExpenseCategoriesDialog = true },
-                                onExportDailyCsv = {
-                                    val selectedYm = uiState.filters.selectedExpenseMonth
-                                    val targetExpenses = uiState.dailyExpenses
-                                        .filter { exp ->
-                                            val parsed = DailyExpenseEngine.parseLocalDate(exp.expenseDate)
-                                            parsed != null && java.time.YearMonth.from(parsed) == selectedYm
-                                        }
-                                        .ifEmpty { uiState.dailyExpenses }
-                                    val csv = ExportImportCodec.toDailyExpensesCsvUtf8(
-                                        expenses = targetExpenses,
-                                        isEnglish = isEnglish
-                                    )
-                                    ShareCardRenderer.shareTextFile(
-                                        context = context,
-                                        fileName = "daily_expenses_${uiState.filters.selectedExpenseMonth}.csv",
-                                        mimeType = "text/csv",
-                                        content = csv
-                                    )
-                                },
-                                onImportPdfStatement = {
-                                    if (!aiModelConfigSnapshot.config.statementParserAiEnabled) {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                context.getString(R.string.statement_err_ai_paused)
-                                            )
-                                        }
-                                    } else {
-                                        pdfPickerLauncher.launch(arrayOf("application/pdf"))
-                                    }
-                                },
-                                highlightedItemId = highlightedInstallmentId,
-                                onHighlightConsumed = { highlightedInstallmentId = null }
-                            )
-
-                            AppDestination.MORTGAGE -> MortgageScreen(
-                                portfolio = uiState.mortgagePortfolio,
-                                onAddMortgageClick = {
-                                    editingMortgage = null
-                                    showMortgageForm = true
-                                },
-                                onOpenDetail = { summary -> detailMortgageId = summary.loan.id },
-                                onEditLoan = { loan ->
-                                    editingMortgage = loan
-                                    showMortgageForm = true
-                                },
-                                onDeleteLoan = { loan ->
-                                    ledgerViewModel.deleteMortgage(loan.id)
-                                    if (detailMortgageId == loan.id) detailMortgageId = null
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            context.getString(R.string.mortgage_deleted_toast, loan.loanName)
-                                        )
-                                    }
-                                },
-                                onOpenPrepayment = { summary -> prepayMortgageId = summary.loan.id },
-                                onOpenRateChange = { summary -> rateMortgageId = summary.loan.id },
-                                onOpenReconcile = { summary -> reconcileMortgageTarget = summary.loan.id to null },
-                                highlightedLoanId = highlightedMortgageId,
-                                onHighlightConsumed = { highlightedMortgageId = null }
-                            )
-
-                            AppDestination.CHARITY -> CharityScreen(
-                                portfolio = uiState.charityPortfolio,
-                                selectedFilter = uiState.charityFilter,
-                                onFilterChange = ledgerViewModel::updateCharityFilter,
-                                onAddDonation = { kind ->
-                                    editingCharity = null
-                                    initialCharityKind = kind
-                                    showCharityForm = true
-                                },
-                                onEditDonation = { donation ->
-                                    editingCharity = donation
-                                    initialCharityKind = donation.kind
-                                    showCharityForm = true
-                                },
-                                onAdjustAmount = { donation ->
-                                    adjustAmountCharity = donation
-                                },
-                                onTogglePause = { donation ->
-                                    ledgerViewModel.togglePauseCharityDonation(donation) { isNowPaused ->
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                context.getString(
-                                                    if (isNowPaused) R.string.charity_paused_toast
-                                                    else R.string.charity_resumed_toast,
-                                                    donation.organizationName
-                                                )
-                                            )
-                                        }
-                                    }
-                                },
-                                onDeleteDonation = { donation ->
-                                    ledgerViewModel.deleteCharityDonation(donation.id)
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            context.getString(R.string.charity_deleted_toast, donation.organizationName)
-                                        )
-                                    }
-                                }
-                            )
-
-                            AppDestination.TOOLS -> ToolsSettingsScreen(
+                    ) { (isToolsOpen, destination) ->
+                        if (isToolsOpen) {
+                            ToolsSettingsScreen(
                                 uiState = uiState,
                                 preferences = preferences,
                                 userEmail = userEmail,
@@ -1233,6 +1278,16 @@ private fun MainAppScaffold(
                                         monthlyDailyBudget = budget
                                     ) {}
                                 },
+                                onImportBookkeepingExtras = { accounts, transfers, catBudgets, customSubs ->
+                                    ledgerViewModel.importDailyExpensesAndRecurring(
+                                        expenses = emptyList(),
+                                        templates = emptyList(),
+                                        bookkeepingAccounts = accounts,
+                                        accountTransfers = transfers,
+                                        categoryBudgets = catBudgets,
+                                        customSubcategories = customSubs
+                                    ) {}
+                                },
                                 onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
                                 onToggleIncludeDailyExpenses = ledgerViewModel::setIncludeDailyExpensesInDashboard,
                                 onOpenDailyBudgetDialog = { showDailyBudgetDialog = true },
@@ -1288,6 +1343,272 @@ private fun MainAppScaffold(
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
                                 }
                             )
+                        } else {
+                            when (destination) {
+                                AppDestination.DASHBOARD -> DashboardScreen(
+                                    uiState = uiState,
+                                    isEnglish = isEnglish,
+                                    onManageBanksClick = { showBankSettings = true },
+                                    onDeleteBankSetting = handleDeleteBank,
+                                    onDonutDimensionChange = ledgerViewModel::updateDonutDimension,
+                                    onTimelineRangeChange = ledgerViewModel::updateTimelineRange,
+                                    onToggleIncludeMortgages = ledgerViewModel::setIncludeMortgagesInDashboard,
+                                    onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
+                                    onToggleIncludeDailyExpenses = ledgerViewModel::setIncludeDailyExpensesInDashboard,
+                                    onOpenCharityTab = { currentDestination = AppDestination.CHARITY },
+                                    onOpenDailyExpensesTab = { currentDestination = AppDestination.BOOKKEEPING },
+                                    onQuickAddDailyExpense = {
+                                        openQuickEntry(
+                                            DailyQuickEntryMode.EXPENSE,
+                                            LocalDate.now().toString(),
+                                            null,
+                                            null,
+                                            null
+                                        )
+                                    },
+                                    onScanInvoiceClick = launchInvoiceScan,
+                                    onOpenIncomeSheet = { tab ->
+                                        initialIncomeSheetTab = tab
+                                        showIncomeSheet = true
+                                    },
+                                    onToggleIncludeBonusInBurden = ledgerViewModel::setIncludeBonusInBurdenRatio
+                                )
+
+                                AppDestination.LEDGER -> LedgerScreen(
+                                    uiState = uiState,
+                                    isEnglish = isEnglish,
+                                    onSearchChange = ledgerViewModel::updateSearchQuery,
+                                    onBankFilterChange = ledgerViewModel::updateSelectedBank,
+                                    onStatusFilterChange = ledgerViewModel::updateStatusFilter,
+                                    onSortChange = ledgerViewModel::updateSortOption,
+                                    onAdjustPeriod = ledgerViewModel::adjustRemainingPeriods,
+                                    onEditItem = { item ->
+                                        editingInstallment = item
+                                        showInstallmentForm = true
+                                    },
+                                    onShareItemCard = { item -> shareCardItem = item },
+                                    onDeleteItem = ledgerViewModel::deleteInstallment,
+                                    onImportPdfStatement = {
+                                        if (!aiModelConfigSnapshot.config.statementParserAiEnabled) {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(R.string.statement_err_ai_paused)
+                                                )
+                                            }
+                                        } else {
+                                            pdfPickerLauncher.launch(arrayOf("application/pdf"))
+                                        }
+                                    },
+                                    highlightedItemId = highlightedInstallmentId,
+                                    onHighlightConsumed = { highlightedInstallmentId = null }
+                                )
+
+                                AppDestination.MORTGAGE -> MortgageScreen(
+                                    portfolio = uiState.mortgagePortfolio,
+                                    onAddMortgageClick = {
+                                        editingMortgage = null
+                                        showMortgageForm = true
+                                    },
+                                    onOpenDetail = { summary -> detailMortgageId = summary.loan.id },
+                                    onEditLoan = { loan ->
+                                        editingMortgage = loan
+                                        showMortgageForm = true
+                                    },
+                                    onDeleteLoan = { loan ->
+                                        ledgerViewModel.deleteMortgage(loan.id)
+                                        if (detailMortgageId == loan.id) detailMortgageId = null
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.mortgage_deleted_toast, loan.loanName)
+                                            )
+                                        }
+                                    },
+                                    onOpenPrepayment = { summary -> prepayMortgageId = summary.loan.id },
+                                    onOpenRateChange = { summary -> rateMortgageId = summary.loan.id },
+                                    onOpenReconcile = { summary -> reconcileMortgageTarget = summary.loan.id to null },
+                                    highlightedLoanId = highlightedMortgageId,
+                                    onHighlightConsumed = { highlightedMortgageId = null }
+                                )
+
+                                AppDestination.CHARITY -> CharityScreen(
+                                    portfolio = uiState.charityPortfolio,
+                                    selectedFilter = uiState.charityFilter,
+                                    onFilterChange = ledgerViewModel::updateCharityFilter,
+                                    onAddDonation = { kind ->
+                                        editingCharity = null
+                                        initialCharityKind = kind
+                                        showCharityForm = true
+                                    },
+                                    onEditDonation = { donation ->
+                                        editingCharity = donation
+                                        initialCharityKind = donation.kind
+                                        showCharityForm = true
+                                    },
+                                    onAdjustAmount = { donation ->
+                                        adjustAmountCharity = donation
+                                    },
+                                    onTogglePause = { donation ->
+                                        ledgerViewModel.togglePauseCharityDonation(donation) { isNowPaused ->
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    context.getString(
+                                                        if (isNowPaused) R.string.charity_paused_toast
+                                                        else R.string.charity_resumed_toast,
+                                                        donation.organizationName
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onDeleteDonation = { donation ->
+                                        ledgerViewModel.deleteCharityDonation(donation.id)
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.charity_deleted_toast, donation.organizationName)
+                                            )
+                                        }
+                                    }
+                                )
+
+                                AppDestination.BOOKKEEPING -> DailyExpenseLedgerSection(
+                                    uiState = uiState,
+                                    isEnglish = isEnglish,
+                                    onSelectMonth = ledgerViewModel::setSelectedExpenseMonth,
+                                    onViewModeChange = ledgerViewModel::setDailyLedgerViewMode,
+                                    onSelectCalendarDate = ledgerViewModel::setSelectedCalendarDateIso,
+                                    onSearchChange = ledgerViewModel::updateDailyExpenseSearchQuery,
+                                    onCategoryFilterChange = ledgerViewModel::updateDailyExpenseCategoryFilter,
+                                    onAccountFilterChange = ledgerViewModel::updateDailyExpenseAccountFilter,
+                                    onTagFilterChange = ledgerViewModel::updateDailyExpenseTagFilter,
+                                    onClearFilters = ledgerViewModel::clearDailyExpenseFilters,
+                                    onDrillDownToList = { cat, acctId, tag ->
+                                        ledgerViewModel.drillDownToDailyList(
+                                            category = cat,
+                                            accountId = acctId,
+                                            tag = tag
+                                        )
+                                    },
+                                    onToggleIncludeInDashboard = ledgerViewModel::setIncludeDailyExpensesInDashboard,
+                                    onOpenQuickEntryForDate = { dateIso ->
+                                        openQuickEntry(
+                                            DailyQuickEntryMode.EXPENSE,
+                                            dateIso,
+                                            null,
+                                            null,
+                                            null
+                                        )
+                                    },
+                                    onOpenQuickTransfer = {
+                                        openQuickEntry(
+                                            DailyQuickEntryMode.TRANSFER,
+                                            LocalDate.now().toString(),
+                                            null,
+                                            null,
+                                            null
+                                        )
+                                    },
+                                    onPayCardBill = { cardSummary ->
+                                        quickEntryMode = DailyQuickEntryMode.TRANSFER
+                                        quickEntryDateIso = LocalDate.now().toString()
+                                        editingDailyExpense = null
+                                        editingAccountTransfer = null
+                                        scannedInvoiceData = null
+                                        quickEntryPrefilledTransferToId = cardSummary.account.id
+                                        quickEntryPrefilledTransferAmount = cardSummary.currentBalance.coerceAtLeast(0L).takeIf { it > 0L }
+                                        quickEntryPrefilledNotes = context.getString(
+                                            R.string.quick_entry_pay_card_bill_note_fmt,
+                                            cardSummary.account.name
+                                        )
+                                        showQuickEntrySheet = true
+                                    },
+                                    onScanInvoiceClick = launchInvoiceScan,
+                                    onImportPdfStatement = launchPdfStatementImport,
+                                    onEditExpense = { expense ->
+                                        openQuickEntry(
+                                            DailyQuickEntryMode.EXPENSE,
+                                            expense.expenseDate,
+                                            expense,
+                                            null,
+                                            null
+                                        )
+                                    },
+                                    onDeleteExpenseWithUndo = { expense ->
+                                        ledgerViewModel.deleteDailyExpense(expense.id)
+                                        val displayTitle = expense.title.ifBlank {
+                                            DailyExpenseCategory.displayLabel(expense.category, isEnglish = isEnglish)
+                                        }
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            val result = snackbarHostState.showSnackbar(
+                                                message = context.getString(
+                                                    R.string.bookkeeping_deleted_expense_msg,
+                                                    displayTitle
+                                                ),
+                                                actionLabel = context.getString(R.string.bookkeeping_action_undo),
+                                                duration = SnackbarDuration.Short
+                                            )
+                                            if (result == SnackbarResult.ActionPerformed) {
+                                                ledgerViewModel.restoreDailyExpense(expense)
+                                            }
+                                        }
+                                    },
+                                    onEditTransfer = { transfer ->
+                                        openQuickEntry(
+                                            DailyQuickEntryMode.TRANSFER,
+                                            transfer.transferDate,
+                                            null,
+                                            transfer,
+                                            null
+                                        )
+                                    },
+                                    onDeleteTransferWithUndo = { transfer ->
+                                        ledgerViewModel.deleteAccountTransfer(transfer.id)
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            val result = snackbarHostState.showSnackbar(
+                                                message = context.getString(R.string.bookkeeping_deleted_transfer_msg),
+                                                actionLabel = context.getString(R.string.bookkeeping_action_undo),
+                                                duration = SnackbarDuration.Short
+                                            )
+                                            if (result == SnackbarResult.ActionPerformed) {
+                                                ledgerViewModel.restoreAccountTransfer(transfer)
+                                            }
+                                        }
+                                    },
+                                    onOpenAddAccount = {
+                                        editingBookkeepingAccount = null
+                                        showAccountFormDialog = true
+                                    },
+                                    onEditAccount = { account ->
+                                        editingBookkeepingAccount = account
+                                        showAccountFormDialog = true
+                                    },
+                                    onOpenBudgetDialog = { showDailyBudgetDialog = true },
+                                    onOpenCategoryBudgetsDialog = { showCategoryBudgetsDialog = true },
+                                    onOpenRecurringDialog = { showRecurringExpensesDialog = true },
+                                    onOpenCustomCategoriesDialog = { showCustomExpenseCategoriesDialog = true },
+                                    onOpenSubcategoriesDialog = { showSubcategoryManagerDialog = true },
+                                    onExportDailyCsv = {
+                                        val selectedYm = uiState.filters.selectedExpenseMonth
+                                        val targetExpenses = uiState.dailyExpenses
+                                            .filter { exp ->
+                                                val parsed = DailyExpenseEngine.parseLocalDate(exp.expenseDate)
+                                                parsed != null && java.time.YearMonth.from(parsed) == selectedYm
+                                            }
+                                            .ifEmpty { uiState.dailyExpenses }
+                                        val csv = ExportImportCodec.toDailyExpensesCsvUtf8(
+                                            expenses = targetExpenses,
+                                            isEnglish = isEnglish
+                                        )
+                                        ShareCardRenderer.shareTextFile(
+                                            context = context,
+                                            fileName = "daily_expenses_${uiState.filters.selectedExpenseMonth}.csv",
+                                            mimeType = "text/csv",
+                                            content = csv
+                                        )
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -1630,32 +1951,200 @@ private fun MainAppScaffold(
         )
     }
 
-    if (showDailyExpenseForm) {
-        DailyExpenseFormDialog(
-            initialExpense = editingDailyExpense,
-            existingBanks = uiState.availableBanks,
-            bankSettings = uiState.bankSettings,
-            customCategories = uiState.customExpenseCategories,
+    if (showQuickEntrySheet) {
+        val accountBalances = remember(uiState.dailyExpensePortfolio.accountSummaries) {
+            uiState.dailyExpensePortfolio.accountSummaries.associate { it.account.id to it.currentBalance }
+        }
+        DailyQuickEntrySheet(
+            initialMode = quickEntryMode,
+            initialDateIso = quickEntryDateIso,
+            editingExpense = editingDailyExpense,
+            editingTransfer = editingAccountTransfer,
+            prefilledInvoice = scannedInvoiceData,
+            prefilledTransferToAccountId = quickEntryPrefilledTransferToId,
+            prefilledTransferAmount = quickEntryPrefilledTransferAmount,
+            prefilledNotes = quickEntryPrefilledNotes,
+            accounts = uiState.bookkeepingAccounts,
+            accountBalances = accountBalances,
+            lastAccountId = preferences.lastDailyAccountId,
+            customExpenseCategories = uiState.customExpenseCategories,
+            customSubcategories = uiState.customSubcategories,
+            customIncomeCategories = uiState.customIncomeCategories,
+            quickTemplates = uiState.dailyExpensePortfolio.quickTemplates,
+            recentItemSuggestionsByCategory = uiState.dailyExpensePortfolio.recentItemSuggestionsByCategory,
+            allUsedTags = uiState.dailyExpensePortfolio.allUsedTags,
             isEnglish = isEnglish,
-            onDismiss = { showDailyExpenseForm = false },
-            onAddCustomCategory = { catName ->
-                ledgerViewModel.addCustomExpenseCategory(catName)
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        context.getString(R.string.daily_cat_added_toast, catName)
-                    )
+            onScanInvoiceClick = launchInvoiceScan,
+            onAddCustomSubcategory = { categoryKey, sub ->
+                ledgerViewModel.addCustomSubcategory(categoryKey, sub)
+            },
+            onSaveExpense = { expense, isNew, continueAdding ->
+                ledgerViewModel.saveDailyExpense(expense, isNew) {
+                    if (continueAdding) {
+                        editingDailyExpense = null
+                        scannedInvoiceData = null
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.quick_entry_saved_next_toast)
+                            )
+                        }
+                    } else {
+                        showQuickEntrySheet = false
+                        editingDailyExpense = null
+                        scannedInvoiceData = null
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.daily_saved_toast, expense.title)
+                            )
+                        }
+                    }
                 }
             },
-            onSave = { expense, isNew ->
-                ledgerViewModel.saveDailyExpense(expense, isNew) {
-                    showDailyExpenseForm = false
+            onSaveIncome = { record, continueAdding ->
+                ledgerViewModel.saveIncomeRecord(record, isNew = true) {
+                    if (continueAdding) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.quick_entry_saved_next_toast)
+                            )
+                        }
+                    } else {
+                        showQuickEntrySheet = false
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.income_saved_toast, record.title)
+                            )
+                        }
+                    }
+                }
+            },
+            onSaveTransfer = { transfer, isNew, continueAdding ->
+                ledgerViewModel.saveAccountTransfer(transfer, isNew) {
+                    editingAccountTransfer = null
+                    quickEntryPrefilledTransferToId = null
+                    quickEntryPrefilledTransferAmount = null
+                    quickEntryPrefilledNotes = null
+                    if (continueAdding) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.quick_entry_saved_next_toast)
+                            )
+                        }
+                    } else {
+                        showQuickEntrySheet = false
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.bookkeeping_transfer_saved_toast)
+                            )
+                        }
+                    }
+                }
+            },
+            onDeleteExpense = { expense ->
+                showQuickEntrySheet = false
+                editingDailyExpense = null
+                ledgerViewModel.deleteDailyExpense(expense.id)
+                val displayTitle = expense.title.ifBlank {
+                    DailyExpenseCategory.displayLabel(expense.category, isEnglish = isEnglish)
+                }
+                scope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val result = snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.bookkeeping_deleted_expense_msg, displayTitle),
+                        actionLabel = context.getString(R.string.bookkeeping_action_undo),
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        ledgerViewModel.restoreDailyExpense(expense)
+                    }
+                }
+            },
+            onDeleteTransfer = { transfer ->
+                showQuickEntrySheet = false
+                editingAccountTransfer = null
+                ledgerViewModel.deleteAccountTransfer(transfer.id)
+                scope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val result = snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.bookkeeping_deleted_transfer_msg),
+                        actionLabel = context.getString(R.string.bookkeeping_action_undo),
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        ledgerViewModel.restoreAccountTransfer(transfer)
+                    }
+                }
+            },
+            onDismiss = {
+                showQuickEntrySheet = false
+                editingDailyExpense = null
+                editingAccountTransfer = null
+                scannedInvoiceData = null
+                quickEntryPrefilledTransferToId = null
+                quickEntryPrefilledTransferAmount = null
+                quickEntryPrefilledNotes = null
+            }
+        )
+    }
+
+    if (showAccountFormDialog) {
+        BookkeepingAccountFormDialog(
+            initialAccount = editingBookkeepingAccount,
+            existingBanks = uiState.availableBanks,
+            canDelete = uiState.bookkeepingAccounts.size > 1,
+            isEnglish = isEnglish,
+            onDismiss = {
+                showAccountFormDialog = false
+                editingBookkeepingAccount = null
+            },
+            onSave = { account, isNew ->
+                ledgerViewModel.saveBookkeepingAccount(account, isNew) {
                     scope.launch {
                         snackbarHostState.showSnackbar(
-                            context.getString(R.string.daily_saved_toast, expense.title)
+                            context.getString(R.string.bookkeeping_account_saved_toast, account.name)
                         )
                     }
                 }
+            },
+            onDelete = { accountId ->
+                ledgerViewModel.deleteBookkeepingAccount(accountId)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.bookkeeping_account_deleted_toast)
+                    )
+                }
             }
+        )
+    }
+
+    if (showCategoryBudgetsDialog) {
+        val allCategories = remember(uiState.customExpenseCategories) {
+            DailyExpenseCategory.entries.map { it.name } + uiState.customExpenseCategories
+        }
+        val spentByCategory = remember(uiState.dailyExpensePortfolio.categoryBreakdown) {
+            uiState.dailyExpensePortfolio.categoryBreakdown.associate { it.category to it.totalAmount }
+        }
+        CategoryBudgetsDialog(
+            categories = allCategories,
+            currentBudgets = uiState.categoryBudgets,
+            spentByCategory = spentByCategory,
+            isEnglish = isEnglish,
+            onSetCategoryBudget = ledgerViewModel::setCategoryBudget,
+            onDismiss = { showCategoryBudgetsDialog = false }
+        )
+    }
+
+    if (showSubcategoryManagerDialog) {
+        val allCategories = remember(uiState.customExpenseCategories) {
+            DailyExpenseCategory.entries.map { it.name } + uiState.customExpenseCategories
+        }
+        SubcategoryManagerDialog(
+            categories = allCategories,
+            customSubcategories = uiState.customSubcategories,
+            isEnglish = isEnglish,
+            onAddCustomSubcategory = ledgerViewModel::addCustomSubcategory,
+            onRemoveCustomSubcategory = ledgerViewModel::removeCustomSubcategory,
+            onDismiss = { showSubcategoryManagerDialog = false }
         )
     }
 
@@ -1764,6 +2253,7 @@ private fun MainAppScaffold(
             onDismiss = { activeReminderChecklist = null },
             onSelectEntry = { entry ->
                 activeReminderChecklist = null
+                showToolsSettings = false
                 when (entry.type) {
                     ReminderEntryType.INSTALLMENT -> {
                         if (!activeChecklistGroup.isTestPreview && uiState.installments.any { it.id == entry.id }) {
@@ -1781,6 +2271,7 @@ private fun MainAppScaffold(
             },
             onOpenBankInLedger = { bankName ->
                 activeReminderChecklist = null
+                showToolsSettings = false
                 ledgerViewModel.clearLedgerFiltersForFocus()
                 ledgerViewModel.updateSelectedBank(bankName)
                 currentDestination = AppDestination.LEDGER
@@ -1808,8 +2299,11 @@ private fun MainAppScaffold(
     StatementImportSheet(
         sessionState = statementSessionState,
         existingBanks = uiState.bankSettings,
+        existingAccounts = uiState.bookkeepingAccounts,
         customDailyCategories = uiState.customExpenseCategories,
+        customSubcategories = uiState.customSubcategories,
         customInstallmentCategories = uiState.customCategories,
+        allUsedTags = uiState.dailyExpensePortfolio.allUsedTags,
         isEnglish = isEnglish,
         onPickAnotherPdf = {
             pdfPickerLauncher.launch(arrayOf("application/pdf"))
@@ -1820,6 +2314,7 @@ private fun MainAppScaffold(
         onAnalyzeSelectedPages = {
             statementImportViewModel.analyzeSelectedPages(
                 existingBanks = uiState.bankSettings,
+                existingAccounts = uiState.bookkeepingAccounts,
                 existingInstallments = uiState.installments,
                 existingDailyExpenses = uiState.dailyExpenses,
                 customDailyCategories = uiState.customExpenseCategories,
@@ -1831,33 +2326,45 @@ private fun MainAppScaffold(
         onUpdateBankResolution = { transform ->
             statementImportViewModel.updateBankResolution(
                 transform = transform,
+                existingAccounts = uiState.bookkeepingAccounts,
                 existingInstallments = uiState.installments,
-                existingDailyExpenses = uiState.dailyExpenses
+                existingDailyExpenses = uiState.dailyExpenses,
+                isEnglish = isEnglish
             )
         },
         onUpdateSettlementStatus = statementImportViewModel::updateSettlementStatus,
         onUpdateReviewItem = statementImportViewModel::updateReviewItem,
         onSwitchItemDestination = statementImportViewModel::switchItemDestination,
         onConfirmCommit = {
-            val request = statementImportViewModel.prepareCommitRequest(uiState.bankSettings)
+            val request = statementImportViewModel.prepareCommitRequest(
+                existingBanks = uiState.bankSettings,
+                existingAccounts = uiState.bookkeepingAccounts,
+                isEnglish = isEnglish
+            )
             if (request != null) {
                 ledgerViewModel.commitStatementImport(request) { summary ->
                     statementImportViewModel.dismissSession()
                     DreamDashboardWidgetUpdater.launchUpdateAll(context)
                     scope.launch {
-                        val message = if (!summary.createdBankName.isNullOrBlank()) {
-                            context.getString(
-                                R.string.statement_commit_success_with_bank_toast,
-                                summary.createdBankName,
-                                summary.totalAddedItems,
-                                summary.totalUpdatedItems
-                            )
-                        } else {
-                            context.getString(
-                                R.string.statement_commit_success_toast,
-                                summary.totalAddedItems,
-                                summary.totalUpdatedItems
-                            )
+                        val message = when {
+                            !summary.createdAccountName.isNullOrBlank() && summary.createdBankName.isNullOrBlank() ->
+                                context.getString(
+                                    R.string.statement_commit_success_with_account_toast,
+                                    summary.createdAccountName
+                                )
+                            !summary.createdBankName.isNullOrBlank() ->
+                                context.getString(
+                                    R.string.statement_commit_success_with_bank_toast,
+                                    summary.createdBankName,
+                                    summary.totalAddedItems,
+                                    summary.totalUpdatedItems
+                                )
+                            else ->
+                                context.getString(
+                                    R.string.statement_commit_success_toast,
+                                    summary.totalAddedItems,
+                                    summary.totalUpdatedItems
+                                )
                         }
                         snackbarHostState.showSnackbar(message)
                     }

@@ -103,7 +103,7 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("settings_auth_badge").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("check_update_btn").fetchSemanticsNodes().isEmpty())
 
-        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.1.1 版號
+        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.1.2 版號
         composeRule.onNodeWithTag("toolbox_cat_system").performScrollTo().performClick()
         composeRule.onNodeWithTag("toolbox_cat_system").assertIsSelected()
         composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("check_update_btn"))
@@ -140,10 +140,19 @@ class ToolsSettingsGroupingAndCopyTest {
 
     @Test
     fun versionAndPositiveDreamBarStringsStayUnified() {
-        assertEquals("1.1.1", BuildConfig.VERSION_NAME)
+        assertEquals("1.1.2", BuildConfig.VERSION_NAME)
         assertEquals(17, BuildConfig.VERSION_CODE)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val enConfig = android.content.res.Configuration(context.resources.configuration).apply {
+            setLocale(java.util.Locale.ENGLISH)
+        }
+        val enCtx = context.createConfigurationContext(enConfig)
+        // 驗證英文慶祝副標中的 100%% 已正確跳脫，避免 String.format 拋出 UnknownFormatConversionException
+        val singleSub = enCtx.getString(R.string.celebrate_single_sub, "MacBook", 3, 12)
+        val paidOffSub = enCtx.getString(R.string.celebrate_paidoff_sub, "MacBook", "59,900")
+        assertTrue(singleSub.contains("100%"))
+        assertTrue(paidOffSub.contains("100%"))
         val activeCountText = context.getString(R.string.kpi_active_count, 3, 2)
         val remainingDebtLabel = context.getString(R.string.kpi_remaining_debt)
         val toolboxGroupLedger = context.getString(R.string.toolbox_group_ledger)

@@ -113,6 +113,31 @@ fun dailyCategoryDisplayLabel(category: String, isEnglish: Boolean): String {
 }
 
 /**
+ * 依記帳帳戶類型回傳直覺 Material 圖示（共用帳戶頁、轉帳卡與快速記帳帳戶選擇器）。
+ */
+fun bookkeepingAccountIcon(
+    type: io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
+): ImageVector = when (type) {
+    io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.CASH -> Icons.Default.Payments
+    io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.BANK -> Icons.Default.AccountBalance
+    io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.E_WALLET -> Icons.Default.PhoneAndroid
+    io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.CREDIT_CARD -> Icons.Default.CreditCard
+    io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.INVESTMENT -> Icons.Default.BarChart
+}
+
+/**
+ * 依分類鍵值從 Dream Bar 官方 `expressiveChartPalette()` 映射穩定且高對比的主題強調色，
+ * 確保淺色 Pure Frost White 與深色 Deep Frost Night 皆柔和醒目、絕不硬編碼色票。
+ */
+@Composable
+fun dailyCategoryAccentColor(category: String): androidx.compose.ui.graphics.Color {
+    val palette = io.github.bojiunwang.dreambar.ui.theme.expressiveChartPalette()
+    val preset = DailyExpenseCategory.findPresetOrNull(category)
+    val index = preset?.ordinal ?: Math.floorMod(category.trim().lowercase().hashCode(), palette.size)
+    return palette[index % palette.size]
+}
+
+/**
  * 一般日常記帳統計圖表卡片：支援切換「分類佔比」與「近 6 個月趨勢（含安心額度基準虛線）」。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

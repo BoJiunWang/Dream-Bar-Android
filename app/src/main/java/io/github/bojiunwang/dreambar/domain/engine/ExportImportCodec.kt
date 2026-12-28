@@ -36,7 +36,8 @@ import java.util.UUID
  * 為什麼這樣設計（Why）：
  * 1. 全面改用 `java.time`（`LocalDate`、`LocalDateTime`、`Instant`、`DateTimeFormatter`）。
  * 2. 自 1.1.0 基準版本起，匯出與還原統一對齊 v6 完整 JSON 備份結構（含分期、築巢房貸、愛心捐款、多元收入、
- *    一般日常支出、固定開銷範本、自訂分類與月預算），不再相容 v1–v5 與純陣列舊備份格式。
+ *    一般日常支出、固定開銷範本、自訂分類與月預算），並於 1.1.2 納入多帳戶、帳戶間轉帳、子分類、
+ *    專案標籤、發票號碼、已繳清卡費旗標與各分類月預算；不再相容 v1–v5 與純陣列舊備份格式。
  */
 data class LedgerBackupPayload(
     val installments: List<InstallmentItem>,
@@ -48,7 +49,11 @@ data class LedgerBackupPayload(
     val dailyExpenses: List<DailyExpense> = emptyList(),
     val recurringExpenses: List<RecurringExpenseTemplate> = emptyList(),
     val customExpenseCategories: List<String> = emptyList(),
-    val monthlyDailyBudget: Long? = null
+    val monthlyDailyBudget: Long? = null,
+    val bookkeepingAccounts: List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount> = emptyList(),
+    val accountTransfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer> = emptyList(),
+    val categoryBudgets: Map<String, Long> = emptyMap(),
+    val customSubcategories: Map<String, List<String>> = emptyMap()
 )
 
 object ExportImportCodec {
@@ -141,9 +146,9 @@ object ExportImportCodec {
     ): String {
         val sb = StringBuilder("\uFEFF")
         if (isEnglish) {
-            sb.appendLine("Date,Title,Category,Amount,Payment Method,Bank,Source,Notes")
+            sb.appendLine("Date,Title,Category,Subcategory,Amount,Payment Method,Bank,Tags,Invoice,Source,Notes")
         } else {
-            sb.appendLine("消費日期,品項名稱,生活分類,金額,付款方式,信用卡銀行,來源,備註")
+            sb.appendLine("消費日期,品項名稱,生活分類,次分類,金額,付款方式,信用卡銀行,標籤,發票號碼,來源,備註")
         }
         val sorted = expenses.sortedWith(
             compareByDescending<DailyExpense> { it.expenseDate }
@@ -165,9 +170,12 @@ object ExportImportCodec {
                 escapeCsv(expense.expenseDate),
                 escapeCsv(expense.title),
                 escapeCsv(DailyExpenseCategory.displayLabel(expense.category, isEnglish = isEnglish)),
+                escapeCsv(expense.subcategory),
                 expense.amount.toString(),
                 escapeCsv(methodLabel),
                 escapeCsv(if (expense.paymentMethod == DailyPaymentMethod.CREDIT_CARD) expense.bankName else ""),
+                escapeCsv(expense.tags.joinToString(" ") { "#$it" }),
+                escapeCsv(expense.invoiceNumber),
                 escapeCsv(sourceLabel),
                 escapeCsv(expense.notes)
             )
@@ -177,7 +185,7 @@ object ExportImportCodec {
     }
 
     /**
-     * 匯出完整 JSON 備份（v6：含分期、築巢房貸、愛心捐款、多元收入、一般日常支出、固定開銷範本、自訂分類與月預算）。
+     * 匯出完整 JSON 備份（v6 相容擴充：含分期、築巢房貸、愛心捐款、多元收入、一般日常支出、固定開銷範本、多帳戶、轉帳與分類預算）。
      */
     fun toJsonBackup(
         items: List<InstallmentItem>,
@@ -189,7 +197,11 @@ object ExportImportCodec {
         dailyExpenses: List<DailyExpense> = emptyList(),
         recurringExpenses: List<RecurringExpenseTemplate> = emptyList(),
         customExpenseCategories: List<String> = emptyList(),
-        monthlyDailyBudget: Long? = null
+        monthlyDailyBudget: Long? = null,
+        bookkeepingAccounts: List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount> = emptyList(),
+        accountTransfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer> = emptyList(),
+        categoryBudgets: Map<String, Long> = emptyMap(),
+        customSubcategories: Map<String, List<String>> = emptyMap()
     ): String {
         val root = JSONObject()
         root.put("version", BACKUP_SCHEMA_VERSION)
@@ -307,6 +319,7 @@ object ExportImportCodec {
                     put("receivedDate", income.receivedDate)
                     put("active", income.active)
                     put("notes", income.notes)
+                    if (income.accountId.isNotBlank()) put("accountId", income.accountId)
                 }
             )
         }
@@ -332,6 +345,15 @@ object ExportImportCodec {
                     put("bankName", if (exp.paymentMethod == DailyPaymentMethod.CREDIT_CARD) exp.bankName else "")
                     put("expenseDate", exp.expenseDate)
                     put("notes", exp.notes)
+                    if (exp.accountId.isNotBlank()) put("accountId", exp.accountId)
+                    if (exp.subcategory.isNotBlank()) put("subcategory", exp.subcategory)
+                    if (exp.tags.isNotEmpty()) {
+                        put("tagsJson", io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(exp.tags))
+                    }
+                    if (exp.invoiceNumber.isNotBlank()) put("invoiceNumber", exp.invoiceNumber)
+                    if (exp.paymentMethod == DailyPaymentMethod.CREDIT_CARD && exp.cardBillSettled) {
+                        put("cardBillSettled", true)
+                    }
                     if (!exp.recurringTemplateId.isNullOrBlank()) {
                         put("recurringTemplateId", exp.recurringTemplateId)
                     }
@@ -374,6 +396,62 @@ object ExportImportCodec {
         root.put("customExpenseCategories", customExpenseCatArray)
 
         monthlyDailyBudget?.takeIf { it > 0L }?.let { root.put("monthlyDailyBudget", it) }
+
+        if (bookkeepingAccounts.isNotEmpty()) {
+            val accArray = JSONArray()
+            bookkeepingAccounts.forEach { acc ->
+                accArray.put(
+                    JSONObject().apply {
+                        put("id", acc.id)
+                        put("name", acc.name)
+                        put("type", acc.type.name)
+                        put("initialBalance", acc.initialBalance)
+                        put("linkedBankName", acc.linkedBankName)
+                        put("includeInNetWorth", acc.includeInNetWorth)
+                        put("active", acc.active)
+                        put("sortOrder", acc.sortOrder)
+                    }
+                )
+            }
+            root.put("bookkeepingAccounts", accArray)
+        }
+
+        if (accountTransfers.isNotEmpty()) {
+            val trArray = JSONArray()
+            accountTransfers.forEach { tr ->
+                trArray.put(
+                    JSONObject().apply {
+                        put("id", tr.id)
+                        put("fromAccountId", tr.fromAccountId)
+                        put("toAccountId", tr.toAccountId)
+                        put("amount", tr.amount)
+                        put("fee", tr.fee)
+                        put("transferDate", tr.transferDate)
+                        put("tagsJson", io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tr.tags))
+                        put("notes", tr.notes)
+                    }
+                )
+            }
+            root.put("accountTransfers", trArray)
+        }
+
+        if (categoryBudgets.isNotEmpty()) {
+            val budgetsObj = JSONObject()
+            categoryBudgets.forEach { (k, v) ->
+                if (v > 0L) budgetsObj.put(DailyExpenseCategory.normalizeForStorage(k), v)
+            }
+            root.put("categoryBudgets", budgetsObj)
+        }
+
+        if (customSubcategories.isNotEmpty()) {
+            val subObj = JSONObject()
+            customSubcategories.forEach { (k, list) ->
+                if (list.isNotEmpty()) {
+                    subObj.put(DailyExpenseCategory.normalizeForStorage(k), JSONArray().apply { list.forEach { put(it) } })
+                }
+            }
+            root.put("customSubcategories", subObj)
+        }
 
         return root.toString(2)
     }
@@ -615,6 +693,7 @@ object ExportImportCodec {
                             receivedDate = obj.optString("receivedDate", todayStr).ifBlank { todayStr }.take(20),
                             active = obj.optBoolean("active", true),
                             notes = obj.optString("notes", "").take(500),
+                            accountId = obj.optString("accountId", "").trim().take(128),
                             createdAt = now,
                             updatedAt = now
                         )
@@ -658,8 +737,15 @@ object ExportImportCodec {
                             },
                             expenseDate = obj.optString("expenseDate", todayStr).ifBlank { todayStr }.take(20),
                             notes = obj.optString("notes", "").take(500),
-                            recurringTemplateId = obj.optString("recurringTemplateId", "").trim().take(128).ifEmpty { null },
-                            generatedCycle = obj.optString("generatedCycle", "").trim().take(20).ifEmpty { null },
+                            recurringTemplateId = obj.safeOptString("recurringTemplateId").trim().take(128).ifEmpty { null },
+                            generatedCycle = obj.safeOptString("generatedCycle").trim().take(20).ifEmpty { null },
+                            accountId = obj.safeOptString("accountId").trim().take(128),
+                            subcategory = io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets
+                                .normalizeSubcategory(obj.safeOptString("subcategory")),
+                            tags = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer
+                                .decodeTagsJson(obj.safeOptString("tagsJson", "[]")),
+                            invoiceNumber = obj.safeOptString("invoiceNumber").trim().uppercase().take(16),
+                            cardBillSettled = paymentMethod == DailyPaymentMethod.CREDIT_CARD && obj.optBoolean("cardBillSettled", false),
                             createdAt = now,
                             updatedAt = now
                         )
@@ -716,6 +802,90 @@ object ExportImportCodec {
             monthlyDailyBudget = root.optLong("monthlyDailyBudget", 0L).takeIf { it > 0L }
         }
 
+        val bookkeepingAccounts = mutableListOf<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount>()
+        root.optJSONArray("bookkeepingAccounts")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val name = obj.optString("name", "").trim().take(60)
+                if (name.isEmpty()) continue
+                val accType = io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.entries
+                    .firstOrNull { it.name == obj.optString("type", "CASH") }
+                    ?: io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.CASH
+                val id = obj.optString("id", "").takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) }
+                    ?: "acc_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                bookkeepingAccounts.add(
+                    io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount(
+                        id = id,
+                        name = name,
+                        type = accType,
+                        initialBalance = obj.optLong("initialBalance", 0L)
+                            .coerceIn(-AccountBalanceEngine.MAX_BALANCE_ABS, AccountBalanceEngine.MAX_BALANCE_ABS),
+                        linkedBankName = obj.safeOptString("linkedBankName").trim().take(60),
+                        includeInNetWorth = obj.optBoolean("includeInNetWorth", true),
+                        active = obj.optBoolean("active", true),
+                        sortOrder = obj.optInt("sortOrder", i).coerceIn(0, 999),
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+            }
+        }
+
+        val accountTransfers = mutableListOf<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>()
+        root.optJSONArray("accountTransfers")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val fromId = obj.optString("fromAccountId", "").trim().take(128)
+                val toId = obj.optString("toAccountId", "").trim().take(128)
+                val amount = obj.optLong("amount", 0L)
+                if (fromId.isEmpty() || toId.isEmpty() || fromId == toId || amount <= 0L) continue
+                val id = obj.optString("id", "").takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) }
+                    ?: "tr_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                accountTransfers.add(
+                    io.github.bojiunwang.dreambar.domain.model.AccountTransfer(
+                        id = id,
+                        fromAccountId = fromId,
+                        toAccountId = toId,
+                        amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+                        fee = obj.optLong("fee", 0L).coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT),
+                        transferDate = obj.optString("transferDate", todayStr).ifBlank { todayStr }.take(20),
+                        tags = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer
+                            .decodeTagsJson(obj.optString("tagsJson", "[]")),
+                        notes = obj.optString("notes", "").take(500),
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+            }
+        }
+
+        val categoryBudgets = LinkedHashMap<String, Long>()
+        root.optJSONObject("categoryBudgets")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optLong(k, 0L)
+                if (v > 0L) categoryBudgets[DailyExpenseCategory.normalizeForStorage(k)] = v
+            }
+        }
+
+        val customSubcategories = LinkedHashMap<String, List<String>>()
+        root.optJSONObject("customSubcategories")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val arr = obj.optJSONArray(k) ?: continue
+                val subs = buildList {
+                    for (i in 0 until arr.length()) {
+                        val s = io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets
+                            .normalizeSubcategory(arr.optString(i, ""))
+                        if (s.isNotEmpty()) add(s)
+                    }
+                }.distinctBy { it.lowercase() }
+                if (subs.isNotEmpty()) customSubcategories[DailyExpenseCategory.normalizeForStorage(k)] = subs
+            }
+        }
+
         LedgerBackupPayload(
             installments = installments,
             bankSettings = bankSettings,
@@ -726,7 +896,11 @@ object ExportImportCodec {
             dailyExpenses = dailyExpenses,
             recurringExpenses = recurringExpenses,
             customExpenseCategories = customExpenseCategories.distinctBy { it.lowercase() },
-            monthlyDailyBudget = monthlyDailyBudget
+            monthlyDailyBudget = monthlyDailyBudget,
+            bookkeepingAccounts = bookkeepingAccounts,
+            accountTransfers = accountTransfers,
+            categoryBudgets = categoryBudgets,
+            customSubcategories = customSubcategories
         )
     }
 
@@ -932,6 +1106,9 @@ object ExportImportCodec {
 
     private fun sanitizeCell(value: String): String =
         value.replace("\t", " ").replace("\n", " ").replace("\r", " ")
+
+    private fun JSONObject.safeOptString(key: String, fallback: String = ""): String =
+        if (isNull(key)) fallback else optString(key, fallback)
 
     private fun escapeCsv(value: String): String {
         val cleaned = value.replace("\"", "\"\"")

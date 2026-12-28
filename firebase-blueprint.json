@@ -505,6 +505,10 @@
           "type": "boolean",
           "description": "Whether this fixed monthly income is currently active (always true for one-time bonus)."
         },
+        "accountId": {
+          "type": "string",
+          "description": "Optional target BookkeepingAccount ID receiving this income (0 to 128 chars)."
+        },
         "notes": {
           "type": "string",
           "description": "Optional user notes (0 to 500 chars)."
@@ -554,6 +558,10 @@
           "type": "string",
           "description": "Daily expense category key (built-in preset enum or custom label, 1 to 40 chars)."
         },
+        "subcategory": {
+          "type": "string",
+          "description": "Optional secondary subcategory label (0 to 30 chars)."
+        },
         "paymentMethod": {
           "type": "string",
           "enum": ["CASH", "CREDIT_CARD", "MOBILE_PAY", "BANK_TRANSFER"],
@@ -562,6 +570,22 @@
         "bankName": {
           "type": "string",
           "description": "Issuing bank name when paymentMethod is CREDIT_CARD (empty string otherwise, 0 to 60 chars)."
+        },
+        "accountId": {
+          "type": "string",
+          "description": "Optional BookkeepingAccount ID paying for this expense (0 to 128 chars)."
+        },
+        "tagsJson": {
+          "type": "string",
+          "description": "Optional JSON array string of project/event tags (0 to 512 chars)."
+        },
+        "invoiceNumber": {
+          "type": "string",
+          "description": "Optional Taiwan e-invoice number scanned from QR code (0 to 16 chars)."
+        },
+        "cardBillSettled": {
+          "type": "boolean",
+          "description": "Optional flag indicating whether this credit card expense has already been paid/settled on a statement and should be excluded from unpaid card liability."
         },
         "expenseDate": {
           "type": "string",
@@ -678,6 +702,67 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "BookkeepingAccount": {
+      "title": "Bookkeeping Account",
+      "description": "A user financial account (cash, bank, e-wallet, credit card, or investment) for real-time balance tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string", "description": "Account display name (1 to 60 chars)." },
+        "type": {
+          "type": "string",
+          "enum": ["CASH", "BANK", "E_WALLET", "CREDIT_CARD", "INVESTMENT"]
+        },
+        "initialBalance": { "type": "integer", "description": "Initial balance or opening credit card balance in TWD." },
+        "linkedBankName": { "type": "string", "description": "Optional issuing bank name for credit card matching (0 to 60 chars)." },
+        "includeInNetWorth": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "name",
+        "type",
+        "initialBalance",
+        "linkedBankName",
+        "includeInNetWorth",
+        "active",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AccountTransfer": {
+      "title": "Account Transfer",
+      "description": "An internal transfer between two distinct BookkeepingAccounts, with optional handling fee.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fromAccountId": { "type": "string" },
+        "toAccountId": { "type": "string" },
+        "amount": { "type": "integer", "description": "Transfer principal in TWD (1 to 100,000,000)." },
+        "fee": { "type": "integer", "description": "Optional transfer fee in TWD (0 to 100,000,000)." },
+        "transferDate": { "type": "string", "description": "Transfer date in YYYY-MM-DD format." },
+        "tagsJson": { "type": "string", "description": "Optional JSON array string of project/event tags." },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "fromAccountId",
+        "toAccountId",
+        "amount",
+        "fee",
+        "transferDate",
+        "tagsJson",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -720,6 +805,14 @@
     "/users/{userId}/recurringExpenses/{templateId}": {
       "schema": { "$ref": "#/entities/RecurringExpenseTemplate" },
       "description": "Per-user monthly fixed daily expense templates."
+    },
+    "/users/{userId}/bookkeepingAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BookkeepingAccount" },
+      "description": "Per-user multi-account wallets, bank accounts, e-wallets, and credit cards."
+    },
+    "/users/{userId}/accountTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/AccountTransfer" },
+      "description": "Per-user account-to-account transfers and credit card bill repayments."
     }
   }
 }

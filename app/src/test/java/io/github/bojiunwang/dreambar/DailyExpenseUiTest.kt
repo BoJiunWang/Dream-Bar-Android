@@ -30,10 +30,12 @@ import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
+import io.github.bojiunwang.dreambar.domain.model.DailyLedgerViewMode
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
-import io.github.bojiunwang.dreambar.domain.model.LedgerSubTab
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.ui.components.DailyExpenseFormDialog
+import io.github.bojiunwang.dreambar.ui.screens.DailyExpenseLedgerSection
 import io.github.bojiunwang.dreambar.ui.screens.DashboardScreen
 import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
@@ -73,8 +75,9 @@ class DailyExpenseUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun ledgerScreen_switchesToDailyExpensesSubTabAndShowsBudgetHeroCard() {
+    fun standaloneBookkeepingScreen_rendersSummaryCardFourViewsAndEntries() {
         val month = YearMonth.of(2026, 5)
+        val accounts = AccountBalanceEngine.defaultStarterAccounts(isEnglish = false)
         val expenses = listOf(
             DailyExpense(
                 id = "d1",
@@ -82,6 +85,7 @@ class DailyExpenseUiTest {
                 amount = 320L,
                 category = DailyExpenseCategory.FOOD.name,
                 paymentMethod = DailyPaymentMethod.CASH,
+                accountId = AccountBalanceEngine.DEFAULT_CASH_ID,
                 expenseDate = "2026-05-12"
             )
         )
@@ -90,43 +94,60 @@ class DailyExpenseUiTest {
             templates = emptyList(),
             selectedMonth = month,
             monthlyBudget = 12_000L,
-            referenceDate = LocalDate.of(2026, 5, 15)
+            referenceDate = LocalDate.of(2026, 5, 15),
+            accounts = accounts
         )
 
         composeRule.setContent {
-            var currentSubTab by remember { mutableStateOf(LedgerSubTab.INSTALLMENTS) }
+            var currentViewMode by remember { mutableStateOf(DailyLedgerViewMode.LIST) }
             InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
-                LedgerScreen(
+                DailyExpenseLedgerSection(
                     uiState = LedgerUiState(
                         dailyExpenses = expenses,
+                        bookkeepingAccounts = accounts,
                         dailyExpensePortfolio = dailySummary,
                         currentMonthDailyExpensePortfolio = dailySummary,
                         monthlyDailyBudget = 12_000L,
                         filters = LedgerFilterState(
-                            ledgerSubTab = currentSubTab,
-                            selectedExpenseMonth = month
+                            selectedExpenseMonth = month,
+                            dailyLedgerViewMode = currentViewMode
                         )
                     ),
                     isEnglish = false,
+                    onSelectMonth = {},
+                    onViewModeChange = { currentViewMode = it },
+                    onSelectCalendarDate = {},
                     onSearchChange = {},
-                    onBankFilterChange = {},
-                    onStatusFilterChange = {},
-                    onSortChange = {},
-                    onAdjustPeriod = { _, _ -> },
-                    onEditItem = {},
-                    onShareItemCard = {},
-                    onDeleteItem = {},
-                    onSubTabChange = { currentSubTab = it }
+                    onCategoryFilterChange = {},
+                    onAccountFilterChange = {},
+                    onTagFilterChange = {},
+                    onClearFilters = {},
+                    onDrillDownToList = { _, _, _ -> },
+                    onToggleIncludeInDashboard = {},
+                    onOpenQuickEntryForDate = {},
+                    onOpenQuickTransfer = {},
+                    onScanInvoiceClick = {},
+                    onEditExpense = {},
+                    onDeleteExpenseWithUndo = {},
+                    onEditTransfer = {},
+                    onDeleteTransferWithUndo = {},
+                    onOpenAddAccount = {},
+                    onEditAccount = {},
+                    onOpenBudgetDialog = {},
+                    onOpenCategoryBudgetsDialog = {},
+                    onOpenRecurringDialog = {},
+                    onOpenCustomCategoriesDialog = {},
+                    onOpenSubcategoriesDialog = {},
+                    onExportDailyCsv = {}
                 )
             }
         }
 
-        composeRule.onNodeWithTag("ledger_subtab_installments").assertIsDisplayed()
-        composeRule.onNodeWithTag("ledger_subtab_daily_expenses")
-            .assertIsDisplayed()
-            .performClick()
-
-        composeRule.onNodeWithTag("daily_hero_budget_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("bookkeeping_compact_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("bookkeeping_tab_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("bookkeeping_tab_calendar").assertIsDisplayed()
+        composeRule.onNodeWithTag("bookkeeping_tab_accounts").assertIsDisplayed()
+        composeRule.onNodeWithTag("bookkeeping_tab_stats").assertIsDisplayed()
         composeRule.onNodeWithTag("daily_expense_list")
             .performScrollToNode(hasText("早午餐鬆餅"))
         composeRule.onNodeWithText("早午餐鬆餅").assertIsDisplayed()
@@ -211,43 +232,74 @@ class DailyExpenseUiTest {
         )
 
         composeRule.setContent {
-            var currentSubTab by remember { mutableStateOf(LedgerSubTab.INSTALLMENTS) }
+            var showBookkeeping by remember { mutableStateOf(false) }
             var instSearch by remember { mutableStateOf("") }
             var dailySearch by remember { mutableStateOf("") }
             InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
-                LedgerScreen(
-                    uiState = LedgerUiState(
-                        dailyExpensePortfolio = dailySummary,
-                        currentMonthDailyExpensePortfolio = dailySummary,
-                        filters = LedgerFilterState(
-                            searchQuery = instSearch,
-                            ledgerSubTab = currentSubTab,
-                            selectedExpenseMonth = month,
-                            dailyExpenseSearchQuery = dailySearch
-                        )
-                    ),
-                    isEnglish = false,
-                    onSearchChange = {
-                        instSearch = it
-                        installmentQuery = it
-                    },
-                    onBankFilterChange = {},
-                    onStatusFilterChange = {},
-                    onSortChange = {},
-                    onAdjustPeriod = { _, _ -> },
-                    onEditItem = {},
-                    onShareItemCard = {},
-                    onDeleteItem = {},
-                    onSubTabChange = { currentSubTab = it },
-                    onDailySearchChange = {
-                        dailySearch = it
-                        dailyQuery = it
-                    }
-                )
+                if (!showBookkeeping) {
+                    LedgerScreen(
+                        uiState = LedgerUiState(
+                            filters = LedgerFilterState(searchQuery = instSearch)
+                        ),
+                        isEnglish = false,
+                        onSearchChange = {
+                            instSearch = it
+                            installmentQuery = it
+                        },
+                        onBankFilterChange = {},
+                        onStatusFilterChange = {},
+                        onSortChange = {},
+                        onAdjustPeriod = { _, _ -> },
+                        onEditItem = {},
+                        onShareItemCard = {},
+                        onDeleteItem = {},
+                        onImportPdfStatement = { showBookkeeping = true }
+                    )
+                } else {
+                    DailyExpenseLedgerSection(
+                        uiState = LedgerUiState(
+                            dailyExpensePortfolio = dailySummary,
+                            currentMonthDailyExpensePortfolio = dailySummary,
+                            filters = LedgerFilterState(
+                                selectedExpenseMonth = month,
+                                dailyExpenseSearchQuery = dailySearch
+                            )
+                        ),
+                        isEnglish = false,
+                        onSelectMonth = {},
+                        onViewModeChange = {},
+                        onSelectCalendarDate = {},
+                        onSearchChange = {
+                            dailySearch = it
+                            dailyQuery = it
+                        },
+                        onCategoryFilterChange = {},
+                        onAccountFilterChange = {},
+                        onTagFilterChange = {},
+                        onClearFilters = {},
+                        onDrillDownToList = { _, _, _ -> },
+                        onToggleIncludeInDashboard = {},
+                        onOpenQuickEntryForDate = {},
+                        onOpenQuickTransfer = {},
+                        onScanInvoiceClick = {},
+                        onEditExpense = {},
+                        onDeleteExpenseWithUndo = {},
+                        onEditTransfer = {},
+                        onDeleteTransferWithUndo = {},
+                        onOpenAddAccount = {},
+                        onEditAccount = {},
+                        onOpenBudgetDialog = {},
+                        onOpenCategoryBudgetsDialog = {},
+                        onOpenRecurringDialog = {},
+                        onOpenCustomCategoriesDialog = {},
+                        onOpenSubcategoriesDialog = {},
+                        onExportDailyCsv = {}
+                    )
+                }
             }
         }
 
-        // 1. 夢想清單搜尋列點擊後立即取得焦點並可輸入（不再被收合態 SearchBar 吃掉焦點）
+        // 1. 分期清單搜尋列點擊後立即取得焦點並可輸入
         val ledgerSearch = composeRule.onNodeWithTag("ledger_search_input")
         ledgerSearch.performClick()
         composeRule.waitForIdle()
@@ -256,10 +308,10 @@ class DailyExpenseUiTest {
         composeRule.waitForIdle()
         assertEquals("MacBook", installmentQuery)
 
-        // 2. 切換至日常小帳後，搜尋列點擊同樣立即取得焦點並可輸入
-        composeRule.onNodeWithTag("ledger_subtab_daily_expenses").performClick()
+        // 2. 切至獨立記帳頁並展開收合式搜尋篩選列，點擊搜尋列立即取得焦點並可輸入
+        composeRule.onNodeWithTag("ledger_ai_import_pdf_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("daily_expense_list").performScrollToKey("daily_filters")
+        composeRule.onNodeWithTag("bookkeeping_toggle_filter_btn").performClick()
         composeRule.waitForIdle()
         val dailySearchNode = composeRule.onNodeWithTag("daily_search_input")
         dailySearchNode.performClick()
@@ -333,8 +385,9 @@ class DailyExpenseUiTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "zh-rTW-w360dp-h900dp")
-    fun dashboardScreen_dailySummaryCard_emptyState_placesDualButtonsBelowHeaderWithoutCrowding() {
+    fun dashboardScreen_dailySummaryCard_emptyState_placesActionButtonsBelowHeaderWithoutCrowding() {
         var quickAddClicks = 0
+        var scanInvoiceClicks = 0
         var openTabClicks = 0
 
         composeRule.setContent {
@@ -348,7 +401,8 @@ class DailyExpenseUiTest {
                         onDonutDimensionChange = {},
                         onTimelineRangeChange = {},
                         onOpenDailyExpensesTab = { openTabClicks += 1 },
-                        onQuickAddDailyExpense = { quickAddClicks += 1 }
+                        onQuickAddDailyExpense = { quickAddClicks += 1 },
+                        onScanInvoiceClick = { scanInvoiceClicks += 1 }
                     )
                 }
             }
@@ -359,36 +413,31 @@ class DailyExpenseUiTest {
 
         val titleNode = composeRule.onNodeWithText("日常小帳 · 生活節奏").assertIsDisplayed()
         val quickAddNode = composeRule.onNodeWithTag("dashboard_quick_add_daily_btn").assertIsDisplayed()
+        val scanInvoiceNode = composeRule.onNodeWithTag("dashboard_scan_invoice_btn").assertIsDisplayed()
         val openTabNode = composeRule.onNodeWithTag("dashboard_open_daily_btn").assertIsDisplayed()
 
         val titleBounds = titleNode.getUnclippedBoundsInRoot()
         val quickAddBounds = quickAddNode.getUnclippedBoundsInRoot()
+        val scanBounds = scanInvoiceNode.getUnclippedBoundsInRoot()
         val openTabBounds = openTabNode.getUnclippedBoundsInRoot()
 
-        assertTrue(
-            "Quick log button should sit below header title",
-            quickAddBounds.top >= titleBounds.bottom
-        )
-        assertTrue(
-            "Open pocket button should sit below header title",
-            openTabBounds.top >= titleBounds.bottom
-        )
-        assertTrue(
-            "Dual buttons should share the same vertical row",
-            abs(quickAddBounds.top.value - openTabBounds.top.value) <= 1f
-        )
-        assertTrue(
-            "Dual buttons should have equal width",
-            abs(quickAddBounds.width.value - openTabBounds.width.value) <= 2f
-        )
-        assertTrue(
-            "Gap between adjacent buttons should be at least 8dp",
-            openTabBounds.left.value - quickAddBounds.right.value >= 7.5f
-        )
+        assertTrue("Quick log button should sit below header title", quickAddBounds.top >= titleBounds.bottom)
+        assertTrue("Scan invoice button should sit below header title", scanBounds.top >= titleBounds.bottom)
+        assertTrue("Open pocket button should sit below header title", openTabBounds.top >= titleBounds.bottom)
+        val quickCenterY = (quickAddBounds.top.value + quickAddBounds.bottom.value) / 2f
+        val openCenterY = (openTabBounds.top.value + openTabBounds.bottom.value) / 2f
+        val scanCenterY = (scanBounds.top.value + scanBounds.bottom.value) / 2f
+        assertTrue("Action buttons should share the same vertical row", abs(quickCenterY - openCenterY) <= 1.5f)
+        assertTrue("Action buttons should share the same vertical row", abs(quickCenterY - scanCenterY) <= 1.5f)
+        assertTrue("Primary action buttons should have equal width", abs(quickAddBounds.width.value - openTabBounds.width.value) <= 2f)
+        assertTrue("Gap between adjacent buttons should be at least 8dp", openTabBounds.left.value - quickAddBounds.right.value >= 7.5f)
+        assertTrue("Gap between adjacent buttons should be at least 8dp", scanBounds.left.value - openTabBounds.right.value >= 7.5f)
 
         quickAddNode.performClick()
+        scanInvoiceNode.performClick()
         openTabNode.performClick()
         assertEquals(1, quickAddClicks)
+        assertEquals(1, scanInvoiceClicks)
         assertEquals(1, openTabClicks)
     }
 

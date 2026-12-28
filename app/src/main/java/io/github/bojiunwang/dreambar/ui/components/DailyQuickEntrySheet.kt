@@ -1,0 +1,1196 @@
+package io.github.bojiunwang.dreambar.ui.components
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
+import io.github.bojiunwang.dreambar.domain.engine.QuickCalculatorEngine
+import io.github.bojiunwang.dreambar.domain.engine.TaiwanInvoiceData
+import io.github.bojiunwang.dreambar.domain.model.AccountTransfer
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.DailyQuickEntryMode
+import io.github.bojiunwang.dreambar.domain.model.DailyQuickTemplate
+import io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets
+import io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer
+import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
+import io.github.bojiunwang.dreambar.domain.model.IncomeKind
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
+import io.github.bojiunwang.dreambar.ui.theme.semanticColors
+import io.github.bojiunwang.dreambar.ui.theme.tabular
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * 檔案層級：UI / 主流 3 秒快速記帳計算機面板（ModalBottomSheet）
+ * 套用模式：Stateless Content + ModalBottomSheet Wrapper + State Hoisting
+ * 原生 API：Material 3 ModalBottomSheet、M3 Expressive Connected Button Group、
+ *           M3 Expressive Shape Morphing、Material 3 DatePickerDialog
+ *
+ * 為什麼這樣設計（Why）：
+ * 1. 借鏡 CWMoney／MOZE 主流記帳手感並以 Dream Bar Pure Frost White / Deep Frost Night
+ *    美學呈現：上半部「支出／收入／轉帳」三合一 + 圓形彩繪主分類網格 + 子分類晶片 + 帳戶與標籤列，
+ *    下半部固定停駐四則計算機鍵盤與「再記一筆／完成儲存」，讓單手拇指 3 秒完成記帳。
+ * 2. 自動帶入上次使用帳戶（[lastAccountId]）、支援常用消費快捷模板與歷史品項建議、
+ *    支援掃描台灣電子發票 QR Code 自動回填金額／日期／品項與字軌號碼。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DailyQuickEntrySheet(
+    initialMode: DailyQuickEntryMode,
+    initialDateIso: String,
+    editingExpense: DailyExpense?,
+    editingTransfer: AccountTransfer?,
+    prefilledInvoice: TaiwanInvoiceData?,
+    prefilledTransferToAccountId: String? = null,
+    prefilledTransferAmount: Long? = null,
+    prefilledNotes: String? = null,
+    accounts: List<BookkeepingAccount>,
+    accountBalances: Map<String, Long>,
+    lastAccountId: String,
+    customExpenseCategories: List<String>,
+    customSubcategories: Map<String, List<String>>,
+    customIncomeCategories: List<String>,
+    quickTemplates: List<DailyQuickTemplate>,
+    recentItemSuggestionsByCategory: Map<String, List<String>>,
+    allUsedTags: List<String>,
+    isEnglish: Boolean,
+    onScanInvoiceClick: () -> Unit,
+    onAddCustomSubcategory: (String, String) -> Unit,
+    onSaveExpense: (expense: DailyExpense, isNew: Boolean, continueAdding: Boolean) -> Unit,
+    onSaveIncome: (record: IncomeRecord, continueAdding: Boolean) -> Unit,
+    onSaveTransfer: (transfer: AccountTransfer, isNew: Boolean, continueAdding: Boolean) -> Unit,
+    onDeleteExpense: ((DailyExpense) -> Unit)? = null,
+    onDeleteTransfer: ((AccountTransfer) -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberCompatModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { true })
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) },
+        dragHandle = null,
+        modifier = Modifier.testTag("daily_quick_entry_sheet")
+    ) {
+        DailyQuickEntryContent(
+            initialMode = initialMode,
+            initialDateIso = initialDateIso,
+            editingExpense = editingExpense,
+            editingTransfer = editingTransfer,
+            prefilledInvoice = prefilledInvoice,
+            prefilledTransferToAccountId = prefilledTransferToAccountId,
+            prefilledTransferAmount = prefilledTransferAmount,
+            prefilledNotes = prefilledNotes,
+            accounts = accounts,
+            accountBalances = accountBalances,
+            lastAccountId = lastAccountId,
+            customExpenseCategories = customExpenseCategories,
+            customSubcategories = customSubcategories,
+            customIncomeCategories = customIncomeCategories,
+            quickTemplates = quickTemplates,
+            recentItemSuggestionsByCategory = recentItemSuggestionsByCategory,
+            allUsedTags = allUsedTags,
+            isEnglish = isEnglish,
+            onScanInvoiceClick = onScanInvoiceClick,
+            onAddCustomSubcategory = onAddCustomSubcategory,
+            onSaveExpense = onSaveExpense,
+            onSaveIncome = onSaveIncome,
+            onSaveTransfer = onSaveTransfer,
+            onDeleteExpense = onDeleteExpense,
+            onDeleteTransfer = onDeleteTransfer,
+            onDismiss = onDismiss
+        )
+    }
+}
+
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalLayoutApi::class
+)
+@Composable
+internal fun DailyQuickEntryContent(
+    initialMode: DailyQuickEntryMode,
+    initialDateIso: String,
+    editingExpense: DailyExpense?,
+    editingTransfer: AccountTransfer?,
+    prefilledInvoice: TaiwanInvoiceData?,
+    prefilledTransferToAccountId: String? = null,
+    prefilledTransferAmount: Long? = null,
+    prefilledNotes: String? = null,
+    accounts: List<BookkeepingAccount>,
+    accountBalances: Map<String, Long>,
+    lastAccountId: String,
+    customExpenseCategories: List<String>,
+    customSubcategories: Map<String, List<String>>,
+    customIncomeCategories: List<String>,
+    quickTemplates: List<DailyQuickTemplate>,
+    recentItemSuggestionsByCategory: Map<String, List<String>>,
+    allUsedTags: List<String>,
+    isEnglish: Boolean,
+    onScanInvoiceClick: () -> Unit,
+    onAddCustomSubcategory: (String, String) -> Unit,
+    onSaveExpense: (expense: DailyExpense, isNew: Boolean, continueAdding: Boolean) -> Unit,
+    onSaveIncome: (record: IncomeRecord, continueAdding: Boolean) -> Unit,
+    onSaveTransfer: (transfer: AccountTransfer, isNew: Boolean, continueAdding: Boolean) -> Unit,
+    onDeleteExpense: ((DailyExpense) -> Unit)? = null,
+    onDeleteTransfer: ((AccountTransfer) -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
+    val todayStr = remember { DailyExpenseEngine.todayIsoString() }
+    val yesterdayStr = remember { LocalDate.now().minusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE) }
+    val activeAccounts = remember(accounts) {
+        accounts.filter { it.active }.ifEmpty { AccountBalanceEngine.defaultStarterAccounts(isEnglish) }
+    }
+    val defaultAccountId = remember(activeAccounts, lastAccountId) {
+        activeAccounts.firstOrNull { it.id == lastAccountId }?.id
+            ?: activeAccounts.first().id
+    }
+
+    val isEditingExpense = editingExpense != null
+    val isEditingTransfer = editingTransfer != null
+    val isEditing = isEditingExpense || isEditingTransfer
+
+    var mode by remember(editingExpense, editingTransfer, initialMode) {
+        mutableStateOf(
+            when {
+                editingExpense != null -> DailyQuickEntryMode.EXPENSE
+                editingTransfer != null -> DailyQuickEntryMode.TRANSFER
+                else -> initialMode
+            }
+        )
+    }
+    var calcState by remember(editingExpense, editingTransfer, prefilledTransferAmount) {
+        mutableStateOf(
+            when {
+                editingExpense != null -> QuickCalculatorEngine.fromAmount(editingExpense.amount)
+                editingTransfer != null -> QuickCalculatorEngine.fromAmount(editingTransfer.amount)
+                prefilledTransferAmount != null && prefilledTransferAmount > 0L ->
+                    QuickCalculatorEngine.fromAmount(prefilledTransferAmount)
+                else -> QuickCalculatorEngine.clear()
+            }
+        )
+    }
+    var entryDate by remember(editingExpense, editingTransfer, initialDateIso) {
+        mutableStateOf(
+            editingExpense?.expenseDate
+                ?: editingTransfer?.transferDate
+                ?: initialDateIso.ifBlank { todayStr }
+        )
+    }
+    var selectedCategory by remember(editingExpense) {
+        mutableStateOf(editingExpense?.category ?: DailyExpenseCategory.FOOD.name)
+    }
+    var selectedSubcategory by remember(editingExpense) {
+        mutableStateOf(editingExpense?.subcategory.orEmpty())
+    }
+    var selectedAccountId by remember(editingExpense, defaultAccountId) {
+        mutableStateOf(
+            editingExpense?.accountId?.takeIf { id -> activeAccounts.any { it.id == id } }
+                ?: defaultAccountId
+        )
+    }
+    var cardBillSettled by remember(editingExpense) {
+        mutableStateOf(editingExpense?.cardBillSettled ?: false)
+    }
+    var selectedIncomeCategory by remember { mutableStateOf(IncomeCategory.BONUS.name) }
+    val validPrefilledToId = prefilledTransferToAccountId?.takeIf { id -> activeAccounts.any { it.id == id } }
+    var fromAccountId by remember(editingTransfer, activeAccounts, validPrefilledToId) {
+        mutableStateOf(
+            editingTransfer?.fromAccountId?.takeIf { id -> activeAccounts.any { it.id == id } }
+                ?: activeAccounts.firstOrNull { it.type == BookkeepingAccountType.BANK && it.id != validPrefilledToId }?.id
+                ?: activeAccounts.firstOrNull { !it.type.isLiability && it.id != validPrefilledToId }?.id
+                ?: activeAccounts.firstOrNull { it.id != validPrefilledToId }?.id
+                ?: activeAccounts.first().id
+        )
+    }
+    var toAccountId by remember(editingTransfer, activeAccounts, validPrefilledToId) {
+        mutableStateOf(
+            editingTransfer?.toAccountId?.takeIf { id -> activeAccounts.any { it.id == id } }
+                ?: validPrefilledToId
+                ?: activeAccounts.firstOrNull { it.id != fromAccountId }?.id
+                ?: activeAccounts.first().id
+        )
+    }
+    var transferFeeText by remember(editingTransfer) {
+        mutableStateOf(editingTransfer?.fee?.takeIf { it > 0L }?.toString().orEmpty())
+    }
+    var title by remember(editingExpense) { mutableStateOf(editingExpense?.title.orEmpty()) }
+    var notes by remember(editingExpense, editingTransfer, prefilledNotes) {
+        mutableStateOf(editingExpense?.notes ?: editingTransfer?.notes ?: prefilledNotes.orEmpty())
+    }
+    var selectedTags by remember(editingExpense, editingTransfer) {
+        mutableStateOf(editingExpense?.tags ?: editingTransfer?.tags ?: emptyList())
+    }
+    var invoiceNumber by remember(editingExpense) {
+        mutableStateOf(editingExpense?.invoiceNumber.orEmpty())
+    }
+
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showAddSubcatInput by remember { mutableStateOf(false) }
+    var newSubcatText by remember { mutableStateOf("") }
+    var showTagPanel by remember { mutableStateOf(selectedTags.isNotEmpty()) }
+    var newTagText by remember { mutableStateOf("") }
+
+    // 掃描發票成功回填
+    LaunchedEffect(prefilledInvoice) {
+        if (prefilledInvoice != null) {
+            mode = DailyQuickEntryMode.EXPENSE
+            calcState = QuickCalculatorEngine.fromAmount(prefilledInvoice.totalAmount)
+            entryDate = prefilledInvoice.dateIso
+            invoiceNumber = prefilledInvoice.invoiceNumber
+            title = prefilledInvoice.suggestedTitle(isEnglish)
+            val suggestedNotes = prefilledInvoice.suggestedNotes(isEnglish)
+            if (suggestedNotes.isNotBlank()) {
+                notes = suggestedNotes
+            }
+        }
+    }
+
+    val allExpenseCategories = remember(customExpenseCategories) {
+        DailyExpenseCategory.entries.map { it.name } + customExpenseCategories
+    }
+    val allIncomeCategories = remember(customIncomeCategories) {
+        IncomeCategory.entries.map { it.name } + customIncomeCategories
+    }
+    val subcategories = remember(selectedCategory, customSubcategories, isEnglish) {
+        DailySubcategoryPresets.subcategoriesFor(selectedCategory, customSubcategories, isEnglish)
+    }
+    val suggestedTags = remember(allUsedTags, isEnglish) {
+        val base = if (isEnglish) DailyTagNormalizer.SUGGESTED_EN else DailyTagNormalizer.SUGGESTED_ZH
+        (allUsedTags + base).distinctBy { it.lowercase() }.take(10)
+    }
+    val categorySuggestions = remember(selectedCategory, recentItemSuggestionsByCategory) {
+        recentItemSuggestionsByCategory[DailyExpenseCategory.normalizeForStorage(selectedCategory)].orEmpty()
+    }
+
+    val fallbackExpenseTitle = dailyCategoryDisplayLabel(selectedCategory, isEnglish)
+    val fallbackIncomeTitle = IncomeCategory.displayLabel(selectedIncomeCategory, isEnglish)
+    val transferSameAccount = mode == DailyQuickEntryMode.TRANSFER && fromAccountId == toAccountId
+    val canSave = calcState.isReadyToSave && !transferSameAccount
+
+    val accentColor = when (mode) {
+        DailyQuickEntryMode.EXPENSE -> MaterialTheme.colorScheme.primary
+        DailyQuickEntryMode.INCOME -> MaterialTheme.semanticColors.paidOff
+        DailyQuickEntryMode.TRANSFER -> MaterialTheme.colorScheme.tertiary
+    }
+
+    fun submit(continueAdding: Boolean) {
+        val committed = QuickCalculatorEngine.evaluateAndCommit(calcState)
+        if (!committed.isReadyToSave) {
+            calcState = committed
+            return
+        }
+        val finalAmount = committed.evaluatedAmount
+        when (mode) {
+            DailyQuickEntryMode.EXPENSE -> {
+                val acct = activeAccounts.firstOrNull { it.id == selectedAccountId }
+                val paymentMethod = acct?.type?.toDefaultPaymentMethod()
+                    ?: editingExpense?.paymentMethod
+                    ?: io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CASH
+                val bankName = if (paymentMethod == io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CREDIT_CARD) {
+                    acct?.linkedBankName?.ifBlank { acct.name } ?: editingExpense?.bankName.orEmpty()
+                } else {
+                    ""
+                }
+                val finalTitle = title.trim().ifBlank {
+                    selectedSubcategory.ifBlank { fallbackExpenseTitle }
+                }
+                val expense = DailyExpense(
+                    id = editingExpense?.id ?: "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+                    title = finalTitle,
+                    amount = finalAmount,
+                    category = selectedCategory,
+                    subcategory = selectedSubcategory,
+                    paymentMethod = paymentMethod,
+                    bankName = bankName,
+                    accountId = selectedAccountId,
+                    tags = selectedTags,
+                    invoiceNumber = invoiceNumber,
+                    expenseDate = entryDate,
+                    notes = notes.trim(),
+                    cardBillSettled = paymentMethod == io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CREDIT_CARD && cardBillSettled,
+                    recurringTemplateId = editingExpense?.recurringTemplateId,
+                    generatedCycle = editingExpense?.generatedCycle,
+                    createdAt = editingExpense?.createdAt ?: System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis()
+                )
+                onSaveExpense(expense, !isEditingExpense, continueAdding)
+            }
+            DailyQuickEntryMode.INCOME -> {
+                val finalTitle = title.trim().ifBlank { fallbackIncomeTitle }
+                val record = IncomeRecord(
+                    id = "inc_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+                    title = finalTitle,
+                    category = selectedIncomeCategory,
+                    kind = IncomeKind.ONE_TIME_BONUS,
+                    amount = finalAmount,
+                    receivedDate = entryDate,
+                    active = true,
+                    accountId = selectedAccountId,
+                    notes = notes.trim(),
+                    createdAt = System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis()
+                )
+                onSaveIncome(record, continueAdding)
+            }
+            DailyQuickEntryMode.TRANSFER -> {
+                if (fromAccountId == toAccountId) return
+                val parsedFee = transferFeeText.filter { it.isDigit() }.toLongOrNull() ?: 0L
+                val transfer = AccountTransfer(
+                    id = editingTransfer?.id ?: "xfer_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+                    fromAccountId = fromAccountId,
+                    toAccountId = toAccountId,
+                    amount = finalAmount,
+                    fee = parsedFee,
+                    transferDate = entryDate,
+                    tags = selectedTags,
+                    notes = notes.trim(),
+                    createdAt = editingTransfer?.createdAt ?: System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis()
+                )
+                onSaveTransfer(transfer, !isEditingTransfer, continueAdding)
+            }
+        }
+        if (continueAdding) {
+            calcState = QuickCalculatorEngine.clear()
+            title = ""
+            notes = ""
+            invoiceNumber = ""
+            transferFeeText = ""
+            cardBillSettled = false
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // 1. 頂部工具列（掃發票／編輯刪除／關閉）+ 下方滿寬三模式切換列，確保 360dp 英文零截斷
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End
+            ) {
+                if (mode == DailyQuickEntryMode.EXPENSE && !isEditing) {
+                    ExpressiveIconButton(
+                        onClick = onScanInvoiceClick,
+                        icon = Icons.Default.QrCodeScanner,
+                        contentDescription = stringResource(R.string.quick_entry_scan_invoice_cd),
+                        style = ExpressiveIconButtonStyle.TONAL,
+                        modifier = Modifier.testTag("quick_entry_scan_invoice_btn")
+                    )
+                }
+                if (isEditing && ((editingExpense != null && onDeleteExpense != null) || (editingTransfer != null && onDeleteTransfer != null))) {
+                    ExpressiveIconButton(
+                        onClick = {
+                            when {
+                                editingExpense != null -> onDeleteExpense?.invoke(editingExpense)
+                                editingTransfer != null -> onDeleteTransfer?.invoke(editingTransfer)
+                            }
+                        },
+                        icon = Icons.Default.Delete,
+                        contentDescription = stringResource(R.string.bookkeeping_swipe_delete_cd),
+                        style = ExpressiveIconButtonStyle.TONAL,
+                        modifier = Modifier.testTag("quick_entry_delete_btn")
+                    )
+                }
+                ExpressiveIconButton(
+                    onClick = onDismiss,
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    style = ExpressiveIconButtonStyle.STANDARD,
+                    modifier = Modifier.testTag("quick_entry_close_btn")
+                )
+            }
+            ExpressiveConnectedButtonGroup(
+                items = if (isEditing) listOf(mode) else DailyQuickEntryMode.entries,
+                selectedItem = mode,
+                onItemSelected = { next ->
+                    mode = next
+                    if (next == DailyQuickEntryMode.TRANSFER && fromAccountId == toAccountId && activeAccounts.size >= 2) {
+                        toAccountId = activeAccounts.first { it.id != fromAccountId }.id
+                    }
+                },
+                labelProvider = { m ->
+                    when (m) {
+                        DailyQuickEntryMode.EXPENSE -> stringResource(R.string.quick_entry_mode_expense)
+                        DailyQuickEntryMode.INCOME -> stringResource(R.string.quick_entry_mode_income)
+                        DailyQuickEntryMode.TRANSFER -> stringResource(R.string.quick_entry_mode_transfer)
+                    }
+                },
+                tagProvider = { "quick_mode_${it.name.lowercase()}" },
+                size = ExpressiveButtonSize.EXTRA_SMALL,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // 2. 中間可捲動設定與分類選取區（最大高度讓鍵盤永遠穩固停駐於底部）
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // 常用快捷模板列（僅新建支出時顯示，一鍵秒填）
+            if (!isEditing && mode == DailyQuickEntryMode.EXPENSE && quickTemplates.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("quick_templates_row")
+                ) {
+                    items(quickTemplates.take(6), key = { it.id }) { tpl ->
+                        ExpressiveBadge(
+                            text = "${tpl.title} NT$${numFmt.format(tpl.amount)}",
+                            leadingIcon = dailyCategoryIcon(tpl.category),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedCategory = tpl.category
+                                selectedSubcategory = tpl.subcategory
+                                title = tpl.title
+                                calcState = QuickCalculatorEngine.fromAmount(tpl.amount)
+                                if (tpl.accountId.isNotBlank() && activeAccounts.any { it.id == tpl.accountId }) {
+                                    selectedAccountId = tpl.accountId
+                                }
+                                if (tpl.tags.isNotEmpty()) {
+                                    selectedTags = tpl.tags
+                                    showTagPanel = true
+                                }
+                            },
+                            modifier = Modifier.testTag("quick_tpl_${tpl.id}")
+                        )
+                    }
+                }
+            }
+
+            val modeFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            AnimatedContent(
+                targetState = mode,
+                transitionSpec = {
+                    fadeIn(modeFadeSpec) togetherWith fadeOut(modeFadeSpec)
+                },
+                label = "quick_entry_mode_body"
+            ) { activeMode ->
+                when (activeMode) {
+                    DailyQuickEntryMode.EXPENSE -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // 4~6 欄彩繪圓形主分類網格（M3 Expressive 選中形變圓角）
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val cols = if (maxWidth >= 500.dp) 6 else 4
+                                val rows = allExpenseCategories.chunked(cols)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    rows.forEach { rowCats ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            rowCats.forEach { catKey ->
+                                                val isSel = DailyExpenseCategory.isSameCategory(selectedCategory, catKey)
+                                                val catColor = dailyCategoryAccentColor(catKey)
+                                                val cornerRadius by animateDpAsState(
+                                                    targetValue = if (isSel) 14.dp else 24.dp,
+                                                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                                    label = "cat_shape_morph"
+                                                )
+                                                val selectedContentColor = if (
+                                                    (catColor.red * 0.299f + catColor.green * 0.587f + catColor.blue * 0.114f) > 0.55f
+                                                ) {
+                                                    androidx.compose.ui.graphics.Color.Black
+                                                } else {
+                                                    androidx.compose.ui.graphics.Color.White
+                                                }
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(MaterialTheme.shapes.medium)
+                                                        .selectable(
+                                                            selected = isSel,
+                                                            role = Role.RadioButton,
+                                                            onClick = {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                if (!isSel) {
+                                                                    selectedCategory = catKey
+                                                                    selectedSubcategory = ""
+                                                                }
+                                                            }
+                                                        )
+                                                        .padding(vertical = 4.dp)
+                                                        .testTag("quick_cat_$catKey")
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(cornerRadius),
+                                                        color = if (isSel) catColor else catColor.copy(alpha = 0.14f),
+                                                        contentColor = if (isSel) selectedContentColor else catColor,
+                                                        modifier = Modifier.size(44.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Icon(
+                                                                imageVector = dailyCategoryIcon(catKey),
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(22.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    Spacer(modifier = Modifier.height(3.dp))
+                                                    Text(
+                                                        text = dailyCategoryDisplayLabel(catKey, isEnglish),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = if (isSel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        textAlign = TextAlign.Center
+                                                    )
+                                                }
+                                            }
+                                            repeat(cols - rowCats.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 子分類橫向快選列 + 行內自訂子分類
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                subcategories.forEach { sub ->
+                                    ExpressiveSelectChip(
+                                        label = sub,
+                                        selected = selectedSubcategory.equals(sub, ignoreCase = true),
+                                        onClick = {
+                                            selectedSubcategory = if (selectedSubcategory.equals(sub, ignoreCase = true)) "" else sub
+                                        },
+                                        showCheckmark = false,
+                                        modifier = Modifier.testTag("quick_subcat_$sub")
+                                    )
+                                }
+                                ExpressiveSelectChip(
+                                    label = stringResource(R.string.quick_entry_add_subcategory),
+                                    selected = showAddSubcatInput,
+                                    onClick = { showAddSubcatInput = !showAddSubcatInput },
+                                    showCheckmark = false,
+                                    modifier = Modifier.testTag("quick_add_subcat_btn")
+                                )
+                            }
+
+                            AnimatedVisibility(visible = showAddSubcatInput) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    ExpressiveTextField(
+                                        value = newSubcatText,
+                                        onValueChange = { newSubcatText = it.take(DailySubcategoryPresets.MAX_SUBCATEGORY_LENGTH) },
+                                        placeholder = stringResource(R.string.quick_entry_add_subcategory_placeholder),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ExpressiveButton(
+                                        onClick = {
+                                            val clean = DailySubcategoryPresets.normalizeSubcategory(newSubcatText)
+                                            if (clean.isNotEmpty()) {
+                                                onAddCustomSubcategory(selectedCategory, clean)
+                                                selectedSubcategory = clean
+                                                newSubcatText = ""
+                                                showAddSubcatInput = false
+                                            }
+                                        },
+                                        variant = ExpressiveButtonVariant.TONAL,
+                                        size = ExpressiveButtonSize.SMALL
+                                    ) {
+                                        Text(stringResource(R.string.action_save))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    DailyQuickEntryMode.INCOME -> {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            allIncomeCategories.forEach { catKey ->
+                                ExpressiveSelectChip(
+                                    label = IncomeCategory.displayLabel(catKey, isEnglish),
+                                    selected = IncomeCategory.isSameCategory(selectedIncomeCategory, catKey),
+                                    onClick = { selectedIncomeCategory = catKey },
+                                    modifier = Modifier.testTag("quick_inc_cat_$catKey")
+                                )
+                            }
+                        }
+                    }
+
+                    DailyQuickEntryMode.TRANSFER -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TransferAccountBox(
+                                    label = stringResource(R.string.quick_entry_from_account),
+                                    accounts = activeAccounts,
+                                    selectedId = fromAccountId,
+                                    balances = accountBalances,
+                                    numFmt = numFmt,
+                                    onSelect = { fromAccountId = it },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ExpressiveIconButton(
+                                    onClick = {
+                                        val tmp = fromAccountId
+                                        fromAccountId = toAccountId
+                                        toAccountId = tmp
+                                    },
+                                    icon = Icons.Default.SwapHoriz,
+                                    contentDescription = stringResource(R.string.quick_entry_swap_accounts_cd),
+                                    style = ExpressiveIconButtonStyle.TONAL,
+                                    modifier = Modifier.testTag("quick_transfer_swap_btn")
+                                )
+                                TransferAccountBox(
+                                    label = stringResource(R.string.quick_entry_to_account),
+                                    accounts = activeAccounts,
+                                    selectedId = toAccountId,
+                                    balances = accountBalances,
+                                    numFmt = numFmt,
+                                    onSelect = { toAccountId = it },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (transferSameAccount) {
+                                Text(
+                                    text = stringResource(R.string.quick_entry_transfer_same_error),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            // 手續費快捷列
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.quick_entry_transfer_fee),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                listOf("0", "15", "30").forEach { presetFee ->
+                                    val isSel = (transferFeeText.ifBlank { "0" }) == presetFee
+                                    ExpressiveSelectChip(
+                                        label = "$$presetFee",
+                                        selected = isSel,
+                                        onClick = { transferFeeText = if (presetFee == "0") "" else presetFee },
+                                        showCheckmark = false
+                                    )
+                                }
+                                ExpressiveTextField(
+                                    value = transferFeeText,
+                                    onValueChange = { transferFeeText = it.filter { c -> c.isDigit() }.take(6) },
+                                    placeholder = "0",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. 緊湊設定列：帳戶選擇（支出/收入）、日期、#標籤、發票徽章
+            ExpressiveSurfacePanel(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                shape = MaterialTheme.shapes.large,
+                contentPadding = PaddingValues(10.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (mode != DailyQuickEntryMode.TRANSFER) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (mode == DailyQuickEntryMode.INCOME) {
+                                        R.string.quick_entry_deposit_account_label
+                                    } else {
+                                        R.string.quick_entry_account_label
+                                    }
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            activeAccounts.forEach { acct ->
+                                ExpressiveSelectChip(
+                                    label = acct.name,
+                                    selected = selectedAccountId == acct.id,
+                                    onClick = { selectedAccountId = acct.id },
+                                    modifier = Modifier.testTag("quick_acct_${acct.id}")
+                                )
+                            }
+                        }
+
+                        // 若選定信用卡帳戶記支出，允許手動標記「此筆卡費已繳清」以排除在未繳卡費之外
+                        val selectedAccount = activeAccounts.firstOrNull { it.id == selectedAccountId }
+                        if (mode == DailyQuickEntryMode.EXPENSE && selectedAccount?.type == BookkeepingAccountType.CREDIT_CARD) {
+                            ExpressiveSwitchRow(
+                                title = stringResource(R.string.quick_entry_card_bill_settled),
+                                subtitle = stringResource(R.string.quick_entry_card_bill_settled_sub),
+                                checked = cardBillSettled,
+                                onCheckedChange = { cardBillSettled = it },
+                                switchModifier = Modifier.testTag("quick_entry_card_bill_settled_switch"),
+                                modifier = Modifier.testTag("quick_entry_card_bill_settled_row")
+                            )
+                        }
+                    }
+
+                    // 日期快選 + #標籤開關 + 發票號碼徽章
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressiveSelectChip(
+                            label = stringResource(R.string.daily_date_today),
+                            selected = entryDate == todayStr,
+                            onClick = { entryDate = todayStr },
+                            showCheckmark = false
+                        )
+                        ExpressiveSelectChip(
+                            label = stringResource(R.string.daily_date_yesterday),
+                            selected = entryDate == yesterdayStr,
+                            onClick = { entryDate = yesterdayStr },
+                            showCheckmark = false
+                        )
+                        ExpressiveBadge(
+                            text = entryDate,
+                            leadingIcon = Icons.Default.CalendarMonth,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            onClick = { showDatePicker = true },
+                            modifier = Modifier.testTag("quick_entry_date_btn")
+                        )
+                        if (mode != DailyQuickEntryMode.INCOME) {
+                            ExpressiveBadge(
+                                text = if (selectedTags.isEmpty()) {
+                                    stringResource(R.string.quick_entry_tags_label)
+                                } else {
+                                    selectedTags.first() + if (selectedTags.size > 1) " +${selectedTags.size - 1}" else ""
+                                },
+                                leadingIcon = Icons.Default.Tag,
+                                containerColor = if (selectedTags.isNotEmpty()) {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                contentColor = if (selectedTags.isNotEmpty()) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                onClick = { showTagPanel = !showTagPanel },
+                                modifier = Modifier.testTag("quick_entry_tag_toggle")
+                            )
+                        }
+                        if (invoiceNumber.isNotBlank() && mode == DailyQuickEntryMode.EXPENSE) {
+                            ExpressiveBadge(
+                                text = stringResource(R.string.bookkeeping_invoice_badge_fmt, invoiceNumber),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+
+                    // 展開 #標籤選取與新增列
+                    AnimatedVisibility(visible = showTagPanel && mode != DailyQuickEntryMode.INCOME) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                suggestedTags.forEach { tag ->
+                                    val isSel = selectedTags.any { it.equals(tag, ignoreCase = true) }
+                                    ExpressiveSelectChip(
+                                        label = "#$tag",
+                                        selected = isSel,
+                                        onClick = {
+                                            selectedTags = if (isSel) {
+                                                selectedTags.filterNot { it.equals(tag, ignoreCase = true) }
+                                            } else {
+                                                DailyTagNormalizer.normalizeTags(selectedTags + tag)
+                                            }
+                                        },
+                                        showCheckmark = false
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ExpressiveTextField(
+                                    value = newTagText,
+                                    onValueChange = { newTagText = it.take(DailyTagNormalizer.MAX_TAG_LENGTH) },
+                                    placeholder = stringResource(R.string.quick_entry_add_tag_placeholder),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ExpressiveButton(
+                                    onClick = {
+                                        val clean = DailyTagNormalizer.normalizeTag(newTagText)
+                                        if (clean.isNotEmpty()) {
+                                            selectedTags = DailyTagNormalizer.normalizeTags(selectedTags + clean)
+                                            newTagText = ""
+                                        }
+                                    },
+                                    variant = ExpressiveButtonVariant.TONAL,
+                                    size = ExpressiveButtonSize.SMALL
+                                ) {
+                                    Text(stringResource(R.string.action_add))
+                                }
+                            }
+                        }
+                    }
+
+                    // 品項 / 備註輸入框 + 歷史常買品項建議晶片
+                    if (mode != DailyQuickEntryMode.TRANSFER) {
+                        ExpressiveTextField(
+                            value = title,
+                            onValueChange = { title = it.take(120) },
+                            placeholder = stringResource(R.string.quick_entry_title_placeholder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("quick_entry_title_input")
+                        )
+                        if (mode == DailyQuickEntryMode.EXPENSE && categorySuggestions.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.quick_entry_suggestions_label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                categorySuggestions.take(6).forEach { suggestion ->
+                                    ExpressiveBadge(
+                                        text = suggestion,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        onClick = { title = suggestion }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        ExpressiveTextField(
+                            value = notes,
+                            onValueChange = { notes = it.take(500) },
+                            placeholder = stringResource(R.string.quick_entry_notes_placeholder),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. 固定停駐於底部的四則計算機鍵盤；系統軟鍵盤開啟時自動收合避免擠壓輸入框
+        val imeVisible = WindowInsets.isImeVisible
+        if (!imeVisible) {
+            DailyQuickCalculatorKeypad(
+                state = calcState,
+                accentColor = accentColor,
+                canSave = canSave,
+                showSaveAndContinue = !isEditing,
+                onDigit = { calcState = QuickCalculatorEngine.appendDigits(calcState, it) },
+                onOperator = { calcState = QuickCalculatorEngine.appendOperator(calcState, it) },
+                onBackspace = { calcState = QuickCalculatorEngine.backspace(calcState) },
+                onClear = { calcState = QuickCalculatorEngine.clear() },
+                onEvaluate = { calcState = QuickCalculatorEngine.evaluateAndCommit(calcState) },
+                onSaveAndContinue = { submit(continueAdding = true) },
+                onSaveDone = { submit(continueAdding = false) }
+            )
+        } else {
+            val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExpressiveButton(
+                    onClick = { focusManager.clearFocus() },
+                    variant = ExpressiveButtonVariant.TONAL,
+                    size = ExpressiveButtonSize.SMALL,
+                    modifier = Modifier.testTag("quick_entry_show_keypad_btn")
+                ) {
+                    Text(stringResource(R.string.quick_entry_show_keypad))
+                }
+                ExpressiveButton(
+                    onClick = { submit(continueAdding = false) },
+                    enabled = canSave,
+                    variant = ExpressiveButtonVariant.FILLED,
+                    size = ExpressiveButtonSize.SMALL
+                ) {
+                    Text(stringResource(R.string.quick_entry_save_done))
+                }
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        val initialMillis = remember(entryDate) {
+            (DailyExpenseEngine.parseLocalDate(entryDate) ?: LocalDate.now())
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli()
+        }
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                ExpressiveButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                            entryDate = picked.format(DateTimeFormatter.ISO_LOCAL_DATE)
+                        }
+                        showDatePicker = false
+                    },
+                    variant = ExpressiveButtonVariant.TEXT
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = {
+                ExpressiveButton(
+                    onClick = { showDatePicker = false },
+                    variant = ExpressiveButtonVariant.TEXT
+                ) { Text(stringResource(R.string.action_cancel)) }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+}
+
+@Composable
+private fun TransferAccountBox(
+    label: String,
+    accounts: List<BookkeepingAccount>,
+    selectedId: String,
+    balances: Map<String, Long>,
+    numFmt: NumberFormat,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val selected = accounts.firstOrNull { it.id == selectedId } ?: accounts.first()
+    val balance = balances[selected.id] ?: selected.initialBalance
+    ExpressiveSurfacePanel(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.large,
+        contentPadding = PaddingValues(10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = modifier
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            accounts.forEach { acct ->
+                ExpressiveSelectChip(
+                    label = acct.name,
+                    selected = acct.id == selected.id,
+                    onClick = { onSelect(acct.id) },
+                    showCheckmark = false
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = "NT$${numFmt.format(balance)}",
+            style = MaterialTheme.typography.labelMedium.tabular(),
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Preview(name = "QuickEntry EN", locale = "en", showBackground = true, widthDp = 360)
+@Composable
+private fun DailyQuickEntryPreviewEn() {
+    InstallmentLedgerTheme {
+        DailyQuickEntryContent(
+            initialMode = DailyQuickEntryMode.EXPENSE,
+            initialDateIso = "2026-12-27",
+            editingExpense = null,
+            editingTransfer = null,
+            prefilledInvoice = null,
+            accounts = AccountBalanceEngine.defaultStarterAccounts(isEnglish = true),
+            accountBalances = emptyMap(),
+            lastAccountId = AccountBalanceEngine.DEFAULT_CASH_ID,
+            customExpenseCategories = emptyList(),
+            customSubcategories = emptyMap(),
+            customIncomeCategories = emptyList(),
+            quickTemplates = emptyList(),
+            recentItemSuggestionsByCategory = emptyMap(),
+            allUsedTags = listOf("Travel", "Reimburse"),
+            isEnglish = true,
+            onScanInvoiceClick = {},
+            onAddCustomSubcategory = { _, _ -> },
+            onSaveExpense = { _, _, _ -> },
+            onSaveIncome = { _, _ -> },
+            onSaveTransfer = { _, _, _ -> },
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "QuickEntry ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 360)
+@Composable
+private fun DailyQuickEntryPreviewZh() {
+    InstallmentLedgerTheme {
+        DailyQuickEntryContent(
+            initialMode = DailyQuickEntryMode.EXPENSE,
+            initialDateIso = "2026-12-27",
+            editingExpense = null,
+            editingTransfer = null,
+            prefilledInvoice = null,
+            accounts = AccountBalanceEngine.defaultStarterAccounts(isEnglish = false),
+            accountBalances = emptyMap(),
+            lastAccountId = AccountBalanceEngine.DEFAULT_CASH_ID,
+            customExpenseCategories = emptyList(),
+            customSubcategories = emptyMap(),
+            customIncomeCategories = emptyList(),
+            quickTemplates = emptyList(),
+            recentItemSuggestionsByCategory = emptyMap(),
+            allUsedTags = listOf("旅遊", "公司報帳"),
+            isEnglish = false,
+            onScanInvoiceClick = {},
+            onAddCustomSubcategory = { _, _ -> },
+            onSaveExpense = { _, _, _ -> },
+            onSaveIncome = { _, _ -> },
+            onSaveTransfer = { _, _, _ -> },
+            onDismiss = {}
+        )
+    }
+}

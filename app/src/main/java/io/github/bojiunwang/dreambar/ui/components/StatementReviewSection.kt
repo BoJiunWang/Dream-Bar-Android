@@ -25,12 +25,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,9 +56,14 @@ import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets
+import io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.ReviewableStatementItem
+import io.github.bojiunwang.dreambar.domain.model.StatementAccountBindingMode
 import io.github.bojiunwang.dreambar.domain.model.StatementBankMode
 import io.github.bojiunwang.dreambar.domain.model.StatementBankResolution
 import io.github.bojiunwang.dreambar.domain.model.StatementImportSessionState
@@ -95,8 +102,11 @@ private enum class StatementReviewFilter {
 fun StatementReviewContent(
     state: StatementImportSessionState.ReviewReady,
     existingBanks: List<BankSetting>,
+    existingAccounts: List<BookkeepingAccount> = emptyList(),
     customDailyCategories: List<String>,
+    customSubcategories: Map<String, List<String>> = emptyMap(),
     customInstallmentCategories: List<String>,
+    allUsedTags: List<String> = emptyList(),
     isEnglish: Boolean,
     onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit,
     onUpdateSettlementStatus: (StatementSettlementStatus) -> Unit = {},
@@ -125,8 +135,31 @@ fun StatementReviewContent(
         state.bankResolution.newBankName.trim().isNotEmpty() &&
         existingBanks.none { it.bankName.trim().equals(state.bankResolution.newBankName.trim(), ignoreCase = true) }
 
+    val activeAccounts = remember(existingAccounts) {
+        existingAccounts.filter { it.active }
+            .sortedWith(
+                compareByDescending<BookkeepingAccount> { it.type == BookkeepingAccountType.CREDIT_CARD }
+                    .thenBy { it.sortOrder }
+            )
+    }
+    val willCreateNewCardAccount = state.bankResolution.accountBindingMode == StatementAccountBindingMode.CREATE_NEW_CARD &&
+        state.bankResolution.effectiveBankName.isNotBlank() &&
+        (addCount + updateCount > 0 || willCreateNewBank) &&
+        activeAccounts.none {
+            it.type == BookkeepingAccountType.CREDIT_CARD &&
+                it.name.trim().equals(state.bankResolution.effectiveNewCardAccountName(isEnglish).trim(), ignoreCase = true)
+        }
+    val statementBoundAccountLabel = remember(state.bankResolution, activeAccounts, isEnglish) {
+        if (state.bankResolution.accountBindingMode == StatementAccountBindingMode.CREATE_NEW_CARD) {
+            state.bankResolution.effectiveNewCardAccountName(isEnglish)
+        } else {
+            activeAccounts.firstOrNull { it.id == state.bankResolution.selectedAccountId }?.name
+                ?: state.bankResolution.effectiveNewCardAccountName(isEnglish)
+        }
+    }
+
     val bankNameValid = state.bankResolution.effectiveBankName.isNotBlank()
-    val canCommit = bankNameValid && (addCount + updateCount > 0 || willCreateNewBank)
+    val canCommit = bankNameValid && (addCount + updateCount > 0 || willCreateNewBank || willCreateNewCardAccount)
 
     val filteredItems = remember(state.items, activeFilter) {
         when (activeFilter) {
@@ -147,6 +180,9 @@ fun StatementReviewContent(
             it.originalKind == StatementLineKind.INSTALLMENT ||
                 it.targetDestination == StatementTargetDestination.INSTALLMENT
         }
+    }
+    val hasDailyExpenseItems = remember(state.items) {
+        state.items.any { it.targetDestination == StatementTargetDestination.DAILY_EXPENSE }
     }
 
     Column(
@@ -192,23 +228,27 @@ fun StatementReviewContent(
                 }
             }
 
-            // 1. 發卡銀行比對與新銀行預填卡片
+            // 1. 發卡銀行比對與信用卡記帳帳戶綁定卡片
             item(key = "statement_bank_card") {
                 StatementBankResolutionCard(
                     resolution = state.bankResolution,
                     statementMonth = state.statementMonth,
                     existingBanks = existingBanks,
+                    activeAccounts = activeAccounts,
+                    isEnglish = isEnglish,
                     onUpdateBankResolution = onUpdateBankResolution
                 )
             }
 
-            // 1.5 本期分期扣款狀態切換卡（僅於清單包含分期或已轉分期項目時顯示）
-            if (hasInstallmentItems) {
+            // 1.5 本期帳單繳款狀態切換卡（同時控管分期剩餘期數與非分期卡費是否計入待繳餘額）
+            if (state.items.isNotEmpty()) {
                 item(key = "statement_settlement_card") {
                     StatementSettlementStatusCard(
                         settlementStatus = state.settlementStatus,
                         inferredDueDateIso = state.inferredDueDateIso,
                         isManualOverride = state.isSettlementStatusManual,
+                        hasInstallmentItems = hasInstallmentItems,
+                        hasDailyExpenseItems = hasDailyExpenseItems,
                         onSelectStatus = onUpdateSettlementStatus
                     )
                 }
@@ -285,7 +325,11 @@ fun StatementReviewContent(
                     numFmt = numFmt,
                     isEnglish = isEnglish,
                     dailyCategoryOptions = dailyCategoryOptions,
+                    customSubcategories = customSubcategories,
                     installmentCategoryOptions = installmentCategoryOptions,
+                    allUsedTags = allUsedTags,
+                    activeAccounts = activeAccounts,
+                    statementBoundAccountLabel = statementBoundAccountLabel,
                     onUpdateItem = { transform -> onUpdateReviewItem(item.id, transform) },
                     onSwitchDestination = { dest -> onSwitchItemDestination(item.id, dest) }
                 )
@@ -357,6 +401,8 @@ private fun StatementBankResolutionCard(
     resolution: StatementBankResolution,
     statementMonth: String?,
     existingBanks: List<BankSetting>,
+    activeAccounts: List<BookkeepingAccount>,
+    isEnglish: Boolean,
     onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit
 ) {
     val isNewBankMode = resolution.mode == StatementBankMode.CREATE_NEW
@@ -532,6 +578,136 @@ private fun StatementBankResolutionCard(
                 )
             }
         }
+
+        // 信用卡記帳帳戶綁定區塊：自動配對專屬卡或建議一鍵建立新銀行信用卡帳戶
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 12.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CreditCard,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.statement_account_section_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            val isMatchedCard = resolution.matchedAccountId != null &&
+                resolution.accountBindingMode == StatementAccountBindingMode.USE_EXISTING
+            ExpressiveBadge(
+                text = stringResource(
+                    if (isMatchedCard) {
+                        R.string.statement_account_badge_matched
+                    } else {
+                        R.string.statement_account_badge_new_card
+                    }
+                ),
+                containerColor = if (isMatchedCard) {
+                    MaterialTheme.semanticColors.paidOffContainer
+                } else {
+                    MaterialTheme.colorScheme.tertiaryContainer
+                },
+                contentColor = if (isMatchedCard) {
+                    MaterialTheme.semanticColors.onPaidOffContainer
+                } else {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                },
+                modifier = Modifier.testTag("statement_account_status_badge")
+            )
+        }
+
+        if (activeAccounts.isNotEmpty() && resolution.effectiveBankName.isNotBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            ExpressiveConnectedButtonGroup(
+                items = listOf(
+                    StatementAccountBindingMode.USE_EXISTING,
+                    StatementAccountBindingMode.CREATE_NEW_CARD
+                ),
+                selectedItem = resolution.accountBindingMode,
+                onItemSelected = { nextMode ->
+                    onUpdateBankResolution { current ->
+                        if (nextMode == StatementAccountBindingMode.USE_EXISTING) {
+                            val fallbackId = current.selectedAccountId
+                                .takeIf { id -> activeAccounts.any { it.id == id } }
+                                ?: current.matchedAccountId
+                                ?: activeAccounts.first().id
+                            current.copy(
+                                accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
+                                selectedAccountId = fallbackId
+                            )
+                        } else {
+                            current.copy(
+                                accountBindingMode = StatementAccountBindingMode.CREATE_NEW_CARD,
+                                newCardAccountName = current.effectiveNewCardAccountName(isEnglish)
+                            )
+                        }
+                    }
+                },
+                labelProvider = { mode ->
+                    when (mode) {
+                        StatementAccountBindingMode.USE_EXISTING ->
+                            stringResource(R.string.statement_account_mode_existing)
+                        StatementAccountBindingMode.CREATE_NEW_CARD ->
+                            stringResource(R.string.statement_account_mode_create_card)
+                    }
+                },
+                tagProvider = { mode -> "statement_account_mode_${mode.name.lowercase()}" },
+                onElevatedSurface = true,
+                size = ExpressiveButtonSize.EXTRA_SMALL
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        if (resolution.accountBindingMode == StatementAccountBindingMode.USE_EXISTING && activeAccounts.isNotEmpty()) {
+            ExpressiveSelectChipRow(
+                items = activeAccounts,
+                isSelected = { it.id == resolution.selectedAccountId },
+                labelProvider = { it.name },
+                onItemClick = { acct ->
+                    onUpdateBankResolution { current ->
+                        current.copy(
+                            accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
+                            selectedAccountId = acct.id
+                        )
+                    }
+                },
+                tagProvider = { "statement_bind_acct_${it.id}" }
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.statement_account_create_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            ExpressiveTextField(
+                value = resolution.newCardAccountName,
+                onValueChange = { text ->
+                    onUpdateBankResolution { it.copy(newCardAccountName = text.take(40)) }
+                },
+                label = stringResource(R.string.statement_account_new_name_label),
+                placeholder = resolution.effectiveNewCardAccountName(isEnglish)
+                    .ifBlank { stringResource(R.string.statement_account_new_name_placeholder) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("statement_new_card_account_input")
+            )
+        }
     }
 }
 
@@ -545,6 +721,8 @@ private fun StatementSettlementStatusCard(
     settlementStatus: StatementSettlementStatus,
     inferredDueDateIso: String?,
     isManualOverride: Boolean,
+    hasInstallmentItems: Boolean,
+    hasDailyExpenseItems: Boolean,
     onSelectStatus: (StatementSettlementStatus) -> Unit
 ) {
     val isPending = settlementStatus == StatementSettlementStatus.PENDING_PAYMENT
@@ -622,25 +800,48 @@ private fun StatementSettlementStatusCard(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        val hintText = when {
-            isManualOverride && isPending ->
-                stringResource(R.string.statement_settlement_hint_manual_pending)
-            isManualOverride && !isPending ->
-                stringResource(R.string.statement_settlement_hint_manual_paid)
-            isPending && !inferredDueDateIso.isNullOrBlank() ->
-                stringResource(R.string.statement_settlement_hint_pending_date_fmt, inferredDueDateIso)
-            !isPending && !inferredDueDateIso.isNullOrBlank() ->
-                stringResource(R.string.statement_settlement_hint_paid_date_fmt, inferredDueDateIso)
-            else ->
-                stringResource(R.string.statement_settlement_hint_pending_no_date)
+        if (hasInstallmentItems) {
+            val hintText = when {
+                isManualOverride && isPending ->
+                    stringResource(R.string.statement_settlement_hint_manual_pending)
+                isManualOverride && !isPending ->
+                    stringResource(R.string.statement_settlement_hint_manual_paid)
+                isPending && !inferredDueDateIso.isNullOrBlank() ->
+                    stringResource(R.string.statement_settlement_hint_pending_date_fmt, inferredDueDateIso)
+                !isPending && !inferredDueDateIso.isNullOrBlank() ->
+                    stringResource(R.string.statement_settlement_hint_paid_date_fmt, inferredDueDateIso)
+                else ->
+                    stringResource(R.string.statement_settlement_hint_pending_no_date)
+            }
+            Text(
+                text = hintText,
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("statement_settlement_hint")
+            )
         }
 
-        Text(
-            text = hintText,
-            style = MaterialTheme.typography.bodySmall.tabular(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("statement_settlement_hint")
-        )
+        if (hasDailyExpenseItems) {
+            if (hasInstallmentItems) {
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            Text(
+                text = stringResource(
+                    if (isPending) {
+                        R.string.statement_settlement_card_pending_hint
+                    } else {
+                        R.string.statement_settlement_card_paid_hint
+                    }
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isPending) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.semanticColors.paidOff
+                },
+                modifier = Modifier.testTag("statement_settlement_card_hint")
+            )
+        }
     }
 }
 
@@ -651,7 +852,11 @@ private fun StatementReviewItemCard(
     numFmt: NumberFormat,
     isEnglish: Boolean,
     dailyCategoryOptions: List<String>,
+    customSubcategories: Map<String, List<String>>,
     installmentCategoryOptions: List<String>,
+    allUsedTags: List<String>,
+    activeAccounts: List<BookkeepingAccount>,
+    statementBoundAccountLabel: String,
     onUpdateItem: ((ReviewableStatementItem) -> ReviewableStatementItem) -> Unit,
     onSwitchDestination: (StatementTargetDestination) -> Unit
 ) {
@@ -779,8 +984,18 @@ private fun StatementReviewItemCard(
                 val categoryText = if (item.targetDestination == StatementTargetDestination.INSTALLMENT) {
                     InstallmentCategory.displayLabel(item.installmentCategory, isEnglish)
                 } else {
-                    DailyExpenseCategory.displayLabel(item.dailyCategory, isEnglish)
+                    val base = DailyExpenseCategory.displayLabel(item.dailyCategory, isEnglish)
+                    if (item.subcategory.isNotBlank()) "$base / ${item.subcategory}" else base
                 }
+                val overrideAcctName = item.accountIdOverride?.let { overrideId ->
+                    activeAccounts.firstOrNull { it.id == overrideId }?.name
+                }
+                val tagsPreview = if (item.targetDestination == StatementTargetDestination.DAILY_EXPENSE && item.tags.isNotEmpty()) {
+                    " · " + item.tags.take(2).joinToString(" ") { "#$it" }
+                } else ""
+                val acctSuffix = if (item.targetDestination == StatementTargetDestination.DAILY_EXPENSE && !overrideAcctName.isNullOrBlank()) {
+                    " · $overrideAcctName"
+                } else ""
                 val subLine = if (item.targetDestination == StatementTargetDestination.INSTALLMENT) {
                     stringResource(
                         R.string.statement_item_inst_subtitle_fmt,
@@ -791,7 +1006,7 @@ private fun StatementReviewItemCard(
                         categoryText
                     )
                 } else {
-                    "${item.transactionDate} · $categoryText"
+                    "${item.transactionDate} · $categoryText$tagsPreview$acctSuffix"
                 }
                 Text(
                     text = subLine,
@@ -1085,8 +1300,140 @@ private fun StatementReviewItemCard(
                         items = dailyCategoryOptions,
                         isSelected = { DailyExpenseCategory.isSameCategory(it, item.dailyCategory) },
                         labelProvider = { DailyExpenseCategory.displayLabel(it, isEnglish) },
-                        onItemClick = { cat -> onUpdateItem { it.copy(dailyCategory = cat) } }
+                        onItemClick = { cat ->
+                            onUpdateItem { cur ->
+                                val same = DailyExpenseCategory.isSameCategory(cur.dailyCategory, cat)
+                                cur.copy(
+                                    dailyCategory = cat,
+                                    subcategory = if (same) cur.subcategory else ""
+                                )
+                            }
+                        }
                     )
+
+                    // 子分類補填晶片列
+                    val subcatOptions = remember(item.dailyCategory, customSubcategories, isEnglish) {
+                        DailySubcategoryPresets.subcategoriesFor(item.dailyCategory, customSubcategories, isEnglish)
+                    }
+                    if (subcatOptions.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.statement_edit_subcategory_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ExpressiveSelectChipRow(
+                            items = subcatOptions,
+                            isSelected = { item.subcategory.equals(it, ignoreCase = true) },
+                            labelProvider = { it },
+                            onItemClick = { sub ->
+                                onUpdateItem { cur ->
+                                    val next = if (cur.subcategory.equals(sub, ignoreCase = true)) "" else sub
+                                    cur.copy(subcategory = next)
+                                }
+                            },
+                            tagProvider = { "statement_item_${item.id}_subcat_$it" }
+                        )
+                    }
+
+                    // 專案／事件 #標籤補填與新增
+                    val suggestedTags = remember(allUsedTags, item.tags, isEnglish) {
+                        val base = if (isEnglish) DailyTagNormalizer.SUGGESTED_EN else DailyTagNormalizer.SUGGESTED_ZH
+                        (item.tags + allUsedTags + base).distinctBy { it.lowercase() }.take(10)
+                    }
+                    var newTagDraft by remember(item.id) { mutableStateOf("") }
+                    Text(
+                        text = stringResource(R.string.statement_edit_tags_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        suggestedTags.forEach { tag ->
+                            val isSel = item.tags.any { it.equals(tag, ignoreCase = true) }
+                            ExpressiveSelectChip(
+                                label = "#$tag",
+                                selected = isSel,
+                                onClick = {
+                                    onUpdateItem { cur ->
+                                        val nextTags = if (isSel) {
+                                            cur.tags.filterNot { it.equals(tag, ignoreCase = true) }
+                                        } else {
+                                            DailyTagNormalizer.normalizeTags(cur.tags + tag)
+                                        }
+                                        cur.copy(tags = nextTags)
+                                    }
+                                },
+                                showCheckmark = false,
+                                modifier = Modifier.testTag("statement_item_${item.id}_tag_$tag")
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressiveTextField(
+                            value = newTagDraft,
+                            onValueChange = { newTagDraft = it.take(DailyTagNormalizer.MAX_TAG_LENGTH) },
+                            placeholder = stringResource(R.string.quick_entry_add_tag_placeholder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("statement_item_${item.id}_new_tag_input")
+                        )
+                        ExpressiveButton(
+                            onClick = {
+                                val clean = DailyTagNormalizer.normalizeTag(newTagDraft)
+                                if (clean.isNotEmpty()) {
+                                    onUpdateItem { cur ->
+                                        cur.copy(tags = DailyTagNormalizer.normalizeTags(cur.tags + clean))
+                                    }
+                                    newTagDraft = ""
+                                }
+                            },
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL,
+                            modifier = Modifier.testTag("statement_item_${item.id}_add_tag_btn")
+                        ) {
+                            Text(stringResource(R.string.action_add))
+                        }
+                    }
+
+                    // 單筆歸屬記帳帳戶覆寫（預設跟隨帳單卡）
+                    if (activeAccounts.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.statement_edit_account_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val accountChoices = remember(activeAccounts) {
+                            listOf<String?>(null) + activeAccounts.map { it.id }
+                        }
+                        val followLabel = stringResource(
+                            R.string.statement_edit_account_follow_bill,
+                            statementBoundAccountLabel
+                        )
+                        ExpressiveSelectChipRow(
+                            items = accountChoices,
+                            isSelected = { it == item.accountIdOverride },
+                            labelProvider = { choiceId ->
+                                if (choiceId == null) {
+                                    followLabel
+                                } else {
+                                    activeAccounts.firstOrNull { it.id == choiceId }?.name ?: followLabel
+                                }
+                            },
+                            onItemClick = { choiceId ->
+                                onUpdateItem { it.copy(accountIdOverride = choiceId) }
+                            },
+                            tagProvider = { choiceId ->
+                                "statement_item_${item.id}_acct_${choiceId ?: "follow"}"
+                            }
+                        )
+                    }
                 }
             }
         }

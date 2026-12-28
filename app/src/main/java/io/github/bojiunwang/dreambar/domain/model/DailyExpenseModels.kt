@@ -139,8 +139,11 @@ enum class DailyExpenseCategory(
 /**
  * 單筆日常支出紀錄（不可變領域模型）。
  *
- * [recurringTemplateId] 與 [generatedCycle]（格式 `YYYY-MM`）用於標示由固定開銷範本自動帶入的項目，
- * 確保同一月份絕不重複具現化，且使用者可自由修改該月單筆金額而不破壞範本或歷史月份。
+ * - [accountId]：關聯的記帳帳戶 ID；舊版相容資料為空字串時，會透過 [paymentMethod] 與 [bankName] 自動歸戶至對應帳戶。
+ * - [subcategory]：次分類標籤（例如「美食充電 → 午餐／咖啡手搖」），選填且相容舊資料。
+ * - [tags]：專案或事件標籤清單（例如 `旅遊`、`公司報帳`、`寵物`），支援多標籤跨分類彙總統計。
+ * - [invoiceNumber]：掃描台灣電子發票 QR Code 時自動帶入的發票字軌號碼（如 `AB12345678`），選填。
+ * - [recurringTemplateId] 與 [generatedCycle]（格式 `YYYY-MM`）用於標示由固定開銷範本自動帶入的項目。
  */
 @Immutable
 data class DailyExpense(
@@ -154,6 +157,12 @@ data class DailyExpense(
     val notes: String = "",
     val recurringTemplateId: String? = null,
     val generatedCycle: String? = null,
+    val accountId: String = "",
+    val subcategory: String = "",
+    val tags: List<String> = emptyList(),
+    val invoiceNumber: String = "",
+    /** 標示此筆信用卡消費所屬帳單是否已繳清；為 true 時仍計入支出與分類統計，但不再計入信用卡待繳負債餘額。 */
+    val cardBillSettled: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {
@@ -162,6 +171,322 @@ data class DailyExpense(
 
     val isCreditCardWithBank: Boolean
         get() = paymentMethod == DailyPaymentMethod.CREDIT_CARD && bankName.isNotBlank()
+}
+
+/**
+ * 記帳帳戶型態（CWMoney 主流多帳戶資產模型）：
+ * - [CASH]：現金錢包
+ * - [BANK]：活存／銀行帳戶
+ * - [E_WALLET]：電子支付／行動錢包（悠遊付、一卡通、街口餘額等）
+ * - [CREDIT_CARD]：信用卡（屬於負債／待繳帳單型帳戶，刷卡累積帳單金額）
+ * - [INVESTMENT]：投資／證券交割帳戶
+ */
+enum class BookkeepingAccountType(
+    @StringRes val labelRes: Int,
+    val zhLabel: String,
+    val enLabel: String,
+    val isLiability: Boolean = false
+) {
+    CASH(labelRes = R.string.account_type_cash, zhLabel = "現金錢包", enLabel = "Cash Wallet", isLiability = false),
+    BANK(labelRes = R.string.account_type_bank, zhLabel = "活存銀行", enLabel = "Bank Account", isLiability = false),
+    E_WALLET(labelRes = R.string.account_type_ewallet, zhLabel = "行動支付", enLabel = "E-Wallet", isLiability = false),
+    CREDIT_CARD(labelRes = R.string.account_type_credit_card, zhLabel = "信用卡", enLabel = "Credit Card", isLiability = true),
+    INVESTMENT(labelRes = R.string.account_type_investment, zhLabel = "投資帳戶", enLabel = "Investment", isLiability = false);
+
+    fun toDefaultPaymentMethod(): DailyPaymentMethod = when (this) {
+        CASH -> DailyPaymentMethod.CASH
+        BANK, INVESTMENT -> DailyPaymentMethod.BANK_TRANSFER
+        E_WALLET -> DailyPaymentMethod.MOBILE_PAY
+        CREDIT_CARD -> DailyPaymentMethod.CREDIT_CARD
+    }
+
+    fun displayLabel(isEnglish: Boolean): String = if (isEnglish) enLabel else zhLabel
+}
+
+/**
+ * 記帳帳戶主檔（不可變領域模型）。
+ *
+ * 為什麼用「期初餘額 + 即時交易彙算」而非每次記帳直接覆寫 balance 欄位：
+ * 確保刪除、編輯、雲端雙向同步或跨裝置合併時餘額永遠可重算且零漂移（Deterministic Derived Balance）。
+ */
+@Immutable
+data class BookkeepingAccount(
+    val id: String,
+    val name: String,
+    val type: BookkeepingAccountType,
+    val initialBalance: Long = 0L,
+    val linkedBankName: String = "",
+    val includeInNetWorth: Boolean = true,
+    val active: Boolean = true,
+    val sortOrder: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * 帳戶即時餘額與當月收支彙總（由 [io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine] 產出）。
+ */
+@Immutable
+data class AccountBalanceSummary(
+    val account: BookkeepingAccount,
+    val currentBalance: Long,
+    val monthExpenseTotal: Long = 0L,
+    val monthIncomeTotal: Long = 0L,
+    val monthTransferInTotal: Long = 0L,
+    val monthTransferOutTotal: Long = 0L,
+    val monthFeeTotal: Long = 0L,
+    val monthSettledExpenseTotal: Long = 0L,
+    val monthUnsettledExpenseTotal: Long = 0L,
+    val transactionCount: Int = 0
+)
+
+/**
+ * 帳戶間轉帳紀錄（支援手續費連動，本金絕不重複灌水至支出或收入統計）。
+ *
+ * 餘額連動規則：
+ * - 來源帳戶 [fromAccountId] 扣除 `amount + fee`
+ * - 目的帳戶 [toAccountId] 增加 `amount`
+ * - 若目的帳戶為信用卡，代表「繳卡費」，自動沖減該信用卡的累積待繳餘額。
+ */
+@Immutable
+data class AccountTransfer(
+    val id: String,
+    val fromAccountId: String,
+    val toAccountId: String,
+    val amount: Long,
+    val fee: Long = 0L,
+    val transferDate: String,
+    val tags: List<String> = emptyList(),
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * 獨立「記帳」主分頁的四大檢視模式（對應底部 M3 Expressive Connected Button Group）。
+ */
+enum class DailyLedgerViewMode {
+    LIST,
+    CALENDAR,
+    ACCOUNTS,
+    STATS
+}
+
+/**
+ * 快速記帳面板（計算機 Sheet）的三模式切換：支出／單筆收入／帳戶轉帳。
+ */
+enum class DailyQuickEntryMode {
+    EXPENSE,
+    INCOME,
+    TRANSFER
+}
+
+/**
+ * 常用消費快捷模板（由近期高頻紀錄與啟用中固定範本自動排行產生，支援一鍵帶入計算機面板）。
+ */
+@Immutable
+data class DailyQuickTemplate(
+    val id: String,
+    val title: String,
+    val amount: Long,
+    val category: String,
+    val subcategory: String = "",
+    val accountId: String = "",
+    val paymentMethod: DailyPaymentMethod = DailyPaymentMethod.CASH,
+    val bankName: String = "",
+    val tags: List<String> = emptyList(),
+    val useCount: Int = 1,
+    val isFromRecurring: Boolean = false
+)
+
+/**
+ * 月曆檢視單日格資料模型（供 7 欄日～六月曆格網渲染）。
+ */
+@Immutable
+data class DailyCalendarCell(
+    val dateIso: String,
+    val dayOfMonth: Int,
+    val inSelectedMonth: Boolean,
+    val isToday: Boolean,
+    val expenseTotal: Long = 0L,
+    val incomeTotal: Long = 0L,
+    val expenseCount: Int = 0,
+    val transferCount: Int = 0
+)
+
+/**
+ * 各分類獨立月預算執行狀況（驅動分類預算超支追蹤卡與健康／提醒／超支色階）。
+ */
+@Immutable
+data class DailyCategoryBudgetSummary(
+    val category: String,
+    val budgetAmount: Long,
+    val spentAmount: Long,
+    val usageRatio: Float,
+    val status: DailyBudgetStatus,
+    val remainingAmount: Long,
+    val overAmount: Long
+)
+
+/**
+ * 專案與事件標籤（`#旅遊`、`#公司報帳` 等）跨分類月度統計明細。
+ */
+@Immutable
+data class DailyTagBreakdown(
+    val tag: String,
+    val totalAmount: Long,
+    val count: Int,
+    val ratio: Float
+)
+
+/**
+ * 統一時間軸明細項目（讓「明細」頁同時呈現一般消費與帳戶轉帳，並支援點擊編輯與左滑刪除）。
+ */
+@Immutable
+sealed interface DailyLedgerEntry {
+    val id: String
+    val dateIso: String
+    val updatedAt: Long
+
+    @Immutable
+    data class ExpenseEntry(val expense: DailyExpense) : DailyLedgerEntry {
+        override val id: String get() = expense.id
+        override val dateIso: String get() = expense.expenseDate.take(10)
+        override val updatedAt: Long get() = expense.updatedAt
+    }
+
+    @Immutable
+    data class TransferEntry(val transfer: AccountTransfer) : DailyLedgerEntry {
+        override val id: String get() = transfer.id
+        override val dateIso: String get() = transfer.transferDate.take(10)
+        override val updatedAt: Long get() = transfer.updatedAt
+    }
+}
+
+/**
+ * 統一按日分組的明細群組（同時含支出與轉帳，並分開計算當日消費小計與轉帳筆數）。
+ */
+@Immutable
+data class DailyLedgerDayGroup(
+    val dateIso: String,
+    val expenseTotal: Long,
+    val transferTotal: Long,
+    val entries: List<DailyLedgerEntry>
+)
+
+/**
+ * 內建 9 大生活主分類之台灣常見雙語子分類預設集，並支援合併使用者自訂子分類。
+ */
+object DailySubcategoryPresets {
+    const val MAX_SUBCATEGORY_LENGTH = 30
+    const val MAX_CUSTOM_SUBCATEGORIES_PER_CATEGORY = 15
+
+    private val PRESETS_ZH: Map<DailyExpenseCategory, List<String>> = mapOf(
+        DailyExpenseCategory.FOOD to listOf("早餐", "午餐", "晚餐", "咖啡手搖", "聚餐宵夜", "點心零食"),
+        DailyExpenseCategory.TRANSPORT to listOf("捷運公車", "計程車", "加油充電", "停車過路", "高鐵台鐵", "機車保養"),
+        DailyExpenseCategory.GROCERIES to listOf("超市生鮮", "便利商店", "日用品", "量販補貨", "清潔洗沐"),
+        DailyExpenseCategory.SHOPPING to listOf("服飾鞋包", "美妝保養", "3C 配件", "居家選物", "網購好物"),
+        DailyExpenseCategory.ENTERTAINMENT to listOf("電影展覽", "串流訂閱", "遊戲娛樂", "旅遊出遊", "KTV 聚會"),
+        DailyExpenseCategory.HEALTH to listOf("門診看病", "藥局保健", "運動健身", "牙科眼科"),
+        DailyExpenseCategory.HOUSING_BILLS to listOf("房租管理費", "水電瓦斯", "電信網路", "居家修繕", "保險稅費"),
+        DailyExpenseCategory.LEARNING to listOf("書籍雜誌", "線上課程", "進修考照", "AI／工具訂閱"),
+        DailyExpenseCategory.OTHER to listOf("紅包禮金", "寵物照護", "家庭支援", "臨時雜支")
+    )
+
+    private val PRESETS_EN: Map<DailyExpenseCategory, List<String>> = mapOf(
+        DailyExpenseCategory.FOOD to listOf("Breakfast", "Lunch", "Dinner", "Coffee & Drinks", "Dining Out", "Snacks"),
+        DailyExpenseCategory.TRANSPORT to listOf("Transit", "Taxi / Ride", "Fuel / EV", "Parking & Toll", "Rail", "Maintenance"),
+        DailyExpenseCategory.GROCERIES to listOf("Supermarket", "Convenience", "Household", "Bulk Restock", "Toiletries"),
+        DailyExpenseCategory.SHOPPING to listOf("Apparel", "Beauty", "Tech Gear", "Home Goods", "Online Finds"),
+        DailyExpenseCategory.ENTERTAINMENT to listOf("Movies & Art", "Streaming", "Gaming", "Travel", "Hangouts"),
+        DailyExpenseCategory.HEALTH to listOf("Clinic", "Pharmacy", "Fitness", "Dental / Vision"),
+        DailyExpenseCategory.HOUSING_BILLS to listOf("Rent & HOA", "Utilities", "Telecom & Net", "Repairs", "Insurance"),
+        DailyExpenseCategory.LEARNING to listOf("Books", "Courses", "Exams", "Tools & AI"),
+        DailyExpenseCategory.OTHER to listOf("Gifts", "Pets", "Family", "Misc")
+    )
+
+    fun presetsFor(categoryKey: String, isEnglish: Boolean): List<String> {
+        val preset = DailyExpenseCategory.findPresetOrNull(categoryKey) ?: return emptyList()
+        return if (isEnglish) PRESETS_EN[preset].orEmpty() else PRESETS_ZH[preset].orEmpty()
+    }
+
+    fun subcategoriesFor(
+        categoryKey: String,
+        customSubcategories: Map<String, List<String>>,
+        isEnglish: Boolean
+    ): List<String> {
+        val normalizedKey = DailyExpenseCategory.normalizeForStorage(categoryKey)
+        val defaults = presetsFor(normalizedKey, isEnglish)
+        val customs = customSubcategories[normalizedKey].orEmpty()
+            .map { normalizeSubcategory(it) }
+            .filter { it.isNotEmpty() }
+        return (defaults + customs).distinctBy { it.lowercase() }
+    }
+
+    fun normalizeSubcategory(raw: String?): String =
+        raw?.trim()?.take(MAX_SUBCATEGORY_LENGTH).orEmpty()
+}
+
+/**
+ * 專案／事件標籤正規化與 JSON 編解碼工具（支援多標籤 `#旅遊`、`#公司報帳`）。
+ */
+object DailyTagNormalizer {
+    const val MAX_TAG_LENGTH = 24
+    const val MAX_TAGS_PER_ITEM = 8
+    const val MAX_TAGS_JSON_LENGTH = 512
+
+    val SUGGESTED_ZH: List<String> = listOf("旅遊", "公司報帳", "聚餐分帳", "寵物", "禮物", "節日")
+    val SUGGESTED_EN: List<String> = listOf("Travel", "Reimburse", "SplitBill", "Pets", "Gifts", "Holiday")
+
+    fun normalizeTag(raw: String?): String {
+        val stripped = raw.orEmpty()
+            .trim()
+            .removePrefix("#")
+            .trim()
+            .replace(Regex("\\s+"), " ")
+        return stripped.take(MAX_TAG_LENGTH)
+    }
+
+    fun normalizeTags(rawTags: List<String>): List<String> =
+        rawTags.map { normalizeTag(it) }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+            .take(MAX_TAGS_PER_ITEM)
+
+    /**
+     * 安全編碼為符合 Firestore `size() <= 512` 的合法 JSON 陣列，
+     * 超過上限時從尾端整顆移除標籤，避免直接 `.take(512)` 截斷破壞 JSON 語法。
+     */
+    fun encodeTagsJson(tags: List<String>): String {
+        val clean = normalizeTags(tags)
+        if (clean.isEmpty()) return "[]"
+        val included = mutableListOf<String>()
+        for (tag in clean) {
+            val candidate = org.json.JSONArray().apply {
+                included.forEach { put(it) }
+                put(tag)
+            }.toString()
+            if (candidate.length <= MAX_TAGS_JSON_LENGTH) {
+                included.add(tag)
+            } else {
+                break
+            }
+        }
+        return if (included.isEmpty()) "[]" else org.json.JSONArray(included).toString()
+    }
+
+    fun decodeTagsJson(rawJson: String?): List<String> {
+        if (rawJson.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(rawJson)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val t = normalizeTag(arr.optString(i, ""))
+                    if (t.isNotEmpty()) add(t)
+                }
+            }.distinctBy { it.lowercase() }.take(MAX_TAGS_PER_ITEM)
+        }.getOrDefault(emptyList())
+    }
 }
 
 /**
@@ -236,6 +561,10 @@ data class DailyExpensePortfolioSummary(
     val selectedMonthKey: String = "",
     val monthTotal: Long = 0L,
     val monthExpenseCount: Int = 0,
+    val monthIncomeTotal: Long = 0L,
+    val monthNetBalance: Long = 0L,
+    val monthTransferCount: Int = 0,
+    val monthTransferFeeTotal: Long = 0L,
     val monthlyBudget: Long? = null,
     val budgetUsageRatio: Float = 0f,
     val budgetStatus: DailyBudgetStatus = DailyBudgetStatus.UNSET,
@@ -248,7 +577,18 @@ data class DailyExpensePortfolioSummary(
     val creditCardBankCounts: Map<String, Int> = emptyMap(),
     val nonCreditCardTotal: Long = 0L,
     val dayGroups: List<DailyExpenseDayGroup> = emptyList(),
+    val ledgerDayGroups: List<DailyLedgerDayGroup> = emptyList(),
     val categoryBreakdown: List<DailyExpenseCategoryBreakdown> = emptyList(),
+    val categoryBudgetSummaries: List<DailyCategoryBudgetSummary> = emptyList(),
+    val tagBreakdown: List<DailyTagBreakdown> = emptyList(),
+    val calendarCells: List<DailyCalendarCell> = emptyList(),
+    val quickTemplates: List<DailyQuickTemplate> = emptyList(),
+    val recentItemSuggestionsByCategory: Map<String, List<String>> = emptyMap(),
+    val accountSummaries: List<AccountBalanceSummary> = emptyList(),
+    val totalNetAssets: Long = 0L,
+    val totalAssetBalance: Long = 0L,
+    val totalCreditCardDebt: Long = 0L,
+    val allUsedTags: List<String> = emptyList(),
     val monthlyTrend: List<DailyExpenseMonthlyTrendPoint> = emptyList(),
     val activeRecurringCount: Int = 0,
     val recurringMonthlyEstimate: Long = 0L

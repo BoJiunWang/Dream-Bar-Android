@@ -272,7 +272,12 @@ data class AppPreferences(
     val includeBonusInBurdenRatio: Boolean = false,
     val dreamSpriteEnabled: Boolean = true,
     val spriteVoiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
-    val customSpriteStyleNote: String = ""
+    val customSpriteStyleNote: String = "",
+    val lastDailyAccountId: String = "",
+    val lastDailyPaymentMethod: DailyPaymentMethod = DailyPaymentMethod.CASH,
+    val lastDailyPaymentBankName: String = "",
+    val categoryBudgets: Map<String, Long> = emptyMap(),
+    val customSubcategories: Map<String, List<String>> = emptyMap()
 ) {
     /** 格式化每日提醒時間為 24 小時制 `HH:mm` 字串，並防禦越界數值。 */
     fun formattedReminderTime(): String =

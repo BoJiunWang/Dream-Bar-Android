@@ -167,6 +167,7 @@ data class IncomeRecordEntity(
     val receivedDate: String,
     val active: Boolean,
     val notes: String,
+    val accountId: String = "",
     val createdAt: Long,
     val updatedAt: Long,
     val ownerScope: String
@@ -184,6 +185,44 @@ data class DailyExpenseEntity(
     val notes: String,
     val recurringTemplateId: String?,
     val generatedCycle: String?,
+    val accountId: String = "",
+    val subcategory: String = "",
+    val tagsJson: String = "[]",
+    val invoiceNumber: String = "",
+    val cardBillSettled: Boolean = false,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val ownerScope: String
+)
+
+@Entity(
+    tableName = "bookkeeping_accounts",
+    primaryKeys = ["id", "ownerScope"]
+)
+data class BookkeepingAccountEntity(
+    val id: String,
+    val name: String,
+    val type: String,
+    val initialBalance: Long,
+    val linkedBankName: String,
+    val includeInNetWorth: Boolean,
+    val active: Boolean,
+    val sortOrder: Int,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val ownerScope: String
+)
+
+@Entity(tableName = "account_transfers")
+data class AccountTransferEntity(
+    @PrimaryKey val id: String,
+    val fromAccountId: String,
+    val toAccountId: String,
+    val amount: Long,
+    val fee: Long,
+    val transferDate: String,
+    val tagsJson: String,
+    val notes: String,
     val createdAt: Long,
     val updatedAt: Long,
     val ownerScope: String
@@ -517,6 +556,7 @@ fun IncomeRecordEntity.toDomain(): IncomeRecord {
         receivedDate = receivedDate.ifBlank { IncomeEngine.todayIsoString() },
         active = active,
         notes = notes,
+        accountId = accountId,
         createdAt = createdAt,
         updatedAt = updatedAt
     )
@@ -531,6 +571,7 @@ fun IncomeRecord.toEntity(ownerScope: String): IncomeRecordEntity = IncomeRecord
     receivedDate = receivedDate.trim().take(20).ifEmpty { IncomeEngine.todayIsoString() },
     active = active,
     notes = notes.trim().take(500),
+    accountId = accountId.trim().take(128),
     createdAt = createdAt,
     updatedAt = updatedAt,
     ownerScope = ownerScope
@@ -550,6 +591,11 @@ fun DailyExpenseEntity.toDomain(): DailyExpense {
         notes = notes,
         recurringTemplateId = recurringTemplateId?.takeIf { it.isNotBlank() },
         generatedCycle = generatedCycle?.takeIf { it.isNotBlank() },
+        accountId = accountId,
+        subcategory = subcategory,
+        tags = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.decodeTagsJson(tagsJson),
+        invoiceNumber = invoiceNumber,
+        cardBillSettled = parsedMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled,
         createdAt = createdAt,
         updatedAt = updatedAt
     )
@@ -568,11 +614,84 @@ fun DailyExpense.toEntity(ownerScope: String): DailyExpenseEntity {
         notes = notes.trim().take(500),
         recurringTemplateId = recurringTemplateId?.trim()?.take(128)?.ifEmpty { null },
         generatedCycle = generatedCycle?.trim()?.take(20)?.ifEmpty { null },
+        accountId = accountId.trim().take(128),
+        subcategory = io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.normalizeSubcategory(subcategory),
+        tagsJson = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags),
+        invoiceNumber = invoiceNumber.trim().uppercase().take(16),
+        cardBillSettled = paymentMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled,
         createdAt = createdAt,
         updatedAt = updatedAt,
         ownerScope = ownerScope
     )
 }
+
+fun BookkeepingAccountEntity.toDomain(): io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount {
+    val parsedType = io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.entries
+        .firstOrNull { it.name == type }
+        ?: io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.CASH
+    return io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount(
+        id = id,
+        name = name,
+        type = parsedType,
+        initialBalance = initialBalance.coerceIn(
+            -io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.MAX_BALANCE_ABS,
+            io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.MAX_BALANCE_ABS
+        ),
+        linkedBankName = linkedBankName,
+        includeInNetWorth = includeInNetWorth,
+        active = active,
+        sortOrder = sortOrder,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+}
+
+fun io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount.toEntity(ownerScope: String): BookkeepingAccountEntity =
+    BookkeepingAccountEntity(
+        id = id,
+        name = name.trim().take(60).ifEmpty { type.zhLabel },
+        type = type.name,
+        initialBalance = initialBalance.coerceIn(
+            -io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.MAX_BALANCE_ABS,
+            io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.MAX_BALANCE_ABS
+        ),
+        linkedBankName = linkedBankName.trim().take(60),
+        includeInNetWorth = includeInNetWorth,
+        active = active,
+        sortOrder = sortOrder.coerceIn(0, 999),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        ownerScope = ownerScope
+    )
+
+fun AccountTransferEntity.toDomain(): io.github.bojiunwang.dreambar.domain.model.AccountTransfer =
+    io.github.bojiunwang.dreambar.domain.model.AccountTransfer(
+        id = id,
+        fromAccountId = fromAccountId,
+        toAccountId = toAccountId,
+        amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+        fee = fee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT),
+        transferDate = transferDate.ifBlank { DailyExpenseEngine.todayIsoString() },
+        tags = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.decodeTagsJson(tagsJson),
+        notes = notes,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+
+fun io.github.bojiunwang.dreambar.domain.model.AccountTransfer.toEntity(ownerScope: String): AccountTransferEntity =
+    AccountTransferEntity(
+        id = id,
+        fromAccountId = fromAccountId.trim().take(128),
+        toAccountId = toAccountId.trim().take(128),
+        amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+        fee = fee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT),
+        transferDate = transferDate.trim().take(20).ifEmpty { DailyExpenseEngine.todayIsoString() },
+        tagsJson = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags),
+        notes = notes.trim().take(500),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        ownerScope = ownerScope
+    )
 
 fun RecurringExpenseEntity.toDomain(): RecurringExpenseTemplate {
     val parsedMethod = DailyPaymentMethod.entries.firstOrNull { it.name == paymentMethod }

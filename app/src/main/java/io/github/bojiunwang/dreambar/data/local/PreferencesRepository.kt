@@ -79,6 +79,11 @@ class PreferencesRepository(private val context: Context) :
         val SPRITE_DAILY_POOL_JSON = stringPreferencesKey("sprite_daily_pool_json")
         val SPRITE_USED_BIBLE_VERSES_JSON = stringPreferencesKey("sprite_used_bible_verses_json")
         val WIDGET_DEFAULT_CONFIG_JSON = stringPreferencesKey("widget_default_config_json")
+        val LAST_DAILY_ACCOUNT_ID = stringPreferencesKey("last_daily_account_id")
+        val LAST_DAILY_PAYMENT_METHOD = stringPreferencesKey("last_daily_payment_method")
+        val LAST_DAILY_PAYMENT_BANK_NAME = stringPreferencesKey("last_daily_payment_bank_name")
+        val CATEGORY_BUDGETS_JSON = stringPreferencesKey("category_budgets_json")
+        val CUSTOM_SUBCATEGORIES_JSON = stringPreferencesKey("custom_subcategories_json")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -111,6 +116,13 @@ class PreferencesRepository(private val context: Context) :
             is StyleValidationResult.Valid -> res.sanitizedText
             is StyleValidationResult.Rejected -> ""
         }
+        val lastDailyAccountId = prefs[Keys.LAST_DAILY_ACCOUNT_ID].orEmpty()
+        val lastDailyPaymentMethod = io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.entries
+            .firstOrNull { it.name == prefs[Keys.LAST_DAILY_PAYMENT_METHOD] }
+            ?: io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CASH
+        val lastDailyPaymentBankName = prefs[Keys.LAST_DAILY_PAYMENT_BANK_NAME].orEmpty()
+        val categoryBudgets = decodeCategoryBudgets(prefs[Keys.CATEGORY_BUDGETS_JSON])
+        val customSubcategories = decodeCustomSubcategories(prefs[Keys.CUSTOM_SUBCATEGORIES_JSON])
         AppPreferences(
             themeMode = theme,
             dynamicColorEnabled = dynamicColor,
@@ -132,7 +144,12 @@ class PreferencesRepository(private val context: Context) :
             includeBonusInBurdenRatio = includeBonusInBurdenRatio,
             dreamSpriteEnabled = spriteEnabled,
             spriteVoiceStyle = voiceStyle,
-            customSpriteStyleNote = customStyleNote
+            customSpriteStyleNote = customStyleNote,
+            lastDailyAccountId = lastDailyAccountId,
+            lastDailyPaymentMethod = lastDailyPaymentMethod,
+            lastDailyPaymentBankName = lastDailyPaymentBankName,
+            categoryBudgets = categoryBudgets,
+            customSubcategories = customSubcategories
         )
     }
 
@@ -251,6 +268,160 @@ class PreferencesRepository(private val context: Context) :
             }
         }
     }
+
+    /** 記住使用者上次日常記帳選用的帳戶與付款方式，讓下次開啟記帳面板時自動帶入。 */
+    suspend fun setLastDailyAccountSelection(
+        accountId: String,
+        paymentMethod: io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod,
+        bankName: String
+    ) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.LAST_DAILY_ACCOUNT_ID] = accountId.trim().take(128)
+            prefs[Keys.LAST_DAILY_PAYMENT_METHOD] = paymentMethod.name
+            prefs[Keys.LAST_DAILY_PAYMENT_BANK_NAME] = bankName.trim().take(60)
+        }
+    }
+
+    /** 設定或清除單一主分類的獨立月預算（amount <= 0 或 null 表示清除）。 */
+    suspend fun setCategoryBudget(rawCategory: String, amount: Long?) {
+        val catKey = DailyExpenseCategory.normalizeForStorage(rawCategory)
+        context.appPreferencesDataStore.edit { prefs ->
+            val map = decodeCategoryBudgets(prefs[Keys.CATEGORY_BUDGETS_JSON]).toMutableMap()
+            val clean = amount?.takeIf { it > 0L }
+            if (clean == null) {
+                map.remove(catKey)
+            } else {
+                map[catKey] = clean.coerceAtMost(io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine.MAX_AMOUNT)
+            }
+            prefs[Keys.CATEGORY_BUDGETS_JSON] = encodeCategoryBudgets(map)
+        }
+    }
+
+    /** 合併匯入多組分類月預算。 */
+    suspend fun mergeCategoryBudgets(incoming: Map<String, Long>) {
+        if (incoming.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val map = decodeCategoryBudgets(prefs[Keys.CATEGORY_BUDGETS_JSON]).toMutableMap()
+            incoming.forEach { (rawCat, limit) ->
+                if (limit > 0L) {
+                    val key = DailyExpenseCategory.normalizeForStorage(rawCat)
+                    map[key] = limit.coerceAtMost(io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine.MAX_AMOUNT)
+                }
+            }
+            prefs[Keys.CATEGORY_BUDGETS_JSON] = encodeCategoryBudgets(map)
+        }
+    }
+
+    /** 在指定主分類下新增自訂子分類（自動正規化去重與上限控管）。 */
+    suspend fun addCustomSubcategory(rawCategory: String, rawSubcategory: String) {
+        val catKey = DailyExpenseCategory.normalizeForStorage(rawCategory)
+        val cleaned = io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.normalizeSubcategory(rawSubcategory)
+        if (cleaned.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val map = decodeCustomSubcategories(prefs[Keys.CUSTOM_SUBCATEGORIES_JSON]).toMutableMap()
+            val list = map[catKey].orEmpty().toMutableList()
+            if (list.none { it.equals(cleaned, ignoreCase = true) } &&
+                list.size < io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.MAX_CUSTOM_SUBCATEGORIES_PER_CATEGORY
+            ) {
+                list.add(cleaned)
+                map[catKey] = list
+                prefs[Keys.CUSTOM_SUBCATEGORIES_JSON] = encodeCustomSubcategories(map)
+            }
+        }
+    }
+
+    /** 移除指定主分類下的單一自訂子分類。 */
+    suspend fun removeCustomSubcategory(rawCategory: String, rawSubcategory: String) {
+        val catKey = DailyExpenseCategory.normalizeForStorage(rawCategory)
+        val cleaned = rawSubcategory.trim()
+        if (cleaned.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val map = decodeCustomSubcategories(prefs[Keys.CUSTOM_SUBCATEGORIES_JSON]).toMutableMap()
+            val updated = map[catKey].orEmpty().filterNot { it.equals(cleaned, ignoreCase = true) }
+            if (updated.isEmpty()) {
+                map.remove(catKey)
+            } else {
+                map[catKey] = updated
+            }
+            prefs[Keys.CUSTOM_SUBCATEGORIES_JSON] = encodeCustomSubcategories(map)
+        }
+    }
+
+    /** 合併匯入多組自訂子分類。 */
+    suspend fun mergeCustomSubcategories(incoming: Map<String, List<String>>) {
+        if (incoming.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val map = decodeCustomSubcategories(prefs[Keys.CUSTOM_SUBCATEGORIES_JSON]).toMutableMap()
+            incoming.forEach { (rawCat, subs) ->
+                val catKey = DailyExpenseCategory.normalizeForStorage(rawCat)
+                val merged = (map[catKey].orEmpty() + subs.map {
+                    io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.normalizeSubcategory(it)
+                })
+                    .filter { it.isNotEmpty() }
+                    .distinctBy { it.lowercase() }
+                    .take(io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.MAX_CUSTOM_SUBCATEGORIES_PER_CATEGORY)
+                if (merged.isNotEmpty()) {
+                    map[catKey] = merged
+                }
+            }
+            prefs[Keys.CUSTOM_SUBCATEGORIES_JSON] = encodeCustomSubcategories(map)
+        }
+    }
+
+    private fun decodeCategoryBudgets(raw: String?): Map<String, Long> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, Long>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val amount = obj.optLong(key, 0L)
+                if (amount > 0L) {
+                    result[DailyExpenseCategory.normalizeForStorage(key)] = amount
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeCategoryBudgets(budgets: Map<String, Long>): String =
+        JSONObject().apply {
+            budgets.forEach { (k, v) -> if (v > 0L) put(k, v) }
+        }.toString()
+
+    private fun decodeCustomSubcategories(raw: String?): Map<String, List<String>> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, List<String>>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val arr = obj.optJSONArray(key) ?: continue
+                val subs = buildList {
+                    for (i in 0 until arr.length()) {
+                        val sub = io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets
+                            .normalizeSubcategory(arr.optString(i, ""))
+                        if (sub.isNotEmpty()) add(sub)
+                    }
+                }.distinctBy { it.lowercase() }
+                if (subs.isNotEmpty()) {
+                    result[DailyExpenseCategory.normalizeForStorage(key)] = subs
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeCustomSubcategories(map: Map<String, List<String>>): String =
+        JSONObject().apply {
+            map.forEach { (k, list) ->
+                if (list.isNotEmpty()) {
+                    put(k, JSONArray().apply { list.forEach { put(it) } })
+                }
+            }
+        }.toString()
 
     suspend fun addCustomExpenseCategory(rawName: String) {
         val cleaned = rawName.trim().take(DailyExpenseCategory.MAX_CATEGORY_LENGTH)

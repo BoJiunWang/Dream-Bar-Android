@@ -13,6 +13,7 @@ import io.github.bojiunwang.dreambar.data.remote.FirebaseStatementAiParser
 import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfigProvider
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.PdfOpenResult
@@ -193,7 +194,8 @@ class StatementImportViewModel(
         existingDailyExpenses: List<DailyExpense>,
         customDailyCategories: List<String>,
         customInstallmentCategories: List<String>,
-        isEnglish: Boolean
+        isEnglish: Boolean,
+        existingAccounts: List<BookkeepingAccount> = emptyList()
     ) {
         val pageState = (_sessionState.value as? StatementImportSessionState.PageSelection)
             ?: cachedPageSelection
@@ -267,7 +269,9 @@ class StatementImportViewModel(
                     parsed = parsed,
                     existingBanks = existingBanks,
                     existingInstallments = existingInstallments,
-                    existingDailyExpenses = existingDailyExpenses
+                    existingDailyExpenses = existingDailyExpenses,
+                    existingAccounts = existingAccounts,
+                    isEnglish = isEnglish
                 )
 
                 _sessionState.value = StatementImportSessionState.ReviewReady(
@@ -346,18 +350,29 @@ class StatementImportViewModel(
         )
     }
 
-    /** 更新審核畫面中的銀行配對／新銀行設定，並於銀行名稱或繳款日變更時即時重跑比對與未手動覆寫的扣款日判定。 */
+    /** 更新審核畫面中的銀行配對／新銀行／記帳信用卡帳戶設定，並於銀行變更時自動重配對對應信用卡帳戶與重複明細。 */
     fun updateBankResolution(
         transform: (StatementBankResolution) -> StatementBankResolution,
         existingInstallments: List<InstallmentItem>,
-        existingDailyExpenses: List<DailyExpense>
+        existingDailyExpenses: List<DailyExpense>,
+        existingAccounts: List<BookkeepingAccount> = emptyList(),
+        isEnglish: Boolean = false
     ) {
         val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return
-        val updatedBank = transform(current.bankResolution)
-        val bankChanged = !updatedBank.effectiveBankName.equals(
+        val rawUpdatedBank = transform(current.bankResolution)
+        val bankChanged = !rawUpdatedBank.effectiveBankName.equals(
             current.bankResolution.effectiveBankName,
             ignoreCase = true
         )
+        val updatedBank = if (bankChanged) {
+            StatementReconciliationEngine.applyAccountBindingForBank(
+                resolution = rawUpdatedBank,
+                existingAccounts = existingAccounts,
+                isEnglish = isEnglish
+            )
+        } else {
+            rawUpdatedBank
+        }
         val updatedDueDate = StatementReconciliationEngine.resolveStatementDueDate(
             statementMonth = current.statementMonth,
             closingDay = updatedBank.statementClosingDay,
@@ -455,14 +470,20 @@ class StatementImportViewModel(
     }
 
     /** 產生最終批次寫入請求並轉入 Importing 狀態，交由 LedgerViewModel 完成資料庫與雲端寫入。 */
-    fun prepareCommitRequest(existingBanks: List<BankSetting>): StatementImportCommitRequest? {
+    fun prepareCommitRequest(
+        existingBanks: List<BankSetting>,
+        existingAccounts: List<BookkeepingAccount> = emptyList(),
+        isEnglish: Boolean = false
+    ): StatementImportCommitRequest? {
         val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return null
         val request = StatementReconciliationEngine.buildCommitRequest(
             bankResolution = current.bankResolution,
             items = current.items,
             existingBanks = existingBanks,
             statementMonth = current.statementMonth,
-            settlementStatus = current.settlementStatus
+            settlementStatus = current.settlementStatus,
+            existingAccounts = existingAccounts,
+            isEnglish = isEnglish
         )
         if (request.totalActionCount <= 0) return null
         _sessionState.value = StatementImportSessionState.Importing(fileName = current.fileName)

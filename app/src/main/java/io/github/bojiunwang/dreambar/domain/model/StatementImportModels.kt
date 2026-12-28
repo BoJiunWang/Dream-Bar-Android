@@ -42,6 +42,12 @@ enum class StatementBankMode {
     CREATE_NEW
 }
 
+/** 帳單非分期刷卡對應到「記帳帳戶」的綁定模式：綁定既有帳戶，或同步新建該銀行專屬信用卡帳戶。 */
+enum class StatementAccountBindingMode {
+    USE_EXISTING,
+    CREATE_NEW_CARD
+}
+
 /**
  * 帳單本期分期扣款狀態：
  * - [PENDING_PAYMENT]：帳單已出帳但尚未到達銀行繳款／扣款日，本期分期仍計入剩餘期數（例如 12/12 剩 1 期）。
@@ -225,7 +231,15 @@ data class StatementBankResolution(
     val selectedExistingBankName: String,
     val newBankName: String,
     val statementClosingDay: Int,
-    val paymentDueDay: Int
+    val paymentDueDay: Int,
+    /** 自動比對到的既有信用卡記帳帳戶 ID（找不到同銀行卡時為 null）。 */
+    val matchedAccountId: String? = null,
+    /** 記帳帳戶綁定策略：綁定現有帳戶或自動建立該銀行的專屬信用卡帳戶。 */
+    val accountBindingMode: StatementAccountBindingMode = StatementAccountBindingMode.USE_EXISTING,
+    /** 當 [accountBindingMode] 為 USE_EXISTING 時選定的目標帳戶 ID。 */
+    val selectedAccountId: String = "",
+    /** 當 [accountBindingMode] 為 CREATE_NEW_CARD 時預填的新信用卡帳戶名稱。 */
+    val newCardAccountName: String = ""
 ) {
     /** 本次匯入最終套用到所有項目的銀行名稱。 */
     val effectiveBankName: String
@@ -237,6 +251,23 @@ data class StatementBankResolution(
     /** 本次匯入最終套用到分期項目的繳款日（優先採用既有銀行設定）。 */
     val effectivePaymentDueDay: Int
         get() = paymentDueDay.coerceIn(1, 31)
+
+    /** 若選擇同步新建信用卡帳戶，回傳最終顯示與儲存名稱（自動帶入銀行名避免空白）。 */
+    fun effectiveNewCardAccountName(isEnglish: Boolean = false): String {
+        val explicit = newCardAccountName.trim()
+        if (explicit.isNotEmpty()) return explicit.take(40)
+        val bank = effectiveBankName.trim()
+        return if (bank.isNotEmpty()) {
+            val suffix = if (isEnglish) " Card" else "信用卡"
+            if (bank.contains("信用卡") || bank.contains("card", ignoreCase = true)) {
+                bank.take(40)
+            } else {
+                "$bank$suffix".take(40)
+            }
+        } else {
+            if (isEnglish) "Credit Card" else "信用卡"
+        }
+    }
 }
 
 /**
@@ -258,7 +289,13 @@ data class ReviewableStatementItem(
     val installmentCategory: String,
     val notes: String,
     val matchInfo: StatementMatchInfo,
-    val decision: StatementItemDecision
+    val decision: StatementItemDecision,
+    /** 審核階段可補填的記帳次分類（僅日常支出使用）。 */
+    val subcategory: String = "",
+    /** 審核階段可補填的專案／事件標籤清單（僅日常支出使用）。 */
+    val tags: List<String> = emptyList(),
+    /** 單筆日常支出若手動改綁其他記帳帳戶時填入其 ID；為 null 代表跟隨整份帳單的目標信用卡帳戶。 */
+    val accountIdOverride: String? = null
 ) {
     val isMatchedExisting: Boolean
         get() = matchInfo !is StatementMatchInfo.NewItem
@@ -289,10 +326,13 @@ data class StatementDailyExpenseUpsert(
 data class StatementImportCommitRequest(
     val newBankSetting: BankSetting?,
     val installmentUpserts: List<StatementInstallmentUpsert>,
-    val dailyExpenseUpserts: List<StatementDailyExpenseUpsert>
+    val dailyExpenseUpserts: List<StatementDailyExpenseUpsert>,
+    /** 若使用者選擇或系統自動建議新建該銀行專屬信用卡記帳帳戶，於寫入消費前同步建立。 */
+    val newBookkeepingAccount: BookkeepingAccount? = null
 ) {
     val totalActionCount: Int
         get() = (if (newBankSetting != null) 1 else 0) +
+            (if (newBookkeepingAccount != null) 1 else 0) +
             installmentUpserts.size +
             dailyExpenseUpserts.size
 }
@@ -304,7 +344,8 @@ data class StatementImportCommitSummary(
     val addedInstallments: Int,
     val updatedInstallments: Int,
     val addedDailyExpenses: Int,
-    val updatedDailyExpenses: Int
+    val updatedDailyExpenses: Int,
+    val createdAccountName: String? = null
 ) {
     val totalWrittenItems: Int
         get() = addedInstallments + updatedInstallments + addedDailyExpenses + updatedDailyExpenses

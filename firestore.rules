@@ -173,7 +173,7 @@ service cloud.firestore {
              data.type in ['MICRO_DECISION', 'WHAT_IF_CONFIRMED', 'GAP_FILLED', 'FOLLOW_UP_CHIP_TAPPED', 'PERSONA_SELECTED'] &&
              (!('triggerType' in data) || (data.triggerType is string && data.triggerType.size() >= 1 && data.triggerType.size() <= 60)) &&
              data.targetRecordType is string &&
-             data.targetRecordType in ['NONE', 'INSTALLMENT', 'MORTGAGE', 'BANK'] &&
+             data.targetRecordType in ['NONE', 'INSTALLMENT', 'MORTGAGE', 'BANK', 'DAILY_EXPENSE'] &&
              (!('targetRecordId' in data) || (data.targetRecordId is string && data.targetRecordId.size() >= 1 && data.targetRecordId.size() <= 128)) &&
              data.questionKey is string &&
              data.questionKey.size() >= 1 &&
@@ -293,6 +293,7 @@ service cloud.firestore {
              data.active is bool &&
              data.notes is string &&
              data.notes.size() <= 500 &&
+             (!('accountId' in data) || (data.accountId is string && data.accountId.size() <= 128)) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -323,6 +324,68 @@ service cloud.firestore {
              data.notes.size() <= 500 &&
              (!('recurringTemplateId' in data) || (data.recurringTemplateId is string && data.recurringTemplateId.size() >= 1 && data.recurringTemplateId.size() <= 128)) &&
              (!('generatedCycle' in data) || (data.generatedCycle is string && data.generatedCycle.size() >= 1 && data.generatedCycle.size() <= 20)) &&
+             (!('accountId' in data) || (data.accountId is string && data.accountId.size() <= 128)) &&
+             (!('subcategory' in data) || (data.subcategory is string && data.subcategory.size() <= 30)) &&
+             (!('tagsJson' in data) || (data.tagsJson is string && data.tagsJson.size() <= 512)) &&
+             (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 16)) &&
+             (!('cardBillSettled' in data) || data.cardBillSettled is bool) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidBookkeepingAccount(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 60 &&
+             data.type is string &&
+             data.type in ['CASH', 'BANK', 'E_WALLET', 'CREDIT_CARD', 'INVESTMENT'] &&
+             data.initialBalance is int &&
+             data.initialBalance >= -1000000000 &&
+             data.initialBalance <= 1000000000 &&
+             data.linkedBankName is string &&
+             data.linkedBankName.size() <= 60 &&
+             data.includeInNetWorth is bool &&
+             data.active is bool &&
+             data.sortOrder is int &&
+             data.sortOrder >= 0 &&
+             data.sortOrder <= 999 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidAccountTransfer(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.fromAccountId is string &&
+             data.fromAccountId.size() >= 1 &&
+             data.fromAccountId.size() <= 128 &&
+             data.toAccountId is string &&
+             data.toAccountId.size() >= 1 &&
+             data.toAccountId.size() <= 128 &&
+             data.fromAccountId != data.toAccountId &&
+             data.amount is int &&
+             data.amount >= 1 &&
+             data.amount <= 100000000 &&
+             data.fee is int &&
+             data.fee >= 0 &&
+             data.fee <= 100000000 &&
+             data.transferDate is string &&
+             data.transferDate.size() >= 1 &&
+             data.transferDate.size() <= 20 &&
+             data.tagsJson is string &&
+             data.tagsJson.size() <= 512 &&
+             data.notes is string &&
+             data.notes.size() <= 500 &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -783,6 +846,7 @@ service cloud.firestore {
                            'receivedDate',
                            'active',
                            'notes',
+                           'accountId',
                            'createdAt',
                            'updatedAt'
                          ]) &&
@@ -801,6 +865,7 @@ service cloud.firestore {
                            'receivedDate',
                            'active',
                            'notes',
+                           'accountId',
                            'updatedAt'
                          ]);
 
@@ -836,6 +901,11 @@ service cloud.firestore {
                            'notes',
                            'recurringTemplateId',
                            'generatedCycle',
+                           'accountId',
+                           'subcategory',
+                           'tagsJson',
+                           'invoiceNumber',
+                           'cardBillSettled',
                            'createdAt',
                            'updatedAt'
                          ]) &&
@@ -856,6 +926,11 @@ service cloud.firestore {
                            'notes',
                            'recurringTemplateId',
                            'generatedCycle',
+                           'accountId',
+                           'subcategory',
+                           'tagsJson',
+                           'invoiceNumber',
+                           'cardBillSettled',
                            'updatedAt'
                          ]);
 
@@ -919,6 +994,108 @@ service cloud.firestore {
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(templateId);
+      }
+
+      match /bookkeepingAccounts/{accountId} {
+        allow get: if isOwner(userId) && isValidId(accountId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(accountId) &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'name',
+                           'type',
+                           'initialBalance',
+                           'linkedBankName',
+                           'includeInNetWorth',
+                           'active',
+                           'sortOrder',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'name',
+                           'type',
+                           'initialBalance',
+                           'linkedBankName',
+                           'includeInNetWorth',
+                           'active',
+                           'sortOrder',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidBookkeepingAccount(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(accountId) &&
+                         isValidBookkeepingAccount(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name',
+                           'type',
+                           'initialBalance',
+                           'linkedBankName',
+                           'includeInNetWorth',
+                           'active',
+                           'sortOrder',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(accountId);
+      }
+
+      match /accountTransfers/{transferId} {
+        allow get: if isOwner(userId) && isValidId(transferId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(transferId) &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'fromAccountId',
+                           'toAccountId',
+                           'amount',
+                           'fee',
+                           'transferDate',
+                           'tagsJson',
+                           'notes',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'fromAccountId',
+                           'toAccountId',
+                           'amount',
+                           'fee',
+                           'transferDate',
+                           'tagsJson',
+                           'notes',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidAccountTransfer(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(transferId) &&
+                         isValidAccountTransfer(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'fromAccountId',
+                           'toAccountId',
+                           'amount',
+                           'fee',
+                           'transferDate',
+                           'tagsJson',
+                           'notes',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(transferId);
       }
     }
   }

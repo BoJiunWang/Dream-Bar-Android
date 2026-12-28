@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -73,6 +74,8 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButton
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButtonStyle
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveLinearProgressBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
@@ -118,6 +121,7 @@ fun DashboardScreen(
     onOpenCharityTab: () -> Unit = {},
     onOpenDailyExpensesTab: () -> Unit = {},
     onQuickAddDailyExpense: () -> Unit = {},
+    onScanInvoiceClick: () -> Unit = {},
     onOpenIncomeSheet: (IncomeSheetTab) -> Unit = {},
     onToggleIncludeBonusInBurden: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -746,7 +750,7 @@ fun DashboardScreen(
                         }
                         ExpressiveButton(
                             onClick = onOpenDailyExpensesTab,
-                            variant = ExpressiveButtonVariant.TONAL,
+                            variant = ExpressiveButtonVariant.OUTLINED,
                             size = ExpressiveButtonSize.SMALL,
                             modifier = Modifier
                                 .weight(1f)
@@ -759,6 +763,13 @@ fun DashboardScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        ExpressiveIconButton(
+                            onClick = onScanInvoiceClick,
+                            icon = Icons.Default.QrCodeScanner,
+                            contentDescription = stringResource(R.string.dashboard_daily_scan_invoice),
+                            style = ExpressiveIconButtonStyle.TONAL,
+                            modifier = Modifier.testTag("dashboard_scan_invoice_btn")
+                        )
                     }
 
                     if (dpSummary.monthExpenseCount > 0 || dpSummary.monthlyBudget != null) {

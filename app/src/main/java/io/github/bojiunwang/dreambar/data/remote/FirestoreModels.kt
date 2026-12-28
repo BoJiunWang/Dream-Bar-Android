@@ -618,6 +618,7 @@ data class FirestoreIncomeRecord(
     val receivedDate: String = "2026-01-01",
     val active: Boolean = true,
     val notes: String = "",
+    val accountId: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -632,6 +633,7 @@ data class FirestoreIncomeRecord(
             receivedDate = receivedDate.ifBlank { IncomeEngine.todayIsoString() },
             active = active,
             notes = notes,
+            accountId = accountId,
             createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
             updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
         )
@@ -640,7 +642,7 @@ data class FirestoreIncomeRecord(
 
 fun IncomeRecord.toFirestoreCreateMap(userId: String): Map<String, Any> {
     val normalizedCategory = IncomeCategory.normalizeForStorage(category)
-    return mapOf(
+    return mapOf<String, Any>(
         "userId" to userId,
         "title" to title.trim().take(120).ifEmpty { IncomeCategory.displayLabel(normalizedCategory, isEnglish = false) },
         "category" to normalizedCategory,
@@ -649,6 +651,7 @@ fun IncomeRecord.toFirestoreCreateMap(userId: String): Map<String, Any> {
         "receivedDate" to receivedDate.trim().take(20).ifEmpty { IncomeEngine.todayIsoString() },
         "active" to active,
         "notes" to notes.trim().take(500),
+        "accountId" to accountId.trim().take(128),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -656,7 +659,7 @@ fun IncomeRecord.toFirestoreCreateMap(userId: String): Map<String, Any> {
 
 fun IncomeRecord.toFirestoreUpdateMap(): Map<String, Any> {
     val normalizedCategory = IncomeCategory.normalizeForStorage(category)
-    return mapOf(
+    return mapOf<String, Any>(
         "title" to title.trim().take(120).ifEmpty { IncomeCategory.displayLabel(normalizedCategory, isEnglish = false) },
         "category" to normalizedCategory,
         "kind" to kind.name,
@@ -664,6 +667,7 @@ fun IncomeRecord.toFirestoreUpdateMap(): Map<String, Any> {
         "receivedDate" to receivedDate.trim().take(20).ifEmpty { IncomeEngine.todayIsoString() },
         "active" to active,
         "notes" to notes.trim().take(500),
+        "accountId" to accountId.trim().take(128),
         "updatedAt" to FieldValue.serverTimestamp()
     )
 }
@@ -682,6 +686,11 @@ data class FirestoreDailyExpense(
     val notes: String = "",
     val recurringTemplateId: String? = null,
     val generatedCycle: String? = null,
+    val accountId: String = "",
+    val subcategory: String = "",
+    val tagsJson: String = "[]",
+    val invoiceNumber: String = "",
+    val cardBillSettled: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -699,6 +708,11 @@ data class FirestoreDailyExpense(
             notes = notes,
             recurringTemplateId = recurringTemplateId?.takeIf { it.isNotBlank() },
             generatedCycle = generatedCycle?.takeIf { it.isNotBlank() },
+            accountId = accountId,
+            subcategory = subcategory,
+            tags = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.decodeTagsJson(tagsJson),
+            invoiceNumber = invoiceNumber,
+            cardBillSettled = parsedMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled,
             createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
             updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
         )
@@ -718,6 +732,11 @@ fun DailyExpense.toFirestoreCreateMap(userId: String): Map<String, Any> {
         "notes" to notes.trim().take(500),
         "recurringTemplateId" to recurringTemplateId?.trim()?.take(128)?.ifEmpty { null },
         "generatedCycle" to generatedCycle?.trim()?.take(20)?.ifEmpty { null },
+        "accountId" to accountId.trim().take(128),
+        "subcategory" to io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.normalizeSubcategory(subcategory),
+        "tagsJson" to io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags),
+        "invoiceNumber" to invoiceNumber.trim().uppercase().take(16),
+        "cardBillSettled" to (paymentMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     ).filterValues { it != null }.mapValues { it.value!! }
@@ -735,6 +754,11 @@ fun DailyExpense.toFirestoreUpdateMap(): Map<String, Any> {
         "notes" to notes.trim().take(500),
         "recurringTemplateId" to recurringTemplateId?.trim()?.take(128)?.ifEmpty { null },
         "generatedCycle" to generatedCycle?.trim()?.take(20)?.ifEmpty { null },
+        "accountId" to accountId.trim().take(128),
+        "subcategory" to io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.normalizeSubcategory(subcategory),
+        "tagsJson" to io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags),
+        "invoiceNumber" to invoiceNumber.trim().uppercase().take(16),
+        "cardBillSettled" to (paymentMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled),
         "updatedAt" to FieldValue.serverTimestamp()
     ).filterValues { it != null }.mapValues { it.value!! }
 }
@@ -813,6 +837,127 @@ fun RecurringExpenseTemplate.toFirestoreUpdateMap(): Map<String, Any> {
         "updatedAt" to FieldValue.serverTimestamp()
     ).filterValues { it != null }.mapValues { it.value!! }
 }
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreBookkeepingAccount(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val name: String = "",
+    val type: String = io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.CASH.name,
+    val initialBalance: Long = 0L,
+    val linkedBankName: String = "",
+    val includeInNetWorth: Boolean = true,
+    val active: Boolean = true,
+    val sortOrder: Int = 0,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount {
+        val parsedType = io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.entries
+            .firstOrNull { it.name == type }
+            ?: io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.CASH
+        return io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount(
+            id = id,
+            name = name,
+            type = parsedType,
+            initialBalance = initialBalance.coerceIn(
+                -io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.MAX_BALANCE_ABS,
+                io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.MAX_BALANCE_ABS
+            ),
+            linkedBankName = linkedBankName,
+            includeInNetWorth = includeInNetWorth,
+            active = active,
+            sortOrder = sortOrder.coerceIn(0, 999),
+            createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
+            updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
+        )
+    }
+}
+
+fun io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount.toFirestoreCreateMap(userId: String): Map<String, Any> = mapOf(
+    "userId" to userId,
+    "name" to name.trim().take(60).ifEmpty { type.zhLabel },
+    "type" to type.name,
+    "initialBalance" to initialBalance.coerceIn(
+        -io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.MAX_BALANCE_ABS,
+        io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.MAX_BALANCE_ABS
+    ),
+    "linkedBankName" to linkedBankName.trim().take(60),
+    "includeInNetWorth" to includeInNetWorth,
+    "active" to active,
+    "sortOrder" to sortOrder.coerceIn(0, 999),
+    "createdAt" to FieldValue.serverTimestamp(),
+    "updatedAt" to FieldValue.serverTimestamp()
+)
+
+fun io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount.toFirestoreUpdateMap(): Map<String, Any> = mapOf(
+    "name" to name.trim().take(60).ifEmpty { type.zhLabel },
+    "type" to type.name,
+    "initialBalance" to initialBalance.coerceIn(
+        -io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.MAX_BALANCE_ABS,
+        io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.MAX_BALANCE_ABS
+    ),
+    "linkedBankName" to linkedBankName.trim().take(60),
+    "includeInNetWorth" to includeInNetWorth,
+    "active" to active,
+    "sortOrder" to sortOrder.coerceIn(0, 999),
+    "updatedAt" to FieldValue.serverTimestamp()
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FirestoreAccountTransfer(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val fromAccountId: String = "",
+    val toAccountId: String = "",
+    val amount: Long = 1L,
+    val fee: Long = 0L,
+    val transferDate: String = "2026-01-01",
+    val tagsJson: String = "[]",
+    val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): io.github.bojiunwang.dreambar.domain.model.AccountTransfer =
+        io.github.bojiunwang.dreambar.domain.model.AccountTransfer(
+            id = id,
+            fromAccountId = fromAccountId,
+            toAccountId = toAccountId,
+            amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+            fee = fee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT),
+            transferDate = transferDate.ifBlank { DailyExpenseEngine.todayIsoString() },
+            tags = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.decodeTagsJson(tagsJson),
+            notes = notes,
+            createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
+            updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
+        )
+}
+
+fun io.github.bojiunwang.dreambar.domain.model.AccountTransfer.toFirestoreCreateMap(userId: String): Map<String, Any> = mapOf(
+    "userId" to userId,
+    "fromAccountId" to fromAccountId.trim().take(128),
+    "toAccountId" to toAccountId.trim().take(128),
+    "amount" to amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+    "fee" to fee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT),
+    "transferDate" to transferDate.trim().take(20).ifEmpty { DailyExpenseEngine.todayIsoString() },
+    "tagsJson" to io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags).take(512),
+    "notes" to notes.trim().take(500),
+    "createdAt" to FieldValue.serverTimestamp(),
+    "updatedAt" to FieldValue.serverTimestamp()
+)
+
+fun io.github.bojiunwang.dreambar.domain.model.AccountTransfer.toFirestoreUpdateMap(): Map<String, Any> = mapOf(
+    "fromAccountId" to fromAccountId.trim().take(128),
+    "toAccountId" to toAccountId.trim().take(128),
+    "amount" to amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+    "fee" to fee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT),
+    "transferDate" to transferDate.trim().take(20).ifEmpty { DailyExpenseEngine.todayIsoString() },
+    "tagsJson" to io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags).take(512),
+    "notes" to notes.trim().take(500),
+    "updatedAt" to FieldValue.serverTimestamp()
+)
 
 
 

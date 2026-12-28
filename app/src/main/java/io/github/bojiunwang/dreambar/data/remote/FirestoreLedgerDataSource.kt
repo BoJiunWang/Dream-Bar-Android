@@ -751,6 +751,187 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
             Result.failure(e)
         }
     }
+
+    /** 即時觀察已登入使用者的記帳多帳戶主檔清單。 */
+    fun observeBookkeepingAccounts(expectedUid: String): Flow<List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount>> = flow {
+        val uid = requireUserId()
+        require(uid == expectedUid) { "Mismatched authenticated UID" }
+        val path = "users/$uid/bookkeepingAccounts"
+        emitAll(
+            db.collection("users").document(uid).collection("bookkeepingAccounts")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        FirestoreBookkeepingAccount::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).map { it.toDomain() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertBookkeepingAccount(
+        account: io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount,
+        isNewHint: Boolean = false
+    ): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/bookkeepingAccounts/${account.id}"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(account.id)
+            val docRef = db.collection("users").document(uid)
+                .collection("bookkeepingAccounts").document(safeId)
+            docPath = docRef.path
+
+            val exists = if (isNewHint) false else docRef.get().await().exists()
+            if (exists) {
+                docRef.update(account.toFirestoreUpdateMap()).await()
+            } else {
+                docRef.set(account.toFirestoreCreateMap(uid)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (isNewHint) OperationType.CREATE else OperationType.WRITE,
+                docPath
+            )
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 僅當雲端尚無同 ID 帳戶文件時才建立（Create-If-Absent），
+     * 避免新裝置登入或預設帳戶初始化時將使用者既有餘額與名稱覆寫回預設值。
+     */
+    suspend fun createBookkeepingAccountIfAbsent(
+        account: io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
+    ): Result<Boolean> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/bookkeepingAccounts/${account.id}"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(account.id)
+            val docRef = db.collection("users").document(uid)
+                .collection("bookkeepingAccounts").document(safeId)
+            docPath = docRef.path
+            if (docRef.get().await().exists()) {
+                return Result.success(false)
+            }
+            docRef.set(account.toFirestoreCreateMap(uid)).await()
+            Result.success(true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteBookkeepingAccount(accountId: String): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/bookkeepingAccounts/$accountId"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(accountId)
+            val docRef = db.collection("users").document(uid)
+                .collection("bookkeepingAccounts").document(safeId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /** 即時觀察已登入使用者的帳戶間轉帳紀錄清單。 */
+    fun observeAccountTransfers(expectedUid: String): Flow<List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>> = flow {
+        val uid = requireUserId()
+        require(uid == expectedUid) { "Mismatched authenticated UID" }
+        val path = "users/$uid/accountTransfers"
+        emitAll(
+            db.collection("users").document(uid).collection("accountTransfers")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        FirestoreAccountTransfer::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).map { it.toDomain() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertAccountTransfer(
+        transfer: io.github.bojiunwang.dreambar.domain.model.AccountTransfer,
+        isNewHint: Boolean = false
+    ): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/accountTransfers/${transfer.id}"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(transfer.id)
+            val docRef = db.collection("users").document(uid)
+                .collection("accountTransfers").document(safeId)
+            docPath = docRef.path
+
+            val exists = if (isNewHint) false else docRef.get().await().exists()
+            if (exists) {
+                docRef.update(transfer.toFirestoreUpdateMap()).await()
+            } else {
+                docRef.set(transfer.toFirestoreCreateMap(uid)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (isNewHint) OperationType.CREATE else OperationType.WRITE,
+                docPath
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteAccountTransfer(transferId: String): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/accountTransfers/$transferId"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(transferId)
+            val docRef = db.collection("users").document(uid)
+                .collection("accountTransfers").document(safeId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
 }
 
 

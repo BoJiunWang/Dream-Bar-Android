@@ -1,14 +1,19 @@
 package io.github.bojiunwang.dreambar.domain.engine
 
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets
+import io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.ParsedStatementDocument
 import io.github.bojiunwang.dreambar.domain.model.ParsedStatementLine
 import io.github.bojiunwang.dreambar.domain.model.ReviewableStatementItem
+import io.github.bojiunwang.dreambar.domain.model.StatementAccountBindingMode
 import io.github.bojiunwang.dreambar.domain.model.StatementBankMode
 import io.github.bojiunwang.dreambar.domain.model.StatementBankResolution
 import io.github.bojiunwang.dreambar.domain.model.StatementDailyExpenseUpsert
@@ -90,8 +95,8 @@ object StatementReconciliationEngine {
         setOf("渣打", "sc", "standardchartered"),
         setOf("美國運通", "amex", "americanexpress"),
         setOf("陽信", "sunny"),
-        setOf("台灣企銀", "台企銀", "tbb"),
-        setOf("台灣", "臺銀", "bot"),
+        setOf("台灣企銀", "臺灣企銀", "台企銀", "臺企銀", "tbb"),
+        setOf("台灣", "臺灣", "台銀", "臺銀", "bot"),
         setOf("土地", "土銀", "landbank")
     )
 
@@ -120,6 +125,29 @@ object StatementReconciliationEngine {
     }
 
     /**
+     * 解析銀行名稱所屬的標準別名群組索引。
+     * 短英文代碼別名（<= 4 字元，如 `sc`、`bot`、`tbb`）一律採精確相等，
+     * 避免 `UBOT` 誤命中 `bot`（台灣銀行）或 `SCSB` 誤命中 `sc`（渣打銀行）。
+     */
+    private fun resolveBankAliasGroupIndex(key: String): Int {
+        if (key.isEmpty()) return -1
+        // 1. 優先精確匹配所有別名
+        BANK_ALIAS_GROUPS.forEachIndexed { idx, group ->
+            if (group.any { key == it }) return idx
+        }
+        // 2. 僅允許較長或中文別名進行包含匹配（依長度由長至短，確保「台灣企銀」優先於「台灣」）
+        val sortedCandidates = BANK_ALIAS_GROUPS
+            .flatMapIndexed { idx, group ->
+                group.filter { alias -> alias.length > 4 || alias.any { it.code > 127 } }
+                    .map { alias -> idx to alias }
+            }
+            .sortedByDescending { it.second.length }
+        return sortedCandidates.firstOrNull { (_, alias) ->
+            key.contains(alias) && !((alias == "台灣" || alias == "臺灣") && (key.contains("企銀") || key.contains("中小企")))
+        }?.first ?: -1
+    }
+
+    /**
      * 判斷兩組銀行名稱是否指涉同一家發卡銀行（支援全名、簡稱與英文縮寫）。
      */
     fun isSameBank(bankA: String?, bankB: String?): Boolean {
@@ -127,14 +155,16 @@ object StatementReconciliationEngine {
         val keyB = normalizeBankKey(bankB)
         if (keyA.isEmpty() || keyB.isEmpty()) return false
         if (keyA == keyB) return true
-        if (keyA.length >= 2 && keyB.length >= 2 && (keyA.contains(keyB) || keyB.contains(keyA))) {
-            return true
+
+        val groupA = resolveBankAliasGroupIndex(keyA)
+        val groupB = resolveBankAliasGroupIndex(keyB)
+        if (groupA >= 0 && groupB >= 0) {
+            return groupA == groupB
         }
-        return BANK_ALIAS_GROUPS.any { group ->
-            val hitA = group.any { alias -> keyA == alias || keyA.contains(alias) }
-            val hitB = group.any { alias -> keyB == alias || keyB.contains(alias) }
-            hitA && hitB
+        if (groupA >= 0 || groupB >= 0) {
+            return false
         }
+        return keyA.length >= 2 && keyB.length >= 2 && (keyA.contains(keyB) || keyB.contains(keyA))
     }
 
     /**
@@ -149,6 +179,62 @@ object StatementReconciliationEngine {
             bank.bankName.trim().equals(detectedBankName.trim(), ignoreCase = true)
         } ?: existingBanks.firstOrNull { bank ->
             isSameBank(detectedBankName, bank.bankName)
+        }
+    }
+
+    /** 依發卡銀行名稱產生建議的信用卡記帳帳戶顯示名稱（如「玉山信用卡」／「E.SUN Card」）。 */
+    fun suggestCardAccountName(bankName: String, isEnglish: Boolean = false): String {
+        val trimmed = bankName.trim()
+        if (trimmed.isEmpty()) return if (isEnglish) "Credit Card" else "信用卡"
+        if (trimmed.contains("信用卡") || trimmed.contains("card", ignoreCase = true)) {
+            return trimmed.take(40)
+        }
+        val cleanBase = trimmed.removeSuffix("銀行").removeSuffix("商業銀行").trim().ifEmpty { trimmed }
+        return if (isEnglish) {
+            "$cleanBase Card".take(40)
+        } else {
+            "${cleanBase}信用卡".take(40)
+        }
+    }
+
+    /**
+     * 依據指定銀行名稱自動配對對應的信用卡記帳帳戶，並回傳套用完畢的 [StatementBankResolution]。
+     * 若尚未有專屬該銀行的信用卡帳戶且銀行名稱非空，預設建議 [StatementAccountBindingMode.CREATE_NEW_CARD]，
+     * 同時預填備援既有信用卡帳戶 ID，方便使用者一鍵切換為既有帳戶。
+     */
+    fun applyAccountBindingForBank(
+        resolution: StatementBankResolution,
+        existingAccounts: List<BookkeepingAccount>,
+        isEnglish: Boolean = false
+    ): StatementBankResolution {
+        val effectiveBank = resolution.effectiveBankName.trim()
+        val activeAccounts = existingAccounts.filter { it.active }.ifEmpty { existingAccounts }
+        val matchedCard = AccountBalanceEngine.findMatchingCreditCardAccount(effectiveBank, activeAccounts)
+        val fallbackExistingId = activeAccounts.firstOrNull { it.type == BookkeepingAccountType.CREDIT_CARD }?.id
+            ?: activeAccounts.firstOrNull()?.id.orEmpty()
+        val suggestedName = suggestCardAccountName(effectiveBank, isEnglish)
+
+        return if (matchedCard != null) {
+            resolution.copy(
+                matchedAccountId = matchedCard.id,
+                accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
+                selectedAccountId = matchedCard.id,
+                newCardAccountName = suggestedName
+            )
+        } else if (effectiveBank.isNotEmpty()) {
+            resolution.copy(
+                matchedAccountId = null,
+                accountBindingMode = StatementAccountBindingMode.CREATE_NEW_CARD,
+                selectedAccountId = fallbackExistingId,
+                newCardAccountName = suggestedName
+            )
+        } else {
+            resolution.copy(
+                matchedAccountId = null,
+                accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
+                selectedAccountId = fallbackExistingId,
+                newCardAccountName = ""
+            )
         }
     }
 
@@ -335,12 +421,14 @@ object StatementReconciliationEngine {
         existingInstallments: List<InstallmentItem>,
         existingDailyExpenses: List<DailyExpense>,
         today: LocalDate = LocalDate.now(),
-        settlementStatusOverride: StatementSettlementStatus? = null
+        settlementStatusOverride: StatementSettlementStatus? = null,
+        existingAccounts: List<BookkeepingAccount> = emptyList(),
+        isEnglish: Boolean = false
     ): StatementReconciliationResult {
         val detectedBank = parsed.bankName?.trim().orEmpty()
         val matchedBank = matchExistingBank(detectedBank, existingBanks)
 
-        val bankResolution = if (matchedBank != null) {
+        val baseBankResolution = if (matchedBank != null) {
             StatementBankResolution(
                 detectedBankName = detectedBank.ifEmpty { matchedBank.bankName },
                 matchedExistingBank = matchedBank,
@@ -367,6 +455,11 @@ object StatementReconciliationEngine {
                 paymentDueDay = parsed.paymentDueDay ?: DEFAULT_DUE_DAY
             )
         }
+        val bankResolution = applyAccountBindingForBank(
+            resolution = baseBankResolution,
+            existingAccounts = existingAccounts,
+            isEnglish = isEnglish
+        )
 
         val inferredDueDate = resolveStatementDueDate(
             statementMonth = parsed.statementMonth,
@@ -478,7 +571,9 @@ object StatementReconciliationEngine {
         existingInstallments: List<InstallmentItem>,
         existingDailyExpenses: List<DailyExpense>,
         today: LocalDate = LocalDate.now(),
-        settlementStatusOverride: StatementSettlementStatus? = null
+        settlementStatusOverride: StatementSettlementStatus? = null,
+        existingAccounts: List<BookkeepingAccount> = emptyList(),
+        isEnglish: Boolean = false
     ): Pair<StatementBankResolution, List<ReviewableStatementItem>> {
         val result = reconcileWithDetails(
             parsed = parsed,
@@ -486,7 +581,9 @@ object StatementReconciliationEngine {
             existingInstallments = existingInstallments,
             existingDailyExpenses = existingDailyExpenses,
             today = today,
-            settlementStatusOverride = settlementStatusOverride
+            settlementStatusOverride = settlementStatusOverride,
+            existingAccounts = existingAccounts,
+            isEnglish = isEnglish
         )
         return result.bankResolution to result.items
     }
@@ -664,7 +761,9 @@ object StatementReconciliationEngine {
         nowMillis: Long = System.currentTimeMillis(),
         today: LocalDate = LocalDate.now(),
         statementMonth: String? = null,
-        settlementStatus: StatementSettlementStatus = StatementSettlementStatus.PENDING_PAYMENT
+        settlementStatus: StatementSettlementStatus = StatementSettlementStatus.PENDING_PAYMENT,
+        existingAccounts: List<BookkeepingAccount> = emptyList(),
+        isEnglish: Boolean = false
     ): StatementImportCommitRequest {
         val effectiveBankName = bankResolution.effectiveBankName.trim()
         val matchedExisting = existingBanks.firstOrNull {
@@ -685,6 +784,57 @@ object StatementReconciliationEngine {
             )
         } else {
             null
+        }
+
+        val hasDailyItemsToWrite = items.any {
+            it.decision != StatementItemDecision.SKIP &&
+                it.targetDestination == StatementTargetDestination.DAILY_EXPENSE &&
+                it.title.trim().isNotEmpty() &&
+                it.amount > 0L
+        }
+        val matchedCardAccount = AccountBalanceEngine.findMatchingCreditCardAccount(
+            bankName = effectiveBankName,
+            accounts = existingAccounts
+        )
+        val desiredCardName = bankResolution.effectiveNewCardAccountName(isEnglish)
+        val duplicateNamedCardAccount = existingAccounts.firstOrNull {
+            it.type == BookkeepingAccountType.CREDIT_CARD &&
+                it.name.trim().equals(desiredCardName.trim(), ignoreCase = true)
+        }
+        val newBookkeepingAccount = if (
+            bankResolution.accountBindingMode == StatementAccountBindingMode.CREATE_NEW_CARD &&
+            effectiveBankName.isNotEmpty() &&
+            duplicateNamedCardAccount == null &&
+            (hasDailyItemsToWrite || newBankSetting != null)
+        ) {
+            BookkeepingAccount(
+                id = "acc_card_${UUID.randomUUID().toString().replace("-", "").take(10)}",
+                name = desiredCardName,
+                type = BookkeepingAccountType.CREDIT_CARD,
+                initialBalance = 0L,
+                linkedBankName = effectiveBankName.take(60),
+                includeInNetWorth = true,
+                active = true,
+                sortOrder = existingAccounts.size,
+                createdAt = nowMillis,
+                updatedAt = nowMillis
+            )
+        } else {
+            null
+        }
+
+        val allAccountsForResolution = if (newBookkeepingAccount != null) {
+            existingAccounts + newBookkeepingAccount
+        } else {
+            existingAccounts
+        }
+        val defaultTargetAccountId = when {
+            newBookkeepingAccount != null -> newBookkeepingAccount.id
+            bankResolution.selectedAccountId.isNotBlank() &&
+                allAccountsForResolution.any { it.id == bankResolution.selectedAccountId } ->
+                bankResolution.selectedAccountId
+            matchedCardAccount != null -> matchedCardAccount.id
+            else -> allAccountsForResolution.firstOrNull { it.type == BookkeepingAccountType.CREDIT_CARD }?.id.orEmpty()
         }
 
         val effectiveBankSetting = matchedExisting ?: newBankSetting
@@ -709,6 +859,22 @@ object StatementReconciliationEngine {
             if (safeTitle.isEmpty() || draft.amount <= 0L) return@forEach
             val safeDate = draft.transactionDate.takeIf { DailyExpenseEngine.parseLocalDate(it) != null }
                 ?: todayIso
+
+            val resolvedAccountId = draft.accountIdOverride
+                ?.takeIf { id -> allAccountsForResolution.any { it.id == id } }
+                ?: defaultTargetAccountId
+            val resolvedAccount = allAccountsForResolution.firstOrNull { it.id == resolvedAccountId }
+            val resolvedPaymentMethod = resolvedAccount?.type?.toDefaultPaymentMethod()
+                ?: DailyPaymentMethod.CREDIT_CARD
+            val resolvedBankName = if (resolvedPaymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                (resolvedAccount?.linkedBankName?.ifBlank { effectiveBankName } ?: effectiveBankName).take(60)
+            } else {
+                ""
+            }
+            val resolvedCardBillSettled = resolvedPaymentMethod == DailyPaymentMethod.CREDIT_CARD &&
+                settlementStatus == StatementSettlementStatus.PAID
+            val resolvedSubcategory = DailySubcategoryPresets.normalizeSubcategory(draft.subcategory)
+            val resolvedTags = DailyTagNormalizer.normalizeTags(draft.tags)
 
             when (draft.decision) {
                 StatementItemDecision.UPDATE_EXISTING -> {
@@ -741,8 +907,16 @@ object StatementReconciliationEngine {
                                 title = safeTitle,
                                 amount = draft.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
                                 category = DailyExpenseCategory.normalizeForStorage(draft.dailyCategory),
-                                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
-                                bankName = effectiveBankName.take(60),
+                                paymentMethod = resolvedPaymentMethod,
+                                bankName = resolvedBankName,
+                                accountId = resolvedAccountId.ifBlank { match.existing.accountId },
+                                subcategory = resolvedSubcategory.ifBlank { match.existing.subcategory },
+                                tags = if (resolvedTags.isNotEmpty()) resolvedTags else match.existing.tags,
+                                cardBillSettled = if (resolvedPaymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                                    resolvedCardBillSettled
+                                } else {
+                                    false
+                                },
                                 expenseDate = safeDate,
                                 notes = draft.notes.ifBlank { match.existing.notes },
                                 updatedAt = nowMillis
@@ -764,6 +938,12 @@ object StatementReconciliationEngine {
                                 effectiveBankName = effectiveBankName,
                                 effectiveDueDay = effectiveDueDay,
                                 alignedCycle = alignedCycle,
+                                resolvedAccountId = resolvedAccountId,
+                                resolvedPaymentMethod = resolvedPaymentMethod,
+                                resolvedBankName = resolvedBankName,
+                                resolvedSubcategory = resolvedSubcategory,
+                                resolvedTags = resolvedTags,
+                                resolvedCardBillSettled = resolvedCardBillSettled,
                                 nowMillis = nowMillis,
                                 installmentUpserts = installmentUpserts,
                                 dailyUpserts = dailyUpserts
@@ -780,6 +960,12 @@ object StatementReconciliationEngine {
                         effectiveBankName = effectiveBankName,
                         effectiveDueDay = effectiveDueDay,
                         alignedCycle = alignedCycle,
+                        resolvedAccountId = resolvedAccountId,
+                        resolvedPaymentMethod = resolvedPaymentMethod,
+                        resolvedBankName = resolvedBankName,
+                        resolvedSubcategory = resolvedSubcategory,
+                        resolvedTags = resolvedTags,
+                        resolvedCardBillSettled = resolvedCardBillSettled,
                         nowMillis = nowMillis,
                         installmentUpserts = installmentUpserts,
                         dailyUpserts = dailyUpserts
@@ -793,7 +979,8 @@ object StatementReconciliationEngine {
         return StatementImportCommitRequest(
             newBankSetting = newBankSetting,
             installmentUpserts = installmentUpserts,
-            dailyExpenseUpserts = dailyUpserts
+            dailyExpenseUpserts = dailyUpserts,
+            newBookkeepingAccount = newBookkeepingAccount
         )
     }
 
@@ -804,6 +991,12 @@ object StatementReconciliationEngine {
         effectiveBankName: String,
         effectiveDueDay: Int,
         alignedCycle: String,
+        resolvedAccountId: String,
+        resolvedPaymentMethod: DailyPaymentMethod,
+        resolvedBankName: String,
+        resolvedSubcategory: String,
+        resolvedTags: List<String>,
+        resolvedCardBillSettled: Boolean,
         nowMillis: Long,
         installmentUpserts: MutableList<StatementInstallmentUpsert>,
         dailyUpserts: MutableList<StatementDailyExpenseUpsert>
@@ -817,8 +1010,12 @@ object StatementReconciliationEngine {
                             title = safeTitle,
                             amount = draft.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
                             category = DailyExpenseCategory.normalizeForStorage(draft.dailyCategory),
-                            paymentMethod = DailyPaymentMethod.CREDIT_CARD,
-                            bankName = effectiveBankName.take(60),
+                            paymentMethod = resolvedPaymentMethod,
+                            bankName = resolvedBankName,
+                            accountId = resolvedAccountId,
+                            subcategory = resolvedSubcategory,
+                            tags = resolvedTags,
+                            cardBillSettled = resolvedCardBillSettled,
                             expenseDate = safeDate,
                             notes = draft.notes.take(500),
                             createdAt = nowMillis,
@@ -888,11 +1085,18 @@ object StatementReconciliationEngine {
             }
 
             2 -> {
-                val fallbackYear = statementMonth?.substringBefore("-")?.toIntOrNull()
+                val stmtYm = parseStatementYearMonth(statementMonth)
+                val fallbackYear = stmtYm?.year
                     ?: DailyExpenseEngine.parseLocalDate(fallbackIso)?.year
                     ?: LocalDate.now().year
+                // 跨年帳單防護：例如 1 月帳單（2026-01）出現 12/28 消費，年份應自動回推為前一年（2025-12-28）。
+                val resolvedYear = if (stmtYm != null && parts[0] > stmtYm.monthValue) {
+                    stmtYm.year - 1
+                } else {
+                    fallbackYear
+                }
                 runCatching {
-                    LocalDate.of(fallbackYear, parts[0], parts[1]).toString()
+                    LocalDate.of(resolvedYear, parts[0], parts[1]).toString()
                 }.getOrDefault(fallbackIso)
             }
 

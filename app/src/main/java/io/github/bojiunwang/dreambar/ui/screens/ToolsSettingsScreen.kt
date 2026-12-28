@@ -107,9 +107,11 @@ import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSnapshot
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSource
 import io.github.bojiunwang.dreambar.domain.model.AiModelFetchStatus
+import io.github.bojiunwang.dreambar.domain.model.AccountTransfer
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
 import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
@@ -201,6 +203,12 @@ fun ToolsSettingsScreen(
     onImportCharityDonations: (List<CharityDonation>) -> Unit = {},
     onImportIncomeRecords: (List<IncomeRecord>, List<String>) -> Unit = { _, _ -> },
     onImportDailyExpenses: (List<DailyExpense>, List<RecurringExpenseTemplate>, List<String>, Long?) -> Unit = { _, _, _, _ -> },
+    onImportBookkeepingExtras: (
+        List<BookkeepingAccount>,
+        List<AccountTransfer>,
+        Map<String, Long>,
+        Map<String, List<String>>
+    ) -> Unit = { _, _, _, _ -> },
     onToggleIncludeDonations: (Boolean) -> Unit = {},
     onToggleIncludeDailyExpenses: (Boolean) -> Unit = {},
     onOpenDailyBudgetDialog: () -> Unit = {},
@@ -295,12 +303,31 @@ fun ToolsSettingsScreen(
                             payload.monthlyDailyBudget
                         )
                     }
+                    if (
+                        payload.bookkeepingAccounts.isNotEmpty() ||
+                        payload.accountTransfers.isNotEmpty() ||
+                        payload.categoryBudgets.isNotEmpty() ||
+                        payload.customSubcategories.isNotEmpty()
+                    ) {
+                        onImportBookkeepingExtras(
+                            payload.bookkeepingAccounts,
+                            payload.accountTransfers,
+                            payload.categoryBudgets,
+                            payload.customSubcategories
+                        )
+                    }
                     val totalImported = payload.installments.size +
                         payload.mortgages.size +
                         payload.charityDonations.size +
                         payload.incomeRecords.size +
                         payload.dailyExpenses.size +
-                        payload.recurringExpenses.size
+                        payload.recurringExpenses.size +
+                        payload.bookkeepingAccounts.size +
+                        payload.accountTransfers.size +
+                        payload.bankSettings.size +
+                        payload.categoryBudgets.size +
+                        payload.customSubcategories.values.sumOf { it.size } +
+                        (if (payload.monthlyDailyBudget != null) 1 else 0)
                     if (totalImported > 0) {
                         onShowMessage(context.getString(R.string.import_success_msg, totalImported))
                     } else {
@@ -2004,7 +2031,11 @@ fun ToolsSettingsScreen(
                                             dailyExpenses = uiState.dailyExpenses,
                                             recurringExpenses = uiState.recurringExpenseTemplates,
                                             customExpenseCategories = preferences.customExpenseCategories,
-                                            monthlyDailyBudget = preferences.monthlyDailyBudget
+                                            monthlyDailyBudget = preferences.monthlyDailyBudget,
+                                            bookkeepingAccounts = uiState.bookkeepingAccounts,
+                                            accountTransfers = uiState.accountTransfers,
+                                            categoryBudgets = preferences.categoryBudgets,
+                                            customSubcategories = preferences.customSubcategories
                                         )
                                         ShareCardRenderer.shareTextFile(
                                             context = context,
@@ -2019,7 +2050,9 @@ fun ToolsSettingsScreen(
                                         uiState.charityDonations.isNotEmpty() ||
                                         uiState.incomeRecords.isNotEmpty() ||
                                         uiState.dailyExpenses.isNotEmpty() ||
-                                        uiState.recurringExpenseTemplates.isNotEmpty(),
+                                        uiState.recurringExpenseTemplates.isNotEmpty() ||
+                                        uiState.bookkeepingAccounts.isNotEmpty() ||
+                                        uiState.accountTransfers.isNotEmpty(),
                                     variant = ExpressiveButtonVariant.TONAL,
                                     hasStartIcon = true,
                                     modifier = Modifier
