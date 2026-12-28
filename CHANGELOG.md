@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.1.3] - 2026-12-28
 
+### Fixed
+- 修復覆蓋升級時因 Room Schema Identity Hash 不符導致的 `IllegalStateException: Room cannot verify the data integrity` 閃退（`LedgerDatabase`）：
+  - 將資料庫版本由 `v10` 升至 **`v11`**，新增無損重建表遷移 `MIGRATION_10_11`（將 `bookkeeping_accounts` 收斂為 `(id, ownerScope)` 複合主鍵、`account_transfers` 收斂為單欄 `id` 主鍵並完整保留所有既有帳戶與轉帳資料）。
+  - 修正 `MIGRATION_8_9` 中 `account_transfers` 建表 SQL 誤設複合主鍵的問題，確保所有 `v8 (1.1.0/1.1.1)`、AI Studio `v10`（hash `52a2f62a...`）與 `v1.1.2/v1.1.3` 裝置升級至 `v11` 皆 100% 通過 Room schema 驗證且零資料遺失。
+  - 新增 `BookkeepingUpgradeTest.roomV10SinglePkToV11_migratesLosslesslyAndPassesRoomValidation` 真實 Room `onValidateSchema` 端對端遷移測試。
+
 ### Changed
 - 應用程式版號調整為 `1.1.3`（維持 `versionCode = 17`，`app/build.gradle.kts`），以發布納入記帳月曆花費辨識度升級的 APK。
 - 升級「記帳 → 月曆」檢視（`DailyExpenseCalendarView`）的花費辨識度與色弱友善呈現：
