@@ -1256,5 +1256,9 @@
     <string name="quick_entry_calc_div_cd">Divide</string>
     <string name="quick_entry_calc_equals_cd">Equals and calculate</string>
     <string name="quick_entry_show_keypad">Show keypad</string>
+    <string name="cal_legend_expense">Daily spend</string>
+    <string name="cal_legend_over_pace">Above daily pace</string>
+    <string name="cal_legend_income">Income</string>
+    <string name="cal_legend_transfer">Transfer</string>
 </resources>
 
