@@ -870,22 +870,19 @@ private fun CompactDayGroupCard(
                 if (idx > 0) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 }
-                val dismissState = rememberSwipeToDismissBoxState(
-                    confirmValueChange = { value ->
-                        if (value == SwipeToDismissBoxValue.EndToStart) {
+                val dismissState = rememberSwipeToDismissBoxState()
+                SwipeToDismissBox(
+                    state = dismissState,
+                    enableDismissFromStartToEnd = false,
+                    enableDismissFromEndToStart = true,
+                    onDismiss = { direction ->
+                        if (direction == SwipeToDismissBoxValue.EndToStart) {
                             when (entry) {
                                 is DailyLedgerEntry.ExpenseEntry -> onDeleteExpense(entry.expense)
                                 is DailyLedgerEntry.TransferEntry -> onDeleteTransfer(entry.transfer)
                             }
                         }
-                        // 回傳 false 避免刪除或 Undo 復原後舊 slot 殘留紅底偏移狀態
-                        false
-                    }
-                )
-                SwipeToDismissBox(
-                    state = dismissState,
-                    enableDismissFromStartToEnd = false,
-                    enableDismissFromEndToStart = true,
+                    },
                     backgroundContent = {
                         Box(
                             modifier = Modifier
