@@ -908,5 +908,166 @@ test("Owner can CRUD dailyExpenses and recurringExpenses while blocking unauth, 
   await assertSucceeds(recCol.doc("drec_1").delete());
 });
 
+function validBookkeepingAccountPayload(uid, overrides = {}) {
+  const now = new Date(Date.now() - 5000);
+  return {
+    userId: uid,
+    name: "國泰活存",
+    type: "BANK",
+    initialBalance: 50000,
+    linkedBankName: "國泰世華",
+    includeInNetWorth: true,
+    active: true,
+    sortOrder: 1,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function validAccountTransferPayload(uid, overrides = {}) {
+  const now = new Date(Date.now() - 5000);
+  return {
+    userId: uid,
+    fromAccountId: "acc_default_bank",
+    toAccountId: "acc_default_credit",
+    amount: 12000,
+    fee: 15,
+    transferDate: "2026-12-20",
+    tagsJson: JSON.stringify(["繳卡費"]),
+    notes: "十二月帳單繳費",
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+test("Owner can CRUD bookkeepingAccounts, accountTransfers, and extended dailyExpense/incomeRecord fields with strict validation", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const acctCol = aliceDb.collection("users").doc(ALICE_UID).collection("bookkeepingAccounts");
+  const xferCol = aliceDb.collection("users").doc(ALICE_UID).collection("accountTransfers");
+  const dailyCol = aliceDb.collection("users").doc(ALICE_UID).collection("dailyExpenses");
+  const incomeCol = aliceDb.collection("users").doc(ALICE_UID).collection("incomeRecords");
+
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("bookkeepingAccounts").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("accountTransfers").get()
+  );
+
+  await assertSucceeds(acctCol.get());
+  await assertSucceeds(acctCol.doc("acc_bank_1").set(validBookkeepingAccountPayload(ALICE_UID)));
+  await assertSucceeds(
+    acctCol.doc("acc_bank_1").update({
+      initialBalance: 65000,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertFails(
+    acctCol.doc("acc_bad_type").set(validBookkeepingAccountPayload(ALICE_UID, { type: "CRYPTO" }))
+  );
+  await assertFails(
+    acctCol.doc("acc_blank_name").set(validBookkeepingAccountPayload(ALICE_UID, { name: "" }))
+  );
+  await assertFails(
+    acctCol.doc("acc_ghost").set(validBookkeepingAccountPayload(ALICE_UID, { secret: true }))
+  );
+
+  await assertSucceeds(xferCol.get());
+  await assertSucceeds(xferCol.doc("xfer_1").set(validAccountTransferPayload(ALICE_UID)));
+  await assertSucceeds(
+    xferCol.doc("xfer_1").update({
+      fee: 0,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertFails(
+    xferCol.doc("xfer_same").set(
+      validAccountTransferPayload(ALICE_UID, {
+        fromAccountId: "acc_default_bank",
+        toAccountId: "acc_default_bank",
+      })
+    )
+  );
+  await assertFails(
+    xferCol.doc("xfer_neg_fee").set(validAccountTransferPayload(ALICE_UID, { fee: -5 }))
+  );
+  await assertFails(
+    xferCol.doc("xfer_zero").set(validAccountTransferPayload(ALICE_UID, { amount: 0 }))
+  );
+
+  await assertSucceeds(
+    dailyCol.doc("dexp_v9").set(
+      validDailyExpensePayload(ALICE_UID, {
+        accountId: "acc_bank_1",
+        subcategory: "早午餐",
+        tagsJson: JSON.stringify(["京都旅遊"]),
+        invoiceNumber: "AB12345678",
+        cardBillSettled: true,
+      })
+    )
+  );
+  await assertFails(
+    dailyCol.doc("dexp_v10_bad_settled").set(
+      validDailyExpensePayload(ALICE_UID, {
+        cardBillSettled: "yes",
+      })
+    )
+  );
+  await assertSucceeds(
+    incomeCol.doc("inc_v9").set(
+      validIncomeRecordPayload(ALICE_UID, {
+        accountId: "acc_bank_1",
+      })
+    )
+  );
+
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("bookkeepingAccounts").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("accountTransfers").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("accountTransfers").doc("xfer_1").delete()
+  );
+
+  await assertSucceeds(acctCol.doc("acc_bank_1").delete());
+  await assertSucceeds(xferCol.doc("xfer_1").delete());
+  await assertSucceeds(dailyCol.doc("dexp_v9").delete());
+  await assertSucceeds(incomeCol.doc("inc_v9").delete());
+});
+
+test("aiInteractionLogs allows targetRecordType DAILY_EXPENSE", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+  const logRef = aliceDb
+    .collection("users")
+    .doc(ALICE_UID)
+    .collection("aiInteractionLogs")
+    .doc("log_daily_expense_1");
+
+  await assertSucceeds(
+    logRef.set({
+      userId: ALICE_UID,
+      type: "FOLLOW_UP_CHIP_TAPPED",
+      triggerType: "DAILY_BUDGET_WARNING",
+      targetRecordType: "DAILY_EXPENSE",
+      targetRecordId: "dexp_1",
+      questionKey: "daily_budget_check",
+      selectedOptionKey: "open_daily",
+      selectedOptionLabel: "查看日常支出",
+      contextMetricsJson: "{}",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(logRef.delete());
+});
+
 
 

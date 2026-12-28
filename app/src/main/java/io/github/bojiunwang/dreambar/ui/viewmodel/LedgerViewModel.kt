@@ -11,6 +11,7 @@ import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
 import io.github.bojiunwang.dreambar.data.remote.GitHubReleaseInfo
 import io.github.bojiunwang.dreambar.data.remote.GitHubReleaseUpdateChecker
 import io.github.bojiunwang.dreambar.data.repository.LedgerRepository
+import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
 import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
 import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
@@ -24,10 +25,13 @@ import io.github.bojiunwang.dreambar.system.InAppUpdateManager
 import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
+import io.github.bojiunwang.dreambar.domain.model.AccountTransfer
 import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
 import io.github.bojiunwang.dreambar.domain.model.CelebrationEvent
 import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
@@ -39,7 +43,10 @@ import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyExpensePortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.DailyLedgerViewMode
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets
+import io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.FinancialSummary
 import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
@@ -100,7 +107,11 @@ data class LedgerFilterState(
     val selectedExpenseMonth: YearMonth = YearMonth.now(),
     val dailyExpenseSearchQuery: String = "",
     val dailyExpenseCategoryFilter: String? = null,
-    val dailyExpensePaymentFilter: DailyPaymentMethod? = null
+    val dailyExpensePaymentFilter: DailyPaymentMethod? = null,
+    val dailyExpenseAccountFilter: String? = null,
+    val dailyExpenseTagFilter: String? = null,
+    val dailyLedgerViewMode: DailyLedgerViewMode = DailyLedgerViewMode.LIST,
+    val selectedCalendarDateIso: String = DailyExpenseEngine.todayIsoString()
 )
 
 data class LedgerUiState(
@@ -119,6 +130,10 @@ data class LedgerUiState(
     val customIncomeCategories: List<String> = emptyList(),
     val dailyExpenses: List<DailyExpense> = emptyList(),
     val recurringExpenseTemplates: List<RecurringExpenseTemplate> = emptyList(),
+    val bookkeepingAccounts: List<BookkeepingAccount> = emptyList(),
+    val accountTransfers: List<AccountTransfer> = emptyList(),
+    val categoryBudgets: Map<String, Long> = emptyMap(),
+    val customSubcategories: Map<String, List<String>> = emptyMap(),
     val dailyExpensePortfolio: DailyExpensePortfolioSummary = DailyExpensePortfolioSummary(),
     val currentMonthDailyExpensePortfolio: DailyExpensePortfolioSummary = DailyExpensePortfolioSummary(),
     val includeDailyExpensesInDashboard: Boolean = false,
@@ -175,6 +190,8 @@ class LedgerViewModel(
     private val localIncomeRecordsFlow = repository.observeLocalIncomeRecords(currentUid)
     private val localDailyExpensesFlow = repository.observeLocalDailyExpenses(currentUid)
     private val localRecurringExpensesFlow = repository.observeLocalRecurringExpenses(currentUid)
+    private val localBookkeepingAccountsFlow = repository.observeLocalBookkeepingAccounts(currentUid)
+    private val localAccountTransfersFlow = repository.observeLocalAccountTransfers(currentUid)
 
     val coachProfile: StateFlow<UserFinancialCoachProfile> = repository
         .observeLocalAiCoachProfile(currentUid)
@@ -199,7 +216,9 @@ class LedgerViewModel(
         val charityDonations: List<CharityDonation>,
         val incomeRecords: List<IncomeRecord>,
         val dailyExpenses: List<DailyExpense>,
-        val recurringExpenseTemplates: List<RecurringExpenseTemplate>
+        val recurringExpenseTemplates: List<RecurringExpenseTemplate>,
+        val bookkeepingAccounts: List<BookkeepingAccount>,
+        val accountTransfers: List<AccountTransfer>
     )
 
     val uiState: StateFlow<LedgerUiState> = combine(
@@ -218,15 +237,21 @@ class LedgerViewModel(
                     charityDonations = charityDonations,
                     incomeRecords = incomeRecords,
                     dailyExpenses = emptyList(),
-                    recurringExpenseTemplates = emptyList()
+                    recurringExpenseTemplates = emptyList(),
+                    bookkeepingAccounts = emptyList(),
+                    accountTransfers = emptyList()
                 )
             },
             localDailyExpensesFlow,
-            localRecurringExpensesFlow
-        ) { base, dailyExpenses, recurringTemplates ->
+            localRecurringExpensesFlow,
+            localBookkeepingAccountsFlow,
+            localAccountTransfersFlow
+        ) { base, dailyExpenses, recurringTemplates, bookkeepingAccounts, accountTransfers ->
             base.copy(
                 dailyExpenses = dailyExpenses,
-                recurringExpenseTemplates = recurringTemplates
+                recurringExpenseTemplates = recurringTemplates,
+                bookkeepingAccounts = bookkeepingAccounts,
+                accountTransfers = accountTransfers
             )
         },
         _filters,
@@ -243,6 +268,11 @@ class LedgerViewModel(
         val incomeRecords = core.incomeRecords
         val dailyExpenses = core.dailyExpenses
         val recurringTemplates = core.recurringExpenseTemplates
+        val isEnglishLocale = prefs.language == AppLanguage.EN
+        val effectiveAccounts = core.bookkeepingAccounts.ifEmpty {
+            AccountBalanceEngine.defaultStarterAccounts(isEnglish = isEnglishLocale)
+        }
+        val accountTransfers = core.accountTransfers
         val mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(mortgages)
         val charityPortfolio = CharityDonationEngine.calculatePortfolio(
             donations = charityDonations,
@@ -259,13 +289,23 @@ class LedgerViewModel(
             monthlyBudget = prefs.monthlyDailyBudget,
             searchQuery = filters.dailyExpenseSearchQuery,
             categoryFilter = filters.dailyExpenseCategoryFilter,
-            paymentMethodFilter = filters.dailyExpensePaymentFilter
+            paymentMethodFilter = filters.dailyExpensePaymentFilter,
+            allIncomes = incomeRecords,
+            allTransfers = accountTransfers,
+            accounts = effectiveAccounts,
+            categoryBudgets = prefs.categoryBudgets,
+            accountFilter = filters.dailyExpenseAccountFilter,
+            tagFilter = filters.dailyExpenseTagFilter
         )
         val currentMonthDailyExpensePortfolio = DailyExpenseEngine.summarize(
             allExpenses = dailyExpenses,
             templates = recurringTemplates,
             selectedMonth = YearMonth.now(),
-            monthlyBudget = prefs.monthlyDailyBudget
+            monthlyBudget = prefs.monthlyDailyBudget,
+            allIncomes = incomeRecords,
+            allTransfers = accountTransfers,
+            accounts = effectiveAccounts,
+            categoryBudgets = prefs.categoryBudgets
         )
         val includeMortgages = prefs.includeMortgagesInDashboard
         val includeDonations = prefs.includeDonationsInDashboard
@@ -347,6 +387,10 @@ class LedgerViewModel(
             customIncomeCategories = customIncomeCategories,
             dailyExpenses = dailyExpenses,
             recurringExpenseTemplates = recurringTemplates,
+            bookkeepingAccounts = effectiveAccounts,
+            accountTransfers = accountTransfers,
+            categoryBudgets = prefs.categoryBudgets,
+            customSubcategories = prefs.customSubcategories,
             dailyExpensePortfolio = dailyExpensePortfolio,
             currentMonthDailyExpensePortfolio = currentMonthDailyExpensePortfolio,
             includeDailyExpensesInDashboard = includeDailyExpenses,
@@ -374,10 +418,14 @@ class LedgerViewModel(
         val activeCelebration: CelebrationEvent?
     )
 
+    private val seededRemoteAccountsForUids = mutableSetOf<String>()
+
     init {
         if (!currentUid.isNullOrBlank()) {
             startCloudSync(currentUid)
             refreshGuestMigrationCount()
+        } else {
+            seedDefaultBookkeepingAccountsOnce()
         }
         runAutoSettlementOnce()
         seedCustomIncomeCategoriesOnce()
@@ -497,6 +545,45 @@ class LedgerViewModel(
                     }
             }
             launch {
+                repository.observeRemoteBookkeepingAccountsAndCache(uid)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val root = firestoreError ?: error
+                        CrashReporter.recordNonFatal("FirestoreBookkeepingAccountsSync", root)
+                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                    }
+                    .collect { cloudAccounts ->
+                        // 僅在首次收到雲端快照且雲端確實無任何帳戶時，以 Create-If-Absent 安全種入預設帳戶，
+                        // 避免新裝置登入時在雲端資料抵達前誤將預設餘額覆寫回 Firestore。
+                        if (seededRemoteAccountsForUids.add(uid) && cloudAccounts.isEmpty()) {
+                            runCatching {
+                                val isEnglish = preferencesRepository.preferencesFlow.first().language == AppLanguage.EN
+                                val defaults = AccountBalanceEngine.defaultStarterAccounts(isEnglish = isEnglish)
+                                repository.seedDefaultBookkeepingAccountsIfCloudEmpty(uid, defaults)
+                            }.onFailure { err ->
+                                if (err is CancellationException) throw err
+                                CrashReporter.recordNonFatal("SeedDefaultBookkeepingAccounts", err)
+                            }
+                        }
+                    }
+            }
+            launch {
+                repository.observeRemoteAccountTransfersAndCache(uid)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val root = firestoreError ?: error
+                        CrashReporter.recordNonFatal("FirestoreAccountTransfersSync", root)
+                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                    }
+                    .collect { /* synced into Room cache */ }
+            }
+            launch {
                 repository.observeRemoteAiInteractionLogsAndCache(uid)
                     .catch { error ->
                         val firestoreError = generateSequence(error) { it.cause }
@@ -599,6 +686,26 @@ class LedgerViewModel(
         }
     }
 
+    /**
+     * 首次進入記帳模組且尚無任何帳戶資料時，冪等初始化 4 個主流預設帳戶
+     * （現金錢包／主力銀行／電子支付／預設信用卡），採用固定確定性 ID 避免跨裝置重複建立。
+     */
+    private fun seedDefaultBookkeepingAccountsOnce() {
+        viewModelScope.launch {
+            runCatching {
+                val existing = localBookkeepingAccountsFlow.first()
+                if (existing.isEmpty()) {
+                    val isEnglish = preferencesRepository.preferencesFlow.first().language == AppLanguage.EN
+                    val defaults = AccountBalanceEngine.defaultStarterAccounts(isEnglish = isEnglish)
+                    repository.upsertBookkeepingAccounts(currentUid, defaults)
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                CrashReporter.recordNonFatal("SeedDefaultBookkeepingAccounts", err)
+            }
+        }
+    }
+
     fun migrateGuestData(onComplete: (Int) -> Unit) {
         val uid = currentUid?.takeIf { it.isNotBlank() } ?: return
         viewModelScope.launch {
@@ -664,6 +771,56 @@ class LedgerViewModel(
         _filters.update { it.copy(dailyExpensePaymentFilter = method) }
     }
 
+    fun updateDailyExpenseAccountFilter(accountId: String?) {
+        _filters.update { it.copy(dailyExpenseAccountFilter = accountId?.takeIf { id -> id.isNotBlank() }) }
+    }
+
+    fun updateDailyExpenseTagFilter(tag: String?) {
+        _filters.update { it.copy(dailyExpenseTagFilter = tag?.takeIf { t -> t.isNotBlank() }) }
+    }
+
+    fun setDailyLedgerViewMode(mode: DailyLedgerViewMode) {
+        _filters.update { it.copy(dailyLedgerViewMode = mode) }
+    }
+
+    fun setSelectedCalendarDateIso(dateIso: String) {
+        if (DailyExpenseEngine.parseLocalDate(dateIso) != null) {
+            _filters.update { it.copy(selectedCalendarDateIso = dateIso) }
+        }
+    }
+
+    fun clearDailyExpenseFilters() {
+        _filters.update {
+            it.copy(
+                dailyExpenseSearchQuery = "",
+                dailyExpenseCategoryFilter = null,
+                dailyExpensePaymentFilter = null,
+                dailyExpenseAccountFilter = null,
+                dailyExpenseTagFilter = null
+            )
+        }
+    }
+
+    /**
+     * 從統計頁／帳戶頁點擊分類、帳戶或專案標籤下鑽回「明細」分頁，精準帶入對應篩選條件。
+     */
+    fun drillDownToDailyList(
+        category: String? = null,
+        accountId: String? = null,
+        tag: String? = null
+    ) {
+        _filters.update {
+            it.copy(
+                dailyLedgerViewMode = DailyLedgerViewMode.LIST,
+                dailyExpenseSearchQuery = "",
+                dailyExpenseCategoryFilter = category,
+                dailyExpensePaymentFilter = null,
+                dailyExpenseAccountFilter = accountId,
+                dailyExpenseTagFilter = tag
+            )
+        }
+    }
+
     /**
      * 當使用者從 AI 小精靈點擊聯動分期卡片時，清除可能遮蔽該筆項目的搜尋與銀行／狀態篩選條件。
      */
@@ -679,16 +836,19 @@ class LedgerViewModel(
     }
 
     /**
-     * 從圓夢小精靈互動晶片或亮點卡跳轉日常小帳時，切換至日常小帳分頁並重設為當月未篩選檢視，避免目標遭舊篩選隱藏。
+     * 從圓夢小精靈互動晶片或亮點卡跳轉記帳主分頁時，切回明細檢視並重設當月未篩選狀態，避免目標遭舊篩選隱藏。
      */
     fun focusDailyExpensesFromAi() {
         _filters.update {
             it.copy(
                 ledgerSubTab = LedgerSubTab.DAILY_EXPENSES,
+                dailyLedgerViewMode = DailyLedgerViewMode.LIST,
                 selectedExpenseMonth = YearMonth.now(),
                 dailyExpenseSearchQuery = "",
                 dailyExpenseCategoryFilter = null,
-                dailyExpensePaymentFilter = null
+                dailyExpensePaymentFilter = null,
+                dailyExpenseAccountFilter = null,
+                dailyExpenseTagFilter = null
             )
         }
     }
@@ -1281,6 +1441,7 @@ class LedgerViewModel(
                 receivedDate = record.receivedDate.takeIf { IncomeEngine.parseLocalDateOrNull(it) != null }
                     ?: IncomeEngine.todayIsoString(),
                 active = if (record.kind == IncomeKind.FIXED_MONTHLY) record.active else true,
+                accountId = record.accountId.trim().take(128),
                 notes = record.notes.trim().take(500),
                 createdAt = if (isNew) now else record.createdAt,
                 updatedAt = now
@@ -1397,7 +1558,8 @@ class LedgerViewModel(
     }
 
     /**
-     * 新增或編輯單筆日常支出：自動正規化金額、分類、付款方式與信用卡銀行歸戶（非信用卡一律清空銀行欄位）。
+     * 新增或編輯單筆日常支出：自動正規化金額、主分類／子分類、帳戶歸屬、標籤、發票號碼與信用卡銀行歸戶，
+     * 並記住此次選用的帳戶與付款方式，讓下次開啟記一筆計算機時自動預帶。
      */
     fun saveDailyExpense(
         expense: DailyExpense,
@@ -1409,18 +1571,29 @@ class LedgerViewModel(
             val normalizedCategory = DailyExpenseCategory.normalizeForStorage(expense.category)
             val safeDate = expense.expenseDate.takeIf { DailyExpenseEngine.parseLocalDate(it) != null }
                 ?: DailyExpenseEngine.todayIsoString()
-            val safeBank = if (expense.paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
-                expense.bankName.trim().take(60)
-            } else {
-                ""
+            val safeAccountId = expense.accountId.trim().take(128)
+            val matchedAccount = uiState.value.bookkeepingAccounts.firstOrNull { it.id == safeAccountId }
+            val resolvedMethod = matchedAccount?.type?.toDefaultPaymentMethod() ?: expense.paymentMethod
+            val safeBank = when {
+                resolvedMethod == DailyPaymentMethod.CREDIT_CARD -> {
+                    expense.bankName.trim().ifBlank { matchedAccount?.linkedBankName.orEmpty().trim() }.take(60)
+                }
+                else -> ""
             }
+            val safeSubcategory = DailySubcategoryPresets.normalizeSubcategory(expense.subcategory)
+            val safeTags = DailyTagNormalizer.normalizeTags(expense.tags)
+            val safeInvoice = expense.invoiceNumber.trim().uppercase().take(20)
             val normalized = expense.copy(
                 id = expense.id.ifBlank { "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
                 title = expense.title.trim().take(120),
                 amount = expense.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
                 category = normalizedCategory,
-                paymentMethod = expense.paymentMethod,
+                subcategory = safeSubcategory,
+                paymentMethod = resolvedMethod,
                 bankName = safeBank,
+                accountId = safeAccountId,
+                tags = safeTags,
+                invoiceNumber = safeInvoice,
                 expenseDate = safeDate,
                 notes = expense.notes.trim().take(500),
                 createdAt = if (isNew) now else expense.createdAt,
@@ -1429,6 +1602,11 @@ class LedgerViewModel(
             if (DailyExpenseCategory.isCustom(normalizedCategory)) {
                 preferencesRepository.addCustomExpenseCategory(normalizedCategory)
             }
+            preferencesRepository.setLastDailyAccountSelection(
+                accountId = normalized.accountId,
+                paymentMethod = normalized.paymentMethod,
+                bankName = normalized.bankName
+            )
             val res = repository.upsertDailyExpense(currentUid, normalized, isNew = isNew)
             res.onFailure {
                 CrashReporter.recordNonFatal("SaveDailyExpense", it)
@@ -1442,6 +1620,135 @@ class LedgerViewModel(
         viewModelScope.launch {
             val res = repository.deleteDailyExpense(currentUid, expenseId)
             res.onFailure { _syncError.value = it.localizedMessage }
+        }
+    }
+
+    /** 滑動快速刪除後的 Snackbar「復原」操作，完整還原原本的日常支出紀錄。 */
+    fun restoreDailyExpense(expense: DailyExpense) {
+        viewModelScope.launch {
+            val res = repository.upsertDailyExpense(currentUid, expense, isNew = true)
+            res.onFailure {
+                CrashReporter.recordNonFatal("RestoreDailyExpense", it)
+                _syncError.value = it.localizedMessage
+            }
+        }
+    }
+
+    /** 新增或編輯記帳帳戶（現金／銀行／電子支付／信用卡／投資帳戶）。 */
+    fun saveBookkeepingAccount(
+        account: BookkeepingAccount,
+        isNew: Boolean,
+        onSaved: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val normalized = account.copy(
+                id = account.id.ifBlank { "acct_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
+                name = account.name.trim().take(60),
+                linkedBankName = if (
+                    account.type == BookkeepingAccountType.CREDIT_CARD ||
+                    account.type == BookkeepingAccountType.BANK
+                ) {
+                    account.linkedBankName.trim().take(60)
+                } else {
+                    ""
+                },
+                initialBalance = account.initialBalance.coerceIn(-1_000_000_000L, 1_000_000_000L),
+                sortOrder = account.sortOrder.coerceIn(0, 999),
+                createdAt = if (isNew) now else account.createdAt,
+                updatedAt = now
+            )
+            if (normalized.name.isBlank()) return@launch
+            val res = repository.upsertBookkeepingAccount(currentUid, normalized, isNew = isNew)
+            res.onFailure {
+                CrashReporter.recordNonFatal("SaveBookkeepingAccount", it)
+                _syncError.value = it.localizedMessage
+            }
+            onSaved()
+        }
+    }
+
+    fun deleteBookkeepingAccount(accountId: String) {
+        viewModelScope.launch {
+            val res = repository.deleteBookkeepingAccount(currentUid, accountId)
+            res.onFailure { _syncError.value = it.localizedMessage }
+            if (_filters.value.dailyExpenseAccountFilter == accountId) {
+                _filters.update { it.copy(dailyExpenseAccountFilter = null) }
+            }
+        }
+    }
+
+    /**
+     * 新增或編輯帳戶間轉帳紀錄（含手續費）：
+     * 確保轉出與轉入帳戶不重複，轉帳本金只影響雙方餘額、不計入月支出膨脹。
+     */
+    fun saveAccountTransfer(
+        transfer: AccountTransfer,
+        isNew: Boolean,
+        onSaved: () -> Unit = {}
+    ) {
+        if (transfer.fromAccountId.isBlank() ||
+            transfer.toAccountId.isBlank() ||
+            transfer.fromAccountId == transfer.toAccountId
+        ) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val safeDate = transfer.transferDate.takeIf { DailyExpenseEngine.parseLocalDate(it) != null }
+                ?: DailyExpenseEngine.todayIsoString()
+            val normalized = transfer.copy(
+                id = transfer.id.ifBlank { "xfer_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
+                fromAccountId = transfer.fromAccountId.trim().take(128),
+                toAccountId = transfer.toAccountId.trim().take(128),
+                amount = transfer.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+                fee = transfer.fee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT),
+                transferDate = safeDate,
+                tags = DailyTagNormalizer.normalizeTags(transfer.tags),
+                notes = transfer.notes.trim().take(500),
+                createdAt = if (isNew) now else transfer.createdAt,
+                updatedAt = now
+            )
+            val res = repository.upsertAccountTransfer(currentUid, normalized, isNew = isNew)
+            res.onFailure {
+                CrashReporter.recordNonFatal("SaveAccountTransfer", it)
+                _syncError.value = it.localizedMessage
+            }
+            onSaved()
+        }
+    }
+
+    fun deleteAccountTransfer(transferId: String) {
+        viewModelScope.launch {
+            val res = repository.deleteAccountTransfer(currentUid, transferId)
+            res.onFailure { _syncError.value = it.localizedMessage }
+        }
+    }
+
+    /** 滑動快速刪除轉帳後的 Snackbar「復原」操作。 */
+    fun restoreAccountTransfer(transfer: AccountTransfer) {
+        viewModelScope.launch {
+            val res = repository.upsertAccountTransfer(currentUid, transfer, isNew = true)
+            res.onFailure {
+                CrashReporter.recordNonFatal("RestoreAccountTransfer", it)
+                _syncError.value = it.localizedMessage
+            }
+        }
+    }
+
+    fun setCategoryBudget(category: String, amount: Long?) {
+        viewModelScope.launch {
+            preferencesRepository.setCategoryBudget(category, amount)
+        }
+    }
+
+    fun addCustomSubcategory(category: String, subcategory: String) {
+        viewModelScope.launch {
+            preferencesRepository.addCustomSubcategory(category, subcategory)
+        }
+    }
+
+    fun removeCustomSubcategory(category: String, subcategory: String) {
+        viewModelScope.launch {
+            preferencesRepository.removeCustomSubcategory(category, subcategory)
         }
     }
 
@@ -1624,9 +1931,21 @@ class LedgerViewModel(
         templates: List<RecurringExpenseTemplate>,
         customCategories: List<String> = emptyList(),
         monthlyDailyBudget: Long? = null,
+        bookkeepingAccounts: List<BookkeepingAccount> = emptyList(),
+        accountTransfers: List<AccountTransfer> = emptyList(),
+        categoryBudgets: Map<String, Long> = emptyMap(),
+        customSubcategories: Map<String, List<String>> = emptyMap(),
         onImported: (Int) -> Unit = {}
     ) {
-        if (expenses.isEmpty() && templates.isEmpty() && customCategories.isEmpty() && monthlyDailyBudget == null) return
+        if (expenses.isEmpty() &&
+            templates.isEmpty() &&
+            customCategories.isEmpty() &&
+            monthlyDailyBudget == null &&
+            bookkeepingAccounts.isEmpty() &&
+            accountTransfers.isEmpty() &&
+            categoryBudgets.isEmpty() &&
+            customSubcategories.isEmpty()
+        ) return
         viewModelScope.launch {
             val allCustomCats = buildList {
                 addAll(customCategories)
@@ -1639,6 +1958,16 @@ class LedgerViewModel(
             if (monthlyDailyBudget != null && monthlyDailyBudget > 0L) {
                 preferencesRepository.setMonthlyDailyBudget(monthlyDailyBudget)
             }
+            if (categoryBudgets.isNotEmpty()) {
+                preferencesRepository.mergeCategoryBudgets(categoryBudgets)
+            }
+            if (customSubcategories.isNotEmpty()) {
+                preferencesRepository.mergeCustomSubcategories(customSubcategories)
+            }
+            if (bookkeepingAccounts.isNotEmpty()) {
+                val res = repository.upsertBookkeepingAccounts(currentUid, bookkeepingAccounts)
+                res.onFailure { _syncError.value = it.localizedMessage }
+            }
             if (expenses.isNotEmpty()) {
                 val res = repository.upsertDailyExpenses(currentUid, expenses)
                 res.onFailure { _syncError.value = it.localizedMessage }
@@ -1647,7 +1976,11 @@ class LedgerViewModel(
                 val res = repository.upsertRecurringExpenses(currentUid, templates)
                 res.onFailure { _syncError.value = it.localizedMessage }
             }
-            onImported(expenses.size + templates.size)
+            if (accountTransfers.isNotEmpty()) {
+                val res = repository.upsertAccountTransfers(currentUid, accountTransfers)
+                res.onFailure { _syncError.value = it.localizedMessage }
+            }
+            onImported(expenses.size + templates.size + bookkeepingAccounts.size + accountTransfers.size)
         }
     }
 
@@ -1670,6 +2003,17 @@ class LedgerViewModel(
                     createdBankName = newBank.bankName
                 }.onFailure {
                     CrashReporter.recordNonFatal("StatementImportBank", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+
+            var createdAccountName: String? = null
+            request.newBookkeepingAccount?.let { newAccount ->
+                val res = repository.upsertBookkeepingAccount(currentUid, newAccount, isNew = true)
+                res.onSuccess {
+                    createdAccountName = newAccount.name
+                }.onFailure {
+                    CrashReporter.recordNonFatal("StatementImportAccount", it)
                     _syncError.value = it.localizedMessage
                 }
             }
@@ -1718,7 +2062,8 @@ class LedgerViewModel(
                     addedInstallments = addedInstallments,
                     updatedInstallments = updatedInstallments,
                     addedDailyExpenses = addedDaily,
-                    updatedDailyExpenses = updatedDaily
+                    updatedDailyExpenses = updatedDaily,
+                    createdAccountName = createdAccountName
                 )
             )
         }

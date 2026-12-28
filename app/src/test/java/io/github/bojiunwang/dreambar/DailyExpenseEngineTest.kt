@@ -403,9 +403,9 @@ class DailyExpenseEngineTest {
         val legacyV5Json = """{"version":5,"installments":[],"bankSettings":[]}"""
         assertTrue(ExportImportCodec.parseJsonBackup(legacyV5Json).isFailure)
 
-        // 日常支出 CSV（含 UTF-8 BOM 與逗號跳脫）
+        // 日常支出 CSV（含 UTF-8 BOM、次分類／標籤／發票欄位與逗號跳脫）
         val csv = ExportImportCodec.toDailyExpensesCsvUtf8(expenses, isEnglish = false)
-        assertTrue(csv.startsWith("\uFEFF消費日期,品項名稱,生活分類,金額,付款方式,信用卡銀行,來源,備註"))
+        assertTrue(csv.startsWith("\uFEFF消費日期,品項名稱,生活分類,次分類,金額,付款方式,信用卡銀行,標籤,發票號碼,來源,備註"))
         assertTrue(csv.contains("\"手沖咖啡, 燕麥奶\""))
         assertTrue(csv.contains("玉山銀行"))
     }

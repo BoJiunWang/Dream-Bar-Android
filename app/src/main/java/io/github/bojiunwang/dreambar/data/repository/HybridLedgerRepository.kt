@@ -38,6 +38,8 @@ interface LedgerRepository {
     fun observeLocalIncomeRecords(uid: String?): Flow<List<IncomeRecord>>
     fun observeLocalDailyExpenses(uid: String?): Flow<List<DailyExpense>>
     fun observeLocalRecurringExpenses(uid: String?): Flow<List<RecurringExpenseTemplate>>
+    fun observeLocalBookkeepingAccounts(uid: String?): Flow<List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount>>
+    fun observeLocalAccountTransfers(uid: String?): Flow<List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>>
     fun observeLocalAiInteractionLogs(uid: String?): Flow<List<AiInteractionLog>>
     fun observeLocalAiCoachProfile(uid: String?): Flow<UserFinancialCoachProfile>
     fun observeRemoteInstallmentsAndCache(uid: String): Flow<List<InstallmentItem>>
@@ -47,6 +49,8 @@ interface LedgerRepository {
     fun observeRemoteIncomeRecordsAndCache(uid: String): Flow<List<IncomeRecord>>
     fun observeRemoteDailyExpensesAndCache(uid: String): Flow<List<DailyExpense>>
     fun observeRemoteRecurringExpensesAndCache(uid: String): Flow<List<RecurringExpenseTemplate>>
+    fun observeRemoteBookkeepingAccountsAndCache(uid: String): Flow<List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount>>
+    fun observeRemoteAccountTransfersAndCache(uid: String): Flow<List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>>
     fun observeRemoteAiInteractionLogsAndCache(uid: String): Flow<List<AiInteractionLog>>
     fun observeRemoteAiCoachProfileAndCache(uid: String): Flow<UserFinancialCoachProfile?>
     suspend fun getGuestInstallmentCount(): Int
@@ -70,6 +74,13 @@ interface LedgerRepository {
     suspend fun upsertRecurringExpense(uid: String?, template: RecurringExpenseTemplate, isNew: Boolean = false): Result<Unit>
     suspend fun upsertRecurringExpenses(uid: String?, templates: List<RecurringExpenseTemplate>): Result<Unit>
     suspend fun deleteRecurringExpense(uid: String?, templateId: String): Result<Unit>
+    suspend fun upsertBookkeepingAccount(uid: String?, account: io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount, isNew: Boolean = false): Result<Unit>
+    suspend fun upsertBookkeepingAccounts(uid: String?, accounts: List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount>): Result<Unit>
+    suspend fun seedDefaultBookkeepingAccountsIfCloudEmpty(uid: String, defaults: List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount>): Result<Unit>
+    suspend fun deleteBookkeepingAccount(uid: String?, accountId: String): Result<Unit>
+    suspend fun upsertAccountTransfer(uid: String?, transfer: io.github.bojiunwang.dreambar.domain.model.AccountTransfer, isNew: Boolean = false): Result<Unit>
+    suspend fun upsertAccountTransfers(uid: String?, transfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>): Result<Unit>
+    suspend fun deleteAccountTransfer(uid: String?, transferId: String): Result<Unit>
     suspend fun getAiInteractionLogsOnce(uid: String?): List<AiInteractionLog>
     suspend fun getAiCoachProfileOnce(uid: String?): UserFinancialCoachProfile
     suspend fun recordAiInteraction(
@@ -108,6 +119,12 @@ class HybridLedgerRepository(
 
     override fun observeLocalRecurringExpenses(uid: String?): Flow<List<RecurringExpenseTemplate>> =
         dao.observeRecurringExpenses(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
+
+    override fun observeLocalBookkeepingAccounts(uid: String?): Flow<List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount>> =
+        dao.observeBookkeepingAccounts(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
+
+    override fun observeLocalAccountTransfers(uid: String?): Flow<List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>> =
+        dao.observeAccountTransfers(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
 
     override fun observeLocalAiInteractionLogs(uid: String?): Flow<List<AiInteractionLog>> =
         dao.observeAiInteractionLogs(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
@@ -164,6 +181,20 @@ class HybridLedgerRepository(
         }
     }
 
+    override fun observeRemoteBookkeepingAccountsAndCache(uid: String): Flow<List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount>> {
+        val remoteSource = remote ?: return emptyFlow()
+        return remoteSource.observeBookkeepingAccounts(uid).onEach { cloudAccounts ->
+            dao.replaceBookkeepingAccountsForScope(uid, cloudAccounts.map { it.toEntity(uid) })
+        }
+    }
+
+    override fun observeRemoteAccountTransfersAndCache(uid: String): Flow<List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>> {
+        val remoteSource = remote ?: return emptyFlow()
+        return remoteSource.observeAccountTransfers(uid).onEach { cloudTransfers ->
+            dao.replaceAccountTransfersForScope(uid, cloudTransfers.map { it.toEntity(uid) })
+        }
+    }
+
     override fun observeRemoteAiInteractionLogsAndCache(uid: String): Flow<List<AiInteractionLog>> {
         val remoteSource = remote ?: return emptyFlow()
         return remoteSource.observeAiInteractionLogs(uid).onEach { cloudLogs ->
@@ -188,7 +219,8 @@ class HybridLedgerRepository(
             dao.getCharityDonationsOnce(LedgerDatabase.GUEST_SCOPE).size +
             dao.getIncomeRecordsOnce(LedgerDatabase.GUEST_SCOPE).size +
             dao.getDailyExpensesOnce(LedgerDatabase.GUEST_SCOPE).size +
-            dao.getRecurringExpensesOnce(LedgerDatabase.GUEST_SCOPE).size
+            dao.getRecurringExpensesOnce(LedgerDatabase.GUEST_SCOPE).size +
+            dao.getAccountTransfersOnce(LedgerDatabase.GUEST_SCOPE).size
     }
 
     override suspend fun upsertInstallment(
@@ -485,6 +517,110 @@ class HybridLedgerRepository(
         return Result.success(Unit)
     }
 
+    override suspend fun upsertBookkeepingAccount(
+        uid: String?,
+        account: io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount,
+        isNew: Boolean
+    ): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.upsertBookkeepingAccount(account.toEntity(scope))
+        val remoteSource = remote
+        if (!uid.isNullOrBlank() && remoteSource != null) {
+            return remoteSource.upsertBookkeepingAccount(account, isNewHint = isNew)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun upsertBookkeepingAccounts(
+        uid: String?,
+        accounts: List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount>
+    ): Result<Unit> {
+        if (accounts.isEmpty()) return Result.success(Unit)
+        val scope = scopeFor(uid)
+        dao.upsertBookkeepingAccounts(accounts.map { it.toEntity(scope) })
+        val remoteSource = remote
+        if (!uid.isNullOrBlank() && remoteSource != null) {
+            var lastFailure: Throwable? = null
+            for (acc in accounts) {
+                val res = remoteSource.upsertBookkeepingAccount(acc, isNewHint = false)
+                if (res.isFailure) lastFailure = res.exceptionOrNull()
+            }
+            if (lastFailure != null) return Result.failure(lastFailure)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun seedDefaultBookkeepingAccountsIfCloudEmpty(
+        uid: String,
+        defaults: List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount>
+    ): Result<Unit> {
+        if (defaults.isEmpty() || uid.isBlank()) return Result.success(Unit)
+        val remoteSource = remote ?: return Result.success(Unit)
+        var lastFailure: Throwable? = null
+        for (acc in defaults) {
+            val res = remoteSource.createBookkeepingAccountIfAbsent(acc)
+            if (res.isSuccess && res.getOrDefault(false)) {
+                dao.upsertBookkeepingAccount(acc.toEntity(uid))
+            } else if (res.isFailure) {
+                lastFailure = res.exceptionOrNull()
+            }
+        }
+        return if (lastFailure != null) Result.failure(lastFailure) else Result.success(Unit)
+    }
+
+    override suspend fun deleteBookkeepingAccount(uid: String?, accountId: String): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.deleteBookkeepingAccount(accountId, scope)
+        val remoteSource = remote
+        if (!uid.isNullOrBlank() && remoteSource != null) {
+            return remoteSource.deleteBookkeepingAccount(accountId)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun upsertAccountTransfer(
+        uid: String?,
+        transfer: io.github.bojiunwang.dreambar.domain.model.AccountTransfer,
+        isNew: Boolean
+    ): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.upsertAccountTransfer(transfer.toEntity(scope))
+        val remoteSource = remote
+        if (!uid.isNullOrBlank() && remoteSource != null) {
+            return remoteSource.upsertAccountTransfer(transfer, isNewHint = isNew)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun upsertAccountTransfers(
+        uid: String?,
+        transfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>
+    ): Result<Unit> {
+        if (transfers.isEmpty()) return Result.success(Unit)
+        val scope = scopeFor(uid)
+        dao.upsertAccountTransfers(transfers.map { it.toEntity(scope) })
+        val remoteSource = remote
+        if (!uid.isNullOrBlank() && remoteSource != null) {
+            var lastFailure: Throwable? = null
+            for (tr in transfers) {
+                val res = remoteSource.upsertAccountTransfer(tr, isNewHint = false)
+                if (res.isFailure) lastFailure = res.exceptionOrNull()
+            }
+            if (lastFailure != null) return Result.failure(lastFailure)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun deleteAccountTransfer(uid: String?, transferId: String): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.deleteAccountTransfer(transferId, scope)
+        val remoteSource = remote
+        if (!uid.isNullOrBlank() && remoteSource != null) {
+            return remoteSource.deleteAccountTransfer(transferId)
+        }
+        return Result.success(Unit)
+    }
+
     override suspend fun getAiInteractionLogsOnce(uid: String?): List<AiInteractionLog> =
         dao.getAiInteractionLogsOnce(scopeFor(uid)).map { it.toDomain() }
 
@@ -521,7 +657,7 @@ class HybridLedgerRepository(
     }
 
     /**
-     * 一鍵將本地訪客模式的分期、房貸、公益、多元收入、日常記帳、固定開銷、銀行設定與 AI 學習歷程遷移至已登入使用者的雲端 Firestore，並清除訪客待遷移清單。
+     * 一鍵將本地訪客模式的分期、房貸、公益、多元收入、日常記帳、固定開銷、記帳帳戶、轉帳、銀行設定與 AI 學習歷程遷移至已登入使用者的雲端 Firestore，並清除訪客待遷移清單。
      */
     override suspend fun migrateGuestDataToCloud(uid: String): Result<Int> {
         val remoteSource = remote
@@ -534,6 +670,8 @@ class HybridLedgerRepository(
             val guestIncomes = dao.getIncomeRecordsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestDailyExpenses = dao.getDailyExpensesOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestRecurringExpenses = dao.getRecurringExpensesOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
+            val guestAccounts = dao.getBookkeepingAccountsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
+            val guestTransfers = dao.getAccountTransfersOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestAiLogs = dao.getAiInteractionLogsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestCoachProfile = dao.getAiCoachProfileOnce(LedgerDatabase.GUEST_SCOPE)?.toDomain()
 
@@ -542,6 +680,22 @@ class HybridLedgerRepository(
                 val res = remoteSource.upsertBankSetting(bank, isNewHint = false)
                 if (res.isSuccess) {
                     dao.upsertBankSetting(bank.toEntity(uid))
+                }
+            }
+            for (acc in guestAccounts) {
+                val res = if (acc.id.startsWith("acc_default_")) {
+                    remoteSource.createBookkeepingAccountIfAbsent(acc).map { created ->
+                        if (created) {
+                            dao.upsertBookkeepingAccount(acc.toEntity(uid))
+                        }
+                    }
+                } else {
+                    remoteSource.upsertBookkeepingAccount(acc, isNewHint = false).onSuccess {
+                        dao.upsertBookkeepingAccount(acc.toEntity(uid))
+                    }
+                }
+                if (res.isFailure) {
+                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Bookkeeping account migration failed"))
                 }
             }
             for (item in guestInstallments) {
@@ -592,6 +746,14 @@ class HybridLedgerRepository(
                 dao.upsertRecurringExpense(template.toEntity(uid))
                 migratedCount++
             }
+            for (transfer in guestTransfers) {
+                val res = remoteSource.upsertAccountTransfer(transfer, isNewHint = false)
+                if (res.isFailure) {
+                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Account transfer migration failed"))
+                }
+                dao.upsertAccountTransfer(transfer.toEntity(uid))
+                migratedCount++
+            }
             for (log in guestAiLogs) {
                 val res = remoteSource.upsertAiInteractionLog(log)
                 if (res.isSuccess) {
@@ -611,6 +773,8 @@ class HybridLedgerRepository(
             dao.deleteAllIncomeRecordsForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAllDailyExpensesForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAllRecurringExpensesForScope(LedgerDatabase.GUEST_SCOPE)
+            dao.deleteAllBookkeepingAccountsForScope(LedgerDatabase.GUEST_SCOPE)
+            dao.deleteAllAccountTransfersForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAllAiInteractionLogsForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAiCoachProfileForScope(LedgerDatabase.GUEST_SCOPE)
             Result.success(migratedCount)

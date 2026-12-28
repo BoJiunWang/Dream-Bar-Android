@@ -259,6 +259,64 @@ interface LedgerDao {
             upsertRecurringExpenses(entities)
         }
     }
+
+    @Query("SELECT * FROM bookkeeping_accounts WHERE ownerScope = :ownerScope ORDER BY active DESC, sortOrder ASC, createdAt ASC")
+    fun observeBookkeepingAccounts(ownerScope: String): Flow<List<BookkeepingAccountEntity>>
+
+    @Query("SELECT * FROM bookkeeping_accounts WHERE ownerScope = :ownerScope ORDER BY active DESC, sortOrder ASC, createdAt ASC")
+    suspend fun getBookkeepingAccountsOnce(ownerScope: String): List<BookkeepingAccountEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBookkeepingAccount(entity: BookkeepingAccountEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertBookkeepingAccounts(entities: List<BookkeepingAccountEntity>)
+
+    @Query("DELETE FROM bookkeeping_accounts WHERE id = :id AND ownerScope = :ownerScope")
+    suspend fun deleteBookkeepingAccount(id: String, ownerScope: String)
+
+    @Query("DELETE FROM bookkeeping_accounts WHERE ownerScope = :ownerScope")
+    suspend fun deleteAllBookkeepingAccountsForScope(ownerScope: String)
+
+    @Transaction
+    suspend fun replaceBookkeepingAccountsForScope(
+        ownerScope: String,
+        entities: List<BookkeepingAccountEntity>
+    ) {
+        deleteAllBookkeepingAccountsForScope(ownerScope)
+        if (entities.isNotEmpty()) {
+            upsertBookkeepingAccounts(entities)
+        }
+    }
+
+    @Query("SELECT * FROM account_transfers WHERE ownerScope = :ownerScope ORDER BY transferDate DESC, updatedAt DESC")
+    fun observeAccountTransfers(ownerScope: String): Flow<List<AccountTransferEntity>>
+
+    @Query("SELECT * FROM account_transfers WHERE ownerScope = :ownerScope ORDER BY transferDate DESC, updatedAt DESC")
+    suspend fun getAccountTransfersOnce(ownerScope: String): List<AccountTransferEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAccountTransfer(entity: AccountTransferEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAccountTransfers(entities: List<AccountTransferEntity>)
+
+    @Query("DELETE FROM account_transfers WHERE id = :id AND ownerScope = :ownerScope")
+    suspend fun deleteAccountTransfer(id: String, ownerScope: String)
+
+    @Query("DELETE FROM account_transfers WHERE ownerScope = :ownerScope")
+    suspend fun deleteAllAccountTransfersForScope(ownerScope: String)
+
+    @Transaction
+    suspend fun replaceAccountTransfersForScope(
+        ownerScope: String,
+        entities: List<AccountTransferEntity>
+    ) {
+        deleteAllAccountTransfersForScope(ownerScope)
+        if (entities.isNotEmpty()) {
+            upsertAccountTransfers(entities)
+        }
+    }
 }
 
 

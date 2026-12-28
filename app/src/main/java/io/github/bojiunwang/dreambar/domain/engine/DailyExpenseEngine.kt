@@ -177,15 +177,49 @@ object DailyExpenseEngine {
         referenceDate: LocalDate = LocalDate.now(),
         searchQuery: String = "",
         categoryFilter: String? = null,
-        paymentMethodFilter: DailyPaymentMethod? = null
+        paymentMethodFilter: DailyPaymentMethod? = null,
+        allIncomes: List<io.github.bojiunwang.dreambar.domain.model.IncomeRecord> = emptyList(),
+        allTransfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer> = emptyList(),
+        accounts: List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount> = emptyList(),
+        categoryBudgets: Map<String, Long> = emptyMap(),
+        accountFilter: String? = null,
+        tagFilter: String? = null
     ): DailyExpensePortfolioSummary {
         val monthKey = formatYearMonth(selectedMonth)
         val monthExpenses = allExpenses.filter { exp ->
             val date = parseLocalDate(exp.expenseDate)
             date != null && YearMonth.from(date) == selectedMonth
         }
+        val monthTransfers = allTransfers.filter { tr ->
+            val date = parseLocalDate(tr.transferDate)
+            date != null && YearMonth.from(date) == selectedMonth
+        }
 
+        // 本月收入：含當月生效的固定月收入 + 落在選定月份的單筆收入／獎金
+        val monthIncomeTotal = allIncomes.sumOf { inc ->
+            when (inc.kind) {
+                io.github.bojiunwang.dreambar.domain.model.IncomeKind.FIXED_MONTHLY -> {
+                    val startYm = parseLocalDate(inc.receivedDate)?.let { YearMonth.from(it) }
+                    if (inc.active && (startYm == null || !selectedMonth.isBefore(startYm))) {
+                        inc.amount.coerceAtLeast(0L)
+                    } else {
+                        0L
+                    }
+                }
+                io.github.bojiunwang.dreambar.domain.model.IncomeKind.ONE_TIME_BONUS -> {
+                    val date = parseLocalDate(inc.receivedDate)
+                    if (date != null && YearMonth.from(date) == selectedMonth) {
+                        inc.amount.coerceAtLeast(0L)
+                    } else {
+                        0L
+                    }
+                }
+            }
+        }
+
+        val monthTransferFeeTotal = monthTransfers.sumOf { it.fee.coerceAtLeast(0L) }
         val monthTotal = monthExpenses.sumOf { it.amount.coerceAtLeast(0L) }
+        val monthNetBalance = monthIncomeTotal - monthTotal - monthTransferFeeTotal
         val normalizedBudget = monthlyBudget?.takeIf { it > 0L }
         val budgetUsageRatio = if (normalizedBudget != null) {
             (monthTotal.toFloat() / normalizedBudget.toFloat()).coerceAtLeast(0f)
@@ -243,20 +277,47 @@ object DailyExpenseEngine {
         }
         val creditCardBankCounts = creditCardByBank.mapValues { (_, list) -> list.size }
 
-        // 依篩選條件過濾明細清單（搜尋品項／備註／銀行、分類、付款方式）
+        // 依篩選條件過濾明細清單（搜尋品項／子分類／備註／銀行／標籤／發票號、分類、付款方式、帳戶、標籤）
         val trimmedQuery = searchQuery.trim()
+        val normalizedTagFilter = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.normalizeTag(tagFilter)
+        val trimmedAccountFilter = accountFilter?.trim().orEmpty()
+
         val filteredExpenses = monthExpenses.filter { exp ->
             val matchQuery = trimmedQuery.isEmpty() ||
                 exp.title.contains(trimmedQuery, ignoreCase = true) ||
+                exp.subcategory.contains(trimmedQuery, ignoreCase = true) ||
                 exp.notes.contains(trimmedQuery, ignoreCase = true) ||
-                exp.bankName.contains(trimmedQuery, ignoreCase = true)
+                exp.bankName.contains(trimmedQuery, ignoreCase = true) ||
+                exp.invoiceNumber.contains(trimmedQuery, ignoreCase = true) ||
+                exp.tags.any { it.contains(trimmedQuery, ignoreCase = true) }
             val matchCat = categoryFilter.isNullOrBlank() ||
                 DailyExpenseCategory.isSameCategory(exp.category, categoryFilter)
             val matchMethod = paymentMethodFilter == null || exp.paymentMethod == paymentMethodFilter
-            matchQuery && matchCat && matchMethod
+            val matchAccount = trimmedAccountFilter.isEmpty() ||
+                AccountBalanceEngine.resolveAccountIdForExpense(exp, accounts) == trimmedAccountFilter
+            val matchTag = normalizedTagFilter.isEmpty() ||
+                exp.tags.any { it.equals(normalizedTagFilter, ignoreCase = true) }
+            matchQuery && matchCat && matchMethod && matchAccount && matchTag
         }
 
-        // 按日期由新到舊分組，同一天內以 updatedAt 由新到舊排序
+        // 轉帳篩選（若使用者篩選了特定支出分類或付款方式，則隱藏轉帳避免干擾）
+        val filteredTransfers = if (!categoryFilter.isNullOrBlank() || paymentMethodFilter != null) {
+            emptyList()
+        } else {
+            monthTransfers.filter { tr ->
+                val matchQuery = trimmedQuery.isEmpty() ||
+                    tr.notes.contains(trimmedQuery, ignoreCase = true) ||
+                    tr.tags.any { it.contains(trimmedQuery, ignoreCase = true) }
+                val matchAccount = trimmedAccountFilter.isEmpty() ||
+                    tr.fromAccountId == trimmedAccountFilter ||
+                    tr.toAccountId == trimmedAccountFilter
+                val matchTag = normalizedTagFilter.isEmpty() ||
+                    tr.tags.any { it.equals(normalizedTagFilter, ignoreCase = true) }
+                matchQuery && matchAccount && matchTag
+            }
+        }
+
+        // 按日期由新到舊分組，同一天內以 updatedAt 由新到舊排序（保留舊版 dayGroups 與新版統一 ledgerDayGroups）
         val dayGroups = filteredExpenses
             .groupBy { it.expenseDate.take(10) }
             .entries
@@ -270,7 +331,35 @@ object DailyExpenseEngine {
                 )
             }
 
+        val allEntries: List<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry> =
+            filteredExpenses.map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.ExpenseEntry(it) } +
+                filteredTransfers.map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.TransferEntry(it) }
+
+        val ledgerDayGroups = allEntries
+            .groupBy { it.dateIso }
+            .entries
+            .sortedByDescending { it.key }
+            .map { (dateIso, entries) ->
+                val sortedEntries = entries.sortedByDescending { it.updatedAt }
+                val expSum = sortedEntries
+                    .filterIsInstance<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.ExpenseEntry>()
+                    .sumOf { it.expense.amount.coerceAtLeast(0L) }
+                val trSum = sortedEntries
+                    .filterIsInstance<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.TransferEntry>()
+                    .sumOf { it.transfer.amount.coerceAtLeast(0L) }
+                io.github.bojiunwang.dreambar.domain.model.DailyLedgerDayGroup(
+                    dateIso = dateIso,
+                    expenseTotal = expSum,
+                    transferTotal = trSum,
+                    entries = sortedEntries
+                )
+            }
+
         // 分類佔比（以本月全部支出計算，讓圓餅圖呈現完整月度結構）
+        val spentByCategory = monthExpenses
+            .groupBy { DailyExpenseCategory.normalizeForStorage(it.category) }
+            .mapValues { (_, list) -> list.sumOf { it.amount.coerceAtLeast(0L) } }
+
         val categoryBreakdown = monthExpenses
             .groupBy { DailyExpenseCategory.normalizeForStorage(it.category) }
             .map { (catKey, list) ->
@@ -283,6 +372,103 @@ object DailyExpenseEngine {
                 )
             }
             .sortedByDescending { it.totalAmount }
+
+        // 各分類獨立月預算進度摘要（依使用率由高至低排列，超支優先浮上）
+        val categoryBudgetSummaries = categoryBudgets.entries
+            .mapNotNull { (rawCat, rawLimit) ->
+                if (rawLimit <= 0L) return@mapNotNull null
+                val catKey = DailyExpenseCategory.normalizeForStorage(rawCat)
+                val spent = spentByCategory[catKey] ?: 0L
+                val ratio = (spent.toFloat() / rawLimit.toFloat()).coerceAtLeast(0f)
+                val status = when {
+                    spent >= rawLimit -> DailyBudgetStatus.EXCEEDED
+                    ratio >= 0.8f -> DailyBudgetStatus.WARNING
+                    else -> DailyBudgetStatus.HEALTHY
+                }
+                io.github.bojiunwang.dreambar.domain.model.DailyCategoryBudgetSummary(
+                    category = catKey,
+                    budgetAmount = rawLimit,
+                    spentAmount = spent,
+                    usageRatio = ratio,
+                    status = status,
+                    remainingAmount = (rawLimit - spent).coerceAtLeast(0L),
+                    overAmount = (spent - rawLimit).coerceAtLeast(0L)
+                )
+            }
+            .sortedWith(
+                compareByDescending<io.github.bojiunwang.dreambar.domain.model.DailyCategoryBudgetSummary> { it.usageRatio }
+                    .thenByDescending { it.spentAmount }
+            )
+
+        // 專案／事件標籤統計（本月所有帶標籤支出彙總）
+        val tagTotals = mutableMapOf<String, Pair<Long, Int>>()
+        monthExpenses.forEach { exp ->
+            val amt = exp.amount.coerceAtLeast(0L)
+            exp.tags.distinctBy { it.lowercase() }.forEach { tag ->
+                val clean = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.normalizeTag(tag)
+                if (clean.isNotEmpty()) {
+                    val prev = tagTotals[clean] ?: (0L to 0)
+                    tagTotals[clean] = (prev.first + amt) to (prev.second + 1)
+                }
+            }
+        }
+        val tagBreakdown = tagTotals.entries
+            .map { (tag, pair) ->
+                io.github.bojiunwang.dreambar.domain.model.DailyTagBreakdown(
+                    tag = tag,
+                    totalAmount = pair.first,
+                    count = pair.second,
+                    ratio = if (monthTotal > 0L) (pair.first.toFloat() / monthTotal.toFloat()).coerceIn(0f, 1f) else 0f
+                )
+            }
+            .sortedByDescending { it.totalAmount }
+
+        val allUsedTags = (
+            allExpenses.flatMap { it.tags } +
+                allTransfers.flatMap { it.tags }
+            )
+            .map { io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.normalizeTag(it) }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+
+        // 月曆 7 欄（日～六）矩陣
+        val calendarCells = buildCalendarCells(
+            selectedMonth = selectedMonth,
+            monthExpenses = monthExpenses,
+            allIncomes = allIncomes,
+            monthTransfers = monthTransfers,
+            referenceDate = referenceDate
+        )
+
+        // 常用消費快捷模板（近期高頻品項 + 啟用中固定開銷範本，最多 8 組）
+        val quickTemplates = buildQuickTemplates(
+            allExpenses = allExpenses,
+            templates = templates
+        )
+
+        // 各主分類歷史品項建議（依出現頻率與最近更新排序，每分類最多 8 筆）
+        val recentItemSuggestionsByCategory = allExpenses
+            .filter { it.title.isNotBlank() }
+            .groupBy { DailyExpenseCategory.normalizeForStorage(it.category) }
+            .mapValues { (_, list) ->
+                list.groupBy { it.title.trim() }
+                    .entries
+                    .sortedWith(
+                        compareByDescending<Map.Entry<String, List<DailyExpense>>> { it.value.size }
+                            .thenByDescending { entry -> entry.value.maxOf { it.updatedAt } }
+                    )
+                    .map { it.key }
+                    .take(8)
+            }
+
+        // 多帳戶即時餘額彙算
+        val accountsSnapshot = AccountBalanceEngine.calculateSummaries(
+            accounts = accounts,
+            allExpenses = allExpenses,
+            allIncomes = allIncomes,
+            allTransfers = allTransfers,
+            selectedMonth = selectedMonth
+        )
 
         // 近 6 個月趨勢（以 selectedMonth 為最後一個月往回推 5 個月）
         val byMonthMap = allExpenses
@@ -310,6 +496,10 @@ object DailyExpenseEngine {
             selectedMonthKey = monthKey,
             monthTotal = monthTotal,
             monthExpenseCount = monthExpenses.size,
+            monthIncomeTotal = monthIncomeTotal,
+            monthNetBalance = monthNetBalance,
+            monthTransferCount = monthTransfers.size,
+            monthTransferFeeTotal = monthTransferFeeTotal,
             monthlyBudget = normalizedBudget,
             budgetUsageRatio = budgetUsageRatio,
             budgetStatus = budgetStatus,
@@ -322,11 +512,127 @@ object DailyExpenseEngine {
             creditCardBankCounts = creditCardBankCounts,
             nonCreditCardTotal = nonCreditCardTotal,
             dayGroups = dayGroups,
+            ledgerDayGroups = ledgerDayGroups,
             categoryBreakdown = categoryBreakdown,
+            categoryBudgetSummaries = categoryBudgetSummaries,
+            tagBreakdown = tagBreakdown,
+            calendarCells = calendarCells,
+            quickTemplates = quickTemplates,
+            recentItemSuggestionsByCategory = recentItemSuggestionsByCategory,
+            accountSummaries = accountsSnapshot.summaries,
+            totalNetAssets = accountsSnapshot.totalNetAssets,
+            totalAssetBalance = accountsSnapshot.totalAssetBalance,
+            totalCreditCardDebt = accountsSnapshot.totalCreditCardDebt,
+            allUsedTags = allUsedTags,
             monthlyTrend = monthlyTrend,
             activeRecurringCount = activeTemplates.size,
             recurringMonthlyEstimate = activeTemplates.sumOf { it.amount.coerceAtLeast(0L) }
         )
+    }
+
+    /**
+     * 產生 7 欄（日～六）對齊的月曆矩陣（35 或 42 格），帶入每日支出總額、單筆收入與筆數。
+     */
+    private fun buildCalendarCells(
+        selectedMonth: YearMonth,
+        monthExpenses: List<DailyExpense>,
+        allIncomes: List<io.github.bojiunwang.dreambar.domain.model.IncomeRecord>,
+        monthTransfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>,
+        referenceDate: LocalDate
+    ): List<io.github.bojiunwang.dreambar.domain.model.DailyCalendarCell> {
+        val expenseByDate = monthExpenses.groupBy { it.expenseDate.take(10) }
+        val transferByDate = monthTransfers.groupBy { it.transferDate.take(10) }
+        val oneTimeIncomeByDate = allIncomes
+            .filter { it.kind == io.github.bojiunwang.dreambar.domain.model.IncomeKind.ONE_TIME_BONUS }
+            .filter { inc ->
+                val parsed = parseLocalDate(inc.receivedDate)
+                parsed != null && YearMonth.from(parsed) == selectedMonth
+            }
+            .groupBy { it.receivedDate.take(10) }
+
+        val firstDay = selectedMonth.atDay(1)
+        // DayOfWeek.SUNDAY.value == 7 → offset 0; MONDAY == 1 → offset 1 ... SATURDAY == 6 → offset 6
+        val leadingDays = firstDay.dayOfWeek.value % 7
+        val totalDaysInMonth = selectedMonth.lengthOfMonth()
+        val totalCells = if (leadingDays + totalDaysInMonth > 35) 42 else 35
+        val gridStart = firstDay.minusDays(leadingDays.toLong())
+
+        return (0 until totalCells).map { idx ->
+            val date = gridStart.plusDays(idx.toLong())
+            val iso = date.format(DATE_FMT)
+            val inMonth = YearMonth.from(date) == selectedMonth
+            val dayExps = if (inMonth) expenseByDate[iso].orEmpty() else emptyList()
+            val dayIncs = if (inMonth) oneTimeIncomeByDate[iso].orEmpty() else emptyList()
+            val dayTrs = if (inMonth) transferByDate[iso].orEmpty() else emptyList()
+            io.github.bojiunwang.dreambar.domain.model.DailyCalendarCell(
+                dateIso = iso,
+                dayOfMonth = date.dayOfMonth,
+                inSelectedMonth = inMonth,
+                isToday = date == referenceDate,
+                expenseTotal = dayExps.sumOf { it.amount.coerceAtLeast(0L) },
+                incomeTotal = dayIncs.sumOf { it.amount.coerceAtLeast(0L) },
+                expenseCount = dayExps.size,
+                transferCount = dayTrs.size
+            )
+        }
+    }
+
+    /**
+     * 自動依歷史使用頻率與近期紀錄萃取常用消費快捷模板，並輔以啟用中的固定開銷範本（最多 8 組）。
+     */
+    private fun buildQuickTemplates(
+        allExpenses: List<DailyExpense>,
+        templates: List<RecurringExpenseTemplate>
+    ): List<io.github.bojiunwang.dreambar.domain.model.DailyQuickTemplate> {
+        val fromHistory = allExpenses
+            .filter { it.title.isNotBlank() && it.amount > 0L }
+            .groupBy {
+                "${it.title.trim().lowercase()}|${DailyExpenseCategory.normalizeForStorage(it.category)}"
+            }
+            .entries
+            .sortedWith(
+                compareByDescending<Map.Entry<String, List<DailyExpense>>> { it.value.size }
+                    .thenByDescending { entry -> entry.value.maxOf { it.updatedAt } }
+            )
+            .take(6)
+            .map { (_, group) ->
+                val latest = group.maxBy { it.updatedAt }
+                io.github.bojiunwang.dreambar.domain.model.DailyQuickTemplate(
+                    id = "qt_hist_${latest.id}",
+                    title = latest.title,
+                    amount = latest.amount,
+                    category = DailyExpenseCategory.normalizeForStorage(latest.category),
+                    subcategory = latest.subcategory,
+                    accountId = latest.accountId,
+                    paymentMethod = latest.paymentMethod,
+                    bankName = latest.bankName,
+                    tags = latest.tags,
+                    useCount = group.size,
+                    isFromRecurring = false
+                )
+            }
+
+        val seenKeys = fromHistory.mapTo(HashSet()) { "${it.title.trim().lowercase()}|${it.category}" }
+        val fromRecurring = templates
+            .filter { it.active && it.title.isNotBlank() && it.amount > 0L }
+            .mapNotNull { tmpl ->
+                val cat = DailyExpenseCategory.normalizeForStorage(tmpl.category)
+                val key = "${tmpl.title.trim().lowercase()}|$cat"
+                if (!seenKeys.add(key)) return@mapNotNull null
+                io.github.bojiunwang.dreambar.domain.model.DailyQuickTemplate(
+                    id = "qt_rec_${tmpl.id}",
+                    title = tmpl.title,
+                    amount = tmpl.amount,
+                    category = cat,
+                    paymentMethod = tmpl.paymentMethod,
+                    bankName = tmpl.bankName,
+                    useCount = 1,
+                    isFromRecurring = true
+                )
+            }
+            .take(3)
+
+        return (fromHistory + fromRecurring).take(8)
     }
 
     /**

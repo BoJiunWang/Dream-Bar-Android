@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-28
+
+### Added
+- 全面升級「日常小帳」為獨立一級主分頁「記帳」（`AppDestination.BOOKKEEPING`），保留既有圓夢四大模組並提供主流記帳體驗：
+  - **5 主分頁＋頂欄工具箱**：底部保留 `總覽／記帳／夢想清單／愛心／築巢進度`（平板側欄同步並列），工具箱移至頂欄設定圖示（含 M3 `BadgedBox` 更新提示與系統 `BackHandler`）。
+  - **3 秒計算機快速記帳（`DailyQuickEntrySheet`、`DailyQuickCalculatorKeypad`、`QuickCalculatorEngine`）**：支出／收入／轉帳三合一、M3 Expressive 形變分類網格、兩層主分類＋子分類、常用快捷模板、記憶上次帳戶、四則運算鍵盤與「再記一筆／完成儲存」。
+  - **零權限台灣電子發票 QR Code 掃描（`TaiwanInvoiceQrParser`、`InvoiceQrScanner`）**：整合 Google Play Services Code Scanner（`16.1.0`，免 `CAMERA` 權限），支援民國日期、字軌金額與財政部 `encoding=2`（Base64 UTF-8）品項解碼。
+  - **四合一視圖（明細／月曆／帳戶／統計）**：支援多帳戶即時餘額、帳戶間轉帳與手續費、各分類安心額度與 `#旅遊／#公司報帳` 專案標籤結算。
+  - **深化信用卡 PDF 帳單 × 多帳戶整合**：記帳頁與帳戶頁同步開放 AI 讀帳單入口，自動配對或建立專屬銀行信用卡帳戶（支援同銀行多張卡片）、行內補填子分類與 `#標籤`、支援 `cardBillSettled` 排除已繳款卡費餘額，並提供 `CreditCardAccountDetailSheet` 一鍵「繳卡費」。
+  - **資料與雲端同步**：Room v8 → v9 → v10 非破壞性顯式遷移（`bookkeeping_accounts` 採 `(id, ownerScope)` 複合主鍵防止訪客與登入帳號預設 ID 衝突）、Firestore 同步與安全規則、JSON v6 備份還原。
+
+### Fixed
+- 修復 `firestore.rules` 未允許 `AiInteractionLog.targetRecordType = "DAILY_EXPENSE"` 造成生產環境 `PERMISSION_DENIED` 的問題，並於 `firestore.test.js` 補上驗證測試。
+- 修復新裝置登入或訪客遷移時 `seedDefaultBookkeepingAccountsOnce()` 搶在雲端快照抵達前覆寫預設帳戶餘額的競態（改為雲端首次空快照確認＋`createBookkeepingAccountIfAbsent` 保護），並移除遠端空帳戶快照被忽略的守衛。
+- 修復 `FirestoreModels.kt` 無法清空 `accountId`、`subcategory`、`invoiceNumber` 的問題，以及 `DailyTagNormalizer.encodeTagsJson` 安全的 512 字元 JSON 長度控管。
+- 修復 `StatementReconciliationEngine.isSameBank` 短英文代碼誤判（如 `UBOT`≠`台灣銀行`、`SCSB`≠`渣打銀行`、`台灣企銀`≠`台灣銀行`）、跨年 `MM/DD` 消費年份回推、以及 `StatementReviewSection` `canCommit` 0 筆無效 CTA 按鈕。
+- 修復 `AccountBalanceEngine` 信用卡溢繳淨資產守恆、`FIXED_MONTHLY` 收入誤計與同帳戶轉帳防呆；修復 `QuickCalculatorEngine` 開頭負號與 `dailyCategoryAccentColor` `Math.floorMod` 安全索引。
+- 修復 `DailyExpenseLedgerSection` 滑動刪除缺少 `key(entry.id)` 導致殘留紅底與 Undo 失效、表頭 360dp 爆版與 4 視圖按鈕截斷，並恢復全 App 統一空狀態規格與 `CustomAccessibilityAction`。
+- 修復 `DailyQuickEntrySheet` / `DailyQuickCalculatorKeypad` 雙重 `navigationBarsPadding`、選中分類對比度、手寫開關列 TalkBack 雙焦點（改用共用 `ExpressiveSwitchRow`）與 360dp 第五列截斷，並將 `values-en/strings.xml` 中 `celebrate_single_sub` / `celebrate_paidoff_sub` 的 `100%` 跳脫為 `100%%` 消除英文語系崩潰。
+- 修復 `MainActivity` 通知清單未關閉設定頁、平板重複設定入口、Undo Snackbar 空白標題與預填殘留，以及 `ToolsSettingsScreen` JSON 匯入遺漏設定計數。
+- 潤飾新増記帳文案為正向鼓勵語氣（`每月安心總預算`、`自由節奏`、`小小超速`、`unpaid card balance`），統一金額符號為 `NT$` 與日期單位為 `日`。
+
+### Changed
+- 應用程式版號調整為 `1.1.2`（維持 `versionCode = 17`，`app/build.gradle.kts`），並完整保留 `1.1.1` 已發布紀錄。
+
 ## [1.1.1] - 2026-12-24
 
 ### Added

@@ -1,0 +1,304 @@
+package io.github.bojiunwang.dreambar.domain.engine
+
+import io.github.bojiunwang.dreambar.domain.model.AccountBalanceSummary
+import io.github.bojiunwang.dreambar.domain.model.AccountTransfer
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
+import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.IncomeKind
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
+import java.time.YearMonth
+
+/**
+ * 檔案層級：Domain / 多帳戶即時餘額與轉帳連動計算引擎（純 Kotlin，零 Android 依賴）
+ * 套用模式：Pure Domain Service + Deterministic Derived State Pattern
+ *
+ * 為什麼這樣設計（Why）：
+ * 1. 所有帳戶即時餘額皆由「期初餘額 + 收入 + 轉入 - 支出 - 轉出 - 手續費」即時彙算，
+ *    避免直接覆寫餘額造成的編輯漂移或跨裝置同步誤差。
+ * 2. 向下相容所有舊版未帶 `accountId` 的日常支出紀錄，自動透過 `paymentMethod` 與 `bankName`
+ *    映射至對應帳戶（現金／活存銀行／行動支付／信用卡）。
+ * 3. 信用卡帳戶採主流帳單待繳視角：刷卡增加待繳金額、從活存轉帳至信用卡自動沖減待繳金額，
+ *    淨資產公式為「資產類總餘額 − 信用卡待繳總額」，轉帳本金永遠不灌水至收支統計。
+ */
+object AccountBalanceEngine {
+
+    const val DEFAULT_CASH_ID = "acc_default_cash"
+    const val DEFAULT_BANK_ID = "acc_default_bank"
+    const val DEFAULT_EWALLET_ID = "acc_default_ewallet"
+    const val DEFAULT_CREDIT_ID = "acc_default_credit"
+    const val MAX_BALANCE_ABS = 1_000_000_000L
+
+    /** 建立 4 個開箱即用的預設起始帳戶（現金、活存銀行、行動支付、信用卡）。 */
+    fun defaultStarterAccounts(
+        isEnglish: Boolean = false,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<BookkeepingAccount> = listOf(
+        BookkeepingAccount(
+            id = DEFAULT_CASH_ID,
+            name = if (isEnglish) "Cash Wallet" else "現金錢包",
+            type = BookkeepingAccountType.CASH,
+            initialBalance = 0L,
+            sortOrder = 0,
+            createdAt = nowMillis,
+            updatedAt = nowMillis
+        ),
+        BookkeepingAccount(
+            id = DEFAULT_BANK_ID,
+            name = if (isEnglish) "Main Bank" else "活存銀行",
+            type = BookkeepingAccountType.BANK,
+            initialBalance = 0L,
+            sortOrder = 1,
+            createdAt = nowMillis,
+            updatedAt = nowMillis
+        ),
+        BookkeepingAccount(
+            id = DEFAULT_EWALLET_ID,
+            name = if (isEnglish) "Mobile Wallet" else "行動支付",
+            type = BookkeepingAccountType.E_WALLET,
+            initialBalance = 0L,
+            sortOrder = 2,
+            createdAt = nowMillis,
+            updatedAt = nowMillis
+        ),
+        BookkeepingAccount(
+            id = DEFAULT_CREDIT_ID,
+            name = if (isEnglish) "Credit Card" else "信用卡",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            initialBalance = 0L,
+            sortOrder = 3,
+            createdAt = nowMillis,
+            updatedAt = nowMillis
+        )
+    )
+
+    /**
+     * 依發卡銀行名稱尋找專屬的信用卡記帳帳戶（支援全名、簡稱與英文別名比對）。
+     * 刻意排除未綁定銀行名稱的通用預設「信用卡」帳戶（[DEFAULT_CREDIT_ID]），
+     * 讓 PDF 帳單匯入不同銀行時能精準判斷是否需要建立該銀行專屬卡別。
+     */
+    fun findMatchingCreditCardAccount(
+        bankName: String?,
+        accounts: List<BookkeepingAccount>
+    ): BookkeepingAccount? {
+        val trimmed = bankName?.trim().orEmpty()
+        if (trimmed.isEmpty() || accounts.isEmpty()) return null
+        val creditCards = accounts.filter { it.active && it.type == BookkeepingAccountType.CREDIT_CARD }
+            .ifEmpty { accounts.filter { it.type == BookkeepingAccountType.CREDIT_CARD } }
+        if (creditCards.isEmpty()) return null
+
+        // 1. 優先精準／別名比對 linkedBankName
+        creditCards.firstOrNull { acc ->
+            acc.linkedBankName.isNotBlank() && (
+                acc.linkedBankName.trim().equals(trimmed, ignoreCase = true) ||
+                    StatementReconciliationEngine.isSameBank(acc.linkedBankName, trimmed)
+                )
+        }?.let { return it }
+
+        // 2. 次優先比對非通用預設卡的帳戶名稱（如「玉山信用卡」、「國泰 CUBE 卡」）
+        return creditCards.firstOrNull { acc ->
+            val isGenericDefault = acc.id == DEFAULT_CREDIT_ID && acc.linkedBankName.isBlank()
+            !isGenericDefault && (
+                acc.name.contains(trimmed, ignoreCase = true) ||
+                    StatementReconciliationEngine.isSameBank(acc.name, trimmed)
+                )
+        }
+    }
+
+    /**
+     * 解析一筆日常支出對應的帳戶 ID（優先採用顯式 `accountId`，空值時自動依付款方式與銀行名稱相容歸戶）。
+     */
+    fun resolveAccountIdForExpense(
+        expense: DailyExpense,
+        accounts: List<BookkeepingAccount>
+    ): String {
+        if (accounts.isEmpty()) return ""
+        val byId = accounts.firstOrNull { it.id == expense.accountId }
+        if (byId != null) return byId.id
+
+        val activeAccounts = accounts.filter { it.active }.ifEmpty { accounts }
+        if (expense.paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+            val bank = expense.bankName.trim()
+            if (bank.isNotEmpty()) {
+                findMatchingCreditCardAccount(bank, activeAccounts)?.let { return it.id }
+            }
+            return activeAccounts.firstOrNull { it.type == BookkeepingAccountType.CREDIT_CARD }?.id
+                ?: activeAccounts.first().id
+        }
+
+        val targetType = when (expense.paymentMethod) {
+            DailyPaymentMethod.CASH -> BookkeepingAccountType.CASH
+            DailyPaymentMethod.MOBILE_PAY -> BookkeepingAccountType.E_WALLET
+            DailyPaymentMethod.BANK_TRANSFER -> BookkeepingAccountType.BANK
+            DailyPaymentMethod.CREDIT_CARD -> BookkeepingAccountType.CREDIT_CARD
+        }
+        return activeAccounts.firstOrNull { it.type == targetType }?.id
+            ?: activeAccounts.first().id
+    }
+
+    /**
+     * 解析一筆收入對應的帳戶 ID：僅當收入顯式綁定有效 `accountId`（例如透過記帳計算機記錄單筆收入）
+     * 才會即時入帳至該帳戶餘額，避免既有未綁帳戶的固定月薪設定意外灌水期初餘額為 0 的帳戶。
+     */
+    fun resolveExplicitAccountIdForIncome(
+        income: IncomeRecord,
+        accounts: List<BookkeepingAccount>
+    ): String? {
+        if (income.accountId.isBlank()) return null
+        return accounts.firstOrNull { it.id == income.accountId }?.id
+    }
+
+    data class AccountsPortfolioSnapshot(
+        val summaries: List<AccountBalanceSummary>,
+        val totalAssetBalance: Long,
+        val totalCreditCardDebt: Long,
+        val totalNetAssets: Long
+    )
+
+    /**
+     * 計算所有帳戶的即時餘額、選定月份收支彙總與整體淨資產。
+     */
+    fun calculateSummaries(
+        accounts: List<BookkeepingAccount>,
+        allExpenses: List<DailyExpense>,
+        allIncomes: List<IncomeRecord>,
+        allTransfers: List<AccountTransfer>,
+        selectedMonth: YearMonth
+    ): AccountsPortfolioSnapshot {
+        val sortedAccounts = accounts.sortedWith(
+            compareByDescending<BookkeepingAccount> { it.active }
+                .thenBy { it.sortOrder }
+                .thenBy { it.createdAt }
+        )
+        if (sortedAccounts.isEmpty()) {
+            return AccountsPortfolioSnapshot(emptyList(), 0L, 0L, 0L)
+        }
+
+        val allExpenseByAcc = mutableMapOf<String, Long>()
+        val allUnsettledExpenseByAcc = mutableMapOf<String, Long>()
+        val monthExpenseByAcc = mutableMapOf<String, Long>()
+        val monthSettledExpenseByAcc = mutableMapOf<String, Long>()
+        val monthUnsettledExpenseByAcc = mutableMapOf<String, Long>()
+        val txCountByAcc = mutableMapOf<String, Int>()
+
+        allExpenses.forEach { exp ->
+            val accId = resolveAccountIdForExpense(exp, sortedAccounts)
+            if (accId.isBlank()) return@forEach
+            val amt = exp.amount.coerceAtLeast(0L)
+            allExpenseByAcc[accId] = (allExpenseByAcc[accId] ?: 0L) + amt
+            if (!exp.cardBillSettled) {
+                allUnsettledExpenseByAcc[accId] = (allUnsettledExpenseByAcc[accId] ?: 0L) + amt
+            }
+            txCountByAcc[accId] = (txCountByAcc[accId] ?: 0) + 1
+            val parsed = DailyExpenseEngine.parseLocalDate(exp.expenseDate)
+            if (parsed != null && YearMonth.from(parsed) == selectedMonth) {
+                monthExpenseByAcc[accId] = (monthExpenseByAcc[accId] ?: 0L) + amt
+                if (exp.cardBillSettled) {
+                    monthSettledExpenseByAcc[accId] = (monthSettledExpenseByAcc[accId] ?: 0L) + amt
+                } else {
+                    monthUnsettledExpenseByAcc[accId] = (monthUnsettledExpenseByAcc[accId] ?: 0L) + amt
+                }
+            }
+        }
+
+        val allIncomeByAcc = mutableMapOf<String, Long>()
+        val monthIncomeByAcc = mutableMapOf<String, Long>()
+
+        allIncomes.forEach { inc ->
+            // 僅將「單筆入帳」且顯式綁定帳戶的收入計入帳戶即時餘額，避免每月固定薪資範本在跨月時誤計為單次入帳。
+            if (inc.kind != IncomeKind.ONE_TIME_BONUS) return@forEach
+            val accId = resolveExplicitAccountIdForIncome(inc, sortedAccounts) ?: return@forEach
+            val amt = inc.amount.coerceAtLeast(0L)
+            allIncomeByAcc[accId] = (allIncomeByAcc[accId] ?: 0L) + amt
+            txCountByAcc[accId] = (txCountByAcc[accId] ?: 0) + 1
+            val parsed = DailyExpenseEngine.parseLocalDate(inc.receivedDate)
+            if (parsed != null && YearMonth.from(parsed) == selectedMonth) {
+                monthIncomeByAcc[accId] = (monthIncomeByAcc[accId] ?: 0L) + amt
+            }
+        }
+
+        val allTransferInByAcc = mutableMapOf<String, Long>()
+        val allTransferOutByAcc = mutableMapOf<String, Long>()
+        val allFeeByAcc = mutableMapOf<String, Long>()
+        val monthTransferInByAcc = mutableMapOf<String, Long>()
+        val monthTransferOutByAcc = mutableMapOf<String, Long>()
+        val monthFeeByAcc = mutableMapOf<String, Long>()
+
+        allTransfers.forEach { tr ->
+            if (tr.fromAccountId.isNotBlank() && tr.fromAccountId == tr.toAccountId) return@forEach
+            val amt = tr.amount.coerceAtLeast(0L)
+            val fee = tr.fee.coerceAtLeast(0L)
+            val parsed = DailyExpenseEngine.parseLocalDate(tr.transferDate)
+            val inMonth = parsed != null && YearMonth.from(parsed) == selectedMonth
+
+            if (tr.fromAccountId.isNotBlank()) {
+                allTransferOutByAcc[tr.fromAccountId] = (allTransferOutByAcc[tr.fromAccountId] ?: 0L) + amt
+                allFeeByAcc[tr.fromAccountId] = (allFeeByAcc[tr.fromAccountId] ?: 0L) + fee
+                txCountByAcc[tr.fromAccountId] = (txCountByAcc[tr.fromAccountId] ?: 0) + 1
+                if (inMonth) {
+                    monthTransferOutByAcc[tr.fromAccountId] = (monthTransferOutByAcc[tr.fromAccountId] ?: 0L) + amt
+                    monthFeeByAcc[tr.fromAccountId] = (monthFeeByAcc[tr.fromAccountId] ?: 0L) + fee
+                }
+            }
+            if (tr.toAccountId.isNotBlank()) {
+                allTransferInByAcc[tr.toAccountId] = (allTransferInByAcc[tr.toAccountId] ?: 0L) + amt
+                txCountByAcc[tr.toAccountId] = (txCountByAcc[tr.toAccountId] ?: 0) + 1
+                if (inMonth) {
+                    monthTransferInByAcc[tr.toAccountId] = (monthTransferInByAcc[tr.toAccountId] ?: 0L) + amt
+                }
+            }
+        }
+
+        val summaries = sortedAccounts.map { acc ->
+            val expAll = allExpenseByAcc[acc.id] ?: 0L
+            val expUnsettledAll = allUnsettledExpenseByAcc[acc.id] ?: 0L
+            val incAll = allIncomeByAcc[acc.id] ?: 0L
+            val trInAll = allTransferInByAcc[acc.id] ?: 0L
+            val trOutAll = allTransferOutByAcc[acc.id] ?: 0L
+            val feeAll = allFeeByAcc[acc.id] ?: 0L
+
+            val balance = if (acc.type.isLiability) {
+                // 信用卡待繳餘額：期初未繳 + 未結清刷卡(!cardBillSettled) + 轉出 + 手續費 - 繳卡費轉入 - 退刷／回饋收入
+                // 已標記 cardBillSettled=true 的歷史／已繳清帳單消費保留在支出統計，不重複計入未繳待繳負債。
+                acc.initialBalance + expUnsettledAll + trOutAll + feeAll - trInAll - incAll
+            } else {
+                // 資產類帳戶餘額：期初餘額 + 收入 + 轉入 - 消費 - 轉出 - 手續費
+                acc.initialBalance + incAll + trInAll - expAll - trOutAll - feeAll
+            }
+
+            AccountBalanceSummary(
+                account = acc,
+                currentBalance = balance,
+                monthExpenseTotal = monthExpenseByAcc[acc.id] ?: 0L,
+                monthIncomeTotal = monthIncomeByAcc[acc.id] ?: 0L,
+                monthTransferInTotal = monthTransferInByAcc[acc.id] ?: 0L,
+                monthTransferOutTotal = monthTransferOutByAcc[acc.id] ?: 0L,
+                monthFeeTotal = monthFeeByAcc[acc.id] ?: 0L,
+                monthSettledExpenseTotal = monthSettledExpenseByAcc[acc.id] ?: 0L,
+                monthUnsettledExpenseTotal = monthUnsettledExpenseByAcc[acc.id] ?: 0L,
+                transactionCount = txCountByAcc[acc.id] ?: 0
+            )
+        }
+
+        val netWorthSummaries = summaries.filter { it.account.active && it.account.includeInNetWorth }
+        val totalAssetBalance = netWorthSummaries
+            .filter { !it.account.type.isLiability }
+            .sumOf { it.currentBalance }
+        val totalCreditCardDebt = netWorthSummaries
+            .filter { it.account.type.isLiability }
+            .sumOf { it.currentBalance.coerceAtLeast(0L) }
+        // 淨資產保留信用卡負餘額（溢繳／退刷回饋），確保帳戶間轉帳與退刷後淨值守恆。
+        val totalLiabilityBalanceSigned = netWorthSummaries
+            .filter { it.account.type.isLiability }
+            .sumOf { it.currentBalance }
+        val totalNetAssets = totalAssetBalance - totalLiabilityBalanceSigned
+
+        return AccountsPortfolioSnapshot(
+            summaries = summaries,
+            totalAssetBalance = totalAssetBalance,
+            totalCreditCardDebt = totalCreditCardDebt,
+            totalNetAssets = totalNetAssets
+        )
+    }
+}
