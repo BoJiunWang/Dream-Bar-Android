@@ -56,6 +56,23 @@
     <string name="bank_col_closing_due">結帳 %1$s 日 · 扣款 %2$s 日</string>
     <string name="bank_col_closing_due_cycle">結帳 %1$s 日 · 扣款 %2$s 日（本期 %3$s）</string>
     <string name="bank_day_unset">未設</string>
+    <string name="bank_detail_sheet_title">%1$s 本期帳單明細</string>
+    <string name="bank_detail_monthly_due_label">本期應繳合計</string>
+    <string name="bank_detail_remaining_label">分期／房貸剩餘</string>
+    <string name="bank_detail_item_count_label">關聯項目數</string>
+    <string name="bank_detail_item_count_value">共 %1$d 筆</string>
+    <string name="bank_detail_group_installments">信用卡分期（%1$d 筆）</string>
+    <string name="bank_detail_group_daily">日常刷卡消費（%1$d 筆）</string>
+    <string name="bank_detail_group_mortgages">築巢房貸（%1$d 筆）</string>
+    <string name="bank_detail_group_charities">愛心公益扣款（%1$d 筆）</string>
+    <string name="bank_detail_cycle_override_badge">指定 %1$s 期</string>
+    <string name="bank_detail_empty_title">本期尚無關聯項目</string>
+    <string name="bank_detail_empty_desc">此銀行目前沒有進行中的分期或計入本期帳單的消費紀錄。</string>
+    <string name="bank_detail_daily_excluded_hint">目前未開啟「日常記帳併入總覽」，日常刷卡小帳暫未計入。</string>
+    <string name="bank_detail_enable_daily_btn">開啟日常記帳併入總覽</string>
+    <string name="bank_detail_enable_daily_short">立即開啟</string>
+    <string name="bank_detail_tap_to_edit_hint">點擊項目可直接編輯或調整帳單期別</string>
+    <string name="bank_detail_open_row_desc">檢視 %1$s 本期所有關聯項目</string>
 
     <!-- Ledger -->
     <string name="ledger_title">夢想清單</string>

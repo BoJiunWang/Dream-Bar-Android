@@ -7,12 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.5.1] - 2026-12-29
+
+### Added
+- **總覽「各銀行本期帳單」新增關聯項目明細抽屜（`BankStatementDetailSheet`）**（`Models.kt`、`FinancialSummaryCalculator.kt`、`DashboardScreen.kt`、`BankStatementDetailSheet.kt`、`MainActivity.kt`、`values*/strings.xml`、`DailyExpenseEngineTest.kt`、`StatementImportUiTest.kt`）：
+  - `BankSummaryRow` 直接暴露與總覽合計 100% 同源的 4 類關聯項目（信用卡分期、本期日常刷卡消費、築巢房貸、愛心公益定期扣款），點擊總覽銀行列即可開啟 `ModalBottomSheet` 檢視明細並直接點選編輯或跳轉分頁。
+  - 審查優化：`cycleBadge` 改為比對自然落點期別，僅於實際跨結帳日／手動覆寫時顯示「指定期別」徽章，避免 AI 匯入統一期別造成每列重複洗版；並拆分真實中／英雙語 `@Preview`。
+
 ### Changed
+- **應用程式版號升級至 `1.1.5.1`（`versionCode = 18`）**（`app/build.gradle.kts`、`ToolsSettingsGroupingAndCopyTest.kt`）。
 - **新增多字體光學視覺大小正規化補償**（`Type.kt`、`FontOpticalScaleTest.kt`）：以基準組合 `Inter`（`0.563f`）+ `思源黑體 Noto Sans TC`（`0.757f`）與 200px 實測光學字面大小（`opticalSizeOf` 窮舉 `when`）計算複合倍率（繁中 `0.70*cjk + 0.30*latin`、英文 `0.85*latin + 0.15*cjk`，安全夾限 `0.94f–1.08f`），等比套用於 `Typography` 全部 15 階的 `fontSize` 與 `lineHeight`，讓 9 組字體切換時體感大小一致；同步將 `FontCompositeMatrixPreview` 擴充為全部 9 組並標示各組補償倍率。
 - **補上繁體中文介面 `Noto Sans TC` 中文名稱**（`values/strings.xml`、`values-zh-rTW/strings.xml`）：更新為「思源黑體 Noto Sans TC」，與「粉圓體 Huninn」、「芫荽體 Iansui」命名風格一致（英文語系維持 `Noto Sans TC`）。
 - **寫入多字體視覺大小正規化與新字體接入規範**（`AGENTS.md`）：明訂基準字體、200px 量測口徑、補償公式、命名格式與新字體接入必檢清單，確保後續新增字體同步納入計算。
 
 ### Fixed
+- **強化外部 PDF 分享與 `singleTask` 啟動防護**（`AndroidManifest.xml`、`MainActivity.kt`、`StatementImportUiTest.kt`）：`MainActivity` 改為 `singleTask` 避免 Gmail／檔案總管開啟 PDF 產生雙重 App 實例；補上 `isLaunchIntentConsumed` 與 `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` 過濾防止螢幕轉向／近期紀錄還原時重複載入 PDF，並支援 `ACTION_VIEW` `clipData` `content://` URI 備援。
 - 修復 AI 匯入信用卡帳單時，跨結帳日明細（如前一期晚請款或假日順延）或同月扣款未扣款帳單被誤拆至前後期的問題（`StatementReconciliationEngine.kt`、`StatementImportModels.kt`、`StatementImportViewModel.kt`、`StatementReviewSection.kt`、`StatementImportSheet.kt`、`MainActivity.kt`、`StatementImportEngineTest.kt`）：
   - 新增 `StatementReconciliationEngine.resolveStatementBillingCycle(...)`，統一收斂整批信用卡消費之歸屬結帳年月（`closingYearMonth`），支援表頭缺漏時依交易日多數決推算，並於跨月扣款銀行表頭誤印「繳款月」且多數明細明顯落在前一期時自動校正。
   - 修正 `buildCommitRequest(...)` 中信用卡 `DailyExpense.billingCycle` 誤用分期自動結算基準 `alignedCycle` 的問題，改為統一寫入整批 `statementBillingCycle`（分期 `lastAutoSettledCycle` 維持原有邏輯不受影響）。

@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.AccountBalance
@@ -64,9 +66,12 @@ import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.model.DailyBudgetStatus
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
+import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
+import io.github.bojiunwang.dreambar.ui.components.BankStatementDetailSheet
 import io.github.bojiunwang.dreambar.ui.components.CastleBackdropStyle
 import io.github.bojiunwang.dreambar.ui.components.CompatCapturedAnimatedVisibility
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
@@ -124,12 +129,16 @@ fun DashboardScreen(
     onScanInvoiceClick: () -> Unit = {},
     onOpenIncomeSheet: (IncomeSheetTab) -> Unit = {},
     onToggleIncludeBonusInBurden: (Boolean) -> Unit = {},
+    onEditInstallment: (InstallmentItem) -> Unit = {},
+    onEditDailyExpense: (DailyExpense) -> Unit = {},
+    onOpenMortgageTab: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val summary = uiState.summary
     val paidOffColor = MaterialTheme.semanticColors.paidOff
     var pendingDeleteBankId by remember { mutableStateOf<String?>(null) }
+    var selectedBankDetailName by remember { mutableStateOf<String?>(null) }
     val mortgageCategoryLabel = stringResource(R.string.mortgage_category_label)
 
     val builtinCategoryLabels = InstallmentCategory.entries.associateWith { stringResource(it.labelRes) }
@@ -840,7 +849,14 @@ fun DashboardScreen(
                                     it.bankName.trim().equals(row.bankName.trim(), ignoreCase = true)
                                 }
                                 val unset = stringResource(R.string.bank_day_unset)
+                                val openRowDesc = stringResource(R.string.bank_detail_open_row_desc, row.bankName)
                                 ExpressiveListRow(
+                                    modifier = Modifier
+                                        .testTag("dashboard_bank_row_${row.bankName}")
+                                        .clickable(onClickLabel = openRowDesc) {
+                                            pendingDeleteBankId = null
+                                            selectedBankDetailName = row.bankName
+                                        },
                                     leading = {
                                         Box(
                                             modifier = Modifier
@@ -912,8 +928,14 @@ fun DashboardScreen(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                             if (matchedSetting != null) {
-                                                Spacer(modifier = Modifier.width(4.dp))
                                                 ExpressiveInlineDeleteAction(
                                                     isConfirming = pendingDeleteBankId == matchedSetting.id,
                                                     onRequestDelete = { pendingDeleteBankId = matchedSetting.id },
@@ -935,6 +957,36 @@ fun DashboardScreen(
             }
 
         }
+    }
+
+    // 依標準化銀行名稱即時查找最新 BankSummaryRow，確保在抽屜內編輯完畢後金額與筆數自動同步更新
+    val activeBankDetailRow = selectedBankDetailName?.let { targetBank ->
+        summary.bankSummaryRows.firstOrNull { it.bankName == targetBank }
+    }
+    if (activeBankDetailRow != null) {
+        BankStatementDetailSheet(
+            row = activeBankDetailRow,
+            isEnglish = isEnglish,
+            includeDailyExpensesInDashboard = uiState.includeDailyExpensesInDashboard,
+            onEditInstallment = onEditInstallment,
+            onEditDailyExpense = onEditDailyExpense,
+            onOpenMortgage = { mortgage ->
+                selectedBankDetailName = null
+                onOpenMortgageTab(mortgage.loan.id)
+            },
+            onOpenCharity = {
+                selectedBankDetailName = null
+                onOpenCharityTab()
+            },
+            onEnableDailyExpensesInDashboard = {
+                onToggleIncludeDailyExpenses(true)
+            },
+            onManageBanksClick = {
+                selectedBankDetailName = null
+                onManageBanksClick()
+            },
+            onDismiss = { selectedBankDetailName = null }
+        )
     }
 }
 

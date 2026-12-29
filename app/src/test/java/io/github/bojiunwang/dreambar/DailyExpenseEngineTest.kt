@@ -11,6 +11,7 @@ import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategoryValidationResult
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.widget.DreamWidgetDataProvider
@@ -668,5 +669,85 @@ class DailyExpenseEngineTest {
             }
         }
         assertEquals(9, allFamilies.size)
+    }
+
+    @Test
+    fun bankSummaryRow_exposesAllRelatedInstallmentsAndDailyExpensesMatchingTotals() {
+        val dec2026 = YearMonth.of(2026, 12)
+        val dec29 = LocalDate.of(2026, 12, 29)
+        val bankSettings = listOf(
+            BankSetting(id = "b_esun", bankName = "玉山銀行", statementClosingDay = 21, paymentDueDay = 6)
+        )
+        val activeInstallment = InstallmentItem(
+            id = "inst_mac",
+            itemName = "MacBook Air 分期",
+            bankName = "玉山",
+            totalAmount = 36_000L,
+            totalPeriods = 12,
+            remainingPeriods = 8,
+            amountPerPeriod = 3_000L,
+            billingDay = 6,
+            purchaseDate = "2026-08-01",
+            category = InstallmentCategory.ELECTRONICS.name
+        )
+        val paidOffInstallment = activeInstallment.copy(
+            id = "inst_paid",
+            itemName = "已繳清耳機",
+            remainingPeriods = 0
+        )
+        val expenses = listOf(
+            DailyExpense(
+                id = "e_nov30",
+                title = "11/30 餐飲",
+                amount = 880L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山銀行",
+                expenseDate = "2026-11-30"
+            ),
+            DailyExpense(
+                id = "e_nov20_override",
+                title = "11/20 延遲入帳",
+                amount = 650L,
+                category = DailyExpenseCategory.SHOPPING.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山",
+                expenseDate = "2026-11-20",
+                billingCycle = "2026-12"
+            ),
+            DailyExpense(
+                id = "e_dec25_next",
+                title = "12/25 下期消費",
+                amount = 1_500L,
+                category = DailyExpenseCategory.SHOPPING.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山銀行",
+                expenseDate = "2026-12-25"
+            )
+        )
+
+        val summary = FinancialSummaryCalculator.calculateSummary(
+            items = listOf(activeInstallment, paidOffInstallment),
+            bankSettings = bankSettings,
+            referenceMonth = dec2026,
+            includeDailyExpenses = true,
+            allDailyExpenses = expenses,
+            referenceDate = dec29
+        )
+
+        val esunRow = summary.bankSummaryRows.first { it.bankName == "玉山銀行" }
+        assertEquals(listOf("inst_mac"), esunRow.relatedInstallments.map { it.id })
+        assertEquals(listOf("e_nov30", "e_nov20_override"), esunRow.relatedDailyExpenses.map { it.id })
+        assertEquals(
+            esunRow.relatedInstallments.size + esunRow.relatedDailyExpenses.size,
+            esunRow.activeCount
+        )
+        assertEquals(
+            esunRow.relatedInstallments.sumOf { it.currentPeriodAmount } +
+                esunRow.relatedDailyExpenses.sumOf { it.amount },
+            esunRow.monthlyDue
+        )
+        assertEquals(4_530L, esunRow.monthlyDue)
+        assertEquals(24_000L, esunRow.remainingTotal)
     }
 }
