@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.Menu
@@ -888,6 +889,24 @@ private fun MainAppScaffold(
                     null
                 )
             }
+            DreamWidgetLaunchAction.SCAN_TAIWAN_INVOICE -> {
+                currentDestination = AppDestination.BOOKKEEPING
+                launchInvoiceScan()
+            }
+            DreamWidgetLaunchAction.QUICK_ADD_TRANSFER -> {
+                currentDestination = AppDestination.BOOKKEEPING
+                openQuickEntry(
+                    DailyQuickEntryMode.TRANSFER,
+                    LocalDate.now().toString(),
+                    null,
+                    null,
+                    null
+                )
+            }
+            DreamWidgetLaunchAction.IMPORT_PDF_STATEMENT -> {
+                currentDestination = AppDestination.BOOKKEEPING
+                launchPdfStatementImport()
+            }
         }
         onWidgetActionConsumed()
     }
@@ -910,16 +929,21 @@ private fun MainAppScaffold(
         onSharedPdfUriConsumed()
     }
 
-    // 帳本、銀行設定、房貸、愛心公益、日常小帳或帳號變動時，防抖靜默刷新所有桌面小工具，確保與夢想儀表板即時一致
+    // 帳本、銀行設定、房貸、愛心公益、日常記帳（支出／收入／帳戶／轉帳／分類預算）或帳號變動時，防抖靜默刷新兩款桌面小工具
     LaunchedEffect(
         uiState.installments,
         uiState.bankSettings,
         uiState.mortgages,
         uiState.charityDonations,
         uiState.dailyExpenses,
+        uiState.incomeRecords,
+        uiState.recurringExpenseTemplates,
+        uiState.bookkeepingAccounts,
+        uiState.accountTransfers,
         preferences.includeDonationsInDashboard,
         preferences.includeDailyExpensesInDashboard,
         preferences.monthlyDailyBudget,
+        preferences.categoryBudgets,
         userEmail
     ) {
         delay(250L)
@@ -974,6 +998,16 @@ private fun MainAppScaffold(
                         }
                     },
                     actions = {
+                        // 全域唯一 AI 讀帳單入口：支援信用卡帳單與房貸通知單，一鍵自動分流至日常小帳／圓夢分期／愛心公益／築巢房貸
+                        if (!showToolsSettings) {
+                            ExpressiveIconButton(
+                                onClick = launchPdfStatementImport,
+                                icon = Icons.Default.AutoAwesome,
+                                contentDescription = stringResource(R.string.global_ai_import_pdf_cd),
+                                style = ExpressiveIconButtonStyle.TONAL,
+                                modifier = Modifier.testTag("global_ai_import_pdf_button")
+                            )
+                        }
                         if (!showToolsSettings && !useNavRail) {
                             val hasUpdate = updateState is AppUpdateState.UpdateAvailable
                             val settingsCd = if (hasUpdate) {
@@ -1388,17 +1422,6 @@ private fun MainAppScaffold(
                                     },
                                     onShareItemCard = { item -> shareCardItem = item },
                                     onDeleteItem = ledgerViewModel::deleteInstallment,
-                                    onImportPdfStatement = {
-                                        if (!aiModelConfigSnapshot.config.statementParserAiEnabled) {
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar(
-                                                    context.getString(R.string.statement_err_ai_paused)
-                                                )
-                                            }
-                                        } else {
-                                            pdfPickerLauncher.launch(arrayOf("application/pdf"))
-                                        }
-                                    },
                                     highlightedItemId = highlightedInstallmentId,
                                     onHighlightConsumed = { highlightedInstallmentId = null }
                                 )
@@ -1522,7 +1545,6 @@ private fun MainAppScaffold(
                                         showQuickEntrySheet = true
                                     },
                                     onScanInvoiceClick = launchInvoiceScan,
-                                    onImportPdfStatement = launchPdfStatementImport,
                                     onEditExpense = { expense ->
                                         openQuickEntry(
                                             DailyQuickEntryMode.EXPENSE,
@@ -2300,6 +2322,8 @@ private fun MainAppScaffold(
         sessionState = statementSessionState,
         existingBanks = uiState.bankSettings,
         existingAccounts = uiState.bookkeepingAccounts,
+        existingCharities = uiState.charityDonations,
+        existingMortgages = uiState.mortgages,
         customDailyCategories = uiState.customExpenseCategories,
         customSubcategories = uiState.customSubcategories,
         customInstallmentCategories = uiState.customCategories,
@@ -2319,7 +2343,9 @@ private fun MainAppScaffold(
                 existingDailyExpenses = uiState.dailyExpenses,
                 customDailyCategories = uiState.customExpenseCategories,
                 customInstallmentCategories = uiState.customCategories,
-                isEnglish = isEnglish
+                isEnglish = isEnglish,
+                existingCharities = uiState.charityDonations,
+                existingMortgages = uiState.mortgages
             )
         },
         onReturnToPageSelection = statementImportViewModel::returnToPageSelection,
@@ -2329,17 +2355,28 @@ private fun MainAppScaffold(
                 existingAccounts = uiState.bookkeepingAccounts,
                 existingInstallments = uiState.installments,
                 existingDailyExpenses = uiState.dailyExpenses,
-                isEnglish = isEnglish
+                isEnglish = isEnglish,
+                existingCharities = uiState.charityDonations,
+                existingMortgages = uiState.mortgages
             )
         },
         onUpdateSettlementStatus = statementImportViewModel::updateSettlementStatus,
         onUpdateReviewItem = statementImportViewModel::updateReviewItem,
-        onSwitchItemDestination = statementImportViewModel::switchItemDestination,
+        onSwitchItemDestination = { itemId, destination ->
+            statementImportViewModel.switchItemDestination(
+                itemId = itemId,
+                destination = destination,
+                existingCharities = uiState.charityDonations,
+                existingMortgages = uiState.mortgages
+            )
+        },
         onConfirmCommit = {
             val request = statementImportViewModel.prepareCommitRequest(
                 existingBanks = uiState.bankSettings,
                 existingAccounts = uiState.bookkeepingAccounts,
-                isEnglish = isEnglish
+                isEnglish = isEnglish,
+                existingCharities = uiState.charityDonations,
+                existingMortgages = uiState.mortgages
             )
             if (request != null) {
                 ledgerViewModel.commitStatementImport(request) { summary ->

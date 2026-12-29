@@ -293,20 +293,21 @@ object DreamDashboardWidgetUpdater {
             try {
                 val manager = GlanceAppWidgetManager(appContext)
                 val glanceIds = manager.getGlanceIds(DreamDashboardGlanceWidget::class.java)
-                if (glanceIds.isEmpty()) return
-                val widget = DreamDashboardGlanceWidget()
-                val revision = System.currentTimeMillis()
-                for ((idx, glanceId) in glanceIds.withIndex()) {
-                    SpriteStartleRecoveryScheduler.cancel(glanceId)
-                    updateAppWidgetState(appContext, PreferencesGlanceStateDefinition, glanceId) { prefs ->
-                        val nextSprite = DreamWidgetStateKeys.readSpriteState(prefs)
-                            .nextAutonomousWander(revision + idx * 17L)
-                        prefs.toMutablePreferences().apply {
-                            DreamWidgetStateKeys.writeSpriteState(this, nextSprite)
-                            this[DreamWidgetStateKeys.REFRESH_REVISION] = revision
+                if (glanceIds.isNotEmpty()) {
+                    val widget = DreamDashboardGlanceWidget()
+                    val revision = System.currentTimeMillis()
+                    for ((idx, glanceId) in glanceIds.withIndex()) {
+                        SpriteStartleRecoveryScheduler.cancel(glanceId)
+                        updateAppWidgetState(appContext, PreferencesGlanceStateDefinition, glanceId) { prefs ->
+                            val nextSprite = DreamWidgetStateKeys.readSpriteState(prefs)
+                                .nextAutonomousWander(revision + idx * 17L)
+                            prefs.toMutablePreferences().apply {
+                                DreamWidgetStateKeys.writeSpriteState(this, nextSprite)
+                                this[DreamWidgetStateKeys.REFRESH_REVISION] = revision
+                            }
                         }
+                        widget.update(appContext, glanceId)
                     }
-                    widget.update(appContext, glanceId)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -314,6 +315,8 @@ object DreamDashboardWidgetUpdater {
                 // 無桌面小工具或測試環境無 AppWidgetManager 服務時安全略過
             }
         }
+        // 同步刷新第二種獨立「日常記帳快手」小工具，確保任何帳務／主題／語系變動即時同步兩張小工具
+        DailyBookkeepingWidgetUpdater.updateAll(appContext)
     }
 
     /**

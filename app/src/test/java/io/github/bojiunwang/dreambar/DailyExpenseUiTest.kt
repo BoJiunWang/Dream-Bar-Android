@@ -231,8 +231,8 @@ class DailyExpenseUiTest {
             referenceDate = LocalDate.of(2026, 5, 15)
         )
 
+        var showBookkeeping by mutableStateOf(false)
         composeRule.setContent {
-            var showBookkeeping by remember { mutableStateOf(false) }
             var instSearch by remember { mutableStateOf("") }
             var dailySearch by remember { mutableStateOf("") }
             InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
@@ -252,8 +252,7 @@ class DailyExpenseUiTest {
                         onAdjustPeriod = { _, _ -> },
                         onEditItem = {},
                         onShareItemCard = {},
-                        onDeleteItem = {},
-                        onImportPdfStatement = { showBookkeeping = true }
+                        onDeleteItem = {}
                     )
                 } else {
                     DailyExpenseLedgerSection(
@@ -309,7 +308,7 @@ class DailyExpenseUiTest {
         assertEquals("MacBook", installmentQuery)
 
         // 2. 切至獨立記帳頁並展開收合式搜尋篩選列，點擊搜尋列立即取得焦點並可輸入
-        composeRule.onNodeWithTag("ledger_ai_import_pdf_button").performClick()
+        composeRule.runOnIdle { showBookkeeping = true }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("bookkeeping_toggle_filter_btn").performClick()
         composeRule.waitForIdle()

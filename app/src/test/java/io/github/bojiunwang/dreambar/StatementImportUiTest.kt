@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -13,12 +14,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
+import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.ReviewableStatementItem
 import io.github.bojiunwang.dreambar.domain.model.StatementBankMode
 import io.github.bojiunwang.dreambar.domain.model.StatementBankResolution
@@ -59,8 +67,7 @@ class StatementImportUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun ledgerScreen_displaysAiPdfImportButtonAndInvokesCallback() {
-        var importClicked = 0
+    fun ledgerScreen_doesNotRenderRedundantAiPdfImportButton() {
         composeRule.setContent {
             InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
                 LedgerScreen(
@@ -73,16 +80,13 @@ class StatementImportUiTest {
                     onAdjustPeriod = { _, _ -> },
                     onEditItem = {},
                     onShareItemCard = {},
-                    onDeleteItem = {},
-                    onImportPdfStatement = { importClicked += 1 }
+                    onDeleteItem = {}
                 )
             }
         }
-
-        composeRule.onNodeWithTag("ledger_ai_import_pdf_button")
-            .assertIsDisplayed()
-            .performClick()
-        assertEquals(1, importClicked)
+        composeRule.waitForIdle()
+        // AI 讀帳單入口已統一收斂至 MainActivity 全域 TopAppBar（global_ai_import_pdf_button）
+        composeRule.onNodeWithTag("ledger_ai_import_pdf_button").assertDoesNotExist()
     }
 
     @Test
@@ -396,5 +400,182 @@ class StatementImportUiTest {
         composeRule.onNodeWithTag("statement_review_list")
             .performScrollToNode(hasTestTag("statement_item_card_inst-last"))
         composeRule.onNodeWithText("第 12/12 期（剩 0 期）", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun statementImportSheet_fourWayDestinations_supportsCharityAndMortgageValidation() {
+        val existingLoan = MortgageLoan(
+            id = "mtg-home",
+            loanName = "板橋小窩房貸",
+            bankName = "玉山銀行",
+            principalAmount = 10_000_000L,
+            totalMonths = 360,
+            gracePeriodMonths = 0,
+            repaymentMethod = MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT,
+            initialAnnualRate = 2.185,
+            startDate = "2024-05-01",
+            paymentDay = 15
+        )
+        var commitClicked = false
+
+        composeRule.setContent {
+            var items by remember {
+                mutableStateOf(
+                    listOf(
+                        ReviewableStatementItem(
+                            id = "item-charity",
+                            title = "家扶基金會定期定額",
+                            amount = 1_000L,
+                            transactionDate = "2026-05-10",
+                            originalKind = StatementLineKind.CHARITY,
+                            targetDestination = StatementTargetDestination.CHARITY,
+                            currentPeriod = 1,
+                            totalPeriods = 1,
+                            remainingPeriods = 1,
+                            totalInstallmentAmount = 1_000L,
+                            dailyCategory = DailyExpenseCategory.OTHER.name,
+                            installmentCategory = InstallmentCategory.OTHER.name,
+                            notes = "",
+                            matchInfo = StatementMatchInfo.NewItem,
+                            decision = StatementItemDecision.ADD_NEW,
+                            charityKind = CharityDonationKind.RECURRING,
+                            charityFrequency = CharityDonationFrequency.MONTHLY,
+                            charityPaymentMethod = CharityPaymentMethod.CREDIT_CARD,
+                            charityDeductionDay = 10
+                        ),
+                        ReviewableStatementItem(
+                            id = "item-new-mtg",
+                            title = "新屋房貸本息扣款",
+                            amount = 38_500L,
+                            transactionDate = "2026-05-15",
+                            originalKind = StatementLineKind.MORTGAGE,
+                            targetDestination = StatementTargetDestination.MORTGAGE,
+                            currentPeriod = 1,
+                            totalPeriods = 1,
+                            remainingPeriods = 1,
+                            totalInstallmentAmount = 38_500L,
+                            dailyCategory = DailyExpenseCategory.OTHER.name,
+                            installmentCategory = InstallmentCategory.OTHER.name,
+                            notes = "",
+                            matchInfo = StatementMatchInfo.NewItem,
+                            decision = StatementItemDecision.ADD_NEW,
+                            mortgageTargetLoanId = null,
+                            mortgagePeriod = 1,
+                            mortgageActualPrincipal = 20_500L,
+                            mortgageActualInterest = 18_000L,
+                            mortgageNewLoanPrincipal = 0L,
+                            mortgageNewTotalMonths = 360,
+                            mortgageNewAnnualRate = 2.185
+                        )
+                    )
+                )
+            }
+
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                StatementImportSheet(
+                    sessionState = StatementImportSessionState.ReviewReady(
+                        fileName = "202605_mixed.pdf",
+                        statementMonth = "2026-05",
+                        bankResolution = StatementBankResolution(
+                            detectedBankName = "玉山銀行",
+                            matchedExistingBank = BankSetting(
+                                id = "b1",
+                                bankName = "玉山銀行",
+                                statementClosingDay = 10,
+                                paymentDueDay = 28
+                            ),
+                            mode = StatementBankMode.USE_EXISTING,
+                            selectedExistingBankName = "玉山銀行",
+                            newBankName = "玉山銀行",
+                            statementClosingDay = 10,
+                            paymentDueDay = 28
+                        ),
+                        items = items
+                    ),
+                    existingBanks = listOf(
+                        BankSetting(id = "b1", bankName = "玉山銀行", statementClosingDay = 10, paymentDueDay = 28)
+                    ),
+                    existingCharities = listOf(
+                        CharityDonation(
+                            id = "ch-1",
+                            organizationName = "兒福聯盟",
+                            amount = 600L,
+                            kind = CharityDonationKind.RECURRING,
+                            frequency = CharityDonationFrequency.MONTHLY,
+                            startDate = "2025-01-01"
+                        )
+                    ),
+                    existingMortgages = listOf(existingLoan),
+                    customDailyCategories = emptyList(),
+                    customInstallmentCategories = emptyList(),
+                    isEnglish = false,
+                    onPickAnotherPdf = {},
+                    onSubmitPassword = {},
+                    onTogglePageSelection = {},
+                    onToggleSelectAllPages = {},
+                    onAnalyzeSelectedPages = {},
+                    onReturnToPageSelection = {},
+                    onUpdateBankResolution = {},
+                    onUpdateReviewItem = { id, transform ->
+                        items = items.map { if (it.id == id) transform(it) else it }
+                    },
+                    onSwitchItemDestination = { id, dest ->
+                        items = items.map { if (it.id == id) it.copy(targetDestination = dest) else it }
+                    },
+                    onConfirmCommit = { commitClicked = true },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. 新建房貸尚未填寫原始貸款本金時，應顯示待補提示且鎖定確認匯入按鈕
+        composeRule.onNodeWithTag("statement_incomplete_draft_hint").assertIsDisplayed()
+        composeRule.onNodeWithTag("statement_confirm_import_btn").assertIsNotEnabled()
+
+        // 2. 展開愛心卡片，驗證四向切換晶片與常態／單筆切換按鈕
+        composeRule.onNodeWithTag("statement_review_list")
+            .performScrollToNode(hasTestTag("statement_item_item-charity_dest_charity"))
+        composeRule.onNodeWithTag("statement_item_item-charity_dest_daily_expense").assertIsDisplayed()
+        composeRule.onNodeWithTag("statement_item_item-charity_dest_installment").assertIsDisplayed()
+        composeRule.onNodeWithTag("statement_item_item-charity_dest_charity").assertIsDisplayed()
+        composeRule.onNodeWithTag("statement_item_item-charity_dest_mortgage").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("statement_item_expand_item-charity").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("statement_review_list")
+            .performScrollToNode(hasTestTag("statement_item_item-charity_charity_kind_one_time"))
+        composeRule.onNodeWithTag("statement_item_item-charity_charity_kind_recurring").assertIsDisplayed()
+        composeRule.onNodeWithTag("statement_item_item-charity_charity_kind_one_time").performClick()
+        composeRule.waitForIdle()
+
+        // 3. 捲動至新建房貸卡片（因欄位未補齊已自動展開），填入核貸總本金後解鎖並成功觸發匯入
+        composeRule.onNodeWithTag("statement_review_list")
+            .performScrollToNode(hasTestTag("statement_item_item-new-mtg_mtg_principal_input"))
+        composeRule.onNodeWithTag("statement_item_item-new-mtg_mtg_principal_input")
+            .performTextInput("10000000")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("statement_incomplete_draft_hint").assertDoesNotExist()
+
+        // 4. 清空年利率或填寫無效值（0）必須立即亮紅並再次鎖定匯入按鈕，防止靜默退回預設值
+        composeRule.onNodeWithTag("statement_review_list")
+            .performScrollToNode(hasTestTag("statement_item_item-new-mtg_mtg_rate_input"))
+        composeRule.onNodeWithTag("statement_item_item-new-mtg_mtg_rate_input")
+            .performTextClearance()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("statement_incomplete_draft_hint").assertIsDisplayed()
+        composeRule.onNodeWithTag("statement_confirm_import_btn").assertIsNotEnabled()
+
+        // 補回合法利率後恢復可匯入並觸發確認
+        composeRule.onNodeWithTag("statement_item_item-new-mtg_mtg_rate_input")
+            .performTextInput("2.185")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("statement_incomplete_draft_hint").assertDoesNotExist()
+        composeRule.onNodeWithTag("statement_confirm_import_btn")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(commitClicked)
     }
 }

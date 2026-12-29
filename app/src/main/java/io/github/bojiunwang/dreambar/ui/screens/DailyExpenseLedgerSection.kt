@@ -31,7 +31,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
@@ -283,16 +282,7 @@ fun DailyExpenseLedgerSection(
                                     onDismissRequest = { showMoreMenu = false }
                                 ) {
                                     DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                                        val totalItems = 8
-                                        DropdownMenuItem(
-                                            onClick = {
-                                                showMoreMenu = false
-                                                onImportPdfStatement()
-                                            },
-                                            text = { Text(stringResource(R.string.bookkeeping_menu_import_pdf)) },
-                                            leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
-                                            shape = MenuDefaults.itemShape(0, totalItems).shape
-                                        )
+                                        val totalItems = 7
                                         DropdownMenuItem(
                                             onClick = {
                                                 showMoreMenu = false
@@ -300,7 +290,7 @@ fun DailyExpenseLedgerSection(
                                             },
                                             text = { Text(stringResource(R.string.bookkeeping_menu_overall_budget)) },
                                             leadingIcon = { Icon(Icons.Default.Savings, contentDescription = null) },
-                                            shape = MenuDefaults.itemShape(1, totalItems).shape
+                                            shape = MenuDefaults.itemShape(0, totalItems).shape
                                         )
                                         DropdownMenuItem(
                                             onClick = {
@@ -309,7 +299,7 @@ fun DailyExpenseLedgerSection(
                                             },
                                             text = { Text(stringResource(R.string.bookkeeping_menu_cat_budgets)) },
                                             leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null) },
-                                            shape = MenuDefaults.itemShape(2, totalItems).shape
+                                            shape = MenuDefaults.itemShape(1, totalItems).shape
                                         )
                                         DropdownMenuItem(
                                             onClick = {
@@ -318,7 +308,7 @@ fun DailyExpenseLedgerSection(
                                             },
                                             text = { Text(stringResource(R.string.bookkeeping_menu_recurring)) },
                                             leadingIcon = { Icon(Icons.Default.Autorenew, contentDescription = null) },
-                                            shape = MenuDefaults.itemShape(3, totalItems).shape
+                                            shape = MenuDefaults.itemShape(2, totalItems).shape
                                         )
                                         DropdownMenuItem(
                                             onClick = {
@@ -327,7 +317,7 @@ fun DailyExpenseLedgerSection(
                                             },
                                             text = { Text(stringResource(R.string.bookkeeping_menu_categories)) },
                                             leadingIcon = { Icon(Icons.Default.Category, contentDescription = null) },
-                                            shape = MenuDefaults.itemShape(4, totalItems).shape
+                                            shape = MenuDefaults.itemShape(3, totalItems).shape
                                         )
                                         DropdownMenuItem(
                                             onClick = {
@@ -336,7 +326,7 @@ fun DailyExpenseLedgerSection(
                                             },
                                             text = { Text(stringResource(R.string.bookkeeping_menu_subcategories)) },
                                             leadingIcon = { Icon(Icons.Default.Category, contentDescription = null) },
-                                            shape = MenuDefaults.itemShape(5, totalItems).shape
+                                            shape = MenuDefaults.itemShape(4, totalItems).shape
                                         )
                                         DropdownMenuItem(
                                             onClick = {
@@ -345,7 +335,7 @@ fun DailyExpenseLedgerSection(
                                             },
                                             text = { Text(stringResource(R.string.bookkeeping_menu_export_csv)) },
                                             leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
-                                            shape = MenuDefaults.itemShape(6, totalItems).shape
+                                            shape = MenuDefaults.itemShape(5, totalItems).shape
                                         )
                                         DropdownMenuItem(
                                             onClick = {
@@ -358,7 +348,7 @@ fun DailyExpenseLedgerSection(
                                                     onCheckedChange = null
                                                 )
                                             },
-                                            shape = MenuDefaults.itemShape(7, totalItems).shape
+                                            shape = MenuDefaults.itemShape(6, totalItems).shape
                                         )
                                     }
                                 }

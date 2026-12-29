@@ -7,26 +7,31 @@ import org.json.JSONObject
 import kotlin.math.roundToLong
 
 /**
- * 檔案層級：Domain / AI 辨識 PDF 信用卡帳單核心領域模型與介面層
+ * 檔案層級：Domain / AI 辨識 PDF 信用卡帳單與房貸通知單核心領域模型與介面層
  * 套用模式：Value Object Pattern + Sealed State Pattern + Dependency Inversion Principle (DIP)
  *
  * 為什麼這樣設計（Why）：
  * 1. 將 PDF 解鎖讀頁（[StatementPdfReader]）與 AI 結構化解析（[StatementAiParser]）抽象為純介面，
  *    讓 ViewModel 與比對引擎完全不直接依賴 Android `PdfRenderer` 或 Firebase SDK，便於單元測試與日後擴充。
  * 2. 所有審核草稿皆採 `@Immutable` 資料類別，搭配 Sealed State 狀態機驅動 Compose 精靈流程
- *    （選檔 → 密碼解鎖 → 頁碼多選 → AI 解析 → 審核微調 → 一鍵寫入），確保單向資料流清晰無副作用。
+ *    （選檔 → 密碼解鎖 → 頁碼多選 → AI 解析 → 四合一審核微調 → 一鍵原子寫入），支援日常小帳、
+ *    圓夢分期、愛心公益與築巢房貸四種帳本歸屬。
  */
 
-/** AI 從帳單辨識出的原始消費型態：單筆一般刷卡 或 分期項目。 */
+/** AI 從帳單或繳款通知單辨識出的原始項目型態：一般刷卡、分期、愛心捐款或房貸扣款。 */
 enum class StatementLineKind {
     SINGLE,
-    INSTALLMENT
+    INSTALLMENT,
+    CHARITY,
+    MORTGAGE
 }
 
-/** 使用者在審核階段決定的入帳歸屬：預設單筆進「日常小帳」、分期進「圓夢分期」，且單筆可隨時改轉分期。 */
+/** 使用者在審核階段決定的入帳歸屬：支援日常小帳、圓夢分期、愛心公益、築巢房貸四合一自由切換。 */
 enum class StatementTargetDestination {
     DAILY_EXPENSE,
-    INSTALLMENT
+    INSTALLMENT,
+    CHARITY,
+    MORTGAGE
 }
 
 /** 審核清單中每筆辨識項目的處置決策：新增、同步更新既有項目、或略過。 */
@@ -36,7 +41,7 @@ enum class StatementItemDecision {
     SKIP
 }
 
-/** 發卡銀行的整合模式：綁定現有銀行設定，或於確認匯入時一併建立新銀行。 */
+/** 發卡／扣款銀行的整合模式：綁定現有銀行設定，或於確認匯入時一併建立新銀行。 */
 enum class StatementBankMode {
     USE_EXISTING,
     CREATE_NEW
@@ -76,10 +81,34 @@ sealed interface StatementMatchInfo {
     data class ExistingDailyExpense(
         val existing: DailyExpense
     ) : StatementMatchInfo
+
+    /**
+     * 命中現有「愛心公益」捐款紀錄：
+     * - 金額相同時預設「略過」避免重複入帳；
+     * - 常態捐款金額異動時預設「更新既有」，確認匯入時自動保留歷史並寫入金額異動歷程。
+     */
+    @Immutable
+    data class ExistingCharity(
+        val existing: CharityDonation,
+        val amountChanged: Boolean = false
+    ) : StatementMatchInfo
+
+    /**
+     * 命中現有「築巢房貸」紀錄：
+     * - 預設為「更新既有」，將當期實繳總額／本金／利息寫入該期 [MortgagePaymentOverride] 進行帳單差異診斷；
+     * - 若該期已寫入完全相同實繳資料，預設「略過」避免重複覆寫。
+     */
+    @Immutable
+    data class ExistingMortgage(
+        val existing: MortgageLoan,
+        val matchedPeriod: Int,
+        val formulaPayment: Long,
+        val alreadyRecordedSamePayment: Boolean = false
+    ) : StatementMatchInfo
 }
 
 /**
- * AI 從 PDF 帳單單筆明細解析出的結構化原始列（尚未與本地帳本比對）。
+ * AI 從 PDF 帳單或房貸通知單單筆明細解析出的結構化原始列（尚未與本地帳本比對）。
  */
 @Immutable
 data class ParsedStatementLine(
@@ -92,7 +121,21 @@ data class ParsedStatementLine(
     val totalInstallmentAmount: Long? = null,
     val suggestedDailyCategory: String = DailyExpenseCategory.OTHER.name,
     val suggestedInstallmentCategory: String = InstallmentCategory.OTHER.name,
-    val rawLineNote: String = ""
+    val rawLineNote: String = "",
+    /** 僅供愛心公益項目使用：AI 推測為常態定額或單筆捐款（v1 舊模板未提供時為 null）。 */
+    val suggestedCharityKind: CharityDonationKind? = null,
+    /** 僅供房貸通知單／扣款列使用：本期償還本金。 */
+    val mortgagePrincipal: Long? = null,
+    /** 僅供房貸通知單／扣款列使用：本期繳納利息。 */
+    val mortgageInterest: Long? = null,
+    /** 僅供房貸通知單／扣款列使用：扣款後期末剩餘本金。 */
+    val mortgageEndingPrincipal: Long? = null,
+    /** 僅供房貸通知單／扣款列使用：帳單列示年利率（%）。 */
+    val mortgageAnnualRate: Double? = null,
+    /** 僅供新建房貸參考：原始核貸總本金（若通知單有列印）。 */
+    val mortgageLoanPrincipal: Long? = null,
+    /** 僅供新建房貸參考：總貸款期數（月數，若通知單有列印）。 */
+    val mortgageTotalMonths: Int? = null
 )
 
 /**
@@ -105,12 +148,14 @@ data class ParsedStatementDocument(
     val statementClosingDay: Int?,
     val paymentDueDay: Int?,
     val items: List<ParsedStatementLine>,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    /** 由 PDF 原生提取的文字提示合併快照，供本機引擎於舊版 v1 模板時輔助拆解房貸本金與利息。 */
+    val rawExtractedTextHint: String = ""
 ) {
     companion object {
         /**
          * 直接解析 Firebase AI Logic `responseSchema` 回傳的標準 JSON 字串。
-         * 防禦性處理空值、負數退款列（自動略過）與非標準數字格式，絕不因單列異常中斷整份帳單解析。
+         * 防禦性處理空值、負數退款列（自動略過）與非標準數字格式，並完整相容 v1 與 v2 輸出結構。
          */
         fun fromJsonString(rawJson: String): ParsedStatementDocument? {
             val trimmed = rawJson.trim()
@@ -138,16 +183,44 @@ data class ParsedStatementDocument(
                         for (i in 0 until arr.length()) {
                             val obj = arr.optJSONObject(i) ?: continue
                             val merchant = obj.optString("merchantName").trim().take(120)
-                            val amount = obj.optPositiveLong("amount") ?: continue
                             if (merchant.isEmpty()) continue
+
+                            val mortgagePrincipal = obj.optNonNegativeLong("mortgagePrincipal")
+                            val mortgageInterest = obj.optNonNegativeLong("mortgageInterest")
+                            val mortgageEnding = obj.optNonNegativeLong("mortgageEndingPrincipal")
+                            val mortgageAnnualRate = obj.optPositiveDouble("mortgageAnnualRate")
+                                ?.takeIf { it in 0.05..30.0 }
+                            val mortgageLoanPrincipal = obj.optPositiveLong("mortgageLoanPrincipal")
+                            val mortgageTotalMonths = obj.optIntOrNull("mortgageTotalMonths")
+                                ?.takeIf { it in 1..480 }
+
+                            val rawAmount = obj.optPositiveLong("amount")
+                            val derivedMortgageAmount = if (
+                                rawAmount == null &&
+                                (mortgagePrincipal != null || mortgageInterest != null)
+                            ) {
+                                ((mortgagePrincipal ?: 0L) + (mortgageInterest ?: 0L)).takeIf { it > 0L }
+                            } else {
+                                null
+                            }
+                            val amount = rawAmount ?: derivedMortgageAmount ?: continue
 
                             val rawKind = obj.optString("kind").trim().uppercase()
                             val totalPeriods = obj.optIntOrNull("totalPeriods")?.takeIf { it in 2..360 }
-                            val currentPeriod = obj.optIntOrNull("currentPeriod")?.takeIf { it in 1..360 }
-                            val kind = if (rawKind == "INSTALLMENT" || totalPeriods != null) {
-                                StatementLineKind.INSTALLMENT
-                            } else {
-                                StatementLineKind.SINGLE
+                            val currentPeriod = obj.optIntOrNull("currentPeriod")?.takeIf { it in 1..480 }
+                            val kind = when {
+                                rawKind == "MORTGAGE" -> StatementLineKind.MORTGAGE
+                                rawKind == "CHARITY" -> StatementLineKind.CHARITY
+                                rawKind == "INSTALLMENT" || totalPeriods != null -> StatementLineKind.INSTALLMENT
+                                mortgagePrincipal != null && mortgageInterest != null -> StatementLineKind.MORTGAGE
+                                else -> StatementLineKind.SINGLE
+                            }
+                            val suggestedCharityKind = when (
+                                obj.optNullableString("suggestedCharityKind")?.uppercase()
+                            ) {
+                                "RECURRING" -> CharityDonationKind.RECURRING
+                                "ONE_TIME" -> CharityDonationKind.ONE_TIME
+                                else -> null
                             }
                             val totalInstAmount = obj.optPositiveLong("totalInstallmentAmount")
                             val txDate = obj.optString("transactionDate").trim().take(20)
@@ -170,7 +243,14 @@ data class ParsedStatementDocument(
                                     totalInstallmentAmount = totalInstAmount,
                                     suggestedDailyCategory = dailyCat,
                                     suggestedInstallmentCategory = instCat,
-                                    rawLineNote = note
+                                    rawLineNote = note,
+                                    suggestedCharityKind = suggestedCharityKind,
+                                    mortgagePrincipal = mortgagePrincipal,
+                                    mortgageInterest = mortgageInterest,
+                                    mortgageEndingPrincipal = mortgageEnding,
+                                    mortgageAnnualRate = mortgageAnnualRate,
+                                    mortgageLoanPrincipal = mortgageLoanPrincipal,
+                                    mortgageTotalMonths = mortgageTotalMonths
                                 )
                             )
                         }
@@ -205,6 +285,11 @@ data class ParsedStatementDocument(
         }
 
         private fun JSONObject.optPositiveLong(key: String): Long? {
+            val parsed = optNonNegativeLong(key) ?: return null
+            return parsed.takeIf { it > 0L }
+        }
+
+        private fun JSONObject.optNonNegativeLong(key: String): Long? {
             if (!has(key) || isNull(key)) return null
             val v = opt(key)
             val parsed = when (v) {
@@ -213,7 +298,18 @@ data class ParsedStatementDocument(
                     .trim().toDoubleOrNull()?.roundToLong()
                 else -> null
             }
-            return parsed?.takeIf { it > 0L }
+            return parsed?.takeIf { it >= 0L }
+        }
+
+        private fun JSONObject.optPositiveDouble(key: String): Double? {
+            if (!has(key) || isNull(key)) return null
+            val v = opt(key)
+            val parsed = when (v) {
+                is Number -> v.toDouble()
+                is String -> v.replace("%", "").trim().toDoubleOrNull()
+                else -> null
+            }
+            return parsed?.takeIf { it.isFinite() && it > 0.0 }
         }
     }
 }
@@ -271,7 +367,7 @@ data class StatementBankResolution(
 }
 
 /**
- * 審核清單中的單一可編輯明細草稿。
+ * 審核清單中的單一可編輯明細草稿（支援日常小帳、圓夢分期、愛心公益、築巢房貸四種歸屬）。
  */
 @Immutable
 data class ReviewableStatementItem(
@@ -295,15 +391,66 @@ data class ReviewableStatementItem(
     /** 審核階段可補填的專案／事件標籤清單（僅日常支出使用）。 */
     val tags: List<String> = emptyList(),
     /** 單筆日常支出若手動改綁其他記帳帳戶時填入其 ID；為 null 代表跟隨整份帳單的目標信用卡帳戶。 */
-    val accountIdOverride: String? = null
+    val accountIdOverride: String? = null,
+    /** 愛心公益歸屬設定：常態定額或單筆捐款。 */
+    val charityKind: CharityDonationKind = CharityDonationKind.RECURRING,
+    /** 愛心公益常態週期（單筆捐款時忽略）。 */
+    val charityFrequency: CharityDonationFrequency = CharityDonationFrequency.MONTHLY,
+    /** 愛心公益扣款方式（信用卡帳單預設為 CREDIT_CARD）。 */
+    val charityPaymentMethod: CharityPaymentMethod = CharityPaymentMethod.CREDIT_CARD,
+    /** 愛心公益每月扣款日（1..31）。 */
+    val charityDeductionDay: Int = 15,
+    /** 築巢房貸歸屬目標：非空代表核對該筆既有房貸（寫入實繳覆寫）；為 null 代表新建房貸。 */
+    val mortgageTargetLoanId: String? = null,
+    /** 核對既有房貸時對應的攤還期數（1-based）。 */
+    val mortgagePeriod: Int = 1,
+    /** 房貸本期實繳本金（選填，房貸通知單拆解或手填）。 */
+    val mortgageActualPrincipal: Long? = null,
+    /** 房貸本期實繳利息（選填，房貸通知單拆解或手填）。 */
+    val mortgageActualInterest: Long? = null,
+    /** 房貸扣款後期末剩餘本金（選填，房貸通知單拆解或手填）。 */
+    val mortgageEndingPrincipal: Long? = null,
+    /** 建立新房貸時之總貸款本金（元）。 */
+    val mortgageNewLoanPrincipal: Long = 0L,
+    /** 建立新房貸時之總貸款期數（月數，預設 30 年 = 360 期）。 */
+    val mortgageNewTotalMonths: Int = 360,
+    /** 建立新房貸時之初始年利率（%）。 */
+    val mortgageNewAnnualRate: Double = 2.185,
+    /** 建立新房貸時之寬限期月數。 */
+    val mortgageNewGraceMonths: Int = 0,
+    /** 建立新房貸時之還款方式。 */
+    val mortgageNewRepaymentMethod: MortgageRepaymentMethod = MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT,
+    /** 建立新房貸時之每月扣款日（1..31）。 */
+    val mortgageNewPaymentDay: Int = 15
 ) {
     val isMatchedExisting: Boolean
         get() = matchInfo !is StatementMatchInfo.NewItem
+
+    /** 是否處於「築巢房貸 → 建立全新房貸」模式（非核對既有房貸）。 */
+    val isNewMortgageMode: Boolean
+        get() = targetDestination == StatementTargetDestination.MORTGAGE &&
+            (decision == StatementItemDecision.ADD_NEW || mortgageTargetLoanId.isNullOrBlank())
+
+    /** 驗證此筆欲寫入草稿是否具備完整必要欄位（特別防止未填貸款本金或利率即送出新建房貸）。 */
+    val isDraftValidForCommit: Boolean
+        get() {
+            if (decision == StatementItemDecision.SKIP) return true
+            if (title.trim().isEmpty() || amount <= 0L) return false
+            if (targetDestination == StatementTargetDestination.MORTGAGE && isNewMortgageMode) {
+                return mortgageNewLoanPrincipal > 0L &&
+                    mortgageNewTotalMonths in 1..480 &&
+                    mortgageNewAnnualRate > 0.0 &&
+                    mortgageNewAnnualRate <= 30.0
+            }
+            return true
+        }
 
     val activeCategory: String
         get() = when (targetDestination) {
             StatementTargetDestination.DAILY_EXPENSE -> dailyCategory
             StatementTargetDestination.INSTALLMENT -> installmentCategory
+            StatementTargetDestination.CHARITY -> charityKind.name
+            StatementTargetDestination.MORTGAGE -> mortgageNewRepaymentMethod.name
         }
 }
 
@@ -321,20 +468,40 @@ data class StatementDailyExpenseUpsert(
     val isNew: Boolean
 )
 
-/** 使用者按下「確認匯入」後組裝而成的原子寫入請求。 */
+/** 寫入單筆愛心公益捐款的批次規格（區分新增或更新既有調額歷程）。 */
+@Immutable
+data class StatementCharityUpsert(
+    val donation: CharityDonation,
+    val isNew: Boolean
+)
+
+/** 寫入單筆築巢房貸的批次規格（區分建立新房貸或核對寫入既有房貸實繳覆寫）。 */
+@Immutable
+data class StatementMortgageUpsert(
+    val loan: MortgageLoan,
+    val isNew: Boolean
+)
+
+/** 使用者按下「確認匯入」後組裝而成的四合一原子寫入請求。 */
 @Immutable
 data class StatementImportCommitRequest(
     val newBankSetting: BankSetting?,
     val installmentUpserts: List<StatementInstallmentUpsert>,
     val dailyExpenseUpserts: List<StatementDailyExpenseUpsert>,
     /** 若使用者選擇或系統自動建議新建該銀行專屬信用卡記帳帳戶，於寫入消費前同步建立。 */
-    val newBookkeepingAccount: BookkeepingAccount? = null
+    val newBookkeepingAccount: BookkeepingAccount? = null,
+    /** 愛心公益批次新增／更新清單。 */
+    val charityUpserts: List<StatementCharityUpsert> = emptyList(),
+    /** 築巢房貸批次新建／實繳覆寫清單。 */
+    val mortgageUpserts: List<StatementMortgageUpsert> = emptyList()
 ) {
     val totalActionCount: Int
         get() = (if (newBankSetting != null) 1 else 0) +
             (if (newBookkeepingAccount != null) 1 else 0) +
             installmentUpserts.size +
-            dailyExpenseUpserts.size
+            dailyExpenseUpserts.size +
+            charityUpserts.size +
+            mortgageUpserts.size
 }
 
 /** 批次寫入完成後的結果摘要（用於正向慶祝 Toast）。 */
@@ -345,16 +512,20 @@ data class StatementImportCommitSummary(
     val updatedInstallments: Int,
     val addedDailyExpenses: Int,
     val updatedDailyExpenses: Int,
-    val createdAccountName: String? = null
+    val createdAccountName: String? = null,
+    val addedCharities: Int = 0,
+    val updatedCharities: Int = 0,
+    val addedMortgages: Int = 0,
+    val updatedMortgages: Int = 0
 ) {
     val totalWrittenItems: Int
-        get() = addedInstallments + updatedInstallments + addedDailyExpenses + updatedDailyExpenses
+        get() = totalAddedItems + totalUpdatedItems
 
     val totalAddedItems: Int
-        get() = addedInstallments + addedDailyExpenses
+        get() = addedInstallments + addedDailyExpenses + addedCharities + addedMortgages
 
     val totalUpdatedItems: Int
-        get() = updatedInstallments + updatedDailyExpenses
+        get() = updatedInstallments + updatedDailyExpenses + updatedCharities + updatedMortgages
 }
 
 /** 頁碼多選網格中每一頁的預覽縮圖模型。 */

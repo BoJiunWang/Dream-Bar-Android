@@ -71,6 +71,30 @@
                 android:resource="@xml/dream_dashboard_widget_info" />
         </receiver>
 
+        <!-- 日常記帳快手桌面小工具設定畫面（長按小工具編輯與工具箱預設模板共用） -->
+        <activity
+            android:name=".widget.DailyBookkeepingWidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/bookkeeping_widget_config_title"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- 第二種獨立「日常記帳快手」Jetpack Glance 桌面小工具 Receiver -->
+        <receiver
+            android:name=".widget.DailyBookkeepingWidgetReceiver"
+            android:exported="true"
+            android:label="@string/bookkeeping_widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/daily_bookkeeping_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

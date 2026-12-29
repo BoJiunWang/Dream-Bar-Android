@@ -28,6 +28,7 @@ import io.github.bojiunwang.dreambar.domain.model.SpriteDailyPoolStore
 import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
+import io.github.bojiunwang.dreambar.widget.BookkeepingWidgetDisplayConfig
 import io.github.bojiunwang.dreambar.widget.DreamWidgetDisplayConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -79,6 +80,7 @@ class PreferencesRepository(private val context: Context) :
         val SPRITE_DAILY_POOL_JSON = stringPreferencesKey("sprite_daily_pool_json")
         val SPRITE_USED_BIBLE_VERSES_JSON = stringPreferencesKey("sprite_used_bible_verses_json")
         val WIDGET_DEFAULT_CONFIG_JSON = stringPreferencesKey("widget_default_config_json")
+        val BOOKKEEPING_WIDGET_DEFAULT_CONFIG_JSON = stringPreferencesKey("bookkeeping_widget_default_config_json")
         val LAST_DAILY_ACCOUNT_ID = stringPreferencesKey("last_daily_account_id")
         val LAST_DAILY_PAYMENT_METHOD = stringPreferencesKey("last_daily_payment_method")
         val LAST_DAILY_PAYMENT_BANK_NAME = stringPreferencesKey("last_daily_payment_bank_name")
@@ -750,6 +752,36 @@ class PreferencesRepository(private val context: Context) :
     suspend fun saveDefaultWidgetConfig(config: DreamWidgetDisplayConfig) {
         context.appPreferencesDataStore.edit { prefs ->
             prefs[Keys.WIDGET_DEFAULT_CONFIG_JSON] = config.ensureAtLeastOneSectionEnabled().toJsonString()
+        }
+    }
+
+    /**
+     * 持續觀察「日常記帳快手」桌面小工具的預設顯示設定模板。
+     */
+    val defaultBookkeepingWidgetConfigFlow: Flow<BookkeepingWidgetDisplayConfig> =
+        context.appPreferencesDataStore.data.map { prefs ->
+            BookkeepingWidgetDisplayConfig.fromJsonString(prefs[Keys.BOOKKEEPING_WIDGET_DEFAULT_CONFIG_JSON])
+        }
+
+    /**
+     * 讀取「日常記帳快手」桌面小工具的預設顯示設定模板。
+     */
+    suspend fun loadDefaultBookkeepingWidgetConfig(): BookkeepingWidgetDisplayConfig {
+        val raw = try {
+            context.appPreferencesDataStore.data.first()[Keys.BOOKKEEPING_WIDGET_DEFAULT_CONFIG_JSON]
+        } catch (_: Throwable) {
+            null
+        }
+        return BookkeepingWidgetDisplayConfig.fromJsonString(raw)
+    }
+
+    /**
+     * 儲存「日常記帳快手」桌面小工具的預設顯示設定模板。
+     */
+    suspend fun saveDefaultBookkeepingWidgetConfig(config: BookkeepingWidgetDisplayConfig) {
+        context.appPreferencesDataStore.edit { prefs ->
+            prefs[Keys.BOOKKEEPING_WIDGET_DEFAULT_CONFIG_JSON] =
+                config.ensureAtLeastOneSectionEnabled().toJsonString()
         }
     }
 

@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Edit
@@ -147,40 +146,6 @@ fun LedgerScreen(
         modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 頂部快捷列：日常小帳已升格為獨立一級主分頁「記帳」，此頁專注於純粹分期帳本＋AI 讀帳單 PDF
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 840.dp)
-                .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val aiPdfCd = stringResource(R.string.ledger_ai_import_pdf_cd)
-            ExpressiveButton(
-                onClick = onImportPdfStatement,
-                variant = ExpressiveButtonVariant.TONAL,
-                size = ExpressiveButtonSize.SMALL,
-                hasStartIcon = true,
-                modifier = Modifier
-                    .semantics { contentDescription = aiPdfCd }
-                    .testTag("ledger_ai_import_pdf_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(ExpressiveButtonSize.SMALL.iconSize())
-                )
-                Spacer(modifier = Modifier.width(ExpressiveButtonSize.SMALL.iconSpacing()))
-                Text(
-                    text = stringResource(R.string.ledger_ai_import_pdf_btn),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -192,7 +157,7 @@ fun LedgerScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 840.dp),
-                    contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 64.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 64.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
             // 獨立頁面操作列（排序選單；無分期項目時自動收合不留空白，銀行設定統一收納於工具箱）

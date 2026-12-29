@@ -1985,9 +1985,9 @@ class LedgerViewModel(
     }
 
     /**
-     * AI 辨識 PDF 帳單審核確認後的一鍵原子寫入：
-     * 1. 若偵測到新銀行且使用者確認建立，優先寫入 [BankSetting]；
-     * 2. 批次寫入新增與同步更新的 [InstallmentItem] 與 [DailyExpense]（保留審核後確定的期數與金額）；
+     * AI 辨識 PDF 帳單與房貸通知單審核確認後的一鍵四合一原子寫入：
+     * 1. 若偵測到新銀行或專屬信用卡帳戶且使用者確認建立，優先寫入；
+     * 2. 批次寫入新增與同步更新的 [InstallmentItem]、[DailyExpense]、[CharityDonation] 與 [MortgageLoan]；
      * 3. 同步合併自訂分類並透過既有 Repository 寫入 Room 與 Firestore 雲端。
      */
     fun commitStatementImport(
@@ -2056,6 +2056,30 @@ class LedgerViewModel(
                 }
             }
 
+            var addedCharities = 0
+            var updatedCharities = 0
+            request.charityUpserts.forEach { upsert ->
+                val res = repository.upsertCharityDonation(currentUid, upsert.donation, isNew = upsert.isNew)
+                res.onSuccess {
+                    if (upsert.isNew) addedCharities++ else updatedCharities++
+                }.onFailure {
+                    CrashReporter.recordNonFatal("StatementImportCharity", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+
+            var addedMortgages = 0
+            var updatedMortgages = 0
+            request.mortgageUpserts.forEach { upsert ->
+                val res = repository.upsertMortgage(currentUid, upsert.loan, isNew = upsert.isNew)
+                res.onSuccess {
+                    if (upsert.isNew) addedMortgages++ else updatedMortgages++
+                }.onFailure {
+                    CrashReporter.recordNonFatal("StatementImportMortgage", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+
             onCompleted(
                 StatementImportCommitSummary(
                     createdBankName = createdBankName,
@@ -2063,7 +2087,11 @@ class LedgerViewModel(
                     updatedInstallments = updatedInstallments,
                     addedDailyExpenses = addedDaily,
                     updatedDailyExpenses = updatedDaily,
-                    createdAccountName = createdAccountName
+                    createdAccountName = createdAccountName,
+                    addedCharities = addedCharities,
+                    updatedCharities = updatedCharities,
+                    addedMortgages = addedMortgages,
+                    updatedMortgages = updatedMortgages
                 )
             )
         }

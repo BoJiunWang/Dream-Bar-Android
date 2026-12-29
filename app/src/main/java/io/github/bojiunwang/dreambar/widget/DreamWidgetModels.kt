@@ -220,7 +220,10 @@ enum class DreamWidgetLaunchAction {
     OPEN_DASHBOARD,
     QUICK_ADD_INSTALLMENT,
     OPEN_DAILY_EXPENSES,
-    QUICK_ADD_DAILY_EXPENSE
+    QUICK_ADD_DAILY_EXPENSE,
+    SCAN_TAIWAN_INVOICE,
+    QUICK_ADD_TRANSFER,
+    IMPORT_PDF_STATEMENT
 }
 
 object DreamWidgetIntentContract {
@@ -229,6 +232,9 @@ object DreamWidgetIntentContract {
     const val ACTION_VALUE_QUICK_ADD = "quick_add_installment"
     const val ACTION_VALUE_DAILY_EXPENSES = "open_daily_expenses"
     const val ACTION_VALUE_QUICK_ADD_DAILY = "quick_add_daily_expense"
+    const val ACTION_VALUE_SCAN_INVOICE = "scan_taiwan_invoice"
+    const val ACTION_VALUE_QUICK_TRANSFER = "quick_add_transfer"
+    const val ACTION_VALUE_IMPORT_STATEMENT = "import_pdf_statement"
 
     fun createDashboardIntent(context: Context): Intent =
         Intent(context, MainActivity::class.java).apply {
@@ -266,12 +272,42 @@ object DreamWidgetIntentContract {
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
 
+    fun createScanInvoiceIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            action = "io.github.bojiunwang.dreambar.action.WIDGET_SCAN_INVOICE"
+            putExtra(EXTRA_WIDGET_ACTION, ACTION_VALUE_SCAN_INVOICE)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
+    fun createQuickTransferIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            action = "io.github.bojiunwang.dreambar.action.WIDGET_QUICK_TRANSFER"
+            putExtra(EXTRA_WIDGET_ACTION, ACTION_VALUE_QUICK_TRANSFER)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
+    fun createImportStatementIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            action = "io.github.bojiunwang.dreambar.action.WIDGET_IMPORT_STATEMENT"
+            putExtra(EXTRA_WIDGET_ACTION, ACTION_VALUE_IMPORT_STATEMENT)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
     fun parseAction(intent: Intent?): DreamWidgetLaunchAction? {
         return when (intent?.getStringExtra(EXTRA_WIDGET_ACTION)) {
             ACTION_VALUE_DASHBOARD -> DreamWidgetLaunchAction.OPEN_DASHBOARD
             ACTION_VALUE_QUICK_ADD -> DreamWidgetLaunchAction.QUICK_ADD_INSTALLMENT
             ACTION_VALUE_DAILY_EXPENSES -> DreamWidgetLaunchAction.OPEN_DAILY_EXPENSES
             ACTION_VALUE_QUICK_ADD_DAILY -> DreamWidgetLaunchAction.QUICK_ADD_DAILY_EXPENSE
+            ACTION_VALUE_SCAN_INVOICE -> DreamWidgetLaunchAction.SCAN_TAIWAN_INVOICE
+            ACTION_VALUE_QUICK_TRANSFER -> DreamWidgetLaunchAction.QUICK_ADD_TRANSFER
+            ACTION_VALUE_IMPORT_STATEMENT -> DreamWidgetLaunchAction.IMPORT_PDF_STATEMENT
             else -> null
         }
     }

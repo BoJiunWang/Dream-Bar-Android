@@ -1,0 +1,83 @@
+---
+model: 'gemini-4-hydrogen'
+config:
+  maxOutputTokens: 8192
+  thinkingConfig:
+    thinkingLevel: LOW
+input:
+  schema:
+    language: string
+    selectedPageNumbers: string
+    knownBanks: string
+    allowedDailyCategories: string
+    customDailyCategories: string
+    allowedInstallmentCategories: string
+    customInstallmentCategories: string
+    statementPages(array, Rendered bank/credit-card statement or mortgage payment notice page images and optional native extracted text):
+      type: object
+      properties:
+        pageNumber: integer
+        mimeType: string
+        imageBase64: string
+        extractedTextHint?: string
+output:
+  format: json
+  schema:
+    bankName?(string, Issuing bank or mortgage lender name detected e.g. 玉山銀行 or 國泰世華銀行): string
+    statementMonth?(string, Billing or payment year-month in YYYY-MM format converting ROC year + 1911): string
+    statementClosingDay?(integer, Statement closing day of month 1-31 if printed): integer
+    paymentDueDay?(integer, Payment due or mortgage deduction day of month 1-31 if printed): integer
+    items(array, All real purchase, installment, charity donation, and mortgage payment items found on the selected pages):
+      type: object
+      properties:
+        merchantName(string, Clean human-readable merchant, charity organization, or mortgage loan name without extra whitespace): string
+        transactionDate(string, Transaction or deduction date in YYYY-MM-DD format converting ROC year + 1911): string
+        amount(integer, Current billed positive TWD integer amount for this line item): integer
+        kind:
+          enum: [SINGLE, INSTALLMENT, CHARITY, MORTGAGE]
+        currentPeriod?(integer, For INSTALLMENT or MORTGAGE: current billed period index e.g. 3 in 3/12 or period 18): integer
+        totalPeriods?(integer, For INSTALLMENT only: total number of periods e.g. 12 in 3/12): integer
+        totalInstallmentAmount?(integer, For INSTALLMENT only: original total installment principal if printed): integer
+        suggestedDailyCategory(string, Best matching daily expense category code from allowed list): string
+        suggestedInstallmentCategory(string, Best matching installment category code from allowed list): string
+        suggestedCharityKind?(string, For CHARITY only: RECURRING for monthly/regular donations or ONE_TIME for single donations): string
+        mortgagePrincipal?(integer, For MORTGAGE only: current period principal repaid in TWD if printed): integer
+        mortgageInterest?(integer, For MORTGAGE only: current period interest paid in TWD if printed): integer
+        mortgageEndingPrincipal?(integer, For MORTGAGE only: remaining loan principal after this payment if printed): integer
+        mortgageAnnualRate?(number, For MORTGAGE only: annual interest rate percent e.g. 2.185 if printed): number
+        mortgageLoanPrincipal?(integer, For MORTGAGE only: original total loan principal in TWD if printed): integer
+        mortgageTotalMonths?(integer, For MORTGAGE only: total loan term in months e.g. 360 if printed): integer
+        rawLineNote?(string, Optional concise note such as foreign currency detail, installment notation, or mortgage principal/interest summary): string
+    warnings?(array, Optional short friendly warnings in the user UI language): string
+---
+{{role "system"}}
+You are an expert financial statement extraction engine for Taiwan and international credit card statements AND bank mortgage payment notices.
+Return strictly valid JSON matching the provided `output.schema`.
+
+Extraction Rules:
+1. Identify `bankName`, `statementMonth` (`YYYY-MM`), `statementClosingDay` (`1-31`), and `paymentDueDay` (`1-31`) if visible on any page. Convert ROC years by adding 1911 (e.g. `115年` -> `2026`).
+2. Extract ONLY real positive billed rows: purchases, installments, charitable donations, and mortgage principal/interest payments. STRICTLY EXCLUDE non-charge summary rows on credit card statements: 上期應繳總額/前期結欠, 銀行扣款/自動扣繳/已繳款, 現金回饋/點數折抵/刷卡金折抵/負數退款, 本期應繳總額/小計/合計, 循環利率說明或廣告文字.
+3. Classify every item accurately into one of four `kind` values:
+   - `INSTALLMENT`: look for period markers like `3/12`, `03/12`, `第3期/共12期`, `分期`, `特店分期`, or installment tables. Set `currentPeriod`, `totalPeriods`, `amount` = THIS period's billed positive TWD integer amount, and `totalInstallmentAmount` if shown.
+   - `CHARITY`: charitable donations to NGOs, foundations, relief organizations, animal/child/medical welfare groups (e.g. 世界展望會, 家扶基金會, 慈濟, 兒福聯盟, 紅十字會, 創世, 伊甸, 勵馨, 門諾, 陽光基金會, 聯合勸募, 公益捐款, 慈善會, UNICEF, Red Cross). Set `suggestedCharityKind` to `RECURRING` if labeled 定期定額/每月捐款/常態 or `ONE_TIME` otherwise.
+   - `MORTGAGE`: bank mortgage / housing loan payment rows or mortgage payment notices (房貸, 房屋貸款, 購屋貸款, 青安貸款, 住宅貸款, 本息攤還繳款通知). Set `amount` = total payment for this period (principal + interest), and extract `mortgagePrincipal`, `mortgageInterest`, `mortgageEndingPrincipal`, `mortgageAnnualRate`, `mortgageLoanPrincipal`, `mortgageTotalMonths`, and `currentPeriod` whenever printed.
+   - `SINGLE`: normal one-time purchases (subscriptions, Uber, dining, convenience stores, utilities, etc.). Omit installment/mortgage fields.
+4. Keep `merchantName` clean and concise (strip meaningless terminal IDs or repeated bank prefixes while preserving recognizable brand, charity organization, or loan names).
+5. Existing user bank names for reference (if the statement matches one, prefer the exact bank name): {{knownBanks}}
+6. Allowed daily expense categories: {{allowedDailyCategories}}. User custom daily categories: {{customDailyCategories}}
+7. Allowed installment categories: {{allowedInstallmentCategories}}. User custom installment categories: {{customInstallmentCategories}}
+8. Write any `warnings` in `{{language}}` (`en` = English, `zh-TW` = Traditional Chinese 繁體中文) with a warm, helpful tone.
+
+{{role "user"}}
+Extract the bank metadata and every real purchase, installment, charity donation, or mortgage payment item from these statement / notice page(s).
+Selected page numbers: {{selectedPageNumbers}}
+Strictly ignore credit-card summary rows (previous balance, auto-debit payments, cashback/points rebates, negative refunds, total due rows, promotional text), while keeping real mortgage payment notice rows (with principal and interest breakdown when shown).
+
+{{#each statementPages}}
+=== Statement Page {{pageNumber}} ===
+{{media type=mimeType data=imageBase64}}
+{{#if extractedTextHint}}
+Native extracted text hint for Page {{pageNumber}}:
+{{extractedTextHint}}
+{{/if}}
+{{/each}}
