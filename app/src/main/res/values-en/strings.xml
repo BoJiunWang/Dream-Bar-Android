@@ -1401,4 +1401,20 @@
     <string name="cloud_sync_now_btn">Sync Local Data to Cloud Now</string>
     <string name="cloud_sync_now_success_toast">Sync complete (%1$d records checked and uploaded)</string>
     <string name="cloud_sync_now_error_toast">Cloud sync failed. Please try again later.</string>
+    <string name="statement_intro_title">AI Smart Statement Reader</string>
+    <string name="statement_intro_subtitle">Select a bank PDF statement—AI extracts line items and matches your ledgers for you to review before saving.</string>
+    <string name="statement_intro_feature_ledgers_title">Credit Card &amp; Mortgage Notice PDFs</string>
+    <string name="statement_intro_feature_ledgers_desc">Detects spending, installments, donations, and mortgage principal/interest across 4 ledgers:</string>
+    <string name="statement_intro_feature_memory_title">Cross-Period Smart Memory</string>
+    <string name="statement_intro_feature_memory_desc">Learns custom names, categories, tags, and installment links so future periods auto-fill.</string>
+    <string name="statement_intro_tip_privacy">Encrypted PDFs supported: unlocked locally on your device and passwords are never saved.</string>
+    <string name="statement_intro_tip_share">Tip: You can also share a PDF directly from Mail or your banking app.</string>
+    <plurals name="statement_intro_rules_count">
+        <item quantity="one">%1$d learned statement rule</item>
+        <item quantity="other">%1$d learned statement rules</item>
+    </plurals>
+    <string name="statement_intro_rules_empty_title">No statement memory rules yet</string>
+    <string name="statement_intro_rules_manage_subtitle">Tap to view, delete rules, or configure rules cloud sync</string>
+    <string name="statement_intro_rules_manage_action">Manage</string>
+    <string name="statement_intro_primary_btn">Select PDF Statement</string>
 </resources>

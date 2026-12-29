@@ -1401,4 +1401,19 @@
     <string name="cloud_sync_now_btn">立即同步本機資料至雲端</string>
     <string name="cloud_sync_now_success_toast">已完成同步，共檢查並上傳 %1$d 筆資料</string>
     <string name="cloud_sync_now_error_toast">雲端同步暫時失敗，請稍後再試</string>
+    <string name="statement_intro_title">AI 智慧讀帳單</string>
+    <string name="statement_intro_subtitle">選取銀行 PDF 帳單，AI 會自動拆解明細並比對既有帳本，由你審核確認後才入帳。</string>
+    <string name="statement_intro_feature_ledgers_title">支援信用卡帳單與房貸通知單 PDF</string>
+    <string name="statement_intro_feature_ledgers_desc">自動辨識消費、分期期數、捐款與房貸本息，智慧分流至四大帳本：</string>
+    <string name="statement_intro_feature_memory_title">越用越懂你的跨期自動記憶</string>
+    <string name="statement_intro_feature_memory_desc">確認匯入後自動記住改名、分類標籤與跨期分期關聯，下期免重複設定。</string>
+    <string name="statement_intro_tip_privacy">支援密碼加密 PDF：全程於本機解鎖，絕不儲存你的帳單密碼。</string>
+    <string name="statement_intro_tip_share">小技巧：也可直接從信箱或銀行 App「分享」PDF 檔案匯入。</string>
+    <plurals name="statement_intro_rules_count">
+        <item quantity="other">已記憶 %1$d 筆帳單規則</item>
+    </plurals>
+    <string name="statement_intro_rules_empty_title">尚未建立帳單記憶規則</string>
+    <string name="statement_intro_rules_manage_subtitle">點此檢視、刪除記憶規則或設定規則雲端同步</string>
+    <string name="statement_intro_rules_manage_action">管理</string>
+    <string name="statement_intro_primary_btn">選擇 PDF 帳單</string>
 </resources>

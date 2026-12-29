@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -39,6 +40,7 @@ import io.github.bojiunwang.dreambar.domain.model.StatementRuleAppliedReason
 import io.github.bojiunwang.dreambar.domain.model.StatementSettlementStatus
 import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
+import io.github.bojiunwang.dreambar.ui.components.StatementImportIntroDialog
 import io.github.bojiunwang.dreambar.ui.components.StatementImportSheet
 import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
@@ -671,6 +673,119 @@ class StatementImportUiTest {
         assertEquals("item-learned", forgottenItemId)
         composeRule.onNodeWithTag("statement_item_item-learned_learned_badge").assertDoesNotExist()
         composeRule.onNodeWithText("PChome 線上購物 (02/12)").assertIsDisplayed()
+    }
+
+    @Test
+    fun statementImportIntroDialog_showsCapabilitiesTipsAndTriggersSelectPdfAndRulesManager() {
+        var selectPdfClicks = 0
+        var openRulesClicks = 0
+        var dismissClicks = 0
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                StatementImportIntroDialog(
+                    learnedRuleCount = 5,
+                    onSelectPdf = { selectPdfClicks++ },
+                    onOpenRulesManager = { openRulesClicks++ },
+                    onDismiss = { dismissClicks++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("statement_intro_dialog").assertIsDisplayed()
+        composeRule.onNodeWithText("AI 智慧讀帳單").assertIsDisplayed()
+        composeRule.onNodeWithTag("statement_intro_ledger_badges").assertIsDisplayed()
+        composeRule.onNodeWithText("日常小帳").assertIsDisplayed()
+        composeRule.onNodeWithText("圓夢分期").assertIsDisplayed()
+        composeRule.onNodeWithText("愛心公益").assertIsDisplayed()
+        composeRule.onNodeWithText("築巢房貸").assertIsDisplayed()
+
+        // 驗證加密 PDF 與外部 App 分享提示卡
+        composeRule.onNodeWithTag("statement_intro_tips_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("密碼加密 PDF", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("信箱或銀行", substring = true).assertIsDisplayed()
+
+        // 驗證已記憶規則數量快捷列並觸發管理面板回呼
+        composeRule.onNodeWithTag("statement_intro_manage_rules_btn")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("已記憶 5 筆帳單規則").assertIsDisplayed()
+        composeRule.onNodeWithTag("statement_intro_manage_rules_btn").performClick()
+        assertEquals(1, openRulesClicks)
+
+        // 驗證主按鈕「選擇 PDF 帳單」與次按鈕「取消」
+        composeRule.onNodeWithTag("statement_intro_select_pdf_btn")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, selectPdfClicks)
+
+        composeRule.onNodeWithTag("statement_intro_cancel_btn")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, dismissClicks)
+    }
+
+    @Test
+    fun statementImportIntroDialog_showsEmptyRulesHintWhenZeroRules() {
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
+                StatementImportIntroDialog(
+                    learnedRuleCount = 0,
+                    onSelectPdf = {},
+                    onOpenRulesManager = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("statement_intro_manage_rules_btn")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("尚未建立帳單記憶規則").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "en-w360dp-h740dp")
+    fun statementImportIntroDialog_enLocaleNarrowWidth_handlesSingularPluralAndActions() {
+        var ruleCount by mutableStateOf(1)
+        var selectPdfClicks = 0
+        var dismissClicks = 0
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                StatementImportIntroDialog(
+                    learnedRuleCount = ruleCount,
+                    onSelectPdf = { selectPdfClicks++ },
+                    onOpenRulesManager = {},
+                    onDismiss = { dismissClicks++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 驗證英文單數（1 rule）
+        composeRule.onNodeWithTag("statement_intro_manage_rules_btn")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("1 learned statement rule").assertIsDisplayed()
+
+        // 切換至英文複數（3 rules）
+        composeRule.runOnIdle { ruleCount = 3 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("3 learned statement rules").assertIsDisplayed()
+
+        // 驗證 360dp 窄螢幕下英文主／次按鈕皆正常顯示且可點擊
+        composeRule.onNodeWithTag("statement_intro_select_pdf_btn")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, selectPdfClicks)
+
+        composeRule.onNodeWithTag("statement_intro_cancel_btn")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, dismissClicks)
     }
 }
 
