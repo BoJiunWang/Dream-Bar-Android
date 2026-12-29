@@ -1017,6 +1017,11 @@
     <string name="statement_action_retry">再試一次</string>
     <string name="statement_bank_section_title">發卡銀行設定</string>
     <string name="statement_cycle_label_fmt">帳單月份：%1$s</string>
+    <string name="statement_billing_cycle_title">整批歸屬帳單期別</string>
+    <string name="statement_billing_cycle_hint">本次匯入的所有信用卡消費將統一歸入此期帳單（含跨結帳日交易）</string>
+    <string name="statement_billing_cycle_prev_fmt">上期（%1$s）</string>
+    <string name="statement_billing_cycle_current_fmt">本期（%1$s）</string>
+    <string name="statement_billing_cycle_next_fmt">下期（%1$s）</string>
     <string name="statement_bank_badge_matched">已配對現有銀行</string>
     <string name="statement_bank_badge_new">偵測到新銀行</string>
     <string name="statement_bank_mode_existing">綁定既有銀行</string>

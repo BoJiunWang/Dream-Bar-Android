@@ -120,6 +120,7 @@ fun StatementReviewContent(
     isEnglish: Boolean,
     onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit,
     onSelectCreditCard: ((BookkeepingAccount) -> Unit)? = null,
+    onUpdateBillingCycle: (String) -> Unit = {},
     onUpdateSettlementStatus: (StatementSettlementStatus) -> Unit = {},
     onUpdateReviewItem: (String, (ReviewableStatementItem) -> ReviewableStatementItem) -> Unit,
     onSwitchItemDestination: (String, StatementTargetDestination) -> Unit,
@@ -259,12 +260,14 @@ fun StatementReviewContent(
                 StatementBankResolutionCard(
                     resolution = state.bankResolution,
                     statementMonth = state.statementMonth,
+                    billingCycle = state.billingCycle,
                     existingBanks = existingBanks,
                     activeAccounts = activeAccounts,
                     showCardAccountBinding = showCardBindingSections,
                     isEnglish = isEnglish,
                     onUpdateBankResolution = onUpdateBankResolution,
-                    onSelectCreditCard = onSelectCreditCard
+                    onSelectCreditCard = onSelectCreditCard,
+                    onUpdateBillingCycle = onUpdateBillingCycle
                 )
             }
 
@@ -437,12 +440,14 @@ fun StatementReviewContent(
 private fun StatementBankResolutionCard(
     resolution: StatementBankResolution,
     statementMonth: String?,
+    billingCycle: String?,
     existingBanks: List<BankSetting>,
     activeAccounts: List<BookkeepingAccount>,
     showCardAccountBinding: Boolean = true,
     isEnglish: Boolean,
     onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit,
-    onSelectCreditCard: ((BookkeepingAccount) -> Unit)? = null
+    onSelectCreditCard: ((BookkeepingAccount) -> Unit)? = null,
+    onUpdateBillingCycle: (String) -> Unit = {}
 ) {
     val isNewBankMode = resolution.mode == StatementBankMode.CREATE_NEW
     // 僅列出信用卡帳戶，並將屬於目前發卡銀行的多張信用卡排在最前面
@@ -640,8 +645,78 @@ private fun StatementBankResolutionCard(
             }
         }
 
-        // 信用卡記帳帳戶綁定區塊：僅當帳單含日常刷卡或分期時顯示，純房貸通知單不強迫綁定信用卡帳戶
+        // 整批歸屬帳單期別與信用卡記帳帳戶綁定區塊：僅當帳單含日常刷卡或分期時顯示，純房貸通知單不強迫綁定信用卡帳戶
         if (showCardAccountBinding) {
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            )
+
+            // 整批統一歸屬帳單期別：以原始帳單月份（或自動推算期別）為基準提供上／本／下期三選一，避免跨結帳日明細分散到前後期
+            val effectiveCycleStr = billingCycle
+                ?: StatementReconciliationEngine.parseStatementYearMonth(statementMonth)?.toString()
+            val anchorCycleYm = remember(statementMonth, billingCycle) {
+                StatementReconciliationEngine.parseStatementYearMonth(statementMonth)
+                    ?: effectiveCycleStr?.let { StatementReconciliationEngine.parseStatementYearMonth(it) }
+                    ?: java.time.YearMonth.now()
+            }
+            val selectedCycleStr = effectiveCycleStr ?: anchorCycleYm.toString()
+            val prevCycleStr = anchorCycleYm.minusMonths(1).toString()
+            val currentCycleStr = anchorCycleYm.toString()
+            val nextCycleStr = anchorCycleYm.plusMonths(1).toString()
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.statement_billing_cycle_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.testTag("statement_billing_cycle_row")
+                ) {
+                    ExpressiveSelectChip(
+                        label = stringResource(R.string.statement_billing_cycle_prev_fmt, prevCycleStr),
+                        selected = selectedCycleStr == prevCycleStr,
+                        onClick = { onUpdateBillingCycle(prevCycleStr) },
+                        showCheckmark = true,
+                        modifier = Modifier.testTag("statement_billing_cycle_prev")
+                    )
+                    ExpressiveSelectChip(
+                        label = stringResource(R.string.statement_billing_cycle_current_fmt, currentCycleStr),
+                        selected = selectedCycleStr == currentCycleStr,
+                        onClick = { onUpdateBillingCycle(currentCycleStr) },
+                        showCheckmark = true,
+                        modifier = Modifier.testTag("statement_billing_cycle_current")
+                    )
+                    ExpressiveSelectChip(
+                        label = stringResource(R.string.statement_billing_cycle_next_fmt, nextCycleStr),
+                        selected = selectedCycleStr == nextCycleStr,
+                        onClick = { onUpdateBillingCycle(nextCycleStr) },
+                        showCheckmark = true,
+                        modifier = Modifier.testTag("statement_billing_cycle_next")
+                    )
+                    if (selectedCycleStr != prevCycleStr &&
+                        selectedCycleStr != currentCycleStr &&
+                        selectedCycleStr != nextCycleStr
+                    ) {
+                        ExpressiveSelectChip(
+                            label = stringResource(R.string.daily_billing_cycle_custom_fmt, selectedCycleStr),
+                            selected = true,
+                            onClick = { onUpdateBillingCycle(currentCycleStr) },
+                            showCheckmark = true,
+                            modifier = Modifier.testTag("statement_billing_cycle_custom")
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.statement_billing_cycle_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 12.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
@@ -1868,7 +1943,8 @@ private fun sampleReviewState(): StatementImportSessionState.ReviewReady =
         ),
         settlementStatus = StatementSettlementStatus.PENDING_PAYMENT,
         inferredDueDateIso = "2026-05-27",
-        isSettlementStatusManual = false
+        isSettlementStatusManual = false,
+        billingCycle = "2026-05"
     )
 
 private fun sampleReviewAccounts(): List<BookkeepingAccount> = listOf(

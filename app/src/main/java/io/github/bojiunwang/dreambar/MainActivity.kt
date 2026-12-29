@@ -2532,6 +2532,7 @@ private fun MainAppScaffold(
                 existingRules = uiState.statementImportRules
             )
         },
+        onUpdateBillingCycle = statementImportViewModel::updateBillingCycle,
         onUpdateSettlementStatus = statementImportViewModel::updateSettlementStatus,
         onUpdateReviewItem = statementImportViewModel::updateReviewItem,
         onSwitchItemDestination = { itemId, destination ->

@@ -313,7 +313,9 @@ class StatementImportViewModel(
                     warnings = parsed.warnings,
                     settlementStatus = reconciled.settlementStatus,
                     inferredDueDateIso = reconciled.inferredDueDate?.toString(),
-                    isSettlementStatusManual = false
+                    isSettlementStatusManual = false,
+                    billingCycle = reconciled.billingCycle,
+                    isBillingCycleManual = false
                 )
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Statement AI analysis timed out", e)
@@ -365,6 +367,40 @@ class StatementImportViewModel(
     }
 
     /**
+     * 使用者在核對頁手動調整「整批歸屬帳單期別」時，統一鎖定此期別並同步重算預計繳款日與自動扣款狀態。
+     */
+    fun updateBillingCycle(cycle: String) {
+        val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return
+        val normalized = io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
+            .normalizeBillingCycle(cycle) ?: return
+        val updatedDueDate = StatementReconciliationEngine.resolveStatementDueDate(
+            statementMonth = normalized,
+            closingDay = current.bankResolution.statementClosingDay,
+            paymentDueDay = current.bankResolution.paymentDueDay
+        )
+        val nextSettlementStatus = if (current.isSettlementStatusManual) {
+            current.settlementStatus
+        } else {
+            StatementReconciliationEngine.inferSettlementStatus(updatedDueDate)
+        }
+        val recalculatedItems = if (nextSettlementStatus != current.settlementStatus) {
+            StatementReconciliationEngine.recalculateForSettlementStatus(
+                currentItems = current.items,
+                settlementStatus = nextSettlementStatus
+            )
+        } else {
+            current.items
+        }
+        _sessionState.value = current.copy(
+            billingCycle = normalized,
+            isBillingCycleManual = true,
+            settlementStatus = nextSettlementStatus,
+            inferredDueDateIso = updatedDueDate?.toString(),
+            items = recalculatedItems
+        )
+    }
+
+    /**
      * 使用者在核對頁手動切換「本期未扣／本期已扣」狀態時，一鍵重算所有分期的剩餘期數與比對建議期數。
      */
     fun updateSettlementStatus(status: StatementSettlementStatus) {
@@ -409,8 +445,26 @@ class StatementImportViewModel(
         } else {
             rawUpdatedBank
         }
+        val cardDates = current.items
+            .filter { it.targetDestination != StatementTargetDestination.MORTGAGE }
+            .map { it.transactionDate }
+        val nextBillingCycle = if (current.isBillingCycleManual) {
+            current.billingCycle
+        } else {
+            StatementReconciliationEngine.resolveStatementBillingCycle(
+                statementMonth = current.statementMonth,
+                closingDay = updatedBank.statementClosingDay,
+                paymentDueDay = updatedBank.paymentDueDay,
+                transactionDates = cardDates
+            )
+        }
+        val effectiveCycleForDue = if (current.isBillingCycleManual || !current.statementMonth.isNullOrBlank()) {
+            nextBillingCycle
+        } else {
+            null
+        }
         val updatedDueDate = StatementReconciliationEngine.resolveStatementDueDate(
-            statementMonth = current.statementMonth,
+            statementMonth = effectiveCycleForDue,
             closingDay = updatedBank.statementClosingDay,
             paymentDueDay = updatedBank.paymentDueDay
         )
@@ -446,6 +500,7 @@ class StatementImportViewModel(
             bankResolution = updatedBank,
             settlementStatus = nextSettlementStatus,
             inferredDueDateIso = updatedDueDate?.toString(),
+            billingCycle = nextBillingCycle,
             items = updatedItems
         )
     }
@@ -480,8 +535,26 @@ class StatementImportViewModel(
             current.bankResolution.effectiveBankName,
             ignoreCase = true
         )
+        val cardDates = current.items
+            .filter { it.targetDestination != StatementTargetDestination.MORTGAGE }
+            .map { it.transactionDate }
+        val nextBillingCycle = if (current.isBillingCycleManual) {
+            current.billingCycle
+        } else {
+            StatementReconciliationEngine.resolveStatementBillingCycle(
+                statementMonth = current.statementMonth,
+                closingDay = updatedBank.statementClosingDay,
+                paymentDueDay = updatedBank.paymentDueDay,
+                transactionDates = cardDates
+            )
+        }
+        val effectiveCycleForDue = if (current.isBillingCycleManual || !current.statementMonth.isNullOrBlank()) {
+            nextBillingCycle
+        } else {
+            null
+        }
         val updatedDueDate = StatementReconciliationEngine.resolveStatementDueDate(
-            statementMonth = current.statementMonth,
+            statementMonth = effectiveCycleForDue,
             closingDay = updatedBank.statementClosingDay,
             paymentDueDay = updatedBank.paymentDueDay
         )
@@ -517,6 +590,7 @@ class StatementImportViewModel(
             bankResolution = updatedBank,
             settlementStatus = nextSettlementStatus,
             inferredDueDateIso = updatedDueDate?.toString(),
+            billingCycle = nextBillingCycle,
             items = updatedItems
         )
     }
@@ -759,7 +833,8 @@ class StatementImportViewModel(
             isEnglish = isEnglish,
             existingCharities = existingCharities.ifEmpty { cachedExistingCharities },
             existingMortgages = existingMortgages.ifEmpty { cachedExistingMortgages },
-            existingRules = existingRules.ifEmpty { cachedExistingRules }
+            existingRules = existingRules.ifEmpty { cachedExistingRules },
+            billingCycleOverride = current.billingCycle
         )
         if (request.totalActionCount <= 0 && request.learnedRulesToUpsert.isEmpty()) return null
         _sessionState.value = StatementImportSessionState.Importing(fileName = current.fileName)

@@ -58,12 +58,13 @@ import kotlin.math.abs
  *    並於寫入時精準對齊 `lastAutoSettledCycle`，確保到達扣款日才準時扣減且永不重複扣期。
  */
 
-/** 帳單比對完成後的完整結果（含銀行設定、明細草稿、自動判定扣款狀態與推算繳款日）。 */
+/** 帳單比對完成後的完整結果（含銀行設定、明細草稿、自動判定扣款狀態、推算繳款日與統一歸屬帳單期別）。 */
 data class StatementReconciliationResult(
     val bankResolution: StatementBankResolution,
     val items: List<ReviewableStatementItem>,
     val settlementStatus: StatementSettlementStatus,
-    val inferredDueDate: LocalDate?
+    val inferredDueDate: LocalDate?,
+    val billingCycle: String? = null
 )
 
 object StatementReconciliationEngine {
@@ -480,6 +481,63 @@ object StatementReconciliationEngine {
     }
 
     /**
+     * 推算整份信用卡帳單所有明細應統一寫入的「歸屬帳單結帳年月（`yyyy-MM`）」。
+     *
+     * 為什麼這樣設計（Why）：
+     * 同一期信用卡帳單常同時包含「前一期店家晚請款（早於上期結帳日）」與「本期結帳日當天／假日順延」
+     * 等跨結帳日明細；若各自依交易日或誤用分期自動結算基準（`alignedCycle`）分期，同一期消費會被拆散到前後期。
+     * 本函式統一收斂為單一 `closingYearMonth`，並針對跨月扣款銀行（`paymentDueDay < closingDay`）
+     * 若 AI 將表頭印的「繳款月」誤填為 `statementMonth`，於多數明細明顯落在前一期時自動校正回真實結帳月。
+     */
+    fun resolveStatementBillingCycle(
+        statementMonth: String?,
+        closingDay: Int,
+        paymentDueDay: Int,
+        transactionDates: List<String> = emptyList(),
+        today: LocalDate = LocalDate.now()
+    ): String {
+        val safeClosing = closingDay.coerceIn(1, 31)
+        val safeDue = paymentDueDay.coerceIn(1, 31)
+        val validDates = transactionDates.mapNotNull { DailyExpenseEngine.parseLocalDate(it) }
+        val counts = LinkedHashMap<YearMonth, Int>()
+        validDates.forEach { date ->
+            val ym = FinancialSummaryCalculator
+                .resolveBillingCycleForExpenseDate(safeClosing, safeDue, date)
+                .closingYearMonth
+            counts[ym] = (counts[ym] ?: 0) + 1
+        }
+        // 多數決（同票時取較晚的 YearMonth，貼近最新結帳週期）
+        val majorityYm = counts.entries
+            .maxWithOrNull(compareBy<Map.Entry<YearMonth, Int>> { it.value }.thenBy { it.key })
+            ?.key
+
+        val parsedYm = parseStatementYearMonth(statementMonth)
+        if (parsedYm != null) {
+            // 跨月扣款表頭校正：防止將繳款月（如 2027-01）誤認作結帳月（實際為 2026-12）
+            if (safeDue < safeClosing && validDates.isNotEmpty() && counts[parsedYm] == null) {
+                val prevYm = parsedYm.minusMonths(1)
+                val prevCount = counts[prevYm] ?: 0
+                if (prevCount * 2 > validDates.size) {
+                    val prevClose = prevYm.atDay(safeClosing.coerceIn(1, prevYm.lengthOfMonth()))
+                    val hasClearEarlierTx = validDates.any { !it.isAfter(prevClose.minusDays(5)) }
+                    // 僅有 1 筆接近結帳日前 5 天內的晚請款時不降期，避免單筆延遲請款誤改整份帳單期別
+                    if (prevCount >= 2 || hasClearEarlierTx) {
+                        return prevYm.format(CYCLE_FMT)
+                    }
+                }
+            }
+            return parsedYm.format(CYCLE_FMT)
+        }
+        if (majorityYm != null) {
+            return majorityYm.format(CYCLE_FMT)
+        }
+        return FinancialSummaryCalculator
+            .resolveActiveBillingCycle(safeClosing, safeDue, today)
+            .closingYearMonth
+            .format(CYCLE_FMT)
+    }
+
+    /**
      * 依帳單年月與銀行結帳／繳款日推算該期帳單的實際銀行繳款日（與 [AutoSettlementEngine.firstDueYearMonth] 同源）：
      * - 若 `paymentDueDay < closingDay` 代表跨月繳款（例如 20 日結帳、次月 5 日繳款），繳款月份為帳單月 + 1；
      * - 否則為同月繳款，並自動收斂月底日期（如 2 月 28 日、4 月 30 日）。
@@ -654,16 +712,31 @@ object StatementReconciliationEngine {
             existingAccounts = existingAccounts,
             isEnglish = isEnglish
         )
+        val todayIso = today.toString()
 
-        val inferredDueDate = resolveStatementDueDate(
+        val normalizedCardDatesForCycle = parsed.items
+            .filter { it.kind != StatementLineKind.MORTGAGE && !looksLikeMortgageLine(it) }
+            .map { normalizeTransactionDate(it.transactionDate, parsed.statementMonth, todayIso) }
+        val resolvedBillingCycle = resolveStatementBillingCycle(
             statementMonth = parsed.statementMonth,
             closingDay = bankResolution.statementClosingDay,
-            paymentDueDay = bankResolution.paymentDueDay
+            paymentDueDay = bankResolution.paymentDueDay,
+            transactionDates = normalizedCardDatesForCycle,
+            today = today
         )
+        // 若原始帳單表頭未附年月，維持既有「inferredDueDate = null -> 預設 PENDING_PAYMENT」語意
+        val inferredDueDate = if (parsed.statementMonth.isNullOrBlank()) {
+            null
+        } else {
+            resolveStatementDueDate(
+                statementMonth = resolvedBillingCycle,
+                closingDay = bankResolution.statementClosingDay,
+                paymentDueDay = bankResolution.paymentDueDay
+            )
+        }
         val settlementStatus = settlementStatusOverride ?: inferSettlementStatus(inferredDueDate, today)
 
         val targetBankName = bankResolution.effectiveBankName
-        val todayIso = today.toString()
         // 避免同一張帳單兩筆相同小額消費重複配對到同一筆既有日常紀錄
         val consumedExistingDailyIds = mutableSetOf<String>()
         val mortgageCandidateCount = parsed.items.count { looksLikeMortgageLine(it) }
@@ -863,7 +936,8 @@ object StatementReconciliationEngine {
             bankResolution = bankResolution,
             items = reviewItems,
             settlementStatus = settlementStatus,
-            inferredDueDate = inferredDueDate
+            inferredDueDate = inferredDueDate,
+            billingCycle = resolvedBillingCycle
         )
     }
 
@@ -1370,7 +1444,8 @@ object StatementReconciliationEngine {
         isEnglish: Boolean = false,
         existingCharities: List<CharityDonation> = emptyList(),
         existingMortgages: List<MortgageLoan> = emptyList(),
-        existingRules: List<StatementImportRule> = emptyList()
+        existingRules: List<StatementImportRule> = emptyList(),
+        billingCycleOverride: String? = null
     ): StatementImportCommitRequest {
         val effectiveBankName = bankResolution.effectiveBankName.trim()
         val matchedExisting = existingBanks.firstOrNull {
@@ -1475,6 +1550,8 @@ object StatementReconciliationEngine {
         }
 
         val effectiveBankSetting = matchedExisting ?: newBankSetting
+        val effectiveClosingDay = effectiveBankSetting?.statementClosingDay
+            ?: bankResolution.statementClosingDay
         val effectiveDueDay = effectiveBankSetting?.paymentDueDay
             ?: bankResolution.effectivePaymentDueDay
         val alignedCycle = resolveAutoSettledCycle(
@@ -1485,6 +1562,23 @@ object StatementReconciliationEngine {
             settlementStatus = settlementStatus,
             today = today
         )
+        val nonSkippedCardDates = items
+            .filter {
+                it.decision != StatementItemDecision.SKIP &&
+                    it.targetDestination != StatementTargetDestination.MORTGAGE &&
+                    it.title.trim().isNotEmpty() &&
+                    it.amount > 0L
+            }
+            .map { it.transactionDate }
+        // 日常刷卡歸屬期別一律統一為整份帳單的結帳年月，與分期自動結算基準 alignedCycle 徹底分離
+        val statementBillingCycle = FinancialSummaryCalculator.normalizeBillingCycle(billingCycleOverride)
+            ?: resolveStatementBillingCycle(
+                statementMonth = statementMonth,
+                closingDay = effectiveClosingDay,
+                paymentDueDay = effectiveDueDay,
+                transactionDates = nonSkippedCardDates,
+                today = today
+            )
         val todayIso = today.toString()
 
         val installmentUpserts = mutableListOf<StatementInstallmentUpsert>()
@@ -1600,8 +1694,7 @@ object StatementReconciliationEngine {
                                     false
                                 },
                                 billingCycle = if (resolvedPaymentMethod == DailyPaymentMethod.CREDIT_CARD) {
-                                    FinancialSummaryCalculator.normalizeBillingCycle(alignedCycle)
-                                        ?: match.existing.billingCycle
+                                    statementBillingCycle
                                 } else {
                                     null
                                 },
@@ -1644,6 +1737,7 @@ object StatementReconciliationEngine {
                                 effectiveBankName = effectiveBankName,
                                 effectiveDueDay = effectiveDueDay,
                                 alignedCycle = alignedCycle,
+                                statementBillingCycle = statementBillingCycle,
                                 resolvedAccountId = resolvedAccountId,
                                 resolvedPaymentMethod = resolvedPaymentMethod,
                                 resolvedBankName = resolvedBankName,
@@ -1668,6 +1762,7 @@ object StatementReconciliationEngine {
                                 effectiveBankName = effectiveBankName,
                                 effectiveDueDay = effectiveDueDay,
                                 alignedCycle = alignedCycle,
+                                statementBillingCycle = statementBillingCycle,
                                 resolvedAccountId = resolvedAccountId,
                                 resolvedPaymentMethod = resolvedPaymentMethod,
                                 resolvedBankName = resolvedBankName,
@@ -1693,6 +1788,7 @@ object StatementReconciliationEngine {
                         effectiveBankName = effectiveBankName,
                         effectiveDueDay = effectiveDueDay,
                         alignedCycle = alignedCycle,
+                        statementBillingCycle = statementBillingCycle,
                         resolvedAccountId = resolvedAccountId,
                         resolvedPaymentMethod = resolvedPaymentMethod,
                         resolvedBankName = resolvedBankName,
@@ -1890,6 +1986,7 @@ object StatementReconciliationEngine {
         effectiveBankName: String,
         effectiveDueDay: Int,
         alignedCycle: String,
+        statementBillingCycle: String,
         resolvedAccountId: String,
         resolvedPaymentMethod: DailyPaymentMethod,
         resolvedBankName: String,
@@ -1919,7 +2016,7 @@ object StatementReconciliationEngine {
                             tags = resolvedTags,
                             cardBillSettled = resolvedCardBillSettled,
                             billingCycle = if (resolvedPaymentMethod == DailyPaymentMethod.CREDIT_CARD) {
-                                FinancialSummaryCalculator.normalizeBillingCycle(alignedCycle)
+                                statementBillingCycle
                             } else {
                                 null
                             },

@@ -648,7 +648,9 @@ sealed interface StatementImportSessionState {
         val warnings: List<String> = emptyList(),
         val settlementStatus: StatementSettlementStatus = StatementSettlementStatus.PENDING_PAYMENT,
         val inferredDueDateIso: String? = null,
-        val isSettlementStatusManual: Boolean = false
+        val isSettlementStatusManual: Boolean = false,
+        val billingCycle: String? = null,
+        val isBillingCycleManual: Boolean = false
     ) : StatementImportSessionState
 
     data class Importing(

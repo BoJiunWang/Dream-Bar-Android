@@ -1329,6 +1329,181 @@ class StatementImportEngineTest {
         }
     }
 
+    @Test
+    fun unifiedBillingCycle_crossClosingDateItemsStayInSameCycleAndSumTogether() {
+        val bank = BankSetting(
+            id = "b-esun",
+            bankName = "玉山銀行",
+            statementClosingDay = 21,
+            paymentDueDay = 6
+        )
+        val existingManual = DailyExpense(
+            id = "dexp-manual-nov20",
+            title = "便利商店",
+            amount = 150L,
+            category = DailyExpenseCategory.FOOD.name,
+            paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+            bankName = "玉山銀行",
+            expenseDate = "2026-11-20",
+            billingCycle = null
+        )
+        val parsed = ParsedStatementDocument(
+            bankName = "玉山銀行",
+            statementMonth = "2026-12",
+            statementClosingDay = 21,
+            paymentDueDay = 6,
+            items = listOf(
+                ParsedStatementLine("便利商店", "2026-11-20", 150L, StatementLineKind.SINGLE),
+                ParsedStatementLine("晚餐", "2026-12-05", 450L, StatementLineKind.SINGLE),
+                ParsedStatementLine("網購假日延後結帳", "2026-12-22", 1200L, StatementLineKind.SINGLE)
+            )
+        )
+        val reconciled = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = listOf(bank),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = listOf(existingManual),
+            today = LocalDate.of(2026, 12, 23)
+        )
+        assertEquals("2026-12", reconciled.billingCycle)
+        // 將被標記重複的既有項目改為 UPDATE_EXISTING，確保新建與更新皆寫入同一期
+        val itemsToCommit = reconciled.items.map { item ->
+            if (item.decision == StatementItemDecision.SKIP) {
+                item.copy(decision = StatementItemDecision.UPDATE_EXISTING)
+            } else {
+                item
+            }
+        }
+        val commit = StatementReconciliationEngine.buildCommitRequest(
+            bankResolution = reconciled.bankResolution,
+            items = itemsToCommit,
+            existingBanks = listOf(bank),
+            today = LocalDate.of(2026, 12, 23),
+            statementMonth = parsed.statementMonth,
+            settlementStatus = reconciled.settlementStatus
+        )
+        val committedExpenses = commit.dailyExpenseUpserts.map { it.expense }
+        assertEquals(3, committedExpenses.size)
+        assertTrue(committedExpenses.all { it.billingCycle == "2026-12" })
+
+        val summary = io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator.calculateSummary(
+            items = emptyList(),
+            bankSettings = listOf(bank),
+            includeDailyExpenses = true,
+            allDailyExpenses = committedExpenses,
+            referenceDate = LocalDate.of(2026, 12, 28)
+        )
+        val esunRow = summary.bankSummaryRows.first { it.bankName == "玉山銀行" }
+        assertEquals(1800L, esunRow.monthlyDue)
+        assertEquals(3, esunRow.activeCount)
+    }
+
+    @Test
+    fun unifiedBillingCycle_sameMonthDueBankPendingUsesStatementMonthNotAlignedPrevCycle() {
+        val bank = BankSetting(
+            id = "b-same",
+            bankName = "國泰世華",
+            statementClosingDay = 5,
+            paymentDueDay = 20
+        )
+        val parsed = ParsedStatementDocument(
+            bankName = "國泰世華",
+            statementMonth = "2026-12",
+            statementClosingDay = 5,
+            paymentDueDay = 20,
+            items = listOf(
+                ParsedStatementLine("咖啡", "2026-11-28", 120L, StatementLineKind.SINGLE),
+                ParsedStatementLine("手機分期 03/12", "2026-12-01", 2000L, StatementLineKind.INSTALLMENT, 3, 12)
+            )
+        )
+        val reconciled = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = listOf(bank),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            today = LocalDate.of(2026, 12, 10)
+        )
+        assertEquals("2026-12", reconciled.billingCycle)
+        assertEquals(StatementSettlementStatus.PENDING_PAYMENT, reconciled.settlementStatus)
+
+        val commit = StatementReconciliationEngine.buildCommitRequest(
+            bankResolution = reconciled.bankResolution,
+            items = reconciled.items,
+            existingBanks = listOf(bank),
+            today = LocalDate.of(2026, 12, 10),
+            statementMonth = parsed.statementMonth,
+            settlementStatus = reconciled.settlementStatus
+        )
+        assertEquals("2026-12", commit.dailyExpenseUpserts.single().expense.billingCycle)
+        // 分期自動結算基準仍維持 2026-11，不受日常刷卡歸屬期別修正影響
+        assertEquals("2026-11", commit.installmentUpserts.single().item.lastAutoSettledCycle)
+    }
+
+    @Test
+    fun unifiedBillingCycle_crossMonthDueHeaderPaymentMonthCorrectedToClosingMonth() {
+        val resolved = StatementReconciliationEngine.resolveStatementBillingCycle(
+            statementMonth = "2027-01",
+            closingDay = 21,
+            paymentDueDay = 6,
+            transactionDates = listOf("2026-11-25", "2026-12-10", "2026-12-18"),
+            today = LocalDate.of(2026, 12, 26)
+        )
+        assertEquals("2026-12", resolved)
+    }
+
+    @Test
+    fun unifiedBillingCycle_singleLatePostingDoesNotDowngradeStatementMonth() {
+        val resolved = StatementReconciliationEngine.resolveStatementBillingCycle(
+            statementMonth = "2026-12",
+            closingDay = 21,
+            paymentDueDay = 6,
+            transactionDates = listOf("2026-11-20"),
+            today = LocalDate.of(2026, 12, 26)
+        )
+        assertEquals("2026-12", resolved)
+    }
+
+    @Test
+    fun unifiedBillingCycle_nullStatementMonthUsesMajorityAndOverrideTakesPrecedence() {
+        val majority = StatementReconciliationEngine.resolveStatementBillingCycle(
+            statementMonth = null,
+            closingDay = 21,
+            paymentDueDay = 6,
+            transactionDates = listOf("2026-11-18", "2026-12-02", "2026-12-15"),
+            today = LocalDate.of(2026, 12, 26)
+        )
+        assertEquals("2026-12", majority)
+
+        val bank = BankSetting("b-ovr", "星展銀行", 21, 6)
+        val parsed = ParsedStatementDocument(
+            bankName = "星展銀行",
+            statementMonth = "2026-12",
+            statementClosingDay = 21,
+            paymentDueDay = 6,
+            items = listOf(
+                ParsedStatementLine("餐費", "2026-12-01", 300L, StatementLineKind.SINGLE),
+                ParsedStatementLine("交通", "2026-12-15", 500L, StatementLineKind.SINGLE)
+            )
+        )
+        val reconciled = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = listOf(bank),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            today = LocalDate.of(2026, 12, 26)
+        )
+        val commit = StatementReconciliationEngine.buildCommitRequest(
+            bankResolution = reconciled.bankResolution,
+            items = reconciled.items,
+            existingBanks = listOf(bank),
+            today = LocalDate.of(2026, 12, 26),
+            statementMonth = parsed.statementMonth,
+            settlementStatus = reconciled.settlementStatus,
+            billingCycleOverride = "2027-01"
+        )
+        assertTrue(commit.dailyExpenseUpserts.all { it.expense.billingCycle == "2027-01" })
+    }
+
     private class FakeStatementAiParser(
         private val result: ParsedStatementDocument
     ) : StatementAiParser {
