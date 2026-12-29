@@ -163,6 +163,8 @@ import io.github.bojiunwang.dreambar.ui.components.MortgageReconcileDialog
 import io.github.bojiunwang.dreambar.ui.components.PayoffCelebrationModal
 import io.github.bojiunwang.dreambar.ui.components.RecurringExpensesDialog
 import io.github.bojiunwang.dreambar.ui.components.ShareCardDialog
+import io.github.bojiunwang.dreambar.ui.components.StatementImportIntroDialog
+import io.github.bojiunwang.dreambar.ui.components.StatementImportRulesSheet
 import io.github.bojiunwang.dreambar.ui.components.StatementImportSheet
 import io.github.bojiunwang.dreambar.ui.components.SubcategoryManagerDialog
 import io.github.bojiunwang.dreambar.ui.components.compatFadeThroughTransition
@@ -762,6 +764,10 @@ private fun MainAppScaffold(
         showQuickEntrySheet = true
     }
 
+    var showStatementImportIntroDialog by rememberSaveable { mutableStateOf(false) }
+    var showQuickStatementRulesSheet by rememberSaveable { mutableStateOf(false) }
+
+    // 每次點擊 AI 讀帳單入口先顯示功能說明對話框，避免直接彈出系統檔案瀏覽器造成操作困惑
     val launchPdfStatementImport: () -> Unit = {
         if (!FirebaseAiModelConfigProvider.shared.currentConfig().statementParserAiEnabled) {
             scope.launch {
@@ -770,7 +776,7 @@ private fun MainAppScaffold(
                 )
             }
         } else {
-            pdfPickerLauncher.launch(arrayOf("application/pdf"))
+            showStatementImportIntroDialog = true
         }
     }
 
@@ -933,6 +939,8 @@ private fun MainAppScaffold(
     LaunchedEffect(pendingSharedPdfUri) {
         val pdfUri = pendingSharedPdfUri?.second ?: return@LaunchedEffect
         showToolsSettings = false
+        showStatementImportIntroDialog = false
+        showQuickStatementRulesSheet = false
         currentDestination = AppDestination.LEDGER
         if (!FirebaseAiModelConfigProvider.shared.currentConfig().statementParserAiEnabled) {
             snackbarHostState.showSnackbar(context.getString(R.string.statement_err_ai_paused))
@@ -2366,6 +2374,49 @@ private fun MainAppScaffold(
                 ledgerViewModel.triggerReadyApkInstall(context)
             },
             onDismiss = ledgerViewModel::dismissUpdateDialog
+        )
+    }
+
+    if (showStatementImportIntroDialog) {
+        StatementImportIntroDialog(
+            learnedRuleCount = uiState.statementImportRules.size,
+            onSelectPdf = {
+                showStatementImportIntroDialog = false
+                pdfPickerLauncher.launch(arrayOf("application/pdf"))
+            },
+            onOpenRulesManager = {
+                showStatementImportIntroDialog = false
+                showQuickStatementRulesSheet = true
+            },
+            onDismiss = { showStatementImportIntroDialog = false }
+        )
+    }
+
+    if (showQuickStatementRulesSheet) {
+        StatementImportRulesSheet(
+            rules = uiState.statementImportRules,
+            isSignedIn = !userEmail.isNullOrBlank(),
+            rulesCloudSyncEnabled = preferences.statementRulesCloudSyncEnabled,
+            isEnglish = isEnglish,
+            onToggleRulesCloudSync = ledgerViewModel::setStatementRulesCloudSyncEnabled,
+            onDeleteRule = { ruleId ->
+                ledgerViewModel.deleteStatementImportRule(ruleId)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.statement_rule_deleted_toast)
+                    )
+                }
+            },
+            onClearAllRules = {
+                ledgerViewModel.clearAllStatementImportRules {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.statement_rules_cleared_toast)
+                        )
+                    }
+                }
+            },
+            onDismiss = { showQuickStatementRulesSheet = false }
         )
     }
 

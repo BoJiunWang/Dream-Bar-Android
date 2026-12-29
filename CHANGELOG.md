@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 新增 **AI 智慧讀帳單入口前置說明對話框**（`StatementImportIntroDialog`）：每次點擊頂部「AI 讀帳單」按鈕或桌面小工具捷徑時，先以 M3 Expressive 跨視窗模糊對話框（複用 `BasicAlertDialog`、`rememberExpressiveDialogProperties`、`ExpressiveDialogSurface`、`ExpressiveSurfacePanel`、`ExpressiveCard`）清楚說明支援檔案（信用卡帳單與房貸通知單 PDF）、四大帳本分流、跨期自動記憶、本機解鎖加密 PDF 隱私承諾與外部信箱／銀行 App 分享匯入小技巧；內嵌「已記憶規則數」一鍵直達規則管理面板（支援中英文 `plurals` 單複數文法與窄螢幕 `FlowRow` 按鈕自動換行），並抽離無 Window `StatementImportIntroDialogContent` 供 `android preview render` 靜態預覽。外部直接分享 PDF 時會自動關閉說明與規則彈窗，維持直通匯入不重複攔截。
+
 ## [1.1.4] - 2026-12-29
 
 ### Added
