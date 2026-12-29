@@ -8,11 +8,19 @@ import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
+import io.github.bojiunwang.dreambar.domain.model.CharityPauseInterval
+import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.MortgagePaymentOverride
+import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.ParsedStatementDocument
 import io.github.bojiunwang.dreambar.domain.model.ParsedStatementLine
 import io.github.bojiunwang.dreambar.domain.model.PdfOpenResult
@@ -832,6 +840,443 @@ class StatementImportEngineTest {
                 val text = localized.getString(reason.toStringRes())
                 assertTrue("Reason $reason in $locale should not be blank", text.isNotBlank())
             }
+        }
+    }
+
+    @Test
+    fun parsedStatementDocument_fromJsonString_parsesCharityAndMortgageNoticeBreakdown() {
+        val rawJson = """
+            {
+              "bankName": "玉山商業銀行",
+              "statementMonth": "2026-05",
+              "statementClosingDay": 10,
+              "paymentDueDay": 15,
+              "warnings": [],
+              "items": [
+                {
+                  "merchantName": "台灣世界展望會 定期定額",
+                  "transactionDate": "2026-05-05",
+                  "amount": "1,000",
+                  "kind": "CHARITY",
+                  "suggestedCharityKind": "RECURRING",
+                  "rawLineNote": "愛心公益捐款"
+                },
+                {
+                  "merchantName": "房屋貸款扣款通知",
+                  "transactionDate": "2026-05-15",
+                  "kind": "MORTGAGE",
+                  "mortgagePrincipal": "20,500",
+                  "mortgageInterest": "18,000",
+                  "mortgageEndingPrincipal": "9,520,000",
+                  "mortgageAnnualRate": 2.185,
+                  "rawLineNote": "房貸本息扣款"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = ParsedStatementDocument.fromJsonString(rawJson)
+        assertNotNull(parsed)
+        assertEquals(2, parsed!!.items.size)
+
+        val charity = parsed.items[0]
+        assertEquals(StatementLineKind.CHARITY, charity.kind)
+        assertEquals(CharityDonationKind.RECURRING, charity.suggestedCharityKind)
+        assertEquals(1_000L, charity.amount)
+
+        val mortgage = parsed.items[1]
+        assertEquals(StatementLineKind.MORTGAGE, mortgage.kind)
+        // 未顯式提供 amount 時，應由 mortgagePrincipal + mortgageInterest 自動加總
+        assertEquals(38_500L, mortgage.amount)
+        assertEquals(20_500L, mortgage.mortgagePrincipal)
+        assertEquals(18_000L, mortgage.mortgageInterest)
+        assertEquals(9_520_000L, mortgage.mortgageEndingPrincipal)
+        assertEquals(2.185, mortgage.mortgageAnnualRate!!, 0.0001)
+    }
+
+    @Test
+    fun fourWayReconciliation_classifiesV1SingleLinesAndExtractsMortgagePiFallback() {
+        val parsedFromV1 = ParsedStatementDocument(
+            bankName = "國泰世華",
+            statementMonth = "2026-05",
+            statementClosingDay = null,
+            paymentDueDay = 15,
+            rawExtractedTextHint = "房屋貸款扣款通知單 扣款日期 2026/05/15 償還本金 NT$21,300 繳納利息 NT$17,200 貸款餘額 NT$9,400,000",
+            items = listOf(
+                // 模擬線上 v1 模板把慈善捐款與房貸都先回傳為 SINGLE
+                ParsedStatementLine(
+                    merchantName = "財團法人家扶基金會",
+                    transactionDate = "2026-05-08",
+                    amount = 1_200L,
+                    kind = StatementLineKind.SINGLE
+                ),
+                ParsedStatementLine(
+                    merchantName = "國泰世華房屋貸款本息扣款",
+                    transactionDate = "2026-05-15",
+                    amount = 38_500L,
+                    kind = StatementLineKind.SINGLE
+                )
+            )
+        )
+
+        val details = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsedFromV1,
+            existingBanks = emptyList(),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            existingCharities = emptyList(),
+            existingMortgages = emptyList(),
+            today = LocalDate.of(2026, 5, 16)
+        )
+
+        assertEquals(2, details.items.size)
+        assertEquals(StatementTargetDestination.CHARITY, details.items[0].targetDestination)
+        assertEquals(StatementTargetDestination.MORTGAGE, details.items[1].targetDestination)
+        // 正則備援應成功從 rawExtractedTextHint 拆出本金、利息與剩餘本金
+        assertEquals(21_300L, details.items[1].mortgageActualPrincipal)
+        assertEquals(17_200L, details.items[1].mortgageActualInterest)
+        assertEquals(9_400_000L, details.items[1].mortgageEndingPrincipal)
+    }
+
+    @Test
+    fun charityReconciliation_skipsExactMatchAndAppendsHistoryPreservingBaselineAndPauses() {
+        val sameCharity = CharityDonation(
+            id = "ch-same",
+            organizationName = "兒福聯盟",
+            amount = 600L,
+            kind = CharityDonationKind.RECURRING,
+            frequency = CharityDonationFrequency.MONTHLY,
+            paymentMethod = CharityPaymentMethod.CREDIT_CARD,
+            deductionDay = 10,
+            startDate = "2025-01-10"
+        )
+        val changedCharity = CharityDonation(
+            id = "ch-changed",
+            organizationName = "台灣世界展望會",
+            amount = 1_000L,
+            kind = CharityDonationKind.RECURRING,
+            frequency = CharityDonationFrequency.MONTHLY,
+            paymentMethod = CharityPaymentMethod.CREDIT_CARD,
+            deductionDay = 15,
+            startDate = "2025-01-15",
+            amountHistory = emptyList(),
+            pauseIntervals = listOf(CharityPauseInterval(pausedFrom = "2025-08-01", resumedAt = "2025-10-01"))
+        )
+
+        val parsed = ParsedStatementDocument(
+            bankName = "玉山銀行",
+            statementMonth = "2026-05",
+            statementClosingDay = 10,
+            paymentDueDay = 25,
+            items = listOf(
+                ParsedStatementLine(
+                    merchantName = "兒福聯盟捐款",
+                    transactionDate = "2026-05-10",
+                    amount = 600L,
+                    kind = StatementLineKind.CHARITY
+                ),
+                ParsedStatementLine(
+                    merchantName = "台灣世界展望會 認養",
+                    transactionDate = "2026-05-15",
+                    amount = 1_500L,
+                    kind = StatementLineKind.CHARITY
+                ),
+                ParsedStatementLine(
+                    merchantName = "花蓮賑災公益專案",
+                    transactionDate = "2026-05-20",
+                    amount = 2_000L,
+                    kind = StatementLineKind.CHARITY,
+                    suggestedCharityKind = CharityDonationKind.ONE_TIME
+                )
+            )
+        )
+
+        val details = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = emptyList(),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            existingCharities = listOf(sameCharity, changedCharity),
+            existingMortgages = emptyList(),
+            today = LocalDate.of(2026, 5, 22)
+        )
+
+        // 1. 同額既有捐款 → 預設 SKIP 防重複
+        assertTrue(details.items[0].matchInfo is StatementMatchInfo.ExistingCharity)
+        assertEquals(StatementItemDecision.SKIP, details.items[0].decision)
+
+        // 2. 常態捐款調額（1000 → 1500）→ 預設 UPDATE_EXISTING
+        val changedMatch = details.items[1].matchInfo as StatementMatchInfo.ExistingCharity
+        assertTrue(changedMatch.amountChanged)
+        assertEquals(StatementItemDecision.UPDATE_EXISTING, details.items[1].decision)
+
+        // 3. 新單筆公益捐款 → ADD_NEW 且為 ONE_TIME
+        assertEquals(StatementMatchInfo.NewItem, details.items[2].matchInfo)
+        assertEquals(StatementItemDecision.ADD_NEW, details.items[2].decision)
+        assertEquals(CharityDonationKind.ONE_TIME, details.items[2].charityKind)
+
+        val commit = StatementReconciliationEngine.buildCommitRequest(
+            bankResolution = details.bankResolution,
+            items = details.items,
+            existingBanks = emptyList(),
+            existingCharities = listOf(sameCharity, changedCharity),
+            today = LocalDate.of(2026, 5, 22)
+        )
+
+        assertEquals(2, commit.charityUpserts.size)
+        val updated = commit.charityUpserts.first { !it.isNew }.donation
+        assertEquals("ch-changed", updated.id)
+        assertEquals(1_500L, updated.amount)
+        // 原本 amountHistory 為空時，必須補種起始月 2025-01 = 1000 與新調額月 2026-05 = 1500，且完整保留暫停區間
+        assertEquals(2, updated.amountHistory.size)
+        assertEquals("2025-01", updated.amountHistory[0].effectiveYearMonth)
+        assertEquals(1_000L, updated.amountHistory[0].amount)
+        assertEquals("2026-05", updated.amountHistory[1].effectiveYearMonth)
+        assertEquals(1_500L, updated.amountHistory[1].amount)
+        assertEquals(1, updated.pauseIntervals.size)
+
+        val added = commit.charityUpserts.first { it.isNew }.donation
+        assertEquals(CharityDonationKind.ONE_TIME, added.kind)
+        assertEquals(CharityDonationFrequency.ONE_TIME, added.frequency)
+        assertEquals(2_000L, added.amount)
+    }
+
+    @Test
+    fun mortgageReconciliation_matchesExistingLoanWritesOverrideAndSkipsDuplicatePeriod() {
+        val existingLoan = MortgageLoan(
+            id = "mtg-1",
+            loanName = "林口小窩房貸",
+            bankName = "玉山銀行",
+            principalAmount = 10_000_000L,
+            totalMonths = 360,
+            gracePeriodMonths = 0,
+            repaymentMethod = MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT,
+            initialAnnualRate = 2.185,
+            startDate = "2024-05-01",
+            paymentDay = 15,
+            paymentOverrides = listOf(
+                MortgagePaymentOverride(
+                    period = 24,
+                    actualTotalPayment = 37_890L,
+                    actualPrincipal = 20_100L,
+                    actualInterest = 17_790L
+                )
+            )
+        )
+
+        val parsed = ParsedStatementDocument(
+            bankName = "玉山商業銀行",
+            statementMonth = "2026-05",
+            statementClosingDay = null,
+            paymentDueDay = 15,
+            items = listOf(
+                // 第 24 期（2026-04）已記錄同金額 → 應自動 SKIP
+                ParsedStatementLine(
+                    merchantName = "玉山房貸本息扣款",
+                    transactionDate = "2026-04-15",
+                    amount = 37_890L,
+                    kind = StatementLineKind.MORTGAGE,
+                    mortgagePrincipal = 20_100L,
+                    mortgageInterest = 17_790L
+                ),
+                // 第 25 期（2026-05）尚未記錄 → 應自動 UPDATE_EXISTING
+                ParsedStatementLine(
+                    merchantName = "玉山房貸本息扣款",
+                    transactionDate = "2026-05-15",
+                    amount = 38_100L,
+                    kind = StatementLineKind.MORTGAGE,
+                    mortgagePrincipal = 20_350L,
+                    mortgageInterest = 17_750L,
+                    mortgageEndingPrincipal = 9_499_550L
+                )
+            )
+        )
+
+        val details = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = emptyList(),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            existingCharities = emptyList(),
+            existingMortgages = listOf(existingLoan),
+            today = LocalDate.of(2026, 5, 16)
+        )
+
+        val match24 = details.items[0].matchInfo as StatementMatchInfo.ExistingMortgage
+        assertEquals(24, match24.matchedPeriod)
+        assertTrue(match24.alreadyRecordedSamePayment)
+        assertEquals(StatementItemDecision.SKIP, details.items[0].decision)
+
+        val match25 = details.items[1].matchInfo as StatementMatchInfo.ExistingMortgage
+        assertEquals(25, match25.matchedPeriod)
+        assertFalse(match25.alreadyRecordedSamePayment)
+        assertEquals(StatementItemDecision.UPDATE_EXISTING, details.items[1].decision)
+
+        val commit = StatementReconciliationEngine.buildCommitRequest(
+            bankResolution = details.bankResolution,
+            items = details.items,
+            existingBanks = emptyList(),
+            existingMortgages = listOf(existingLoan),
+            today = LocalDate.of(2026, 5, 16)
+        )
+
+        // 純房貸通知單不應誤建信用卡記帳帳戶
+        assertNull(commit.newBookkeepingAccount)
+        assertEquals(1, commit.mortgageUpserts.size)
+        val upsert = commit.mortgageUpserts.single()
+        assertFalse(upsert.isNew)
+        assertEquals("mtg-1", upsert.loan.id)
+        assertEquals(38_100L, upsert.loan.bankActualMonthlyPayment)
+        assertEquals(2, upsert.loan.paymentOverrides.size)
+        val override25 = upsert.loan.paymentOverrides.first { it.period == 25 }
+        assertEquals(38_100L, override25.actualTotalPayment)
+        assertEquals(20_350L, override25.actualPrincipal)
+        assertEquals(17_750L, override25.actualInterest)
+        assertEquals(9_499_550L, override25.overrideEndingPrincipal)
+    }
+
+    @Test
+    fun mortgageReconciliation_newLoanValidatesPrincipalAndCreatesLoanWithFirstOverride() {
+        val parsed = ParsedStatementDocument(
+            bankName = "臺灣銀行",
+            statementMonth = "2026-05",
+            statementClosingDay = null,
+            paymentDueDay = 15,
+            items = listOf(
+                ParsedStatementLine(
+                    merchantName = "青安房屋貸款扣款",
+                    transactionDate = "2026-05-15",
+                    amount = 32_000L,
+                    kind = StatementLineKind.MORTGAGE,
+                    mortgagePrincipal = 18_000L,
+                    mortgageInterest = 14_000L,
+                    mortgageAnnualRate = 2.06
+                )
+            )
+        )
+
+        val details = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = emptyList(),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            existingCharities = emptyList(),
+            existingMortgages = emptyList(),
+            today = LocalDate.of(2026, 5, 16)
+        )
+
+        val draft = details.items.single()
+        assertEquals(StatementTargetDestination.MORTGAGE, draft.targetDestination)
+        assertTrue(draft.isNewMortgageMode)
+        // 未填原始貸款總本金時，必須阻擋匯入
+        assertFalse(draft.isDraftValidForCommit)
+
+        val completed = draft.copy(
+            mortgageNewLoanPrincipal = 9_000_000L,
+            mortgageNewTotalMonths = 360,
+            mortgageNewAnnualRate = 2.06
+        )
+        assertTrue(completed.isDraftValidForCommit)
+
+        val commit = StatementReconciliationEngine.buildCommitRequest(
+            bankResolution = details.bankResolution,
+            items = listOf(completed),
+            existingBanks = emptyList(),
+            existingMortgages = emptyList(),
+            today = LocalDate.of(2026, 5, 16)
+        )
+        assertNull(commit.newBookkeepingAccount)
+        assertEquals(1, commit.mortgageUpserts.size)
+        val created = commit.mortgageUpserts.single()
+        assertTrue(created.isNew)
+        assertEquals(9_000_000L, created.loan.principalAmount)
+        assertEquals(360, created.loan.totalMonths)
+        assertEquals(2.06, created.loan.initialAnnualRate, 0.0001)
+        assertEquals(1, created.loan.paymentOverrides.size)
+        assertEquals(32_000L, created.loan.paymentOverrides.single().actualTotalPayment)
+    }
+
+    @Test
+    fun statementImportViewModel_switchesAcrossAllFourDestinationsWithAutoMatch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val existingCharity = CharityDonation(
+                id = "ch-1",
+                organizationName = "家扶基金會",
+                amount = 1_000L,
+                kind = CharityDonationKind.RECURRING,
+                frequency = CharityDonationFrequency.MONTHLY,
+                startDate = "2025-01-10"
+            )
+            val existingLoan = MortgageLoan(
+                id = "mtg-1",
+                loanName = "玉山自住房貸",
+                bankName = "玉山銀行",
+                principalAmount = 10_000_000L,
+                totalMonths = 360,
+                initialAnnualRate = 2.185,
+                startDate = "2025-05-01",
+                paymentDay = 15
+            )
+            val fakeReader = FakeStatementPdfReader(requiredPassword = null, pageCount = 1)
+            val fakeParser = FakeStatementAiParser(
+                result = ParsedStatementDocument(
+                    bankName = "玉山銀行",
+                    statementMonth = "2026-05",
+                    statementClosingDay = 10,
+                    paymentDueDay = 25,
+                    items = listOf(
+                        ParsedStatementLine(
+                            merchantName = "一般待分類項目",
+                            transactionDate = "2026-05-15",
+                            amount = 38_000L,
+                            kind = StatementLineKind.SINGLE
+                        )
+                    )
+                )
+            )
+            val app: Application = RuntimeEnvironment.getApplication()
+            val vm = StatementImportViewModel(app, fakeReader, fakeParser)
+
+            vm.openPdfUri(Uri.parse("content://test/four_way.pdf"))
+            advanceUntilIdle()
+            vm.analyzeSelectedPages(
+                existingBanks = emptyList(),
+                existingInstallments = emptyList(),
+                existingDailyExpenses = emptyList(),
+                existingCharities = listOf(existingCharity),
+                existingMortgages = listOf(existingLoan),
+                customDailyCategories = emptyList(),
+                customInstallmentCategories = emptyList(),
+                isEnglish = false
+            )
+            advanceUntilIdle()
+
+            val initial = vm.sessionState.value as StatementImportSessionState.ReviewReady
+            val itemId = initial.items.single().id
+            assertEquals(StatementTargetDestination.DAILY_EXPENSE, initial.items.single().targetDestination)
+
+            // 切換至愛心公益
+            vm.switchItemDestination(itemId, StatementTargetDestination.CHARITY)
+            val afterCharity = (vm.sessionState.value as StatementImportSessionState.ReviewReady).items.single()
+            assertEquals(StatementTargetDestination.CHARITY, afterCharity.targetDestination)
+
+            // 切換至築巢房貸 → 自動關聯既有玉山房貸並切為 UPDATE_EXISTING
+            vm.switchItemDestination(itemId, StatementTargetDestination.MORTGAGE)
+            val afterMortgage = (vm.sessionState.value as StatementImportSessionState.ReviewReady).items.single()
+            assertEquals(StatementTargetDestination.MORTGAGE, afterMortgage.targetDestination)
+            assertEquals("mtg-1", afterMortgage.mortgageTargetLoanId)
+            assertTrue(afterMortgage.matchInfo is StatementMatchInfo.ExistingMortgage)
+            assertEquals(StatementItemDecision.UPDATE_EXISTING, afterMortgage.decision)
+
+            // 再切回日常小帳 → 重置為 NewItem / ADD_NEW
+            vm.switchItemDestination(itemId, StatementTargetDestination.DAILY_EXPENSE)
+            val backToDaily = (vm.sessionState.value as StatementImportSessionState.ReviewReady).items.single()
+            assertEquals(StatementTargetDestination.DAILY_EXPENSE, backToDaily.targetDestination)
+            assertEquals(StatementItemDecision.ADD_NEW, backToDaily.decision)
+        } finally {
+            Dispatchers.resetMain()
         }
     }
 

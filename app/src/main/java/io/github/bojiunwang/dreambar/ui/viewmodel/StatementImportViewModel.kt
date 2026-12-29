@@ -10,12 +10,16 @@ import androidx.lifecycle.viewModelScope
 import io.github.bojiunwang.dreambar.data.local.AndroidPdfStatementReader
 import io.github.bojiunwang.dreambar.data.remote.FirebaseAiModelConfigProvider
 import io.github.bojiunwang.dreambar.data.remote.FirebaseStatementAiParser
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
+import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfigProvider
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.PdfOpenResult
 import io.github.bojiunwang.dreambar.domain.model.ReviewableStatementItem
 import io.github.bojiunwang.dreambar.domain.model.StatementAiParser
@@ -61,6 +65,9 @@ class StatementImportViewModel(
 
     /** 快取最近一次成功開啟的頁碼清單，支援從審核頁或錯誤頁直接退回重選頁碼而不必重輸密碼。 */
     private var cachedPageSelection: StatementImportSessionState.PageSelection? = null
+    /** 快取當次分析時傳入的既有愛心與房貸清單，供使用者手動切換四向歸屬時即時比對。 */
+    private var cachedExistingCharities: List<CharityDonation> = emptyList()
+    private var cachedExistingMortgages: List<MortgageLoan> = emptyList()
     private var activeJob: Job? = null
 
     /**
@@ -195,7 +202,9 @@ class StatementImportViewModel(
         customDailyCategories: List<String>,
         customInstallmentCategories: List<String>,
         isEnglish: Boolean,
-        existingAccounts: List<BookkeepingAccount> = emptyList()
+        existingAccounts: List<BookkeepingAccount> = emptyList(),
+        existingCharities: List<CharityDonation> = emptyList(),
+        existingMortgages: List<MortgageLoan> = emptyList()
     ) {
         val pageState = (_sessionState.value as? StatementImportSessionState.PageSelection)
             ?: cachedPageSelection
@@ -216,6 +225,8 @@ class StatementImportViewModel(
 
         activeJob?.cancel()
         cachedPageSelection = pageState
+        cachedExistingCharities = existingCharities
+        cachedExistingMortgages = existingMortgages
         _sessionState.value = StatementImportSessionState.Analyzing(
             fileName = pageState.fileName,
             selectedPages = pageState.selectedPages,
@@ -271,7 +282,9 @@ class StatementImportViewModel(
                     existingInstallments = existingInstallments,
                     existingDailyExpenses = existingDailyExpenses,
                     existingAccounts = existingAccounts,
-                    isEnglish = isEnglish
+                    isEnglish = isEnglish,
+                    existingCharities = existingCharities,
+                    existingMortgages = existingMortgages
                 )
 
                 _sessionState.value = StatementImportSessionState.ReviewReady(
@@ -356,7 +369,9 @@ class StatementImportViewModel(
         existingInstallments: List<InstallmentItem>,
         existingDailyExpenses: List<DailyExpense>,
         existingAccounts: List<BookkeepingAccount> = emptyList(),
-        isEnglish: Boolean = false
+        isEnglish: Boolean = false,
+        existingCharities: List<CharityDonation> = emptyList(),
+        existingMortgages: List<MortgageLoan> = emptyList()
     ) {
         val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return
         val rawUpdatedBank = transform(current.bankResolution)
@@ -397,7 +412,9 @@ class StatementImportViewModel(
                 newBankName = updatedBank.effectiveBankName,
                 existingInstallments = existingInstallments,
                 existingDailyExpenses = existingDailyExpenses,
-                settlementStatus = nextSettlementStatus
+                settlementStatus = nextSettlementStatus,
+                existingCharities = existingCharities,
+                existingMortgages = existingMortgages
             )
         } else {
             recalculatedItems
@@ -422,58 +439,168 @@ class StatementImportViewModel(
         _sessionState.value = current.copy(items = nextItems)
     }
 
-    /** 快速切換單筆項目的歸屬目標（日常小帳 ↔ 圓夢分期），並依目前帳單扣款狀態初始化合理剩餘期數。 */
-    fun switchItemDestination(itemId: String, destination: StatementTargetDestination) {
+    /**
+     * 快速切換單筆項目的歸屬目標（日常小帳／圓夢分期／愛心公益／築巢房貸），
+     * 並依新目標自動補齊期數、愛心扣款日或既有房貸／愛心比對結果，防止跨類型狀態錯配。
+     */
+    fun switchItemDestination(
+        itemId: String,
+        destination: StatementTargetDestination,
+        existingCharities: List<CharityDonation> = emptyList(),
+        existingMortgages: List<MortgageLoan> = emptyList()
+    ) {
         val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return
+        val resolvedCharities = existingCharities.ifEmpty { cachedExistingCharities }
+        val resolvedMortgages = existingMortgages.ifEmpty { cachedExistingMortgages }
         val activeStatus = current.settlementStatus
+        val targetBankName = current.bankResolution.effectiveBankName
+        val defaultDueDay = current.bankResolution.effectivePaymentDueDay
         updateReviewItem(itemId) { item ->
             if (item.targetDestination == destination) return@updateReviewItem item
-            val nextTotalPeriods = if (destination == StatementTargetDestination.INSTALLMENT) {
-                item.totalPeriods.coerceAtLeast(1)
-            } else {
-                1
+            val txDay = DailyExpenseEngine.parseLocalDate(item.transactionDate)?.dayOfMonth ?: defaultDueDay
+            when (destination) {
+                StatementTargetDestination.INSTALLMENT -> {
+                    val nextTotalPeriods = item.totalPeriods.coerceAtLeast(1)
+                    val nextCurrentPeriod = item.currentPeriod.coerceIn(1, nextTotalPeriods)
+                    val nextRemaining = StatementReconciliationEngine.calculateRemainingPeriods(
+                        currentPeriod = nextCurrentPeriod,
+                        totalPeriods = nextTotalPeriods,
+                        settlementStatus = activeStatus
+                    )
+                    val nextTotalAmount = if (nextTotalPeriods == 1) {
+                        item.amount
+                    } else {
+                        item.amount * nextTotalPeriods.toLong()
+                    }
+                    val nextDecision = if (
+                        item.decision == StatementItemDecision.UPDATE_EXISTING &&
+                        item.matchInfo !is StatementMatchInfo.ExistingInstallment
+                    ) {
+                        StatementItemDecision.ADD_NEW
+                    } else {
+                        item.decision
+                    }
+                    item.copy(
+                        targetDestination = destination,
+                        totalPeriods = nextTotalPeriods,
+                        currentPeriod = nextCurrentPeriod,
+                        remainingPeriods = nextRemaining,
+                        totalInstallmentAmount = nextTotalAmount,
+                        decision = nextDecision
+                    )
+                }
+
+                StatementTargetDestination.DAILY_EXPENSE -> {
+                    val nextDecision = if (
+                        item.decision == StatementItemDecision.UPDATE_EXISTING &&
+                        item.matchInfo !is StatementMatchInfo.ExistingDailyExpense
+                    ) {
+                        StatementItemDecision.ADD_NEW
+                    } else {
+                        item.decision
+                    }
+                    item.copy(
+                        targetDestination = destination,
+                        totalPeriods = 1,
+                        currentPeriod = 1,
+                        remainingPeriods = 1,
+                        totalInstallmentAmount = item.amount,
+                        decision = nextDecision
+                    )
+                }
+
+                StatementTargetDestination.CHARITY -> {
+                    val matchedCharity = (item.matchInfo as? StatementMatchInfo.ExistingCharity)
+                        ?: StatementReconciliationEngine.matchExistingCharity(
+                            merchantName = item.title,
+                            amount = item.amount,
+                            normalizedDate = item.transactionDate,
+                            targetBankName = targetBankName,
+                            existingCharities = resolvedCharities
+                        )
+                    val nextMatch = matchedCharity ?: item.matchInfo.takeIf { it is StatementMatchInfo.NewItem }
+                        ?: StatementMatchInfo.NewItem
+                    val nextDecision = when {
+                        matchedCharity != null && matchedCharity.amountChanged -> StatementItemDecision.UPDATE_EXISTING
+                        item.decision == StatementItemDecision.UPDATE_EXISTING && matchedCharity == null ->
+                            StatementItemDecision.ADD_NEW
+                        else -> item.decision
+                    }
+                    item.copy(
+                        targetDestination = destination,
+                        matchInfo = nextMatch,
+                        decision = nextDecision,
+                        charityKind = matchedCharity?.existing?.kind ?: item.charityKind,
+                        charityFrequency = matchedCharity?.existing?.frequency ?: item.charityFrequency,
+                        charityPaymentMethod = matchedCharity?.existing?.paymentMethod ?: item.charityPaymentMethod,
+                        charityDeductionDay = (matchedCharity?.existing?.deductionDay ?: defaultDueDay).coerceIn(1, 31)
+                    )
+                }
+
+                StatementTargetDestination.MORTGAGE -> {
+                    val matchedMortgage = (item.matchInfo as? StatementMatchInfo.ExistingMortgage)
+                        ?: StatementReconciliationEngine.matchExistingMortgage(
+                            merchantName = item.title,
+                            amount = item.amount,
+                            normalizedDate = item.transactionDate,
+                            targetBankName = targetBankName,
+                            explicitPeriod = item.mortgagePeriod.takeIf { it > 1 },
+                            existingMortgages = resolvedMortgages
+                        )
+                    val fallbackLoan = resolvedMortgages.firstOrNull()
+                    val selectedLoan = matchedMortgage?.existing ?: fallbackLoan
+                    val selectedPeriod = matchedMortgage?.matchedPeriod ?: selectedLoan?.let { loan ->
+                        val summary = MortgageAmortizationEngine.calculateSchedule(loan)
+                        val ym = DailyExpenseEngine.parseLocalDate(item.transactionDate)
+                            ?.let { "${it.year}-${it.monthValue.toString().padStart(2, '0')}" }
+                        StatementReconciliationEngine.resolveMortgagePeriod(
+                            loan = loan,
+                            summary = summary,
+                            explicitPeriod = null,
+                            targetYearMonth = ym
+                        )
+                    } ?: item.mortgagePeriod.coerceIn(1, MortgageAmortizationEngine.MAX_MONTHS)
+                    val nextMatch = matchedMortgage ?: if (selectedLoan != null) {
+                        val summary = MortgageAmortizationEngine.calculateSchedule(selectedLoan)
+                        val formulaPayment = summary.schedule.firstOrNull { it.period == selectedPeriod }?.scheduledPayment
+                            ?: summary.upcomingPeriodPayment
+                        val alreadySame = selectedLoan.paymentOverrides.any {
+                            it.period == selectedPeriod && it.actualTotalPayment == item.amount
+                        }
+                        StatementMatchInfo.ExistingMortgage(
+                            existing = selectedLoan,
+                            matchedPeriod = selectedPeriod,
+                            formulaPayment = formulaPayment,
+                            alreadyRecordedSamePayment = alreadySame
+                        )
+                    } else {
+                        StatementMatchInfo.NewItem
+                    }
+                    val nextDecision = when {
+                        item.decision == StatementItemDecision.SKIP -> StatementItemDecision.SKIP
+                        selectedLoan != null -> StatementItemDecision.UPDATE_EXISTING
+                        else -> StatementItemDecision.ADD_NEW
+                    }
+                    item.copy(
+                        targetDestination = destination,
+                        matchInfo = nextMatch,
+                        decision = nextDecision,
+                        mortgageTargetLoanId = selectedLoan?.id,
+                        mortgagePeriod = selectedPeriod,
+                        mortgageNewPaymentDay = (selectedLoan?.paymentDay ?: txDay).coerceIn(1, 31)
+                    )
+                }
             }
-            val nextCurrentPeriod = item.currentPeriod.coerceIn(1, nextTotalPeriods)
-            val nextRemaining = if (destination == StatementTargetDestination.INSTALLMENT) {
-                StatementReconciliationEngine.calculateRemainingPeriods(
-                    currentPeriod = nextCurrentPeriod,
-                    totalPeriods = nextTotalPeriods,
-                    settlementStatus = activeStatus
-                )
-            } else {
-                1
-            }
-            val nextTotalAmount = if (destination == StatementTargetDestination.INSTALLMENT) {
-                if (nextTotalPeriods == 1) item.amount else (item.amount * nextTotalPeriods.toLong())
-            } else {
-                item.amount
-            }
-            // 若原本因配對既有項目而選 UPDATE_EXISTING，改轉目標帳本後應改為 ADD_NEW 以免類型錯配
-            val nextDecision = if (
-                item.decision == StatementItemDecision.UPDATE_EXISTING &&
-                ((destination == StatementTargetDestination.INSTALLMENT && item.matchInfo is StatementMatchInfo.ExistingDailyExpense) ||
-                    (destination == StatementTargetDestination.DAILY_EXPENSE && item.matchInfo is StatementMatchInfo.ExistingInstallment))
-            ) {
-                StatementItemDecision.ADD_NEW
-            } else {
-                item.decision
-            }
-            item.copy(
-                targetDestination = destination,
-                totalPeriods = nextTotalPeriods,
-                currentPeriod = nextCurrentPeriod,
-                remainingPeriods = nextRemaining,
-                totalInstallmentAmount = nextTotalAmount,
-                decision = nextDecision
-            )
         }
     }
 
-    /** 產生最終批次寫入請求並轉入 Importing 狀態，交由 LedgerViewModel 完成資料庫與雲端寫入。 */
+    /** 產生最終四合一批次寫入請求並轉入 Importing 狀態，交由 LedgerViewModel 完成資料庫與雲端寫入。 */
     fun prepareCommitRequest(
         existingBanks: List<BankSetting>,
         existingAccounts: List<BookkeepingAccount> = emptyList(),
-        isEnglish: Boolean = false
+        isEnglish: Boolean = false,
+        existingCharities: List<CharityDonation> = emptyList(),
+        existingMortgages: List<MortgageLoan> = emptyList()
     ): StatementImportCommitRequest? {
         val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return null
         val request = StatementReconciliationEngine.buildCommitRequest(
@@ -483,7 +610,9 @@ class StatementImportViewModel(
             statementMonth = current.statementMonth,
             settlementStatus = current.settlementStatus,
             existingAccounts = existingAccounts,
-            isEnglish = isEnglish
+            isEnglish = isEnglish,
+            existingCharities = existingCharities.ifEmpty { cachedExistingCharities },
+            existingMortgages = existingMortgages.ifEmpty { cachedExistingMortgages }
         )
         if (request.totalActionCount <= 0) return null
         _sessionState.value = StatementImportSessionState.Importing(fileName = current.fileName)
@@ -495,6 +624,8 @@ class StatementImportViewModel(
         activeJob?.cancel()
         activeJob = null
         cachedPageSelection = null
+        cachedExistingCharities = emptyList()
+        cachedExistingMortgages = emptyList()
         pdfReader.clearSession()
         _sessionState.value = StatementImportSessionState.Idle
     }

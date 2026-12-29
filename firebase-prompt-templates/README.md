@@ -12,8 +12,10 @@
 | :--- | :--- | :--- | :--- |
 | 圓夢小精靈 | 主模板 | `dream-sprite-structured-v1` | `dream-sprite-structured-v1.prompt` |
 | 圓夢小精靈 | 備援模板 | `dream-sprite-structured-fallback-v1` | `dream-sprite-structured-fallback-v1.prompt` |
-| AI 帳單 PDF 解析 | 主模板 | `statement-parser-v1` | `statement-parser-v1.prompt` |
-| AI 帳單 PDF 解析 | 備援模板 | `statement-parser-fallback-v1` | `statement-parser-fallback-v1.prompt` |
+| AI 帳單 PDF 解析（v1 兩合一） | 主模板 | `statement-parser-v1` | `statement-parser-v1.prompt` |
+| AI 帳單 PDF 解析（v1 兩合一） | 備援模板 | `statement-parser-fallback-v1` | `statement-parser-fallback-v1.prompt` |
+| AI 帳單與房貸通知單解析（v2 四合一） | 主模板 | `statement-parser-v2` | `statement-parser-v2.prompt` |
+| AI 帳單與房貸通知單解析（v2 四合一） | 備援模板 | `statement-parser-fallback-v2` | `statement-parser-fallback-v2.prompt` |
 
 > **模型名稱提醒**：若你的 Firebase 專案尚未開放 `gemini-helium` 或 `gemini-3.5-flash-lite`，可在貼上後於 YAML Frontmatter 的 `model:` 改選 Firebase Console 支援的 Gemini 模型（例如 `gemini-2.5-flash` / `gemini-2.5-flash-lite`），Android 端無須改任何程式碼。
 

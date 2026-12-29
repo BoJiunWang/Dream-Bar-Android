@@ -58,10 +58,13 @@ import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets
 import io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.ReviewableStatementItem
 import io.github.bojiunwang.dreambar.domain.model.StatementAccountBindingMode
 import io.github.bojiunwang.dreambar.domain.model.StatementBankMode
@@ -103,6 +106,8 @@ fun StatementReviewContent(
     state: StatementImportSessionState.ReviewReady,
     existingBanks: List<BankSetting>,
     existingAccounts: List<BookkeepingAccount> = emptyList(),
+    existingCharities: List<CharityDonation> = emptyList(),
+    existingMortgages: List<MortgageLoan> = emptyList(),
     customDailyCategories: List<String>,
     customSubcategories: Map<String, List<String>> = emptyMap(),
     customInstallmentCategories: List<String>,
@@ -142,7 +147,18 @@ fun StatementReviewContent(
                     .thenBy { it.sortOrder }
             )
     }
-    val willCreateNewCardAccount = state.bankResolution.accountBindingMode == StatementAccountBindingMode.CREATE_NEW_CARD &&
+    val hasInstallmentItems = remember(state.items) {
+        state.items.any {
+            it.originalKind == StatementLineKind.INSTALLMENT ||
+                it.targetDestination == StatementTargetDestination.INSTALLMENT
+        }
+    }
+    val hasDailyExpenseItems = remember(state.items) {
+        state.items.any { it.targetDestination == StatementTargetDestination.DAILY_EXPENSE }
+    }
+    val showCardBindingSections = hasDailyExpenseItems || hasInstallmentItems
+    val willCreateNewCardAccount = showCardBindingSections &&
+        state.bankResolution.accountBindingMode == StatementAccountBindingMode.CREATE_NEW_CARD &&
         state.bankResolution.effectiveBankName.isNotBlank() &&
         (addCount + updateCount > 0 || willCreateNewBank) &&
         activeAccounts.none {
@@ -158,8 +174,13 @@ fun StatementReviewContent(
         }
     }
 
+    val invalidDraftCount = remember(state.items) {
+        state.items.count { it.decision != StatementItemDecision.SKIP && !it.isDraftValidForCommit }
+    }
     val bankNameValid = state.bankResolution.effectiveBankName.isNotBlank()
-    val canCommit = bankNameValid && (addCount + updateCount > 0 || willCreateNewBank || willCreateNewCardAccount)
+    val canCommit = bankNameValid &&
+        invalidDraftCount == 0 &&
+        (addCount + updateCount > 0 || willCreateNewBank || willCreateNewCardAccount)
 
     val filteredItems = remember(state.items, activeFilter) {
         when (activeFilter) {
@@ -174,15 +195,6 @@ fun StatementReviewContent(
     }
     val installmentCategoryOptions = remember(customInstallmentCategories) {
         InstallmentCategory.entries.map { it.name } + customInstallmentCategories
-    }
-    val hasInstallmentItems = remember(state.items) {
-        state.items.any {
-            it.originalKind == StatementLineKind.INSTALLMENT ||
-                it.targetDestination == StatementTargetDestination.INSTALLMENT
-        }
-    }
-    val hasDailyExpenseItems = remember(state.items) {
-        state.items.any { it.targetDestination == StatementTargetDestination.DAILY_EXPENSE }
     }
 
     Column(
@@ -228,20 +240,21 @@ fun StatementReviewContent(
                 }
             }
 
-            // 1. 發卡銀行比對與信用卡記帳帳戶綁定卡片
+            // 1. 發卡／扣款銀行比對與信用卡記帳帳戶綁定卡片
             item(key = "statement_bank_card") {
                 StatementBankResolutionCard(
                     resolution = state.bankResolution,
                     statementMonth = state.statementMonth,
                     existingBanks = existingBanks,
                     activeAccounts = activeAccounts,
+                    showCardAccountBinding = showCardBindingSections,
                     isEnglish = isEnglish,
                     onUpdateBankResolution = onUpdateBankResolution
                 )
             }
 
-            // 1.5 本期帳單繳款狀態切換卡（同時控管分期剩餘期數與非分期卡費是否計入待繳餘額）
-            if (state.items.isNotEmpty()) {
+            // 1.5 本期帳單繳款狀態切換卡（僅在含分期或日常刷卡時顯示，純房貸通知單自動隱藏保持清爽）
+            if (state.items.isNotEmpty() && showCardBindingSections) {
                 item(key = "statement_settlement_card") {
                     StatementSettlementStatusCard(
                         settlementStatus = state.settlementStatus,
@@ -329,6 +342,7 @@ fun StatementReviewContent(
                     installmentCategoryOptions = installmentCategoryOptions,
                     allUsedTags = allUsedTags,
                     activeAccounts = activeAccounts,
+                    existingMortgages = existingMortgages,
                     statementBoundAccountLabel = statementBoundAccountLabel,
                     onUpdateItem = { transform -> onUpdateReviewItem(item.id, transform) },
                     onSwitchDestination = { dest -> onSwitchItemDestination(item.id, dest) }
@@ -358,6 +372,13 @@ fun StatementReviewContent(
                             text = stringResource(R.string.statement_bank_name_required_hint),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
+                        )
+                    } else if (invalidDraftCount > 0) {
+                        Text(
+                            text = stringResource(R.string.statement_mortgage_incomplete_banner_fmt, invalidDraftCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("statement_incomplete_draft_hint")
                         )
                     }
                     ExpressiveButton(
@@ -402,6 +423,7 @@ private fun StatementBankResolutionCard(
     statementMonth: String?,
     existingBanks: List<BankSetting>,
     activeAccounts: List<BookkeepingAccount>,
+    showCardAccountBinding: Boolean = true,
     isEnglish: Boolean,
     onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit
 ) {
@@ -579,134 +601,136 @@ private fun StatementBankResolutionCard(
             }
         }
 
-        // 信用卡記帳帳戶綁定區塊：自動配對專屬卡或建議一鍵建立新銀行信用卡帳戶
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 12.dp),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        // 信用卡記帳帳戶綁定區塊：僅當帳單含日常刷卡或分期時顯示，純房貸通知單不強迫綁定信用卡帳戶
+        if (showCardAccountBinding) {
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 12.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            )
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.CreditCard,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = stringResource(R.string.statement_account_section_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CreditCard,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.statement_account_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                val isMatchedCard = resolution.matchedAccountId != null &&
+                    resolution.accountBindingMode == StatementAccountBindingMode.USE_EXISTING
+                ExpressiveBadge(
+                    text = stringResource(
+                        if (isMatchedCard) {
+                            R.string.statement_account_badge_matched
+                        } else {
+                            R.string.statement_account_badge_new_card
+                        }
+                    ),
+                    containerColor = if (isMatchedCard) {
+                        MaterialTheme.semanticColors.paidOffContainer
+                    } else {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    },
+                    contentColor = if (isMatchedCard) {
+                        MaterialTheme.semanticColors.onPaidOffContainer
+                    } else {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    },
+                    modifier = Modifier.testTag("statement_account_status_badge")
                 )
             }
-            val isMatchedCard = resolution.matchedAccountId != null &&
-                resolution.accountBindingMode == StatementAccountBindingMode.USE_EXISTING
-            ExpressiveBadge(
-                text = stringResource(
-                    if (isMatchedCard) {
-                        R.string.statement_account_badge_matched
-                    } else {
-                        R.string.statement_account_badge_new_card
-                    }
-                ),
-                containerColor = if (isMatchedCard) {
-                    MaterialTheme.semanticColors.paidOffContainer
-                } else {
-                    MaterialTheme.colorScheme.tertiaryContainer
-                },
-                contentColor = if (isMatchedCard) {
-                    MaterialTheme.semanticColors.onPaidOffContainer
-                } else {
-                    MaterialTheme.colorScheme.onTertiaryContainer
-                },
-                modifier = Modifier.testTag("statement_account_status_badge")
-            )
-        }
 
-        if (activeAccounts.isNotEmpty() && resolution.effectiveBankName.isNotBlank()) {
+            if (activeAccounts.isNotEmpty() && resolution.effectiveBankName.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                ExpressiveConnectedButtonGroup(
+                    items = listOf(
+                        StatementAccountBindingMode.USE_EXISTING,
+                        StatementAccountBindingMode.CREATE_NEW_CARD
+                    ),
+                    selectedItem = resolution.accountBindingMode,
+                    onItemSelected = { nextMode ->
+                        onUpdateBankResolution { current ->
+                            if (nextMode == StatementAccountBindingMode.USE_EXISTING) {
+                                val fallbackId = current.selectedAccountId
+                                    .takeIf { id -> activeAccounts.any { it.id == id } }
+                                    ?: current.matchedAccountId
+                                    ?: activeAccounts.first().id
+                                current.copy(
+                                    accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
+                                    selectedAccountId = fallbackId
+                                )
+                            } else {
+                                current.copy(
+                                    accountBindingMode = StatementAccountBindingMode.CREATE_NEW_CARD,
+                                    newCardAccountName = current.effectiveNewCardAccountName(isEnglish)
+                                )
+                            }
+                        }
+                    },
+                    labelProvider = { mode ->
+                        when (mode) {
+                            StatementAccountBindingMode.USE_EXISTING ->
+                                stringResource(R.string.statement_account_mode_existing)
+                            StatementAccountBindingMode.CREATE_NEW_CARD ->
+                                stringResource(R.string.statement_account_mode_create_card)
+                        }
+                    },
+                    tagProvider = { mode -> "statement_account_mode_${mode.name.lowercase()}" },
+                    onElevatedSurface = true,
+                    size = ExpressiveButtonSize.EXTRA_SMALL
+                )
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
-            ExpressiveConnectedButtonGroup(
-                items = listOf(
-                    StatementAccountBindingMode.USE_EXISTING,
-                    StatementAccountBindingMode.CREATE_NEW_CARD
-                ),
-                selectedItem = resolution.accountBindingMode,
-                onItemSelected = { nextMode ->
-                    onUpdateBankResolution { current ->
-                        if (nextMode == StatementAccountBindingMode.USE_EXISTING) {
-                            val fallbackId = current.selectedAccountId
-                                .takeIf { id -> activeAccounts.any { it.id == id } }
-                                ?: current.matchedAccountId
-                                ?: activeAccounts.first().id
+
+            if (resolution.accountBindingMode == StatementAccountBindingMode.USE_EXISTING && activeAccounts.isNotEmpty()) {
+                ExpressiveSelectChipRow(
+                    items = activeAccounts,
+                    isSelected = { it.id == resolution.selectedAccountId },
+                    labelProvider = { it.name },
+                    onItemClick = { acct ->
+                        onUpdateBankResolution { current ->
                             current.copy(
                                 accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
-                                selectedAccountId = fallbackId
-                            )
-                        } else {
-                            current.copy(
-                                accountBindingMode = StatementAccountBindingMode.CREATE_NEW_CARD,
-                                newCardAccountName = current.effectiveNewCardAccountName(isEnglish)
+                                selectedAccountId = acct.id
                             )
                         }
-                    }
-                },
-                labelProvider = { mode ->
-                    when (mode) {
-                        StatementAccountBindingMode.USE_EXISTING ->
-                            stringResource(R.string.statement_account_mode_existing)
-                        StatementAccountBindingMode.CREATE_NEW_CARD ->
-                            stringResource(R.string.statement_account_mode_create_card)
-                    }
-                },
-                tagProvider = { mode -> "statement_account_mode_${mode.name.lowercase()}" },
-                onElevatedSurface = true,
-                size = ExpressiveButtonSize.EXTRA_SMALL
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        if (resolution.accountBindingMode == StatementAccountBindingMode.USE_EXISTING && activeAccounts.isNotEmpty()) {
-            ExpressiveSelectChipRow(
-                items = activeAccounts,
-                isSelected = { it.id == resolution.selectedAccountId },
-                labelProvider = { it.name },
-                onItemClick = { acct ->
-                    onUpdateBankResolution { current ->
-                        current.copy(
-                            accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
-                            selectedAccountId = acct.id
-                        )
-                    }
-                },
-                tagProvider = { "statement_bind_acct_${it.id}" }
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.statement_account_create_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            ExpressiveTextField(
-                value = resolution.newCardAccountName,
-                onValueChange = { text ->
-                    onUpdateBankResolution { it.copy(newCardAccountName = text.take(40)) }
-                },
-                label = stringResource(R.string.statement_account_new_name_label),
-                placeholder = resolution.effectiveNewCardAccountName(isEnglish)
-                    .ifBlank { stringResource(R.string.statement_account_new_name_placeholder) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("statement_new_card_account_input")
-            )
+                    },
+                    tagProvider = { "statement_bind_acct_${it.id}" }
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.statement_account_create_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ExpressiveTextField(
+                    value = resolution.newCardAccountName,
+                    onValueChange = { text ->
+                        onUpdateBankResolution { it.copy(newCardAccountName = text.take(40)) }
+                    },
+                    label = stringResource(R.string.statement_account_new_name_label),
+                    placeholder = resolution.effectiveNewCardAccountName(isEnglish)
+                        .ifBlank { stringResource(R.string.statement_account_new_name_placeholder) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("statement_new_card_account_input")
+                )
+            }
         }
     }
 }
@@ -856,23 +880,33 @@ private fun StatementReviewItemCard(
     installmentCategoryOptions: List<String>,
     allUsedTags: List<String>,
     activeAccounts: List<BookkeepingAccount>,
+    existingMortgages: List<MortgageLoan>,
     statementBoundAccountLabel: String,
     onUpdateItem: ((ReviewableStatementItem) -> ReviewableStatementItem) -> Unit,
     onSwitchDestination: (StatementTargetDestination) -> Unit
 ) {
-    var expanded by rememberSaveable(item.id) { mutableStateOf(false) }
+    // 若為新建房貸且尚未補齊貸款本金，預設自動展開卡片引導補填，避免使用者找不到必填欄位
+    var expanded by rememberSaveable(item.id) {
+        mutableStateOf(!item.isDraftValidForCommit)
+    }
+    LaunchedEffect(item.targetDestination, item.isNewMortgageMode, item.isDraftValidForCommit) {
+        if (!item.isDraftValidForCommit && item.decision != StatementItemDecision.SKIP) {
+            expanded = true
+        }
+    }
     val isSkipped = item.decision == StatementItemDecision.SKIP
 
     val cardColor = when {
         isSkipped -> MaterialTheme.colorScheme.surfaceContainerLowest
+        !item.isDraftValidForCommit -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
         item.decision == StatementItemDecision.UPDATE_EXISTING ->
             MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
         else -> MaterialTheme.colorScheme.surfaceContainerLow
     }
-    val cardBorder = if (isSkipped) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+    val cardBorder = when {
+        isSkipped -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        !item.isDraftValidForCommit -> BorderStroke(1.2.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f))
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
     }
 
     ExpressiveCard(
@@ -893,27 +927,43 @@ private fun StatementReviewItemCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                val isInst = item.targetDestination == StatementTargetDestination.INSTALLMENT
-                ExpressiveBadge(
-                    text = stringResource(
-                        if (isInst) R.string.statement_dest_installment else R.string.statement_dest_daily
-                    ),
-                    containerColor = if (isInst) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    },
-                    contentColor = if (isInst) {
+                val (destText, destBg, destFg) = when (item.targetDestination) {
+                    StatementTargetDestination.INSTALLMENT -> Triple(
+                        stringResource(R.string.statement_dest_installment),
+                        MaterialTheme.colorScheme.primaryContainer,
                         MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
+                    )
+                    StatementTargetDestination.DAILY_EXPENSE -> Triple(
+                        stringResource(R.string.statement_dest_daily),
+                        MaterialTheme.colorScheme.tertiaryContainer,
                         MaterialTheme.colorScheme.onTertiaryContainer
-                    },
+                    )
+                    StatementTargetDestination.CHARITY -> Triple(
+                        stringResource(R.string.statement_dest_charity),
+                        MaterialTheme.semanticColors.almostDoneContainer,
+                        MaterialTheme.semanticColors.onAlmostDoneContainer
+                    )
+                    StatementTargetDestination.MORTGAGE -> Triple(
+                        stringResource(R.string.statement_dest_mortgage),
+                        MaterialTheme.colorScheme.secondaryContainer,
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+                ExpressiveBadge(
+                    text = destText,
+                    containerColor = destBg,
+                    contentColor = destFg,
                     textStyle = MaterialTheme.typography.labelSmall,
                     horizontalPadding = 8.dp,
                     verticalPadding = 3.dp
                 )
 
                 val (statusText, statusBg, statusFg) = when {
+                    !item.isDraftValidForCommit && !isSkipped -> Triple(
+                        stringResource(R.string.statement_badge_needs_info),
+                        MaterialTheme.colorScheme.errorContainer,
+                        MaterialTheme.colorScheme.onErrorContainer
+                    )
                     !item.isMatchedExisting && !isSkipped -> Triple(
                         stringResource(R.string.statement_badge_new),
                         MaterialTheme.semanticColors.paidOffContainer,
@@ -981,32 +1031,65 @@ private fun StatementReviewItemCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                val categoryText = if (item.targetDestination == StatementTargetDestination.INSTALLMENT) {
-                    InstallmentCategory.displayLabel(item.installmentCategory, isEnglish)
-                } else {
-                    val base = DailyExpenseCategory.displayLabel(item.dailyCategory, isEnglish)
-                    if (item.subcategory.isNotBlank()) "$base / ${item.subcategory}" else base
-                }
-                val overrideAcctName = item.accountIdOverride?.let { overrideId ->
-                    activeAccounts.firstOrNull { it.id == overrideId }?.name
-                }
-                val tagsPreview = if (item.targetDestination == StatementTargetDestination.DAILY_EXPENSE && item.tags.isNotEmpty()) {
-                    " · " + item.tags.take(2).joinToString(" ") { "#$it" }
-                } else ""
-                val acctSuffix = if (item.targetDestination == StatementTargetDestination.DAILY_EXPENSE && !overrideAcctName.isNullOrBlank()) {
-                    " · $overrideAcctName"
-                } else ""
-                val subLine = if (item.targetDestination == StatementTargetDestination.INSTALLMENT) {
-                    stringResource(
-                        R.string.statement_item_inst_subtitle_fmt,
-                        item.transactionDate,
-                        item.currentPeriod,
-                        item.totalPeriods,
-                        item.remainingPeriods,
-                        categoryText
-                    )
-                } else {
-                    "${item.transactionDate} · $categoryText$tagsPreview$acctSuffix"
+                val subLine = when (item.targetDestination) {
+                    StatementTargetDestination.INSTALLMENT -> {
+                        val categoryText = InstallmentCategory.displayLabel(item.installmentCategory, isEnglish)
+                        stringResource(
+                            R.string.statement_item_inst_subtitle_fmt,
+                            item.transactionDate,
+                            item.currentPeriod,
+                            item.totalPeriods,
+                            item.remainingPeriods,
+                            categoryText
+                        )
+                    }
+
+                    StatementTargetDestination.CHARITY -> {
+                        val kindText = stringResource(
+                            if (item.charityKind == CharityDonationKind.ONE_TIME) {
+                                R.string.statement_charity_kind_one_time
+                            } else {
+                                R.string.statement_charity_kind_recurring
+                            }
+                        )
+                        "${item.transactionDate} · $kindText"
+                    }
+
+                    StatementTargetDestination.MORTGAGE -> {
+                        val parts = buildList {
+                            add(item.transactionDate)
+                            if (!item.isNewMortgageMode) {
+                                add(stringResource(R.string.statement_mortgage_period_short_fmt, item.mortgagePeriod))
+                            } else {
+                                add(stringResource(R.string.statement_mortgage_create_new_option))
+                            }
+                            if (item.mortgageActualPrincipal != null && item.mortgageActualInterest != null) {
+                                add(
+                                    stringResource(
+                                        R.string.statement_mortgage_pi_short_fmt,
+                                        numFmt.format(item.mortgageActualPrincipal),
+                                        numFmt.format(item.mortgageActualInterest)
+                                    )
+                                )
+                            }
+                        }
+                        parts.joinToString(" · ")
+                    }
+
+                    StatementTargetDestination.DAILY_EXPENSE -> {
+                        val base = DailyExpenseCategory.displayLabel(item.dailyCategory, isEnglish)
+                        val categoryText = if (item.subcategory.isNotBlank()) "$base / ${item.subcategory}" else base
+                        val overrideAcctName = item.accountIdOverride?.let { overrideId ->
+                            activeAccounts.firstOrNull { it.id == overrideId }?.name
+                        }
+                        val tagsPreview = if (item.tags.isNotEmpty()) {
+                            " · " + item.tags.take(2).joinToString(" ") { "#$it" }
+                        } else ""
+                        val acctSuffix = if (!overrideAcctName.isNullOrBlank()) {
+                            " · $overrideAcctName"
+                        } else ""
+                        "${item.transactionDate} · $categoryText$tagsPreview$acctSuffix"
+                    }
                 }
                 Text(
                     text = subLine,
@@ -1103,6 +1186,86 @@ private fun StatementReviewItemCard(
                 }
             }
 
+            is StatementMatchInfo.ExistingCharity -> {
+                Spacer(modifier = Modifier.height(8.dp))
+                ExpressiveSurfacePanel(
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = MaterialTheme.semanticColors.almostDoneContainer.copy(alpha = 0.45f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = null,
+                            tint = MaterialTheme.semanticColors.onAlmostDoneContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (match.amountChanged) {
+                                stringResource(
+                                    R.string.statement_match_charity_amount_changed_fmt,
+                                    match.existing.organizationName,
+                                    "NT$${numFmt.format(match.existing.amount)}",
+                                    "NT$${numFmt.format(item.amount)}"
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.statement_match_charity_found_fmt,
+                                    match.existing.organizationName,
+                                    "NT$${numFmt.format(match.existing.amount)}"
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = MaterialTheme.semanticColors.onAlmostDoneContainer
+                        )
+                    }
+                }
+            }
+
+            is StatementMatchInfo.ExistingMortgage -> {
+                Spacer(modifier = Modifier.height(8.dp))
+                ExpressiveSurfacePanel(
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.48f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (match.alreadyRecordedSamePayment) {
+                                stringResource(
+                                    R.string.statement_match_mortgage_already_recorded_fmt,
+                                    match.existing.loanName,
+                                    match.matchedPeriod
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.statement_match_mortgage_found_fmt,
+                                    match.existing.loanName,
+                                    match.matchedPeriod,
+                                    "NT$${numFmt.format(match.formulaPayment)}"
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+
             StatementMatchInfo.NewItem -> Unit
         }
 
@@ -1125,7 +1288,24 @@ private fun StatementReviewItemCard(
             items = decisionChoices,
             selectedItem = item.decision,
             onItemSelected = { nextDecision ->
-                onUpdateItem { it.copy(decision = nextDecision) }
+                onUpdateItem { cur ->
+                    val nextTargetLoan = if (
+                        cur.targetDestination == StatementTargetDestination.MORTGAGE &&
+                        nextDecision == StatementItemDecision.ADD_NEW
+                    ) {
+                        null
+                    } else if (
+                        cur.targetDestination == StatementTargetDestination.MORTGAGE &&
+                        nextDecision == StatementItemDecision.UPDATE_EXISTING &&
+                        cur.mortgageTargetLoanId == null
+                    ) {
+                        (cur.matchInfo as? StatementMatchInfo.ExistingMortgage)?.existing?.id
+                            ?: existingMortgages.firstOrNull()?.id
+                    } else {
+                        cur.mortgageTargetLoanId
+                    }
+                    cur.copy(decision = nextDecision, mortgageTargetLoanId = nextTargetLoan)
+                }
             },
             labelProvider = { decision ->
                 when (decision) {
@@ -1142,27 +1322,13 @@ private fun StatementReviewItemCard(
             size = ExpressiveButtonSize.EXTRA_SMALL
         )
 
-        // 若為新增項目，允許使用者自由在「日常小帳」與「圓夢分期」之間切換歸屬（拉大至 12dp 避免兩排 48dp 熱區重疊）
-        if (item.decision == StatementItemDecision.ADD_NEW) {
+        // 只要未略過，皆允許使用者於四種帳本歸屬間自由切換（日常小帳／圓夢分期／愛心公益／築巢房貸）
+        if (item.decision != StatementItemDecision.SKIP) {
             Spacer(modifier = Modifier.height(12.dp))
-            ExpressiveConnectedButtonGroup(
-                items = listOf(
-                    StatementTargetDestination.DAILY_EXPENSE,
-                    StatementTargetDestination.INSTALLMENT
-                ),
-                selectedItem = item.targetDestination,
-                onItemSelected = onSwitchDestination,
-                labelProvider = { dest ->
-                    when (dest) {
-                        StatementTargetDestination.DAILY_EXPENSE ->
-                            stringResource(R.string.statement_dest_switch_daily)
-                        StatementTargetDestination.INSTALLMENT ->
-                            stringResource(R.string.statement_dest_switch_installment)
-                    }
-                },
-                tagProvider = { dest -> "statement_item_${item.id}_dest_${dest.name.lowercase()}" },
-                onElevatedSurface = true,
-                size = ExpressiveButtonSize.EXTRA_SMALL
+            StatementDestinationSelector(
+                itemId = item.id,
+                selectedDestination = item.targetDestination,
+                onSwitchDestination = onSwitchDestination
             )
         }
 
@@ -1283,33 +1449,57 @@ private fun StatementReviewItemCard(
                     }
                 }
 
-                Text(
-                    text = stringResource(R.string.statement_edit_category_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (item.targetDestination == StatementTargetDestination.INSTALLMENT) {
-                    ExpressiveSelectChipRow(
-                        items = installmentCategoryOptions,
-                        isSelected = { InstallmentCategory.isSameCategory(it, item.installmentCategory) },
-                        labelProvider = { InstallmentCategory.displayLabel(it, isEnglish) },
-                        onItemClick = { cat -> onUpdateItem { it.copy(installmentCategory = cat) } }
-                    )
-                } else {
-                    ExpressiveSelectChipRow(
-                        items = dailyCategoryOptions,
-                        isSelected = { DailyExpenseCategory.isSameCategory(it, item.dailyCategory) },
-                        labelProvider = { DailyExpenseCategory.displayLabel(it, isEnglish) },
-                        onItemClick = { cat ->
-                            onUpdateItem { cur ->
-                                val same = DailyExpenseCategory.isSameCategory(cur.dailyCategory, cat)
-                                cur.copy(
-                                    dailyCategory = cat,
-                                    subcategory = if (same) cur.subcategory else ""
-                                )
+                when (item.targetDestination) {
+                    StatementTargetDestination.CHARITY -> {
+                        StatementCharityInlineEditor(
+                            item = item,
+                            onUpdateItem = onUpdateItem
+                        )
+                    }
+
+                    StatementTargetDestination.MORTGAGE -> {
+                        StatementMortgageInlineEditor(
+                            item = item,
+                            existingMortgages = existingMortgages,
+                            numFmt = numFmt,
+                            onUpdateItem = onUpdateItem
+                        )
+                    }
+
+                    StatementTargetDestination.INSTALLMENT -> {
+                        Text(
+                            text = stringResource(R.string.statement_edit_category_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ExpressiveSelectChipRow(
+                            items = installmentCategoryOptions,
+                            isSelected = { InstallmentCategory.isSameCategory(it, item.installmentCategory) },
+                            labelProvider = { InstallmentCategory.displayLabel(it, isEnglish) },
+                            onItemClick = { cat -> onUpdateItem { it.copy(installmentCategory = cat) } }
+                        )
+                    }
+
+                    StatementTargetDestination.DAILY_EXPENSE -> {
+                        Text(
+                            text = stringResource(R.string.statement_edit_category_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ExpressiveSelectChipRow(
+                            items = dailyCategoryOptions,
+                            isSelected = { DailyExpenseCategory.isSameCategory(it, item.dailyCategory) },
+                            labelProvider = { DailyExpenseCategory.displayLabel(it, isEnglish) },
+                            onItemClick = { cat ->
+                                onUpdateItem { cur ->
+                                    val same = DailyExpenseCategory.isSameCategory(cur.dailyCategory, cat)
+                                    cur.copy(
+                                        dailyCategory = cat,
+                                        subcategory = if (same) cur.subcategory else ""
+                                    )
+                                }
                             }
-                        }
-                    )
+                        )
 
                     // 子分類補填晶片列
                     val subcatOptions = remember(item.dailyCategory, customSubcategories, isEnglish) {
@@ -1434,6 +1624,7 @@ private fun StatementReviewItemCard(
                             }
                         )
                     }
+                    }
                 }
             }
         }
@@ -1487,6 +1678,45 @@ private fun sampleReviewState(): StatementImportSessionState.ReviewReady =
                 notes = "",
                 matchInfo = StatementMatchInfo.NewItem,
                 decision = StatementItemDecision.ADD_NEW
+            ),
+            ReviewableStatementItem(
+                id = "preview-3",
+                title = "家扶基金會定期定額",
+                amount = 1000L,
+                transactionDate = "2026-05-10",
+                originalKind = StatementLineKind.CHARITY,
+                targetDestination = StatementTargetDestination.CHARITY,
+                currentPeriod = 1,
+                totalPeriods = 1,
+                remainingPeriods = 1,
+                totalInstallmentAmount = 1000L,
+                dailyCategory = DailyExpenseCategory.OTHER.name,
+                installmentCategory = InstallmentCategory.OTHER.name,
+                notes = "",
+                matchInfo = StatementMatchInfo.NewItem,
+                decision = StatementItemDecision.ADD_NEW,
+                charityKind = CharityDonationKind.RECURRING,
+                charityDeductionDay = 10
+            ),
+            ReviewableStatementItem(
+                id = "preview-4",
+                title = "房屋貸款本息扣款",
+                amount = 38500L,
+                transactionDate = "2026-05-15",
+                originalKind = StatementLineKind.MORTGAGE,
+                targetDestination = StatementTargetDestination.MORTGAGE,
+                currentPeriod = 1,
+                totalPeriods = 1,
+                remainingPeriods = 1,
+                totalInstallmentAmount = 38500L,
+                dailyCategory = DailyExpenseCategory.OTHER.name,
+                installmentCategory = InstallmentCategory.OTHER.name,
+                notes = "",
+                matchInfo = StatementMatchInfo.NewItem,
+                decision = StatementItemDecision.ADD_NEW,
+                mortgageActualPrincipal = 20500L,
+                mortgageActualInterest = 18000L,
+                mortgageNewLoanPrincipal = 10_000_000L
             )
         ),
         settlementStatus = StatementSettlementStatus.PENDING_PAYMENT,

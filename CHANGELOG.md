@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 新增第二種獨立桌面小工具「**日常記帳快手**」（`DailyBookkeepingGlanceWidget`、`DailyBookkeepingWidgetReceiver`），保留原「夢想進度儀表板」純粹追蹤分期／圓夢與小精靈互動，並將高頻日常記帳功能完整搬上主畫面：
+  - **2×2／4×2／4×4 三尺寸自適應**：即時量測縮放尺寸、支援「跟隨 App 主題（純粹霜白／深邃夜霜）」或系統 Material You 動態配色，並共用零閃爍進度條、4×4 獨立四鍵快捷膠囊列、2×2 超支色階、進度條滿寬不擠壓百分比、單／多張與已結清待繳卡費文案及大額字級自適應。
+  - **四大核心指標**：今日花費／本月支出與剩餘日均預算、本月收入／支出與淨結餘、多帳戶總淨資產與各銀行未繳卡費（自動排除已標記結清之歷史帳單）、超支與 80% 預警分類提醒及近期消費明細，並全面對齊專案正向語氣（`自由節奏中`、`小小超速`、`安心額度剛好達標`）。
+  - **五大一鍵快捷操作**：快速記一筆（直開計算機面板）、掃描台灣紙本發票 QR Code、一鍵記轉帳或繳卡費、AI 讀取信用卡 PDF 帳單，以及免開 App 的「常用消費快捷模板一鍵入帳」與 8 秒內即時桌面「復原」撤銷機制（同步寫入本地 Room 與雲端 Firestore 並雙小工具即時更新，移除小工具時自動取消殘留排程）。
+  - **獨立設定與工具箱整合**：新增 `DailyBookkeepingWidgetConfigActivity`（長按小工具單張客製＋工具箱預設模板＋2×2／4×2／4×4 即時預覽與防連點一鍵釘選至桌面），並於「工具與設定」並列提供兩種小工具管理卡片（含中英文 `@Preview`）。
+- 全面升級 AI PDF 帳單解析為「**四向帳本歸屬**」（日常小帳／圓夢分期／愛心公益／築巢房貸）並支援銀行房貸扣款通知單本息解析：
+  - **AI＋本地混合四向分類與本息備援拆解**：新增 `statement-parser-v2.prompt` 與備援模板，並於 `StatementReconciliationEngine` 結合台灣慈善機構／房貸關鍵字與既有帳本名稱雙重預判（相容線上 `v1` 與新 `v2` 模板），以及正則備援拆出房貸本期本金、利息與剩餘本金。
+  - **愛心公益自動核對與單筆／常態切換**：自動比對既有 `CharityDonation`（同額預設略過防重複；常態捐款調額則安全追加 `CharityAmountChange` 並保留歷史起始基準與 `pauseIntervals`）；新項目可於行內自由切換常態定額（月／季／年）或單筆捐款與扣款方式。
+  - **築巢房貸雙模式連動（核對實繳＋新建房貸）**：自動比對既有房貸與對應期數並即時顯示公式月付差額，匯入即合併 `MortgagePaymentOverride` 並同步 `bankActualMonthlyPayment`（同額同筆自動略過）；無既有房貸或選擇「建立新房貸」時提供 20／30／40 年期快捷與本金／期數／利率完整檢核防呆（清空或超範圍立即顯示紅字提示並阻擋匯入），且純房貸通知單不誤建信用卡帳戶。
+  - **四向審核介面（`StatementCharityMortgageEditors`、`StatementReviewSection`）**：每筆明細提供四向歸屬切換晶片與專屬愛心／房貸行內編輯區（含中英文 `@Preview`），並於 `LedgerViewModel.commitStatementImport` 一次原子寫入四大模組（同步 Room 與 Firestore）。
+
+### Changed
+- **統一 App 內 AI 讀帳單入口為單一全域按鈕**：於 `MainActivity` 頂欄（`MediumFlexibleTopAppBar`）新增唯一的全域 `global_ai_import_pdf_button`（跨總覽／記帳／夢想清單／愛心／築巢 5 大分頁與平板佈局皆隨手可達），移除分散在夢想清單頁、記帳頁「更多」選單、帳戶頁與信用卡明細工作表的重複入口，同時完整保留系統分享 PDF 與桌面小工具快捷入口。
+
 ## [1.1.3] - 2026-12-28
 
 ### Fixed

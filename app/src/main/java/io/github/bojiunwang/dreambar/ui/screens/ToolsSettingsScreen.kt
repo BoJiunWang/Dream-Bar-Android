@@ -150,6 +150,8 @@ import io.github.bojiunwang.dreambar.ui.components.spriteVoiceStyleLabelRes
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
+import io.github.bojiunwang.dreambar.widget.DailyBookkeepingWidgetConfigActivity
+import io.github.bojiunwang.dreambar.widget.DailyBookkeepingWidgetUpdater
 import io.github.bojiunwang.dreambar.widget.DreamDashboardWidgetUpdater
 import io.github.bojiunwang.dreambar.widget.DreamWidgetConfigActivity
 import kotlinx.coroutines.Dispatchers
@@ -1378,6 +1380,86 @@ fun ToolsSettingsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("widget_pin_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.PushPin,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.widget_pin_to_home_btn),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3-3. 第二種獨立「日常記帳快手」桌面小工具（自訂預設模板與一鍵釘選至主畫面）
+                item(key = "bookkeeping_home_widget_card") {
+                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.Widgets,
+                            title = stringResource(R.string.bookkeeping_widget_tools_card_title),
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.bookkeeping_widget_tools_card_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ExpressiveButton(
+                                onClick = {
+                                    context.startActivity(
+                                        DailyBookkeepingWidgetConfigActivity.createTemplateModeIntent(context)
+                                    )
+                                },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("bk_widget_customize_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.Widgets,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.widget_tools_customize_btn),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            ExpressiveButton(
+                                onClick = {
+                                    scope.launch {
+                                        val pinned = DailyBookkeepingWidgetUpdater.requestPinWidget(context)
+                                        onShowMessage(
+                                            context.getString(
+                                                if (pinned) R.string.widget_pin_requested
+                                                else R.string.widget_pin_unsupported
+                                            )
+                                        )
+                                    }
+                                },
+                                variant = ExpressiveButtonVariant.FILLED,
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("bk_widget_pin_button")
                             ) {
                                 Icon(
                                     Icons.Default.PushPin,

@@ -94,6 +94,8 @@ import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.ReviewableStatementItem
 import io.github.bojiunwang.dreambar.domain.model.StatementAnalyzeStage
 import io.github.bojiunwang.dreambar.domain.model.StatementBankResolution
@@ -123,6 +125,8 @@ fun StatementImportSheet(
     sessionState: StatementImportSessionState,
     existingBanks: List<BankSetting>,
     existingAccounts: List<BookkeepingAccount> = emptyList(),
+    existingCharities: List<CharityDonation> = emptyList(),
+    existingMortgages: List<MortgageLoan> = emptyList(),
     customDailyCategories: List<String>,
     customSubcategories: Map<String, List<String>> = emptyMap(),
     customInstallmentCategories: List<String>,
@@ -347,6 +351,8 @@ fun StatementImportSheet(
                             state = state,
                             existingBanks = existingBanks,
                             existingAccounts = existingAccounts,
+                            existingCharities = existingCharities,
+                            existingMortgages = existingMortgages,
                             customDailyCategories = customDailyCategories,
                             customSubcategories = customSubcategories,
                             customInstallmentCategories = customInstallmentCategories,

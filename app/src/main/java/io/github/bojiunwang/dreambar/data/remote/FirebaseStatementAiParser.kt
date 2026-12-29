@@ -78,8 +78,17 @@ class FirebaseStatementAiParser(
         }
 
         val cleanedJson = stripOptionalMarkdownJsonFence(rawJson)
-        return ParsedStatementDocument.fromJsonString(cleanedJson)
+        val parsed = ParsedStatementDocument.fromJsonString(cleanedJson)
             ?: throw StatementImportException(StatementImportErrorReason.AI_FORMAT_INVALID)
+        val combinedHint = pages
+            .mapNotNull { it.extractedTextHint.trim().takeIf(String::isNotEmpty) }
+            .joinToString("\n")
+            .take(8_000)
+        return if (combinedHint.isNotEmpty() && parsed.rawExtractedTextHint.isEmpty()) {
+            parsed.copy(rawExtractedTextHint = combinedHint)
+        } else {
+            parsed
+        }
     }
 
     /**
