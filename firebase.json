@@ -2,9 +2,13 @@
   "firestore": [
     {
       "database": "ai-studio-android-01a0c0c6-732e-49e5-b848-41af797acc62",
-      "rules": "firestore.rules"
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
     }
   ],
+  "remoteconfig": {
+    "template": "firebase-prompt-templates/remoteconfig.template.json"
+  },
   "emulators": {
     "firestore": {
       "host": "127.0.0.1",
