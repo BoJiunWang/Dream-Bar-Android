@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **四向審核介面（`StatementCharityMortgageEditors`、`StatementReviewSection`）**：每筆明細提供四向歸屬切換晶片與專屬愛心／房貸行內編輯區（含中英文 `@Preview`），並於 `LedgerViewModel.commitStatementImport` 一次原子寫入四大模組（同步 Room 與 Firestore）。
 
 ### Changed
+- 完成專案 Firebase CLI 初始化設定：新增 `.firebaserc`（綁定預設專案 `gen-lang-client-0016377335`）與 `firestore.indexes.json`，並於 `firebase.json` 補齊 Firestore indexes 及 Remote Config 模板（`firebase-prompt-templates/remoteconfig.template.json`）設定，保留既有命名資料庫、安全規則與本地模擬器埠號。
 - **統一 App 內 AI 讀帳單入口為單一全域按鈕**：於 `MainActivity` 頂欄（`MediumFlexibleTopAppBar`）新增唯一的全域 `global_ai_import_pdf_button`（跨總覽／記帳／夢想清單／愛心／築巢 5 大分頁與平板佈局皆隨手可達），移除分散在夢想清單頁、記帳頁「更多」選單、帳戶頁與信用卡明細工作表的重複入口，同時完整保留系統分享 PDF 與桌面小工具快捷入口。
 
 ## [1.1.3] - 2026-12-28
