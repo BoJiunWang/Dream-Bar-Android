@@ -1223,7 +1223,7 @@ fun ToolsSettingsScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // 自訂字體（本地 Bundle：Inter / Varela Round + Noto Sans TC / Huninn + Noto 3D Emoji 回退）
+                        // 自訂字體（本地 Bundle：Inter / Varela Round / Quicksand + Noto Sans TC / Huninn / Iansui + Noto 3D Emoji 回退）
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 Icons.Default.TextFields,
@@ -1254,11 +1254,12 @@ fun ToolsSettingsScreen(
                                     when (option) {
                                         LatinFontOption.INTER -> R.string.font_latin_inter
                                         LatinFontOption.VARELA_ROUND -> R.string.font_latin_varela_round
+                                        LatinFontOption.QUICKSAND -> R.string.font_latin_quicksand
                                     }
                                 )
                             },
                             tagProvider = { option -> "font_latin_${option.name.lowercase()}" },
-                            equalWeights = true,
+                            equalWeights = false,
                             showCheckmarkWhenSelected = true
                         )
 
@@ -1278,11 +1279,12 @@ fun ToolsSettingsScreen(
                                     when (option) {
                                         CjkFontOption.NOTO_SANS_TC -> R.string.font_cjk_noto_sans_tc
                                         CjkFontOption.HUNINN -> R.string.font_cjk_huninn
+                                        CjkFontOption.IANSUI -> R.string.font_cjk_iansui
                                     }
                                 )
                             },
                             tagProvider = { option -> "font_cjk_${option.name.lowercase()}" },
-                            equalWeights = true,
+                            equalWeights = false,
                             showCheckmarkWhenSelected = true
                         )
 

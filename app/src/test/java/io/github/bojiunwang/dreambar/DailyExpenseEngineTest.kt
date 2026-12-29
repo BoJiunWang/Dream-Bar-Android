@@ -4,6 +4,8 @@ import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.ExportImportCodec
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
 import io.github.bojiunwang.dreambar.domain.model.DailyBudgetStatus
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
@@ -435,5 +437,236 @@ class DailyExpenseEngineTest {
         assertEquals(0.2f, snapshot.dailyBudgetUsageRatio, 0.001f)
         assertEquals(2, snapshot.dailyExpenseCount)
         assertNotNull(snapshot.updatedTimeText)
+    }
+
+    @Test
+    fun resolveActiveBillingCycle_handlesCrossMonthSameMonthAndShortMonthClamping() {
+        // 結帳 21 日、扣款次月 6 日：12/15 與 12/29 檢視時，1/6 尚未過期 -> 本期區間皆為 11/22–12/21
+        val midDec = FinancialSummaryCalculator.resolveActiveBillingCycle(
+            closingDay = 21,
+            paymentDueDay = 6,
+            referenceDate = LocalDate.of(2026, 12, 15)
+        )
+        assertEquals(LocalDate.of(2026, 11, 22), midDec.cycleStartDate)
+        assertEquals(LocalDate.of(2026, 12, 21), midDec.cycleEndDate)
+        assertEquals(LocalDate.of(2027, 1, 6), midDec.dueDate)
+        assertEquals("11/22–12/21", midDec.shortRangeLabel)
+
+        val lateDec = FinancialSummaryCalculator.resolveActiveBillingCycle(
+            closingDay = 21,
+            paymentDueDay = 6,
+            referenceDate = LocalDate.of(2026, 12, 29)
+        )
+        assertEquals("11/22–12/21", lateDec.shortRangeLabel)
+        assertEquals(LocalDate.of(2027, 1, 6), lateDec.dueDate)
+
+        // 扣款當天 1/6 仍為當期；過了 1/7 後自動推進至下一期 12/22–1/21（2/6 扣款）
+        val onDueDate = FinancialSummaryCalculator.resolveActiveBillingCycle(
+            closingDay = 21,
+            paymentDueDay = 6,
+            referenceDate = LocalDate.of(2027, 1, 6)
+        )
+        assertEquals("11/22–12/21", onDueDate.shortRangeLabel)
+
+        val afterDueDate = FinancialSummaryCalculator.resolveActiveBillingCycle(
+            closingDay = 21,
+            paymentDueDay = 6,
+            referenceDate = LocalDate.of(2027, 1, 7)
+        )
+        assertEquals(LocalDate.of(2026, 12, 22), afterDueDate.cycleStartDate)
+        assertEquals(LocalDate.of(2027, 1, 21), afterDueDate.cycleEndDate)
+        assertEquals(LocalDate.of(2027, 2, 6), afterDueDate.dueDate)
+        assertEquals("12/22–1/21", afterDueDate.shortRangeLabel)
+
+        // 同月結帳與扣款（結帳 5 日、扣款 20 日）：12/10 檢視時 -> 11/6–12/5（12/20 扣款）
+        val sameMonth = FinancialSummaryCalculator.resolveActiveBillingCycle(
+            closingDay = 5,
+            paymentDueDay = 20,
+            referenceDate = LocalDate.of(2026, 12, 10)
+        )
+        assertEquals(LocalDate.of(2026, 11, 6), sameMonth.cycleStartDate)
+        assertEquals(LocalDate.of(2026, 12, 5), sameMonth.cycleEndDate)
+        assertEquals(LocalDate.of(2026, 12, 20), sameMonth.dueDate)
+
+        // 31 日結帳遇平年 2 月自動收斂為 2/28
+        val febClamped = FinancialSummaryCalculator.resolveActiveBillingCycle(
+            closingDay = 31,
+            paymentDueDay = 15,
+            referenceDate = LocalDate.of(2026, 2, 20)
+        )
+        assertEquals(LocalDate.of(2026, 2, 1), febClamped.cycleStartDate)
+        assertEquals(LocalDate.of(2026, 2, 28), febClamped.cycleEndDate)
+        assertEquals(LocalDate.of(2026, 3, 15), febClamped.dueDate)
+    }
+
+    @Test
+    fun bankSummary_includesCrossMonthCreditCardExpenseInActiveBillingCycleWithAliasAndAccountBank() {
+        val dec2026 = YearMonth.of(2026, 12)
+        val dec29 = LocalDate.of(2026, 12, 29)
+        val bankSettings = listOf(
+            BankSetting(id = "b_esun", bankName = "玉山銀行", statementClosingDay = 21, paymentDueDay = 6),
+            BankSetting(id = "b_cathay", bankName = "國泰世華", statementClosingDay = 5, paymentDueDay = 20)
+        )
+        val cardAccount = BookkeepingAccount(
+            id = "acc_ubear",
+            name = "U Bear",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = "玉山銀行"
+        )
+        val expenses = listOf(
+            // 11/30 屬於 11/22–12/21（1/6 扣款），未填 bankName 但透過帳戶繼承玉山銀行 -> 必須計入！
+            DailyExpense(
+                id = "e_nov30",
+                title = "11/30 刷卡小帳",
+                amount = 880L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "",
+                accountId = "acc_ubear",
+                expenseDate = "2026-11-30"
+            ),
+            // 12/10 使用銀行別名「玉山」 -> 透過別名合併至玉山銀行
+            DailyExpense(
+                id = "e_dec10_alias",
+                title = "12/10 超商刷卡",
+                amount = 320L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山",
+                expenseDate = "2026-12-10"
+            ),
+            // 11/21 屬於上期（10/22–11/21，已於 12/6 扣款）-> 不得計入本期
+            DailyExpense(
+                id = "e_nov21_prev",
+                title = "上期消費",
+                amount = 500L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山銀行",
+                expenseDate = "2026-11-21"
+            ),
+            // 12/25 屬於下期（12/22–1/21，2/6 扣款）-> 不得計入本期
+            DailyExpense(
+                id = "e_dec25_next",
+                title = "下期消費",
+                amount = 1_500L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山銀行",
+                expenseDate = "2026-12-25"
+            ),
+            // 12/05 已標記卡費繳清 -> 不得重複計入
+            DailyExpense(
+                id = "e_dec05_settled",
+                title = "已繳清卡費",
+                amount = 999L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山銀行",
+                expenseDate = "2026-12-05",
+                cardBillSettled = true
+            )
+        )
+
+        val summary = FinancialSummaryCalculator.calculateSummary(
+            items = emptyList(),
+            bankSettings = bankSettings,
+            referenceMonth = dec2026,
+            includeDailyExpenses = true,
+            allDailyExpenses = expenses,
+            bookkeepingAccounts = listOf(cardAccount),
+            referenceDate = dec29
+        )
+
+        val esunRow = summary.bankSummaryRows.firstOrNull { it.bankName == "玉山銀行" }
+        assertNotNull(esunRow)
+        assertEquals(1_200L, esunRow!!.monthlyDue) // 880 (11/30) + 320 (12/10)
+        assertEquals(2, esunRow.activeCount)
+        assertEquals("11/22–12/21", esunRow.billingCycleLabel)
+        assertEquals(1_200L, summary.monthlyDueTotal)
+    }
+
+    @Test
+    fun bankSummary_honorsExplicitBillingCycleOverrideForDelayedPostingOnPreClosingDay() {
+        val dec2026 = YearMonth.of(2026, 12)
+        val dec29 = LocalDate.of(2026, 12, 29)
+        val bankSettings = listOf(
+            BankSetting(id = "b_esun", bankName = "玉山銀行", statementClosingDay = 21, paymentDueDay = 6)
+        )
+
+        // 預設 11/20（結帳日 21 日前一天）自動歸入 2026-11；11/22 自動歸入 2026-12
+        assertEquals(
+            YearMonth.of(2026, 11),
+            FinancialSummaryCalculator.resolveBillingCycleForExpenseDate(21, 6, LocalDate.of(2026, 11, 20)).closingYearMonth
+        )
+        assertEquals(
+            YearMonth.of(2026, 12),
+            FinancialSummaryCalculator.resolveBillingCycleForExpenseDate(21, 6, LocalDate.of(2026, 11, 22)).closingYearMonth
+        )
+
+        val expenses = listOf(
+            // 11/20 消費因店家晚請款，手動／PDF 歸入 2026-12 當期帳單 -> 必須計入 12 月帳單！
+            DailyExpense(
+                id = "e_nov20_delayed",
+                title = "11/20 延遲入帳消費",
+                amount = 650L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山銀行",
+                expenseDate = "2026-11-20",
+                billingCycle = "2026-12"
+            ),
+            // 12/20 消費因店家晚請款，手動歸入 2027-01 下期帳單 -> 不得計入 12 月帳單！
+            DailyExpense(
+                id = "e_dec20_pushed_next",
+                title = "12/20 延入下期消費",
+                amount = 900L,
+                category = DailyExpenseCategory.SHOPPING.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山銀行",
+                expenseDate = "2026-12-20",
+                billingCycle = "2027-01"
+            )
+        )
+
+        val summary = FinancialSummaryCalculator.calculateSummary(
+            items = emptyList(),
+            bankSettings = bankSettings,
+            referenceMonth = dec2026,
+            includeDailyExpenses = true,
+            allDailyExpenses = expenses,
+            referenceDate = dec29
+        )
+
+        val esunRow = summary.bankSummaryRows.firstOrNull { it.bankName == "玉山銀行" }
+        assertNotNull(esunRow)
+        assertEquals(650L, esunRow!!.monthlyDue)
+        assertEquals(1, esunRow.activeCount)
+        assertEquals("11/22–12/21", esunRow.billingCycleLabel)
+
+        // JSON 備份還原須完整保留 billingCycle
+        val backupJson = ExportImportCodec.toJsonBackup(
+            items = emptyList(),
+            bankSettings = bankSettings,
+            dailyExpenses = expenses
+        )
+        val restored = ExportImportCodec.parseJsonBackup(backupJson).getOrThrow()
+        assertEquals("2026-12", restored.dailyExpenses.first { it.id == "e_nov20_delayed" }.billingCycle)
+        assertEquals("2027-01", restored.dailyExpenses.first { it.id == "e_dec20_pushed_next" }.billingCycle)
+    }
+
+    @Test
+    fun typography_resolvesAllLatinAndCjkCombinationsIncludingQuicksandAndIansui() {
+        val allFamilies = buildSet {
+            io.github.bojiunwang.dreambar.domain.model.LatinFontOption.entries.forEach { latin ->
+                io.github.bojiunwang.dreambar.domain.model.CjkFontOption.entries.forEach { cjk ->
+                    val family = io.github.bojiunwang.dreambar.ui.theme.resolveCompositeFontFamily(latin, cjk)
+                    val typography = io.github.bojiunwang.dreambar.ui.theme.resolveExpressiveTypography(latin, cjk, isCjkLocale = true)
+                    assertNotNull(typography.bodyMedium.fontFamily)
+                    add(family)
+                }
+            }
+        }
+        assertEquals(9, allFamilies.size)
     }
 }

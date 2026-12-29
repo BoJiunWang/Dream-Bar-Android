@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.5] - 2026-12-29
 
 ### Added
+- **導入本地字體 `Iansui`（芫荽體）與可變字重 `Quicksand`（`wght` 300–700）**（`res/font/iansui.ttf`、`res/font/quicksand.ttf`、`Type.kt`、`Models.kt`、`ToolsSettingsScreen`、`FontBundleVerificationTest`）：擴充英數與金額字體選項（`Inter` / `Varela Round` / `Quicksand`）及繁體中文字體選項（`Noto Sans TC` / `粉圓體 Huninn` / `芫荽體 Iansui`），完整支援 9 組雙語複合字體與本地 Noto Color Emoji 回退鏈；啟用 Quicksand 真實可變字重軸（最高夾限至 700）與 `FontCompositeMatrixPreview` 對照預覽，並調整設定頁字體按鈕組為自適應捲動寬度避免窄螢幕截字。
+- **新增信用卡單筆「歸屬帳單期別」覆寫機制**（`DailyExpense.billingCycle`、Room v13 `MIGRATION_12_13`、`firestore.rules`、`ExportImportCodec`、`StatementReconciliationEngine`、`DailyQuickEntrySheet`、`DailyExpenseModals`）：針對「結帳日 21 日但 20 日消費因店家晚請款或假日提前結帳而被歸入當期／下期帳單」的實務情境，於快速記一筆與日常編輯表單提供一鍵切換「自動／延入下期／提前上期」歸屬帳單晶片（並修正等於自動推算期別時重複顯示「指定」晶片的問題）；AI PDF 帳單匯入與對帳亦自動帶入實際帳單期別（`statementMonth`），總覽與桌面小工具優先依歸屬帳單期別彙總。
+- 升級 **銀行與帳單日設定（`BankSettingsDialog`）關聯帳戶管理能力**：複用共用 M3 Expressive `ExpressiveBadge(..., onClick = ...)` 取代裸 `AssistChip`，點擊已關聯帳戶晶片即可開啟帳戶表單進行改名、改綁銀行或刪除；同時新增「綁定既有帳戶」快選列，可將帳本中未綁定或歸屬他行的信用卡、行動支付與活存帳戶一鍵關聯至目前銀行。
 - 新增 **AI 智慧讀帳單入口前置說明對話框**（`StatementImportIntroDialog`）：每次點擊頂部「AI 讀帳單」按鈕或桌面小工具捷徑時，先以 M3 Expressive 跨視窗模糊對話框（複用 `BasicAlertDialog`、`rememberExpressiveDialogProperties`、`ExpressiveDialogSurface`、`ExpressiveSurfacePanel`、`ExpressiveCard`）清楚說明支援檔案（信用卡帳單與房貸通知單 PDF）、四大帳本分流、跨期自動記憶、本機解鎖加密 PDF 隱私承諾與外部信箱／銀行 App 分享匯入小技巧；內嵌「已記憶規則數」一鍵直達規則管理面板（支援中英文 `plurals` 單複數文法與窄螢幕 `FlowRow` 按鈕自動換行），並抽離無 Window `StatementImportIntroDialogContent` 供 `android preview render` 靜態預覽。外部直接分享 PDF 時會自動關閉說明與規則彈窗，維持直通匯入不重複攔截。
 - 升級 **1 銀行：多帳戶（信用卡／行動支付／活存）全鏈路關聯與快速建檔**：
   - **銀行設定 1:N 總覽與一鍵新增**（`BankSettingsDialog`、`ToolsSettingsScreen`、`AccountBalanceEngine`）：點選工具箱銀行列、設定彈窗整列或別名快選晶片皆即時自動帶入該銀行結帳日與繳款日（支援銀行全稱／簡稱別名比對），並列顯示該銀行所有關聯信用卡、行動支付與銀行活存帳戶，並內建「＋信用卡／＋行動支付／＋活存」快捷入口自動預帶類型與銀行名稱；同時抽離無外層 Window 的 `BankSettingsDialogContent` 並新增中英文 `@Preview`。
@@ -18,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **AI PDF 帳單「銀行信用卡關聯」雙向連動**（`StatementReconciliationEngine`、`StatementImportViewModel`、`StatementReviewSection`）：審核頁帳戶綁定區嚴格只列信用卡並將同銀行多張卡片置頂（同銀行 2 張以上自動顯示合併帳單提示），點選信用卡即時同步發卡銀行與結帳／繳款日、支援為既有銀行新增第 2 張信用卡帳戶，並於確認匯入時自動回補未綁定銀行之自訂信用卡 `linkedBankName`。
 
 ### Fixed
+- 修復總覽與桌面小工具「各銀行本期帳單」在跨月結帳週期下遺漏上月底刷卡小帳的問題（`FinancialSummaryCalculator.resolveActiveBillingCycle`、`LedgerViewModel`、`DreamWidgetDataProvider`、`DashboardScreen`）：改依各銀行結帳日與扣款日推算當期未過期帳單區間（例如 21 日結帳、次月 6 日扣款於 12 月計算 `11/22–12/21`，完整納入 `11/30` 刷卡小帳並排除已繳清卡費與跨出週期之消費），同步支援銀行別名合併與信用卡帳戶 `linkedBankName` 繼承；另放寬總覽「日常記帳併入總覽」開關顯示條件，當本月尚無記帳但上月底仍有未結清小帳時也能順利開啟。
+- 修復快速記帳（`DailyQuickEntrySheet`）點擊銀行快選晶片時，所選銀行會立即跳移至第一位且缺少勾號的問題：維持銀行快選列固定排序，並啟用 `ExpressiveSelectChip` 選中勾號（`showCheckmark = true`），與上方帳戶列操作回饋一致；切換帳戶時同步重設歸屬帳單覆寫以免跨卡殘留。
 - 修復刪除銀行設定後仍會重新出現在「尚待設定結帳日」區域的問題（`LedgerViewModel.computeUnconfiguredCycleBanks`、`PreferencesRepository`）：改為僅納入「進行中分期（`remainingPeriods > 0`）」與「啟用中信用卡帳戶」作為候選銀行，透過 `isSameBank` 別名群組去重，並於刪除銀行時記錄正規化鍵值（`dismissedUnconfiguredBankKeys`）持久排除；使用者主動重新新增同銀行（含別名）時會自動解除隱藏。
 - 修復快速記一筆工作表（`DailyQuickEntrySheet`）全高展開時，頂部掃描發票 QR Code 與關閉按鈕落在系統狀態列後方不易點擊的問題：保留 `WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)` 頂部安全邊距，同時維持底部計算機鍵盤零雙重留白。
 - 修復多帳戶卡片（`BookkeepingAccountsView`）標題列在窄螢幕／英文語系下擠壓帳戶名稱的問題：將帳戶類型與關聯銀行徽章移至第二行 `FlowRow` 自適應換行。
@@ -27,7 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 修復快速記一筆點擊已選中銀行晶片時可能導致 UI 與儲存邏輯不一致的互動細節，並統一共用 `AccountBalanceEngine.DEFAULT_TW_BANKS`。
 
 ### Changed
-- 應用程式版號調整為 `1.1.5`（維持 `versionCode = 17`，`app/build.gradle.kts`）。
+- **將總覽與桌面小工具「各銀行進度一覽」更名為「各銀行本期帳單」（`Bank Statements`）**，並於已設定結帳與扣款日的銀行列副標清楚顯示本期帳單區間（例如 `結帳 21 日 · 扣款 6 日（本期 11/22–12/21）`），讓帳單歸屬範圍一目了然。
+- **統一記帳明細支付來源顯示格式為「銀行名稱-支付方式」**（`AccountBalanceEngine.formatPaymentSourceLabel`、`dailyExpensePaymentSourceLabel`、`DailyExpenseLedgerSection`、`DailyExpenseCalendarView`、`DailyExpenseModals`）：支援銀行關聯的信用卡、行動支付與銀行轉帳項目統一顯示如 `玉山銀行-信用卡`、`國泰世華-行動支付`（單筆未填時自動補齊關聯帳戶所屬銀行），現金或未綁定銀行項目則顯示支付方式名稱。
+- **優化銀行與帳單日設定彈窗底部操作列**（`BankSettingsDialogContent`）：移除表單中段的「取消編輯」與「更新銀行設定」按鈕，將「新增／更新銀行設定」常駐移至底部與「關閉」並列，儲存後保留彈窗與目前銀行選取狀態並提示已儲存，方便連續設定多間銀行與管理關聯帳戶。
+- 應用程式版號為 `1.1.5`（維持 `versionCode = 17`，`app/build.gradle.kts`）。
 - 移除快速記一筆工作表（`DailyQuickEntrySheet`）上方較少立即重複使用的歷史常用項目列（`quick_templates_row`），讓版面更精簡清爽，一開啟即直達消費分類與金額輸入。
 
 ## [1.1.4] - 2026-12-29

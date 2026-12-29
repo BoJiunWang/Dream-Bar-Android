@@ -12,6 +12,7 @@ import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BankSummaryRow
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
@@ -65,6 +66,7 @@ object DreamWidgetDataProvider {
             emptyList()
         }
         val dailyExpenses = dao.getDailyExpensesOnce(ownerScope).map { it.toDomain() }
+        val accounts = dao.getBookkeepingAccountsOnce(ownerScope).map { it.toDomain() }
         val otherCharityBankLabel = if (prefs.language == AppLanguage.EN) "Charity" else "愛心公益"
 
         return buildSnapshot(
@@ -75,6 +77,7 @@ object DreamWidgetDataProvider {
             charityDonations = charityDonations,
             includeDonations = prefs.includeDonationsInDashboard,
             dailyExpenses = dailyExpenses,
+            accounts = accounts,
             includeDailyExpenses = prefs.includeDailyExpensesInDashboard,
             monthlyDailyBudget = prefs.monthlyDailyBudget,
             otherCharityBankLabel = otherCharityBankLabel,
@@ -94,6 +97,7 @@ object DreamWidgetDataProvider {
         charityDonations: List<CharityDonation> = emptyList(),
         includeDonations: Boolean = false,
         dailyExpenses: List<DailyExpense> = emptyList(),
+        accounts: List<BookkeepingAccount> = emptyList(),
         includeDailyExpenses: Boolean = false,
         monthlyDailyBudget: Long? = null,
         otherCharityBankLabel: String = "愛心公益",
@@ -136,6 +140,9 @@ object DreamWidgetDataProvider {
             includeDonations = includeDonations,
             dailyExpensePortfolio = dailyExpensePortfolio,
             includeDailyExpenses = includeDailyExpenses,
+            allDailyExpenses = dailyExpenses,
+            bookkeepingAccounts = accounts,
+            referenceDate = referenceDate,
             otherCharityBankLabel = otherCharityBankLabel
         )
 

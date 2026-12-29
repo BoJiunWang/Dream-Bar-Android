@@ -772,7 +772,7 @@ fun DashboardScreen(
                         )
                     }
 
-                    if (dpSummary.monthExpenseCount > 0 || dpSummary.monthlyBudget != null) {
+                    if (dpSummary.monthExpenseCount > 0 || uiState.dailyExpenses.isNotEmpty() || dpSummary.monthlyBudget != null) {
                         Spacer(modifier = Modifier.height(12.dp))
                         ExpressiveSwitchRow(
                             title = stringResource(R.string.daily_dashboard_toggle),
@@ -877,11 +877,20 @@ fun DashboardScreen(
                                     },
                                     supporting = {
                                         Text(
-                                            text = stringResource(
-                                                R.string.bank_col_closing_due,
-                                                row.statementClosingDay?.toString() ?: unset,
-                                                row.paymentDueDay?.toString() ?: unset
-                                            ),
+                                            text = if (!row.billingCycleLabel.isNullOrBlank()) {
+                                                stringResource(
+                                                    R.string.bank_col_closing_due_cycle,
+                                                    row.statementClosingDay?.toString() ?: unset,
+                                                    row.paymentDueDay?.toString() ?: unset,
+                                                    row.billingCycleLabel
+                                                )
+                                            } else {
+                                                stringResource(
+                                                    R.string.bank_col_closing_due,
+                                                    row.statementClosingDay?.toString() ?: unset,
+                                                    row.paymentDueDay?.toString() ?: unset
+                                                )
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

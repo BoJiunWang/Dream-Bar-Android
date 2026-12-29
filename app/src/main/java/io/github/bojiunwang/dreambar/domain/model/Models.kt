@@ -210,9 +210,9 @@ data class BankSetting(
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
-enum class LatinFontOption { INTER, VARELA_ROUND }
+enum class LatinFontOption { INTER, VARELA_ROUND, QUICKSAND }
 
-enum class CjkFontOption { NOTO_SANS_TC, HUNINN }
+enum class CjkFontOption { NOTO_SANS_TC, HUNINN, IANSUI }
 
 enum class AppLanguage(val tag: String) {
     ZH_TW("zh-TW"),
@@ -346,7 +346,8 @@ data class BankSummaryRow(
     val monthlyDue: Long,
     val remainingTotal: Long,
     val statementClosingDay: Int?,
-    val paymentDueDay: Int?
+    val paymentDueDay: Int?,
+    val billingCycleLabel: String? = null
 )
 
 @Immutable

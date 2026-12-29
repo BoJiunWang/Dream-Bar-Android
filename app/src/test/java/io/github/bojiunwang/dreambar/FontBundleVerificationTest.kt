@@ -17,6 +17,9 @@ class FontBundleVerificationTest {
         val varela = Font.createFont(Font.TRUETYPE_FONT, File(fontDir, "varela_round.ttf"))
         assertTrue("Varela Round must support Latin & digits", varela.canDisplay('A') && varela.canDisplay('0'))
 
+        val quicksand = Font.createFont(Font.TRUETYPE_FONT, File(fontDir, "quicksand.ttf"))
+        assertTrue("Quicksand must support Latin & digits", quicksand.canDisplay('A') && quicksand.canDisplay('0'))
+
         val notoTc = Font.createFont(Font.TRUETYPE_FONT, File(fontDir, "noto_sans_tc.ttf"))
         assertTrue(
             "Noto Sans TC must contain full Traditional Chinese glyphs (心願粉圓體), glyphs=${notoTc.numGlyphs}",
@@ -27,6 +30,12 @@ class FontBundleVerificationTest {
         assertTrue(
             "Huninn must contain full Traditional Chinese glyphs (心願粉圓體), glyphs=${huninn.numGlyphs}",
             huninn.canDisplay('心') && huninn.canDisplay('願') && huninn.canDisplay('粉') && huninn.canDisplay('圓') && huninn.canDisplay('體')
+        )
+
+        val iansui = Font.createFont(Font.TRUETYPE_FONT, File(fontDir, "iansui.ttf"))
+        assertTrue(
+            "Iansui must contain full Traditional Chinese glyphs (心願芫荽體), glyphs=${iansui.numGlyphs}",
+            iansui.canDisplay('心') && iansui.canDisplay('願') && iansui.canDisplay('芫') && iansui.canDisplay('荽') && iansui.canDisplay('體')
         )
 
         val emoji = Font.createFont(Font.TRUETYPE_FONT, File(fontDir, "noto_color_emoji.ttf"))

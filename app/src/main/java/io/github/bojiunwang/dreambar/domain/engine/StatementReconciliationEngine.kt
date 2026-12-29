@@ -1599,6 +1599,12 @@ object StatementReconciliationEngine {
                                 } else {
                                     false
                                 },
+                                billingCycle = if (resolvedPaymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                                    FinancialSummaryCalculator.normalizeBillingCycle(alignedCycle)
+                                        ?: match.existing.billingCycle
+                                } else {
+                                    null
+                                },
                                 expenseDate = safeDate,
                                 notes = draft.notes.ifBlank { match.existing.notes },
                                 updatedAt = nowMillis
@@ -1912,6 +1918,11 @@ object StatementReconciliationEngine {
                             subcategory = resolvedSubcategory,
                             tags = resolvedTags,
                             cardBillSettled = resolvedCardBillSettled,
+                            billingCycle = if (resolvedPaymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                                FinancialSummaryCalculator.normalizeBillingCycle(alignedCycle)
+                            } else {
+                                null
+                            },
                             expenseDate = safeDate,
                             notes = draft.notes.take(500),
                             createdAt = nowMillis,

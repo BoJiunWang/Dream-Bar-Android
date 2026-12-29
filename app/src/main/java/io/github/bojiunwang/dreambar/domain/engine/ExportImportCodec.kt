@@ -361,6 +361,11 @@ object ExportImportCodec {
                     if (exp.paymentMethod == DailyPaymentMethod.CREDIT_CARD && exp.cardBillSettled) {
                         put("cardBillSettled", true)
                     }
+                    if (exp.paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                        FinancialSummaryCalculator.normalizeBillingCycle(exp.billingCycle)?.let {
+                            put("billingCycle", it)
+                        }
+                    }
                     if (!exp.recurringTemplateId.isNullOrBlank()) {
                         put("recurringTemplateId", exp.recurringTemplateId)
                     }
@@ -787,6 +792,11 @@ object ExportImportCodec {
                                 .decodeTagsJson(obj.safeOptString("tagsJson", "[]")),
                             invoiceNumber = obj.safeOptString("invoiceNumber").trim().uppercase().take(16),
                             cardBillSettled = paymentMethod == DailyPaymentMethod.CREDIT_CARD && obj.optBoolean("cardBillSettled", false),
+                            billingCycle = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                                FinancialSummaryCalculator.normalizeBillingCycle(obj.safeOptString("billingCycle"))
+                            } else {
+                                null
+                            },
                             createdAt = now,
                             updatedAt = now
                         )

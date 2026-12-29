@@ -190,6 +190,7 @@ data class DailyExpenseEntity(
     val tagsJson: String = "[]",
     val invoiceNumber: String = "",
     val cardBillSettled: Boolean = false,
+    val billingCycle: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
     val ownerScope: String
@@ -629,6 +630,11 @@ fun DailyExpenseEntity.toDomain(): DailyExpense {
         tags = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.decodeTagsJson(tagsJson),
         invoiceNumber = invoiceNumber,
         cardBillSettled = parsedMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled,
+        billingCycle = if (parsedMethod == DailyPaymentMethod.CREDIT_CARD) {
+            io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator.normalizeBillingCycle(billingCycle)
+        } else {
+            null
+        },
         createdAt = createdAt,
         updatedAt = updatedAt
     )
@@ -652,6 +658,11 @@ fun DailyExpense.toEntity(ownerScope: String): DailyExpenseEntity {
         tagsJson = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags),
         invoiceNumber = invoiceNumber.trim().uppercase().take(16),
         cardBillSettled = paymentMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled,
+        billingCycle = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+            io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator.normalizeBillingCycle(billingCycle)
+        } else {
+            null
+        },
         createdAt = createdAt,
         updatedAt = updatedAt,
         ownerScope = ownerScope

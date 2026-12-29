@@ -49,11 +49,12 @@
     <string name="chart_monthly_due_label">Monthly fuel</string>
     <string name="chart_monthly_payment">Monthly fuel: %1$s</string>
     <string name="chart_remaining_balance">Left to unlock: %1$s</string>
-    <string name="bank_summary_title">Bank Summary</string>
+    <string name="bank_summary_title">Bank Statements</string>
     <string name="bank_summary_manage">Billing Dates</string>
     <string name="bank_summary_empty">No active dreams yet. Tap Add Dream to start your first progress bar!</string>
     <string name="bank_col_count">%1$d dreams</string>
     <string name="bank_col_closing_due">Close Day %1$s · Due Day %2$s</string>
+    <string name="bank_col_closing_due_cycle">Close Day %1$s · Due Day %2$s (Cycle %3$s)</string>
     <string name="bank_day_unset">—</string>
 
     <!-- Ledger -->
@@ -188,9 +189,17 @@
     <string name="font_latin_label">Latin &amp; Numbers</string>
     <string name="font_latin_inter">Inter</string>
     <string name="font_latin_varela_round">Varela Round</string>
+    <string name="font_latin_quicksand">Quicksand</string>
     <string name="font_cjk_label">Traditional Chinese (CJK)</string>
     <string name="font_cjk_noto_sans_tc">Noto Sans TC</string>
     <string name="font_cjk_huninn">Huninn</string>
+    <string name="font_cjk_iansui">Iansui</string>
+    <string name="daily_billing_cycle_label">Statement</string>
+    <string name="daily_billing_cycle_auto_fmt">Auto (%1$s)</string>
+    <string name="daily_billing_cycle_next_fmt">Next (%1$s)</string>
+    <string name="daily_billing_cycle_prev_fmt">Prev (%1$s)</string>
+    <string name="daily_billing_cycle_custom_fmt">Custom (%1$s)</string>
+    <string name="daily_billing_cycle_hint">Adjust manually if merchant posting delay or a holiday cutoff moves a pre-closing charge into the next statement</string>
     <string name="font_preview_sample">夢想進度條 Dream Bar NT$12,800 ✨🎉🏠</string>
     <string name="language_label">Display Language</string>
     <string name="lang_zh_tw">繁體中文</string>
@@ -555,7 +564,7 @@
     <string name="widget_label_remaining_short">To Unlock</string>
     <string name="widget_progress_label_fmt">Overall Progress %1$d%%</string>
     <string name="widget_payoff_compact_fmt">Full Unlock %1$s</string>
-    <string name="widget_upcoming_banks_title">Bank Summary</string>
+    <string name="widget_upcoming_banks_title">Bank Statements</string>
     <string name="widget_upcoming_banks_empty">No bank dreams due this month ✨</string>
     <string name="widget_bank_due_day_fmt">Due Day %1$d</string>
     <string name="widget_bank_due_day_unset">Due day unset</string>
@@ -570,7 +579,7 @@
     <string name="widget_toggle_payoff_month_desc">Show estimated full-unlock month</string>
     <string name="widget_toggle_next_freed_title">Next Month Freed Budget</string>
     <string name="widget_toggle_next_freed_desc">Show extra free budget unlocked next month</string>
-    <string name="widget_toggle_banks_desc">Show bank summary on expanded layouts</string>
+    <string name="widget_toggle_banks_desc">Show bank statements on expanded layouts</string>
     <string name="widget_toggle_mortgages_desc">Include your Dream Nest progress in this widget\'s totals</string>
     <string name="widget_toggle_quick_actions_title">Show Header Quick Actions</string>
     <string name="widget_toggle_quick_actions_desc">Show Refresh and Add Dream buttons in the header</string>
@@ -1419,6 +1428,9 @@
     <string name="statement_intro_primary_btn">Select PDF Statement</string>
     <string name="installment_credit_card_quick_pick">Quick-pick credit card (auto-fills bank)</string>
     <string name="bank_linked_accounts_title">%1$s Linked Accounts</string>
+    <string name="bank_linked_accounts_tap_edit_hint">Tap a linked account to edit, change bank, or delete</string>
+    <string name="bank_bind_existing_accounts_title">Bind existing accounts (tap to link)</string>
+    <string name="bank_account_bound_toast">Linked "%1$s" to %2$s</string>
     <string name="bank_linked_accounts_empty">No linked accounts yet. Add a credit card, e-wallet, or bank account below.</string>
     <string name="bank_quick_add_credit_card">Credit Card</string>
     <string name="bank_quick_add_e_wallet">Mobile Pay</string>

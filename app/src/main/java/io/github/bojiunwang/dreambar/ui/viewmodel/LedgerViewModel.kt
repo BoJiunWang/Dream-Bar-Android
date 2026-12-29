@@ -345,7 +345,10 @@ class LedgerViewModel(
             includeDonations = includeDonations,
             otherCharityBankLabel = otherCharityBankLabel,
             dailyExpensePortfolio = currentMonthDailyExpensePortfolio,
-            includeDailyExpenses = includeDailyExpenses
+            includeDailyExpenses = includeDailyExpenses,
+            allDailyExpenses = dailyExpenses,
+            bookkeepingAccounts = effectiveAccounts,
+            referenceDate = LocalDate.now()
         )
         val availableBanks = (
             items.map { it.bankName } +
@@ -1844,6 +1847,11 @@ class LedgerViewModel(
             val safeSubcategory = DailySubcategoryPresets.normalizeSubcategory(expense.subcategory)
             val safeTags = DailyTagNormalizer.normalizeTags(expense.tags)
             val safeInvoice = expense.invoiceNumber.trim().uppercase().take(20)
+            val safeBillingCycle = if (resolvedMethod == DailyPaymentMethod.CREDIT_CARD) {
+                FinancialSummaryCalculator.normalizeBillingCycle(expense.billingCycle)
+            } else {
+                null
+            }
             val normalized = expense.copy(
                 id = expense.id.ifBlank { "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
                 title = expense.title.trim().take(120),
@@ -1855,6 +1863,8 @@ class LedgerViewModel(
                 accountId = safeAccountId,
                 tags = safeTags,
                 invoiceNumber = safeInvoice,
+                cardBillSettled = resolvedMethod == DailyPaymentMethod.CREDIT_CARD && expense.cardBillSettled,
+                billingCycle = safeBillingCycle,
                 expenseDate = safeDate,
                 notes = expense.notes.trim().take(500),
                 createdAt = if (isNew) now else expense.createdAt,

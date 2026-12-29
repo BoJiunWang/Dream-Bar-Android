@@ -384,4 +384,34 @@ object AccountBalanceEngine {
             totalNetAssets = totalNetAssets
         )
     }
+
+    /**
+     * 依單筆支出（或週期消費）與對應記帳帳戶，統一組裝「銀行名稱-支付方式」顯示標籤。
+     *
+     * 為什麼這樣設計（Why）：
+     * 1. 若單筆有填 `expenseBankName` 則以單筆為準，否則自動由關聯帳戶的 `linkedBankName` 補齊，
+     *    徹底消除同一支付方式有時只顯示「信用卡」、有時只顯示銀行名稱的不一致落差。
+     * 2. 支援銀行關聯的支付方式（信用卡、行動支付、銀行轉帳）在具銀行名稱時統一輸出
+     *    `"$effectiveBank-$paymentMethodLabel"`；現金或尚未綁定銀行時則乾淨輸出 `paymentMethodLabel`。
+     */
+    fun formatPaymentSourceLabel(
+        paymentMethod: DailyPaymentMethod,
+        expenseBankName: String,
+        account: BookkeepingAccount?,
+        paymentMethodLabel: String
+    ): String {
+        val supportsBank = paymentMethod == DailyPaymentMethod.CREDIT_CARD ||
+            paymentMethod == DailyPaymentMethod.MOBILE_PAY ||
+            paymentMethod == DailyPaymentMethod.BANK_TRANSFER
+        val effectiveBank = if (supportsBank) {
+            expenseBankName.trim().ifBlank { account?.linkedBankName.orEmpty().trim() }
+        } else {
+            ""
+        }
+        return if (effectiveBank.isNotEmpty()) {
+            "$effectiveBank-$paymentMethodLabel"
+        } else {
+            paymentMethodLabel
+        }
+    }
 }

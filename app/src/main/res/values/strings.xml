@@ -49,11 +49,12 @@
     <string name="chart_monthly_due_label">該月投入</string>
     <string name="chart_monthly_payment">該月投入：%1$s</string>
     <string name="chart_remaining_balance">尚待解鎖：%1$s</string>
-    <string name="bank_summary_title">各銀行進度一覽</string>
+    <string name="bank_summary_title">各銀行本期帳單</string>
     <string name="bank_summary_manage">結帳日設定</string>
     <string name="bank_summary_empty">還沒有進行中的夢想計畫，輕觸「新增夢想」開啟你的第一條進度條吧！</string>
     <string name="bank_col_count">%1$d 項</string>
     <string name="bank_col_closing_due">結帳 %1$s 日 · 扣款 %2$s 日</string>
+    <string name="bank_col_closing_due_cycle">結帳 %1$s 日 · 扣款 %2$s 日（本期 %3$s）</string>
     <string name="bank_day_unset">未設</string>
 
     <!-- Ledger -->
@@ -188,9 +189,17 @@
     <string name="font_latin_label">英數與金額字體</string>
     <string name="font_latin_inter">Inter</string>
     <string name="font_latin_varela_round">Varela Round</string>
+    <string name="font_latin_quicksand">Quicksand</string>
     <string name="font_cjk_label">中文字體</string>
     <string name="font_cjk_noto_sans_tc">Noto Sans TC</string>
     <string name="font_cjk_huninn">粉圓體 Huninn</string>
+    <string name="font_cjk_iansui">芫荽體 Iansui</string>
+    <string name="daily_billing_cycle_label">歸屬帳單</string>
+    <string name="daily_billing_cycle_auto_fmt">自動（%1$s）</string>
+    <string name="daily_billing_cycle_next_fmt">延入下期（%1$s）</string>
+    <string name="daily_billing_cycle_prev_fmt">提前上期（%1$s）</string>
+    <string name="daily_billing_cycle_custom_fmt">指定（%1$s）</string>
+    <string name="daily_billing_cycle_hint">店家延遲請款（如 20 日刷卡入下期帳單）或假日提前結帳時，可手動調整歸屬帳單期別</string>
     <string name="font_preview_sample">夢想進度條 Dream Bar NT$12,800 ✨🎉🏠</string>
     <string name="language_label">介面語言</string>
     <string name="lang_zh_tw">繁體中文</string>
@@ -555,7 +564,7 @@
     <string name="widget_label_remaining_short">待解鎖</string>
     <string name="widget_progress_label_fmt">總圓夢進度 %1$d%%</string>
     <string name="widget_payoff_compact_fmt">預計圓夢 %1$s</string>
-    <string name="widget_upcoming_banks_title">各銀行進度一覽</string>
+    <string name="widget_upcoming_banks_title">各銀行本期帳單</string>
     <string name="widget_upcoming_banks_empty">本月目前無待投入的銀行夢想 ✨</string>
     <string name="widget_bank_due_day_fmt">每月 %1$d 日扣款</string>
     <string name="widget_bank_due_day_unset">扣款日未設</string>
@@ -570,7 +579,7 @@
     <string name="widget_toggle_payoff_month_desc">顯示推算的預計全數圓夢年月</string>
     <string name="widget_toggle_next_freed_title">下月自由預算</string>
     <string name="widget_toggle_next_freed_desc">顯示下個月完成夢想解鎖後多出的自由預算</string>
-    <string name="widget_toggle_banks_desc">於寬版或展開至 4×4 時顯示各銀行進度一覽</string>
+    <string name="widget_toggle_banks_desc">於寬版或展開至 4×4 時顯示各銀行本期帳單</string>
     <string name="widget_toggle_mortgages_desc">開啟後將「築巢進度」一併納入這張小工具的圓夢統計</string>
     <string name="widget_toggle_quick_actions_title">顯示頂部快速操作鈕</string>
     <string name="widget_toggle_quick_actions_desc">於右上角提供「重新整理」與「新增夢想」按鈕</string>
@@ -1418,6 +1427,9 @@
     <string name="statement_intro_primary_btn">選擇 PDF 帳單</string>
     <string name="installment_credit_card_quick_pick">信用卡快選（自動帶入發卡銀行）</string>
     <string name="bank_linked_accounts_title">%1$s 關聯帳戶</string>
+    <string name="bank_linked_accounts_tap_edit_hint">點選已關聯帳戶可編輯名稱、更換銀行或刪除</string>
+    <string name="bank_bind_existing_accounts_title">綁定既有帳戶（點擊即歸屬此銀行）</string>
+    <string name="bank_account_bound_toast">已將「%1$s」關聯至 %2$s</string>
     <string name="bank_linked_accounts_empty">尚未關聯任何帳戶，可直接從下方快速新增信用卡、行動支付或活存。</string>
     <string name="bank_quick_add_credit_card">信用卡</string>
     <string name="bank_quick_add_e_wallet">行動支付</string>

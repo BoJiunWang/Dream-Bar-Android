@@ -3,8 +3,11 @@ package io.github.bojiunwang.dreambar.domain.engine
 import io.github.bojiunwang.dreambar.domain.model.BalancePoint
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BankSummaryRow
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
 import io.github.bojiunwang.dreambar.domain.model.CharityPortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpensePortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.DonutSlice
 import io.github.bojiunwang.dreambar.domain.model.FinancialSummary
@@ -12,6 +15,7 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgagePortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.MortgageScheduleSummary
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -31,7 +35,107 @@ object FinancialSummaryCalculator {
     private val AXIS_MONTH_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yy/MM", Locale.US)
 
     /**
-     * 計算總覽頁 4 張 KPI 卡片與銀行彙整表資料（可選擇性併入築巢房貸、愛心公益與日常記帳當月花費）。
+     * 銀行本期未過期帳單的結帳區間與扣款日視窗：
+     * - [closingYearMonth]：本期結帳年月（格式對應 `YYYY-MM`，例如 `2026-12`）
+     * - [cycleStartDate]：上期結帳日隔天（含）
+     * - [cycleEndDate]：本期結帳日（含）
+     * - [dueDate]：本期扣款／繳款截止日
+     */
+    data class BankBillingCycleWindow(
+        val closingYearMonth: YearMonth,
+        val cycleStartDate: LocalDate,
+        val cycleEndDate: LocalDate,
+        val dueDate: LocalDate
+    ) {
+        /** 精簡顯示區間，例如 `11/22–12/21`。 */
+        val shortRangeLabel: String
+            get() = "${cycleStartDate.monthValue}/${cycleStartDate.dayOfMonth}–${cycleEndDate.monthValue}/${cycleEndDate.dayOfMonth}"
+    }
+
+    /**
+     * 正規化並驗證信用卡帳單歸屬期別字串（`YYYY-MM`）；空白或格式不合法時回傳 `null`（退回自動推算）。
+     */
+    fun normalizeBillingCycle(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        return runCatching { YearMonth.parse(trimmed).format(PAYOFF_MONTH_FMT) }.getOrNull()
+    }
+
+    private fun buildBillingCycleWindow(
+        closingYm: YearMonth,
+        safeClosing: Int,
+        safeDue: Int
+    ): BankBillingCycleWindow {
+        val cycleEnd = closingYm.atDay(safeClosing.coerceIn(1, closingYm.lengthOfMonth()))
+        val prevClosingYm = closingYm.minusMonths(1)
+        val prevClose = prevClosingYm.atDay(safeClosing.coerceIn(1, prevClosingYm.lengthOfMonth()))
+        val cycleStart = prevClose.plusDays(1)
+        val dueYm = if (safeDue < safeClosing) closingYm.plusMonths(1) else closingYm
+        val dueDate = dueYm.atDay(safeDue.coerceIn(1, dueYm.lengthOfMonth()))
+        return BankBillingCycleWindow(
+            closingYearMonth = closingYm,
+            cycleStartDate = cycleStart,
+            cycleEndDate = cycleEnd,
+            dueDate = dueDate
+        )
+    }
+
+    /**
+     * 依銀行結帳日與扣款日推算截至 [referenceDate] 的「當期未過期帳單結帳區間」。
+     *
+     * 為什麼這樣設計（Why）：
+     * 信用卡帳單橫跨日曆月（例如 21 日結帳、次月 6 日扣款，12 月底檢視時 11/22～12/21 將於 1/6 扣款）；
+     * 若僅以日曆月（12/01～12/31）切分，11/30 的刷卡小帳會被遺漏。改為尋找「扣款日 >= referenceDate」的
+     * 最早一期結帳週期，即可精準對應銀行真實出帳範圍。
+     */
+    fun resolveActiveBillingCycle(
+        closingDay: Int,
+        paymentDueDay: Int,
+        referenceDate: LocalDate
+    ): BankBillingCycleWindow {
+        val safeClosing = closingDay.coerceIn(1, 31)
+        val safeDue = paymentDueDay.coerceIn(1, 31)
+        val refYm = YearMonth.from(referenceDate)
+        val candidates = (-1L..2L).map { offset ->
+            buildBillingCycleWindow(
+                closingYm = refYm.plusMonths(offset),
+                safeClosing = safeClosing,
+                safeDue = safeDue
+            )
+        }
+        return candidates.firstOrNull { !it.dueDate.isBefore(referenceDate) } ?: candidates.last()
+    }
+
+    /**
+     * 依單筆刷卡的 [expenseDate] 與銀行結帳日／扣款日，推算預設歸屬的帳單週期視窗。
+     *
+     * 例如結帳日 21 日：
+     * - `2026-11-20`（<= 11/21）預設歸屬 `2026-11` 帳單；
+     * - `2026-11-22`（> 11/21）預設歸屬 `2026-12` 帳單。
+     * 供記帳表單顯示「自動歸屬期別」與一鍵切換「延至下期／提前上期」（處理店家晚請款或假日提前結帳）。
+     */
+    fun resolveBillingCycleForExpenseDate(
+        closingDay: Int,
+        paymentDueDay: Int,
+        expenseDate: LocalDate
+    ): BankBillingCycleWindow {
+        val safeClosing = closingDay.coerceIn(1, 31)
+        val safeDue = paymentDueDay.coerceIn(1, 31)
+        val expYm = YearMonth.from(expenseDate)
+        val expMonthClose = expYm.atDay(safeClosing.coerceIn(1, expYm.lengthOfMonth()))
+        val closingYm = if (expenseDate.isAfter(expMonthClose)) expYm.plusMonths(1) else expYm
+        return buildBillingCycleWindow(
+            closingYm = closingYm,
+            safeClosing = safeClosing,
+            safeDue = safeDue
+        )
+    }
+
+    /**
+     * 計算總覽頁 4 張 KPI 卡片與各銀行本期帳單彙整表（可選擇性併入築巢房貸、愛心公益與日常記帳支出）。
+     *
+     * 當傳入 [allDailyExpenses] 時，具銀行設定的信用卡支出會依該銀行的結帳日與扣款日週期（如 11/22–12/21）
+     * 精準歸入當期未過期帳單，而非僅限於日曆月，並排除已手動標記「卡費已繳清」之項目。
      */
     fun calculateSummary(
         items: List<InstallmentItem>,
@@ -43,7 +147,10 @@ object FinancialSummaryCalculator {
         includeDonations: Boolean = false,
         otherCharityBankLabel: String = "愛心公益",
         dailyExpensePortfolio: DailyExpensePortfolioSummary? = null,
-        includeDailyExpenses: Boolean = false
+        includeDailyExpenses: Boolean = false,
+        allDailyExpenses: List<DailyExpense>? = null,
+        bookkeepingAccounts: List<BookkeepingAccount> = emptyList(),
+        referenceDate: LocalDate = LocalDate.now()
     ): FinancialSummary {
         val activeItems = items.filter { !it.isPaidOff }
         val paidOffCount = items.count { it.isPaidOff }
@@ -71,21 +178,115 @@ object FinancialSummaryCalculator {
             0L
         }
 
-        // 若使用者開啟「日常記帳併入總覽」，本月日常花費計入當月總應繳／總支出與刷卡銀行帳單，絕不影響負債與進度
-        val currentMonthDailyTotal = if (includeDailyExpenses && dailyExpensePortfolio != null) {
-            dailyExpensePortfolio.monthTotal
-        } else {
-            0L
+        fun canonicalBankName(rawName: String): String {
+            val trimmed = rawName.trim()
+            if (trimmed.isEmpty()) return ""
+            return StatementReconciliationEngine.matchExistingBank(trimmed, bankSettings)
+                ?.bankName
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: trimmed
         }
-        val dailyCardTotalsByBank = if (includeDailyExpenses && dailyExpensePortfolio != null) {
-            dailyExpensePortfolio.creditCardBankTotals
-        } else {
-            emptyMap()
+
+        val bankSettingMap = bankSettings
+            .filter { it.bankName.isNotBlank() }
+            .associateBy { it.bankName.trim() }
+        val activeBillingCyclesByBank = bankSettingMap.mapValues { (_, setting) ->
+            resolveActiveBillingCycle(
+                closingDay = setting.statementClosingDay,
+                paymentDueDay = setting.paymentDueDay,
+                referenceDate = referenceDate
+            )
         }
-        val dailyCardCountsByBank = if (includeDailyExpenses && dailyExpensePortfolio != null) {
-            dailyExpensePortfolio.creditCardBankCounts
+
+        // 若使用者開啟「日常記帳併入總覽」：
+        // - 有傳入完整日常支出清單時，各銀行信用卡改依「該銀行結帳日／扣款日」的當期未過期帳單週期計算（跨月不遺漏），
+        //   且自動繼承綁定信用卡帳戶之 linkedBankName、支援銀行別名合併並排除已繳清卡費項目；
+        // - 未傳入完整清單時則相容既有行為，直接採用當月摘要。
+        val dailyCardTotalsByBank: Map<String, Long>
+        val dailyCardCountsByBank: Map<String, Int>
+        val currentMonthDailyTotal: Long
+
+        if (!includeDailyExpenses) {
+            dailyCardTotalsByBank = emptyMap()
+            dailyCardCountsByBank = emptyMap()
+            currentMonthDailyTotal = 0L
+        } else if (allDailyExpenses != null) {
+            val accountMap = bookkeepingAccounts.associateBy { it.id }
+            val totals = LinkedHashMap<String, Long>()
+            val counts = LinkedHashMap<String, Int>()
+            var unbankedMonthCardTotal = 0L
+            var nonCardMonthTotal = 0L
+
+            allDailyExpenses.forEach { exp ->
+                val expDate = DailyExpenseEngine.parseLocalDate(exp.expenseDate) ?: return@forEach
+                val amount = exp.amount.coerceAtLeast(0L)
+                val linkedAccount = accountMap[exp.accountId]
+                val effectiveMethod = linkedAccount?.type?.toDefaultPaymentMethod() ?: exp.paymentMethod
+                if (effectiveMethod != DailyPaymentMethod.CREDIT_CARD) {
+                    if (YearMonth.from(expDate) == referenceMonth) {
+                        nonCardMonthTotal += amount
+                    }
+                    return@forEach
+                }
+                if (exp.cardBillSettled) return@forEach
+
+                val rawBank = exp.bankName.trim()
+                    .ifBlank { linkedAccount?.linkedBankName.orEmpty().trim() }
+                if (rawBank.isEmpty()) {
+                    if (YearMonth.from(expDate) == referenceMonth) {
+                        unbankedMonthCardTotal += amount
+                    }
+                    return@forEach
+                }
+
+                val canonicalBank = canonicalBankName(rawBank)
+                val cycleWindow = activeBillingCyclesByBank[canonicalBank]
+                val explicitCycle = normalizeBillingCycle(exp.billingCycle)
+                val inActiveCycle = if (cycleWindow != null) {
+                    if (explicitCycle != null) {
+                        explicitCycle == cycleWindow.closingYearMonth.format(PAYOFF_MONTH_FMT)
+                    } else {
+                        !expDate.isBefore(cycleWindow.cycleStartDate) && !expDate.isAfter(cycleWindow.cycleEndDate)
+                    }
+                } else {
+                    if (explicitCycle != null) {
+                        explicitCycle == referenceMonth.format(PAYOFF_MONTH_FMT)
+                    } else {
+                        YearMonth.from(expDate) == referenceMonth
+                    }
+                }
+                if (inActiveCycle) {
+                    totals[canonicalBank] = (totals[canonicalBank] ?: 0L) + amount
+                    counts[canonicalBank] = (counts[canonicalBank] ?: 0) + 1
+                }
+            }
+
+            dailyCardTotalsByBank = totals
+            dailyCardCountsByBank = counts
+            currentMonthDailyTotal = nonCardMonthTotal + unbankedMonthCardTotal + totals.values.sum()
+        } else if (dailyExpensePortfolio != null) {
+            val totals = LinkedHashMap<String, Long>()
+            val counts = LinkedHashMap<String, Int>()
+            dailyExpensePortfolio.creditCardBankTotals.forEach { (rawBank, amt) ->
+                val canonical = canonicalBankName(rawBank)
+                if (canonical.isNotEmpty()) {
+                    totals[canonical] = (totals[canonical] ?: 0L) + amt
+                }
+            }
+            dailyExpensePortfolio.creditCardBankCounts.forEach { (rawBank, cnt) ->
+                val canonical = canonicalBankName(rawBank)
+                if (canonical.isNotEmpty()) {
+                    counts[canonical] = (counts[canonical] ?: 0) + cnt
+                }
+            }
+            dailyCardTotalsByBank = totals
+            dailyCardCountsByBank = counts
+            currentMonthDailyTotal = dailyExpensePortfolio.monthTotal
         } else {
-            emptyMap()
+            dailyCardTotalsByBank = emptyMap()
+            dailyCardCountsByBank = emptyMap()
+            currentMonthDailyTotal = 0L
         }
 
         val monthlyDueTotal = activeItems.sumOf { it.currentPeriodAmount } +
@@ -127,16 +328,15 @@ object FinancialSummaryCalculator {
                 .filter { !it.isNotStarted && it.remainingPeriods == 1 }
                 .sumOf { it.effectiveCurrentMonthPayment }
 
-        // 銀行帳單彙整表（日常記帳僅信用卡且填寫銀行者歸戶，現金／行動支付／轉帳不列入銀行帳單）
-        val bankSettingMap = bankSettings.associateBy { it.bankName.trim() }
+        // 各銀行本期帳單彙整表（透過別名引擎統一銀行鍵值，確保分期／房貸／愛心／刷卡小帳與帳單週期精準歸戶）
         val charityByBank = currentMonthCharityItems.groupBy { computed ->
-            computed.donation.bankName.trim().ifBlank { otherCharityBankLabel }
+            canonicalBankName(computed.donation.bankName).ifBlank { otherCharityBankLabel }
         }
         val allBankNames = (
-            items.map { it.bankName.trim() } +
+            items.map { canonicalBankName(it.bankName) } +
                 bankSettings.map { it.bankName.trim() } +
                 if (includeMortgages && mortgagePortfolio != null) {
-                    mortgagePortfolio.loanSummaries.map { it.loan.bankName.trim() }
+                    mortgagePortfolio.loanSummaries.map { canonicalBankName(it.loan.bankName) }
                 } else {
                     emptyList()
                 } +
@@ -147,12 +347,13 @@ object FinancialSummaryCalculator {
             .distinct()
 
         val bankSummaryRows = allBankNames.map { bank ->
-            val bankActive = activeItems.filter { it.bankName.trim() == bank }
-            val bankMortgages = activeMortgages.filter { it.loan.bankName.trim() == bank }
+            val bankActive = activeItems.filter { canonicalBankName(it.bankName) == bank }
+            val bankMortgages = activeMortgages.filter { canonicalBankName(it.loan.bankName) == bank }
             val bankCharities = charityByBank[bank].orEmpty()
             val bankDailyCardAmount = dailyCardTotalsByBank[bank] ?: 0L
             val bankDailyCardCount = dailyCardCountsByBank[bank] ?: 0
             val setting = bankSettingMap[bank]
+            val cycleWindow = activeBillingCyclesByBank[bank]
             BankSummaryRow(
                 bankName = bank,
                 activeCount = bankActive.size + bankMortgages.size + bankCharities.size + bankDailyCardCount,
@@ -163,7 +364,8 @@ object FinancialSummaryCalculator {
                 remainingTotal = bankActive.sumOf { it.remainingAmount } +
                     bankMortgages.sumOf { it.remainingPrincipal },
                 statementClosingDay = setting?.statementClosingDay,
-                paymentDueDay = setting?.paymentDueDay
+                paymentDueDay = setting?.paymentDueDay,
+                billingCycleLabel = cycleWindow?.shortRangeLabel
             )
         }.sortedWith(
             compareByDescending<BankSummaryRow> { it.remainingTotal }
