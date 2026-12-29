@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,7 +56,7 @@ import java.util.Locale
  * 提供 CWMoney 等級的多帳戶管理視野：頂部即時呈現「總淨資產 = 資產總計 − 信用卡待繳」，
  * 並以一鍵「記轉帳」與「新增帳戶」串連所有帳戶卡片；點選任一帳戶卡片可直接篩選該帳戶的消費明細。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun BookkeepingAccountsView(
     totalNetAssets: Long,
@@ -236,21 +238,20 @@ fun BookkeepingAccountsView(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = acct.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                if (acct.linkedBankName.isNotBlank() && !acct.name.contains(acct.linkedBankName, ignoreCase = true)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = acct.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (acct.linkedBankName.isNotBlank() && !acct.name.contains(acct.linkedBankName, ignoreCase = true)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     ExpressiveBadge(
                                         text = acct.linkedBankName,
                                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -381,20 +382,19 @@ fun BookkeepingAccountsView(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = acct.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = acct.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
                                 ExpressiveBadge(
                                     text = stringResource(acct.type.labelRes),
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -403,8 +403,20 @@ fun BookkeepingAccountsView(
                                     verticalPadding = 2.dp,
                                     textStyle = MaterialTheme.typography.labelSmall
                                 )
+                                if (acct.linkedBankName.isNotBlank() &&
+                                    !acct.name.contains(acct.linkedBankName, ignoreCase = true)
+                                ) {
+                                    ExpressiveBadge(
+                                        text = acct.linkedBankName,
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        horizontalPadding = 6.dp,
+                                        verticalPadding = 2.dp,
+                                        textStyle = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.testTag("account_bank_badge_${acct.id}")
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = stringResource(
                                     R.string.accounts_month_flow_fmt,
@@ -451,17 +463,77 @@ fun BookkeepingAccountsView(
 private fun formatSignedCurrency(amount: Long, numFmt: NumberFormat): String =
     if (amount < 0L) "-NT$${numFmt.format(-amount)}" else "NT$${numFmt.format(amount)}"
 
-@Preview(name = "Accounts EN", locale = "en", showBackground = true)
-@Preview(name = "Accounts ZH-TW", locale = "zh-rTW", showBackground = true)
+@Preview(name = "Accounts EN", locale = "en", showBackground = true, widthDp = 412)
 @Composable
-private fun BookkeepingAccountsPreview() {
+private fun BookkeepingAccountsPreviewEn() {
     InstallmentLedgerTheme {
-        val accounts = AccountBalanceEngine.defaultStarterAccounts(isEnglish = false)
+        val accounts = listOf(
+            BookkeepingAccount(
+                id = "c-cube",
+                name = "CUBE Rewards Card",
+                type = BookkeepingAccountType.CREDIT_CARD,
+                linkedBankName = "Cathay United Bank"
+            ),
+            BookkeepingAccount(
+                id = "w-linepay",
+                name = "LINE Pay",
+                type = BookkeepingAccountType.E_WALLET,
+                linkedBankName = "E.SUN Bank"
+            ),
+            BookkeepingAccount(
+                id = "b-salary",
+                name = "Salary Savings",
+                type = BookkeepingAccountType.BANK,
+                linkedBankName = "CTBC Bank"
+            )
+        )
         BookkeepingAccountsView(
             totalNetAssets = 85_000L,
             totalAssetBalance = 92_000L,
             totalCreditCardDebt = 7_000L,
-            accountSummaries = accounts.map { AccountBalanceSummary(account = it, currentBalance = 23_000L) },
+            accountSummaries = accounts.mapIndexed { idx, acct ->
+                AccountBalanceSummary(account = acct, currentBalance = if (idx == 0) 7_000L else 46_000L)
+            },
+            isEnglish = true,
+            onOpenTransfer = {},
+            onOpenAddAccount = {},
+            onEditAccount = {},
+            onFilterByAccount = {}
+        )
+    }
+}
+
+@Preview(name = "Accounts ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 412)
+@Composable
+private fun BookkeepingAccountsPreviewZh() {
+    InstallmentLedgerTheme {
+        val accounts = listOf(
+            BookkeepingAccount(
+                id = "c-cube",
+                name = "CUBE 信用卡",
+                type = BookkeepingAccountType.CREDIT_CARD,
+                linkedBankName = "國泰世華"
+            ),
+            BookkeepingAccount(
+                id = "w-linepay",
+                name = "LINE Pay",
+                type = BookkeepingAccountType.E_WALLET,
+                linkedBankName = "玉山銀行"
+            ),
+            BookkeepingAccount(
+                id = "b-salary",
+                name = "薪轉活存",
+                type = BookkeepingAccountType.BANK,
+                linkedBankName = "中國信託"
+            )
+        )
+        BookkeepingAccountsView(
+            totalNetAssets = 85_000L,
+            totalAssetBalance = 92_000L,
+            totalCreditCardDebt = 7_000L,
+            accountSummaries = accounts.mapIndexed { idx, acct ->
+                AccountBalanceSummary(account = acct, currentBalance = if (idx == 0) 7_000L else 46_000L)
+            },
             isEnglish = false,
             onOpenTransfer = {},
             onOpenAddAccount = {},

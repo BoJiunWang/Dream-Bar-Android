@@ -56,7 +56,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
 import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
+import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
@@ -117,6 +119,7 @@ fun StatementReviewContent(
     allUsedTags: List<String> = emptyList(),
     isEnglish: Boolean,
     onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit,
+    onSelectCreditCard: ((BookkeepingAccount) -> Unit)? = null,
     onUpdateSettlementStatus: (StatementSettlementStatus) -> Unit = {},
     onUpdateReviewItem: (String, (ReviewableStatementItem) -> ReviewableStatementItem) -> Unit,
     onSwitchItemDestination: (String, StatementTargetDestination) -> Unit,
@@ -144,8 +147,15 @@ fun StatementReviewContent(
         state.bankResolution.newBankName.trim().isNotEmpty() &&
         existingBanks.none { it.bankName.trim().equals(state.bankResolution.newBankName.trim(), ignoreCase = true) }
 
-    val activeAccounts = remember(existingAccounts) {
-        existingAccounts.filter { it.active }
+    val activeAccounts = remember(existingAccounts, state.bankResolution.effectiveBankName) {
+        val active = existingAccounts.filter { it.active }
+        val bankCards = AccountBalanceEngine.findMatchingCreditCardAccounts(
+            bankName = state.bankResolution.effectiveBankName,
+            accounts = active
+        )
+        val bankCardIds = bankCards.map { it.id }.toSet()
+        bankCards + active
+            .filterNot { it.id in bankCardIds }
             .sortedWith(
                 compareByDescending<BookkeepingAccount> { it.type == BookkeepingAccountType.CREDIT_CARD }
                     .thenBy { it.sortOrder }
@@ -253,7 +263,8 @@ fun StatementReviewContent(
                     activeAccounts = activeAccounts,
                     showCardAccountBinding = showCardBindingSections,
                     isEnglish = isEnglish,
-                    onUpdateBankResolution = onUpdateBankResolution
+                    onUpdateBankResolution = onUpdateBankResolution,
+                    onSelectCreditCard = onSelectCreditCard
                 )
             }
 
@@ -430,9 +441,26 @@ private fun StatementBankResolutionCard(
     activeAccounts: List<BookkeepingAccount>,
     showCardAccountBinding: Boolean = true,
     isEnglish: Boolean,
-    onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit
+    onUpdateBankResolution: ((StatementBankResolution) -> StatementBankResolution) -> Unit,
+    onSelectCreditCard: ((BookkeepingAccount) -> Unit)? = null
 ) {
     val isNewBankMode = resolution.mode == StatementBankMode.CREATE_NEW
+    // 僅列出信用卡帳戶，並將屬於目前發卡銀行的多張信用卡排在最前面
+    val creditCardAccounts = remember(activeAccounts, resolution.effectiveBankName) {
+        val allCards = activeAccounts.filter { it.type == BookkeepingAccountType.CREDIT_CARD }
+        val bankCards = AccountBalanceEngine.findMatchingCreditCardAccounts(
+            bankName = resolution.effectiveBankName,
+            accounts = allCards
+        )
+        val bankCardIds = bankCards.map { it.id }.toSet()
+        bankCards + allCards.filterNot { it.id in bankCardIds }
+    }
+    val bankMatchingCards = remember(creditCardAccounts, resolution.effectiveBankName) {
+        AccountBalanceEngine.findMatchingCreditCardAccounts(
+            bankName = resolution.effectiveBankName,
+            accounts = creditCardAccounts
+        )
+    }
 
     ExpressiveCard(
         containerColor = if (isNewBankMode) {
@@ -460,7 +488,13 @@ private fun StatementBankResolutionCard(
                 )
                 Column {
                     Text(
-                        text = stringResource(R.string.statement_bank_section_title),
+                        text = stringResource(
+                            if (showCardAccountBinding) {
+                                R.string.statement_bank_card_binding_title
+                            } else {
+                                R.string.statement_bank_section_title
+                            }
+                        ),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -658,7 +692,7 @@ private fun StatementBankResolutionCard(
                 )
             }
 
-            if (activeAccounts.isNotEmpty() && resolution.effectiveBankName.isNotBlank()) {
+            if (creditCardAccounts.isNotEmpty() && resolution.effectiveBankName.isNotBlank()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 ExpressiveConnectedButtonGroup(
                     items = listOf(
@@ -670,9 +704,10 @@ private fun StatementBankResolutionCard(
                         onUpdateBankResolution { current ->
                             if (nextMode == StatementAccountBindingMode.USE_EXISTING) {
                                 val fallbackId = current.selectedAccountId
-                                    .takeIf { id -> activeAccounts.any { it.id == id } }
-                                    ?: current.matchedAccountId
-                                    ?: activeAccounts.first().id
+                                    .takeIf { id -> creditCardAccounts.any { it.id == id } }
+                                    ?: current.matchedAccountId?.takeIf { id -> creditCardAccounts.any { it.id == id } }
+                                    ?: bankMatchingCards.firstOrNull()?.id
+                                    ?: creditCardAccounts.first().id
                                 current.copy(
                                     accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
                                     selectedAccountId = fallbackId
@@ -699,19 +734,47 @@ private fun StatementBankResolutionCard(
                 )
             }
 
+            if (bankMatchingCards.size >= 2) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(
+                        R.string.statement_multi_card_hint_fmt,
+                        resolution.effectiveBankName,
+                        bankMatchingCards.size
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("statement_multi_card_hint")
+                )
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (resolution.accountBindingMode == StatementAccountBindingMode.USE_EXISTING && activeAccounts.isNotEmpty()) {
+            if (resolution.accountBindingMode == StatementAccountBindingMode.USE_EXISTING && creditCardAccounts.isNotEmpty()) {
                 ExpressiveSelectChipRow(
-                    items = activeAccounts,
+                    items = creditCardAccounts,
                     isSelected = { it.id == resolution.selectedAccountId },
-                    labelProvider = { it.name },
+                    labelProvider = { acct ->
+                        if (acct.linkedBankName.isNotBlank() &&
+                            !acct.name.contains(acct.linkedBankName, ignoreCase = true)
+                        ) {
+                            "${acct.name} · ${acct.linkedBankName}"
+                        } else {
+                            acct.name
+                        }
+                    },
                     onItemClick = { acct ->
-                        onUpdateBankResolution { current ->
-                            current.copy(
-                                accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
-                                selectedAccountId = acct.id
-                            )
+                        if (onSelectCreditCard != null) {
+                            onSelectCreditCard(acct)
+                        } else {
+                            onUpdateBankResolution { current ->
+                                StatementReconciliationEngine.applyCreditCardSelection(
+                                    resolution = current,
+                                    selectedCard = acct,
+                                    existingBanks = existingBanks,
+                                    isEnglish = isEnglish
+                                )
+                            }
                         }
                     },
                     tagProvider = { "statement_bind_acct_${it.id}" }
@@ -1808,13 +1871,42 @@ private fun sampleReviewState(): StatementImportSessionState.ReviewReady =
         isSettlementStatusManual = false
     )
 
-@Preview(name = "Statement Review (zh-TW)", locale = "zh-rTW", showBackground = true)
+private fun sampleReviewAccounts(): List<BookkeepingAccount> = listOf(
+    BookkeepingAccount(
+        id = "acct-cash",
+        name = "Cash",
+        type = BookkeepingAccountType.CASH
+    ),
+    BookkeepingAccount(
+        id = "acct-dbs-eco",
+        name = "DBS Eco Card",
+        type = BookkeepingAccountType.CREDIT_CARD,
+        linkedBankName = "星展銀行"
+    ),
+    BookkeepingAccount(
+        id = "acct-dbs-flight",
+        name = "DBS Flight Card",
+        type = BookkeepingAccountType.CREDIT_CARD,
+        linkedBankName = "星展銀行"
+    )
+)
+
+@Preview(name = "Statement Review (zh-TW)", locale = "zh-rTW", showBackground = true, widthDp = 412)
 @Composable
 private fun StatementReviewPreviewZh() {
     InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
         StatementReviewContent(
-            state = sampleReviewState(),
-            existingBanks = emptyList(),
+            state = sampleReviewState().copy(
+                bankResolution = sampleReviewState().bankResolution.copy(
+                    accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
+                    selectedAccountId = "acct-dbs-eco",
+                    matchedAccountId = "acct-dbs-eco"
+                )
+            ),
+            existingBanks = listOf(
+                BankSetting(id = "b-dbs", bankName = "星展銀行", statementClosingDay = 12, paymentDueDay = 27)
+            ),
+            existingAccounts = sampleReviewAccounts(),
             customDailyCategories = emptyList(),
             customInstallmentCategories = emptyList(),
             isEnglish = false,
@@ -1827,13 +1919,43 @@ private fun StatementReviewPreviewZh() {
     }
 }
 
-@Preview(name = "Statement Review (en)", locale = "en", showBackground = true)
+@Preview(name = "Statement Review (en)", locale = "en", showBackground = true, widthDp = 412)
 @Composable
 private fun StatementReviewPreviewEn() {
     InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
         StatementReviewContent(
-            state = sampleReviewState(),
-            existingBanks = emptyList(),
+            state = sampleReviewState().copy(
+                bankResolution = sampleReviewState().bankResolution.copy(
+                    detectedBankName = "DBS Bank",
+                    selectedExistingBankName = "DBS Bank",
+                    newBankName = "DBS Bank",
+                    accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
+                    selectedAccountId = "acct-dbs-eco",
+                    matchedAccountId = "acct-dbs-eco"
+                )
+            ),
+            existingBanks = listOf(
+                BankSetting(id = "b-dbs", bankName = "DBS Bank", statementClosingDay = 12, paymentDueDay = 27)
+            ),
+            existingAccounts = listOf(
+                BookkeepingAccount(
+                    id = "acct-cash",
+                    name = "Cash",
+                    type = BookkeepingAccountType.CASH
+                ),
+                BookkeepingAccount(
+                    id = "acct-dbs-eco",
+                    name = "DBS Eco Card",
+                    type = BookkeepingAccountType.CREDIT_CARD,
+                    linkedBankName = "DBS Bank"
+                ),
+                BookkeepingAccount(
+                    id = "acct-dbs-flight",
+                    name = "DBS Flight Card",
+                    type = BookkeepingAccountType.CREDIT_CARD,
+                    linkedBankName = "DBS Bank"
+                )
+            ),
             customDailyCategories = emptyList(),
             customInstallmentCategories = emptyList(),
             isEnglish = true,

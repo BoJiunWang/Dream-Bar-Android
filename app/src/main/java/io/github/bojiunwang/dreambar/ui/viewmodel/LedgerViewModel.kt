@@ -18,6 +18,7 @@ import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
+import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
 import io.github.bojiunwang.dreambar.system.ApkInstallLaunchResult
 import io.github.bojiunwang.dreambar.system.InAppUpdateDownloadState
@@ -144,6 +145,7 @@ data class LedgerUiState(
     val monthlyDailyBudget: Long? = null,
     val customExpenseCategories: List<String> = emptyList(),
     val availableBanks: List<String> = emptyList(),
+    val unconfiguredCycleBanks: List<String> = emptyList(),
     val customCategories: List<String> = emptyList(),
     val summary: FinancialSummary = FinancialSummaryCalculator.calculateSummary(emptyList(), emptyList()),
     val filters: LedgerFilterState = LedgerFilterState(),
@@ -348,6 +350,7 @@ class LedgerViewModel(
         val availableBanks = (
             items.map { it.bankName } +
                 banks.map { it.bankName } +
+                effectiveAccounts.map { it.linkedBankName } +
                 mortgages.map { it.bankName } +
                 charityDonations.map { it.bankName } +
                 dailyExpenses.map { it.bankName } +
@@ -357,6 +360,14 @@ class LedgerViewModel(
             .filter { it.isNotEmpty() }
             .distinct()
             .sorted()
+        // 僅將「進行中分期」與「啟用中信用卡帳戶」視為尚待設定結帳日的候選銀行，
+        // 排除已設定別名銀行與使用者主動刪除過的銀行，避免刪掉後又自動冒出。
+        val unconfiguredCycleBanks = computeUnconfiguredCycleBanks(
+            installments = items,
+            bankSettings = banks,
+            accounts = effectiveAccounts,
+            dismissedBankKeys = prefs.dismissedUnconfiguredBankKeys
+        )
         // 統一以設定頁管理的偏好清單（prefs.customCategories）作為單一真相源，
         // 確保在「工具箱 → 自訂夢想分類」新增或刪除時，與「新增／編輯夢想計畫」的快選列即時完全連動。
         val seenCategories = LinkedHashSet<String>()
@@ -420,6 +431,7 @@ class LedgerViewModel(
             monthlyDailyBudget = prefs.monthlyDailyBudget,
             customExpenseCategories = customExpenseCategories,
             availableBanks = availableBanks,
+            unconfiguredCycleBanks = unconfiguredCycleBanks,
             customCategories = customCategories,
             summary = summary,
             filters = filters,
@@ -1264,7 +1276,13 @@ class LedgerViewModel(
                 createdAt = if (isNew) now else setting.createdAt
             )
             val res = repository.upsertBankSetting(currentUid, normalized, isNew = isNew)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onSuccess {
+                // 使用者主動新增或重新設定該銀行時，解除先前的「已刪除隱藏」標記
+                val bankKey = StatementReconciliationEngine.normalizeBankKey(normalized.bankName)
+                if (bankKey.isNotBlank()) {
+                    preferencesRepository.removeDismissedUnconfiguredBankKey(bankKey)
+                }
+            }.onFailure { _syncError.value = it.localizedMessage }
 
             // 若該銀行已綁定「信用卡常態愛心捐款」，同步將該些捐款的扣款日更新為最新銀行信用卡繳款日
             val affectedCharityDonations = uiState.value.charityDonations
@@ -1288,8 +1306,18 @@ class LedgerViewModel(
 
     fun deleteBankSetting(settingId: String) {
         viewModelScope.launch {
+            val targetBankName = uiState.value.bankSettings
+                .firstOrNull { it.id == settingId }
+                ?.bankName
+                .orEmpty()
             val res = repository.deleteBankSetting(currentUid, settingId)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onSuccess {
+                // 刪除銀行後記錄正規化鍵值，避免它再次跳回「尚待設定結帳日」提醒區
+                val bankKey = StatementReconciliationEngine.normalizeBankKey(targetBankName)
+                if (bankKey.isNotBlank()) {
+                    preferencesRepository.addDismissedUnconfiguredBankKey(bankKey)
+                }
+            }.onFailure { _syncError.value = it.localizedMessage }
         }
     }
 
@@ -1805,8 +1833,10 @@ class LedgerViewModel(
             val safeAccountId = expense.accountId.trim().take(128)
             val matchedAccount = uiState.value.bookkeepingAccounts.firstOrNull { it.id == safeAccountId }
             val resolvedMethod = matchedAccount?.type?.toDefaultPaymentMethod() ?: expense.paymentMethod
-            val safeBank = when {
-                resolvedMethod == DailyPaymentMethod.CREDIT_CARD -> {
+            val safeBank = when (resolvedMethod) {
+                DailyPaymentMethod.CREDIT_CARD,
+                DailyPaymentMethod.MOBILE_PAY,
+                DailyPaymentMethod.BANK_TRANSFER -> {
                     expense.bankName.trim().ifBlank { matchedAccount?.linkedBankName.orEmpty().trim() }.take(60)
                 }
                 else -> ""
@@ -1878,7 +1908,8 @@ class LedgerViewModel(
                 name = account.name.trim().take(60),
                 linkedBankName = if (
                     account.type == BookkeepingAccountType.CREDIT_CARD ||
-                    account.type == BookkeepingAccountType.BANK
+                    account.type == BookkeepingAccountType.BANK ||
+                    account.type == BookkeepingAccountType.E_WALLET
                 ) {
                     account.linkedBankName.trim().take(60)
                 } else {
@@ -2225,13 +2256,20 @@ class LedgerViewModel(
         request: StatementImportCommitRequest,
         onCompleted: (StatementImportCommitSummary) -> Unit = {}
     ) {
-        if (request.totalActionCount <= 0 && request.learnedRulesToUpsert.isEmpty()) return
+        if (request.totalActionCount <= 0 &&
+            request.learnedRulesToUpsert.isEmpty() &&
+            request.accountToUpdateLink == null
+        ) return
         viewModelScope.launch {
             var createdBankName: String? = null
             request.newBankSetting?.let { newBank ->
                 val res = repository.upsertBankSetting(currentUid, newBank, isNew = true)
                 res.onSuccess {
                     createdBankName = newBank.bankName
+                    val bankKey = StatementReconciliationEngine.normalizeBankKey(newBank.bankName)
+                    if (bankKey.isNotBlank()) {
+                        preferencesRepository.removeDismissedUnconfiguredBankKey(bankKey)
+                    }
                 }.onFailure {
                     CrashReporter.recordNonFatal("StatementImportBank", it)
                     _syncError.value = it.localizedMessage
@@ -2245,6 +2283,15 @@ class LedgerViewModel(
                     createdAccountName = newAccount.name
                 }.onFailure {
                     CrashReporter.recordNonFatal("StatementImportAccount", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+
+            // 若使用者選用尚未填寫歸屬銀行的自訂信用卡帳戶，匯入時自動回補 linkedBankName 以完成 1:N 綁定
+            request.accountToUpdateLink?.let { linkedAccount ->
+                val res = repository.upsertBookkeepingAccount(currentUid, linkedAccount, isNew = false)
+                res.onFailure {
+                    CrashReporter.recordNonFatal("StatementImportAccountLink", it)
                     _syncError.value = it.localizedMessage
                 }
             }
@@ -2483,6 +2530,54 @@ class LedgerViewModel(
                 AutoSettlementEngine.effectiveDueDay(it.billingDay, bankMap[it.bankName.trim().lowercase()])
             }
             LedgerSortOption.PURCHASE_DATE_DESC -> filtered.sortedByDescending { it.purchaseDate }
+        }
+    }
+
+    companion object {
+        /**
+         * 計算「尚待設定結帳日」的信用卡銀行清單：
+         * 1. 僅納入「進行中分期（remainingPeriods > 0）」與「啟用中信用卡帳戶」的歸屬銀行，
+         *    排除歷史日常支出、已繳清分期、活存／行動支付等非信用卡帳單週期來源。
+         * 2. 透過 [StatementReconciliationEngine.isSameBank] 比對銀行別名，避免全稱／簡稱重複提醒。
+         * 3. 排除使用者在設定中主動刪除並寫入 [dismissedBankKeys] 的銀行。
+         */
+        fun computeUnconfiguredCycleBanks(
+            installments: List<InstallmentItem>,
+            bankSettings: List<BankSetting>,
+            accounts: List<BookkeepingAccount>,
+            dismissedBankKeys: Set<String>
+        ): List<String> {
+            val candidates = (
+                installments
+                    .filter { !it.isPaidOff && it.remainingPeriods > 0 }
+                    .map { it.bankName } +
+                    accounts
+                        .filter { it.active && it.type == BookkeepingAccountType.CREDIT_CARD }
+                        .map { it.linkedBankName }
+                )
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+
+            val seenCanonicalKeys = LinkedHashSet<String>()
+            val result = mutableListOf<String>()
+            candidates.forEach { bankName ->
+                val normalizedKey = StatementReconciliationEngine.normalizeBankKey(bankName)
+                if (normalizedKey.isBlank()) return@forEach
+                val alreadyConfigured = bankSettings.any { setting ->
+                    StatementReconciliationEngine.isSameBank(bankName, setting.bankName)
+                }
+                val isDismissed = dismissedBankKeys.any { dismissedKey ->
+                    dismissedKey.equals(normalizedKey, ignoreCase = true) ||
+                        StatementReconciliationEngine.isSameBank(bankName, dismissedKey)
+                }
+                val alreadyAddedAlias = result.any { existing ->
+                    StatementReconciliationEngine.isSameBank(existing, bankName)
+                }
+                if (!alreadyConfigured && !isDismissed && !alreadyAddedAlias && seenCanonicalKeys.add(normalizedKey)) {
+                    result.add(bankName)
+                }
+            }
+            return result.sorted()
         }
     }
 }

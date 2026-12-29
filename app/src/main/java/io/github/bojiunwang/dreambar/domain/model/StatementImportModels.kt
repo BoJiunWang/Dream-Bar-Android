@@ -498,6 +498,8 @@ data class StatementImportCommitRequest(
     val dailyExpenseUpserts: List<StatementDailyExpenseUpsert>,
     /** 若使用者選擇或系統自動建議新建該銀行專屬信用卡記帳帳戶，於寫入消費前同步建立。 */
     val newBookkeepingAccount: BookkeepingAccount? = null,
+    /** 若使用者綁定既有但尚未設定所屬銀行的自訂信用卡，確認匯入時自動回寫其 `linkedBankName`。 */
+    val accountToUpdateLink: BookkeepingAccount? = null,
     /** 愛心公益批次新增／更新清單。 */
     val charityUpserts: List<StatementCharityUpsert> = emptyList(),
     /** 築巢房貸批次新建／實繳覆寫清單。 */

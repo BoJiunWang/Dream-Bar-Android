@@ -450,6 +450,77 @@ class StatementImportViewModel(
         )
     }
 
+    /**
+     * 審核畫面「銀行信用卡關聯」卡片中點選特定信用卡時的雙向連動：
+     * 1. 保留使用者選取的信用卡（支援同銀行擁有多張信用卡時自由切換，不會被自動重設回預設卡）；
+     * 2. 若所選信用卡歸屬於另一家銀行，自動同步切換發卡銀行、結帳日／繳款日，並重算帳單到期日與對帳狀態。
+     */
+    fun selectCreditCardAccount(
+        selectedCard: BookkeepingAccount,
+        existingBanks: List<BankSetting>,
+        existingAccounts: List<BookkeepingAccount>,
+        existingInstallments: List<InstallmentItem>,
+        existingDailyExpenses: List<DailyExpense>,
+        isEnglish: Boolean = false,
+        existingCharities: List<CharityDonation> = emptyList(),
+        existingMortgages: List<MortgageLoan> = emptyList(),
+        existingRules: List<StatementImportRule> = emptyList()
+    ) {
+        val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return
+        val resolvedRules = existingRules.ifEmpty { cachedExistingRules }
+        if (existingRules.isNotEmpty()) cachedExistingRules = existingRules
+
+        val updatedBank = StatementReconciliationEngine.applyCreditCardSelection(
+            resolution = current.bankResolution,
+            selectedCard = selectedCard,
+            existingBanks = existingBanks,
+            isEnglish = isEnglish
+        )
+        val bankChanged = !updatedBank.effectiveBankName.equals(
+            current.bankResolution.effectiveBankName,
+            ignoreCase = true
+        )
+        val updatedDueDate = StatementReconciliationEngine.resolveStatementDueDate(
+            statementMonth = current.statementMonth,
+            closingDay = updatedBank.statementClosingDay,
+            paymentDueDay = updatedBank.paymentDueDay
+        )
+        val nextSettlementStatus = if (current.isSettlementStatusManual) {
+            current.settlementStatus
+        } else {
+            StatementReconciliationEngine.inferSettlementStatus(updatedDueDate)
+        }
+        val recalculatedItems = if (nextSettlementStatus != current.settlementStatus) {
+            StatementReconciliationEngine.recalculateForSettlementStatus(
+                currentItems = current.items,
+                settlementStatus = nextSettlementStatus
+            )
+        } else {
+            current.items
+        }
+        val updatedItems = if (bankChanged) {
+            StatementReconciliationEngine.reReconcileForBankChange(
+                currentItems = recalculatedItems,
+                newBankName = updatedBank.effectiveBankName,
+                existingInstallments = existingInstallments,
+                existingDailyExpenses = existingDailyExpenses,
+                settlementStatus = nextSettlementStatus,
+                existingCharities = existingCharities,
+                existingMortgages = existingMortgages,
+                existingAccounts = existingAccounts,
+                existingRules = resolvedRules
+            )
+        } else {
+            recalculatedItems
+        }
+        _sessionState.value = current.copy(
+            bankResolution = updatedBank,
+            settlementStatus = nextSettlementStatus,
+            inferredDueDateIso = updatedDueDate?.toString(),
+            items = updatedItems
+        )
+    }
+
     /** 更新審核清單中單一項目的處置狀態、歸類目標或編輯欄位；若使用者手動覆寫，取消「暫不學習」旗標讓新偏好能被記住。 */
     fun updateReviewItem(
         itemId: String,

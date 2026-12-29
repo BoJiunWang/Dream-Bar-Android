@@ -711,6 +711,7 @@ private fun MainAppScaffold(
     var showInstallmentForm by remember { mutableStateOf(false) }
     var editingInstallment by remember { mutableStateOf<InstallmentItem?>(null) }
     var showBankSettings by remember { mutableStateOf(false) }
+    var bankSettingsInitialBankName by remember { mutableStateOf<String?>(null) }
     var shareCardItem by remember { mutableStateOf<InstallmentItem?>(null) }
     var showMortgageForm by remember { mutableStateOf(false) }
     var editingMortgage by remember { mutableStateOf<MortgageLoan?>(null) }
@@ -735,6 +736,8 @@ private fun MainAppScaffold(
     var quickEntryPrefilledNotes by remember { mutableStateOf<String?>(null) }
     var showAccountFormDialog by remember { mutableStateOf(false) }
     var editingBookkeepingAccount by remember { mutableStateOf<BookkeepingAccount?>(null) }
+    var quickAddAccountPrefillType by remember { mutableStateOf<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType?>(null) }
+    var quickAddAccountPrefillBankName by remember { mutableStateOf("") }
     var showCategoryBudgetsDialog by remember { mutableStateOf(false) }
     var showSubcategoryManagerDialog by remember { mutableStateOf(false) }
     var showDailyBudgetDialog by remember { mutableStateOf(false) }
@@ -1285,7 +1288,14 @@ private fun MainAppScaffold(
                                 onGlobalReminderToggle = ledgerViewModel::setGlobalReminderEnabled,
                                 onReminderLeadDaysChange = ledgerViewModel::setReminderLeadDays,
                                 onReminderTimeChange = ledgerViewModel::setReminderTime,
-                                onManageBanksClick = { showBankSettings = true },
+                                onManageBanksClick = {
+                                    bankSettingsInitialBankName = null
+                                    showBankSettings = true
+                                },
+                                onEditBankClick = { bankName ->
+                                    bankSettingsInitialBankName = bankName
+                                    showBankSettings = true
+                                },
                                 onDeleteBank = handleDeleteBank,
                                 onAddCustomCategory = { catName ->
                                     ledgerViewModel.addCustomCategory(catName)
@@ -1658,10 +1668,14 @@ private fun MainAppScaffold(
                                     },
                                     onOpenAddAccount = {
                                         editingBookkeepingAccount = null
+                                        quickAddAccountPrefillType = null
+                                        quickAddAccountPrefillBankName = ""
                                         showAccountFormDialog = true
                                     },
                                     onEditAccount = { account ->
                                         editingBookkeepingAccount = account
+                                        quickAddAccountPrefillType = null
+                                        quickAddAccountPrefillBankName = ""
                                         showAccountFormDialog = true
                                     },
                                     onOpenBudgetDialog = { showDailyBudgetDialog = true },
@@ -1769,6 +1783,9 @@ private fun MainAppScaffold(
                 ledgerViewModel.saveInstallment(item, isNew) {
                     showInstallmentForm = false
                 }
+            },
+            creditCardAccounts = uiState.bookkeepingAccounts.filter {
+                it.active && it.type == io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.CREDIT_CARD
             }
         )
     }
@@ -1777,7 +1794,20 @@ private fun MainAppScaffold(
         BankSettingsDialog(
             bankSettings = uiState.bankSettings,
             existingBanks = uiState.availableBanks,
-            onDismiss = { showBankSettings = false },
+            unconfiguredBanks = uiState.unconfiguredCycleBanks,
+            initialSelectedBankName = bankSettingsInitialBankName,
+            accounts = uiState.bookkeepingAccounts,
+            isEnglish = isEnglish,
+            onQuickAddAccountForBank = { accountType, bankName ->
+                editingBookkeepingAccount = null
+                quickAddAccountPrefillType = accountType
+                quickAddAccountPrefillBankName = bankName
+                showAccountFormDialog = true
+            },
+            onDismiss = {
+                showBankSettings = false
+                bankSettingsInitialBankName = null
+            },
             onSaveBank = ledgerViewModel::saveBankSetting,
             onDeleteBank = ledgerViewModel::deleteBankSetting,
             onSavedFeedback = { bankName ->
@@ -2054,6 +2084,7 @@ private fun MainAppScaffold(
             quickTemplates = uiState.dailyExpensePortfolio.quickTemplates,
             recentItemSuggestionsByCategory = uiState.dailyExpensePortfolio.recentItemSuggestionsByCategory,
             allUsedTags = uiState.dailyExpensePortfolio.allUsedTags,
+            existingBanks = uiState.availableBanks,
             isEnglish = isEnglish,
             onScanInvoiceClick = launchInvoiceScan,
             onAddCustomSubcategory = { categoryKey, sub ->
@@ -2174,9 +2205,13 @@ private fun MainAppScaffold(
             existingBanks = uiState.availableBanks,
             canDelete = uiState.bookkeepingAccounts.size > 1,
             isEnglish = isEnglish,
+            initialPrefillType = quickAddAccountPrefillType,
+            initialPrefillBankName = quickAddAccountPrefillBankName,
             onDismiss = {
                 showAccountFormDialog = false
                 editingBookkeepingAccount = null
+                quickAddAccountPrefillType = null
+                quickAddAccountPrefillBankName = ""
             },
             onSave = { account, isNew ->
                 ledgerViewModel.saveBookkeepingAccount(account, isNew) {
@@ -2455,6 +2490,19 @@ private fun MainAppScaffold(
         onUpdateBankResolution = { transform ->
             statementImportViewModel.updateBankResolution(
                 transform = transform,
+                existingAccounts = uiState.bookkeepingAccounts,
+                existingInstallments = uiState.installments,
+                existingDailyExpenses = uiState.dailyExpenses,
+                isEnglish = isEnglish,
+                existingCharities = uiState.charityDonations,
+                existingMortgages = uiState.mortgages,
+                existingRules = uiState.statementImportRules
+            )
+        },
+        onSelectCreditCard = { selectedCard ->
+            statementImportViewModel.selectCreditCardAccount(
+                selectedCard = selectedCard,
+                existingBanks = uiState.bankSettings,
                 existingAccounts = uiState.bookkeepingAccounts,
                 existingInstallments = uiState.installments,
                 existingDailyExpenses = uiState.dailyExpenses,

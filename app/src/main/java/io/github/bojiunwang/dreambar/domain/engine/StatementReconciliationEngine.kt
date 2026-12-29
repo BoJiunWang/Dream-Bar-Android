@@ -336,9 +336,9 @@ object StatementReconciliationEngine {
     }
 
     /**
-     * 依據指定銀行名稱自動配對對應的信用卡記帳帳戶，並回傳套用完畢的 [StatementBankResolution]。
-     * 若尚未有專屬該銀行的信用卡帳戶且銀行名稱非空，預設建議 [StatementAccountBindingMode.CREATE_NEW_CARD]，
-     * 同時預填備援既有信用卡帳戶 ID，方便使用者一鍵切換為既有帳戶。
+     * 依據指定銀行名稱自動配對該銀行底下對應的信用卡記帳帳戶（支援 1 家銀行對多張信用卡），
+     * 並僅從 `CREDIT_CARD` 類型帳戶挑選，絕不混入現金或一般活存帳戶。
+     * 若目前選擇的卡片本身已屬於此銀行，優先保留使用者所選卡片（支援同銀行多卡切換）。
      */
     fun applyAccountBindingForBank(
         resolution: StatementBankResolution,
@@ -346,10 +346,13 @@ object StatementReconciliationEngine {
         isEnglish: Boolean = false
     ): StatementBankResolution {
         val effectiveBank = resolution.effectiveBankName.trim()
-        val activeAccounts = existingAccounts.filter { it.active }.ifEmpty { existingAccounts }
-        val matchedCard = AccountBalanceEngine.findMatchingCreditCardAccount(effectiveBank, activeAccounts)
-        val fallbackExistingId = activeAccounts.firstOrNull { it.type == BookkeepingAccountType.CREDIT_CARD }?.id
-            ?: activeAccounts.firstOrNull()?.id.orEmpty()
+        val activeCreditCards = existingAccounts
+            .filter { it.active && it.type == BookkeepingAccountType.CREDIT_CARD }
+            .ifEmpty { existingAccounts.filter { it.type == BookkeepingAccountType.CREDIT_CARD } }
+        val matchedCards = AccountBalanceEngine.findMatchingCreditCardAccounts(effectiveBank, activeCreditCards)
+        val preservedSameBankCard = matchedCards.firstOrNull { it.id == resolution.selectedAccountId }
+        val matchedCard = preservedSameBankCard ?: matchedCards.firstOrNull()
+        val fallbackExistingId = activeCreditCards.firstOrNull()?.id.orEmpty()
         val suggestedName = suggestCardAccountName(effectiveBank, isEnglish)
 
         return if (matchedCard != null) {
@@ -372,6 +375,55 @@ object StatementReconciliationEngine {
                 accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
                 selectedAccountId = fallbackExistingId,
                 newCardAccountName = ""
+            )
+        }
+    }
+
+    /**
+     * 雙向連動（信用卡 → 發卡銀行與帳單週期）：
+     * 當使用者在審核頁點選某張既有信用卡時：
+     * 1. 若該卡已綁定所屬銀行（或非預設卡名稱可識別銀行），自動比對並連動該銀行設定與結帳／繳款日；
+     * 2. 若該卡屬於與目前相同的銀行，則保持既有銀行與帳單日不變，僅切換預設入帳卡片（支援同銀行多卡）；
+     * 3. 若該卡尚未設定所屬銀行，則保留目前發卡銀行，待確認匯入時自動回寫其 `linkedBankName`。
+     */
+    fun applyCreditCardSelection(
+        resolution: StatementBankResolution,
+        selectedCard: BookkeepingAccount,
+        existingBanks: List<BankSetting>,
+        isEnglish: Boolean = false
+    ): StatementBankResolution {
+        val isGenericDefault = selectedCard.id == AccountBalanceEngine.DEFAULT_CREDIT_ID &&
+            selectedCard.linkedBankName.isBlank()
+        val cardBankHint = selectedCard.linkedBankName.trim().ifBlank {
+            if (isGenericDefault) "" else matchExistingBank(selectedCard.name, existingBanks)?.bankName.orEmpty()
+        }
+        val baseSelected = resolution.copy(
+            accountBindingMode = StatementAccountBindingMode.USE_EXISTING,
+            selectedAccountId = selectedCard.id,
+            matchedAccountId = selectedCard.id
+        )
+        if (cardBankHint.isEmpty()) {
+            return baseSelected
+        }
+        if (resolution.effectiveBankName.isNotBlank() && isSameBank(cardBankHint, resolution.effectiveBankName)) {
+            return baseSelected
+        }
+        val matchedBank = matchExistingBank(cardBankHint, existingBanks)
+        return if (matchedBank != null) {
+            baseSelected.copy(
+                matchedExistingBank = matchedBank,
+                mode = StatementBankMode.USE_EXISTING,
+                selectedExistingBankName = matchedBank.bankName,
+                statementClosingDay = matchedBank.statementClosingDay.coerceIn(1, 31),
+                paymentDueDay = matchedBank.paymentDueDay.coerceIn(1, 31),
+                newCardAccountName = suggestCardAccountName(matchedBank.bankName, isEnglish)
+            )
+        } else {
+            baseSelected.copy(
+                matchedExistingBank = null,
+                mode = StatementBankMode.CREATE_NEW,
+                newBankName = cardBankHint.take(60),
+                newCardAccountName = suggestCardAccountName(cardBankHint, isEnglish)
             )
         }
     }
@@ -1366,12 +1418,12 @@ object StatementReconciliationEngine {
             it.type == BookkeepingAccountType.CREDIT_CARD &&
                 it.name.trim().equals(desiredCardName.trim(), ignoreCase = true)
         }
-        // 純房貸通知單不自動建立「信用卡記帳帳戶」，僅於含日常小帳或信用卡帳單新建銀行時同步建卡
+        // 純房貸通知單不自動建立「信用卡記帳帳戶」；只要含日常刷卡或信用卡分期，皆允許為同銀行建立專屬新卡
         val newBookkeepingAccount = if (
             bankResolution.accountBindingMode == StatementAccountBindingMode.CREATE_NEW_CARD &&
             effectiveBankName.isNotEmpty() &&
             duplicateNamedCardAccount == null &&
-            (hasDailyItemsToWrite || (newBankSetting != null && hasCreditCardLedgerItems))
+            (hasDailyItemsToWrite || hasCreditCardLedgerItems)
         ) {
             BookkeepingAccount(
                 id = "acc_card_${UUID.randomUUID().toString().replace("-", "").take(10)}",
@@ -1389,13 +1441,32 @@ object StatementReconciliationEngine {
             null
         }
 
-        val allAccountsForResolution = if (newBookkeepingAccount != null) {
-            existingAccounts + newBookkeepingAccount
+        val selectedExistingAccount = existingAccounts.firstOrNull { it.id == bankResolution.selectedAccountId }
+        // 若使用者將信用卡帳單綁定到既有但尚未設定所屬銀行的自訂信用卡（排除通用預設卡），自動補齊關聯銀行
+        val accountToUpdateLink = if (
+            newBookkeepingAccount == null &&
+            bankResolution.accountBindingMode == StatementAccountBindingMode.USE_EXISTING &&
+            effectiveBankName.isNotEmpty() &&
+            selectedExistingAccount != null &&
+            selectedExistingAccount.type == BookkeepingAccountType.CREDIT_CARD &&
+            selectedExistingAccount.id != AccountBalanceEngine.DEFAULT_CREDIT_ID &&
+            selectedExistingAccount.linkedBankName.isBlank()
+        ) {
+            selectedExistingAccount.copy(
+                linkedBankName = effectiveBankName.take(60),
+                updatedAt = nowMillis
+            )
         } else {
-            existingAccounts
+            null
         }
+
+        val allAccountsForResolution = existingAccounts.map { acc ->
+            if (accountToUpdateLink != null && acc.id == accountToUpdateLink.id) accountToUpdateLink else acc
+        } + listOfNotNull(newBookkeepingAccount)
         val defaultTargetAccountId = when {
             newBookkeepingAccount != null -> newBookkeepingAccount.id
+            bankResolution.accountBindingMode == StatementAccountBindingMode.CREATE_NEW_CARD &&
+                duplicateNamedCardAccount != null -> duplicateNamedCardAccount.id
             bankResolution.selectedAccountId.isNotBlank() &&
                 allAccountsForResolution.any { it.id == bankResolution.selectedAccountId } ->
                 bankResolution.selectedAccountId
@@ -1657,6 +1728,7 @@ object StatementReconciliationEngine {
             installmentUpserts = installmentUpserts,
             dailyExpenseUpserts = dailyUpserts,
             newBookkeepingAccount = newBookkeepingAccount,
+            accountToUpdateLink = accountToUpdateLink,
             charityUpserts = charityUpserts,
             mortgageUpserts = allMortgageUpserts,
             learnedRulesToUpsert = learnedRules

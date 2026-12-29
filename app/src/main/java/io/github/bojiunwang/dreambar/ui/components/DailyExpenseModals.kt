@@ -372,7 +372,7 @@ fun DailyExpenseFormDialog(
                         selectedItem = paymentMethod,
                         onItemSelected = { method ->
                             paymentMethod = method
-                            if (method != DailyPaymentMethod.CREDIT_CARD) {
+                            if (!method.supportsBankAssociation()) {
                                 bankName = ""
                             }
                         },
@@ -382,8 +382,8 @@ fun DailyExpenseFormDialog(
                     )
                 }
 
-                // 5. 刷卡銀行歸戶區塊（僅選信用卡時展開）
-                AnimatedVisibility(visible = paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                // 5. 歸屬銀行區塊（信用卡、行動支付、銀行活存轉帳皆支援設定關聯銀行）
+                AnimatedVisibility(visible = paymentMethod.supportsBankAssociation()) {
                     ExpressiveSurfacePanel(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
                         shape = MaterialTheme.shapes.large,
@@ -524,7 +524,7 @@ fun DailyExpenseFormDialog(
                             amount = parsedAmount,
                             category = selectedCategory,
                             paymentMethod = paymentMethod,
-                            bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim() else "",
+                            bankName = if (paymentMethod.supportsBankAssociation()) bankName.trim() else "",
                             expenseDate = expenseDate,
                             notes = notes.trim(),
                             recurringTemplateId = initialExpense?.recurringTemplateId,
@@ -889,7 +889,7 @@ fun RecurringExpensesDialog(
                                             verticalPadding = 2.dp
                                         )
                                         val methodText = if (
-                                            tpl.paymentMethod == DailyPaymentMethod.CREDIT_CARD && tpl.bankName.isNotBlank()
+                                            tpl.paymentMethod.supportsBankAssociation() && tpl.bankName.isNotBlank()
                                         ) {
                                             "${dailyPaymentMethodLabel(tpl.paymentMethod)} · ${tpl.bankName}"
                                         } else {
@@ -1107,14 +1107,14 @@ private fun RecurringExpenseFormDialog(
                     selectedItem = paymentMethod,
                     onItemSelected = { method ->
                         paymentMethod = method
-                        if (method != DailyPaymentMethod.CREDIT_CARD) bankName = ""
+                        if (!method.supportsBankAssociation()) bankName = ""
                     },
                     labelProvider = { dailyPaymentMethodLabel(it) },
                     tagProvider = { "daily_recurring_payment_${it.name.lowercase()}" },
                     equalWeights = false
                 )
 
-                AnimatedVisibility(visible = paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                AnimatedVisibility(visible = paymentMethod.supportsBankAssociation()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (mergedBanks.isNotEmpty()) {
                             FlowRow(
@@ -1169,7 +1169,7 @@ private fun RecurringExpenseFormDialog(
                             amount = parsedAmount,
                             category = selectedCategory,
                             paymentMethod = paymentMethod,
-                            bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim() else "",
+                            bankName = if (paymentMethod.supportsBankAssociation()) bankName.trim() else "",
                             dayOfMonth = parsedDay,
                             startDate = initialTemplate?.startDate?.ifBlank { todayStr } ?: todayStr,
                             active = initialTemplate?.active ?: true,
@@ -1427,3 +1427,10 @@ fun CustomExpenseCategoriesDialog(
         }
     }
 }
+
+/** 信用卡、行動支付與銀行活存轉帳皆支援設定歸屬銀行。 */
+private fun DailyPaymentMethod.supportsBankAssociation(): Boolean =
+    this == DailyPaymentMethod.CREDIT_CARD ||
+        this == DailyPaymentMethod.MOBILE_PAY ||
+        this == DailyPaymentMethod.BANK_TRANSFER
+

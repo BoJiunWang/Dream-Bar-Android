@@ -20,15 +20,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -130,9 +133,11 @@ fun DailyQuickEntrySheet(
     customExpenseCategories: List<String>,
     customSubcategories: Map<String, List<String>>,
     customIncomeCategories: List<String>,
-    quickTemplates: List<DailyQuickTemplate>,
+    @Suppress("UNUSED_PARAMETER")
+    quickTemplates: List<DailyQuickTemplate> = emptyList(),
     recentItemSuggestionsByCategory: Map<String, List<String>>,
     allUsedTags: List<String>,
+    existingBanks: List<String> = emptyList(),
     isEnglish: Boolean,
     onScanInvoiceClick: () -> Unit,
     onAddCustomSubcategory: (String, String) -> Unit,
@@ -144,11 +149,17 @@ fun DailyQuickEntrySheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberCompatModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { true })
+    // 保留頂部狀態列與螢幕挖孔安全距離，避免全高展開時掃描發票與關閉按鈕被狀態列遮擋；
+    // 底部由 DailyQuickCalculatorKeypad 的 navigationBarsPadding() 與軟鍵盤列的 imePadding() 自行處理，避免雙重留白。
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) },
+        contentWindowInsets = {
+            WindowInsets.statusBars
+                .union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Top)
+        },
         dragHandle = null,
         modifier = Modifier.testTag("daily_quick_entry_sheet")
     ) {
@@ -170,6 +181,7 @@ fun DailyQuickEntrySheet(
             quickTemplates = quickTemplates,
             recentItemSuggestionsByCategory = recentItemSuggestionsByCategory,
             allUsedTags = allUsedTags,
+            existingBanks = existingBanks,
             isEnglish = isEnglish,
             onScanInvoiceClick = onScanInvoiceClick,
             onAddCustomSubcategory = onAddCustomSubcategory,
@@ -204,9 +216,11 @@ internal fun DailyQuickEntryContent(
     customExpenseCategories: List<String>,
     customSubcategories: Map<String, List<String>>,
     customIncomeCategories: List<String>,
-    quickTemplates: List<DailyQuickTemplate>,
+    @Suppress("UNUSED_PARAMETER")
+    quickTemplates: List<DailyQuickTemplate> = emptyList(),
     recentItemSuggestionsByCategory: Map<String, List<String>>,
     allUsedTags: List<String>,
+    existingBanks: List<String> = emptyList(),
     isEnglish: Boolean,
     onScanInvoiceClick: () -> Unit,
     onAddCustomSubcategory: (String, String) -> Unit,
@@ -270,6 +284,15 @@ internal fun DailyQuickEntryContent(
         mutableStateOf(
             editingExpense?.accountId?.takeIf { id -> activeAccounts.any { it.id == id } }
                 ?: defaultAccountId
+        )
+    }
+    var selectedBankName by remember(editingExpense, defaultAccountId, activeAccounts) {
+        val initialAcctId = editingExpense?.accountId?.takeIf { id -> activeAccounts.any { it.id == id } }
+            ?: defaultAccountId
+        val initialAcct = activeAccounts.firstOrNull { it.id == initialAcctId }
+        mutableStateOf(
+            editingExpense?.bankName?.trim()?.takeIf { it.isNotEmpty() }
+                ?: initialAcct?.linkedBankName?.trim().orEmpty()
         )
     }
     var cardBillSettled by remember(editingExpense) {
@@ -370,10 +393,14 @@ internal fun DailyQuickEntryContent(
                 val paymentMethod = acct?.type?.toDefaultPaymentMethod()
                     ?: editingExpense?.paymentMethod
                     ?: io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CASH
-                val bankName = if (paymentMethod == io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CREDIT_CARD) {
-                    acct?.linkedBankName?.ifBlank { acct.name } ?: editingExpense?.bankName.orEmpty()
-                } else {
-                    ""
+                val bankName = when (paymentMethod) {
+                    io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CREDIT_CARD,
+                    io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.MOBILE_PAY,
+                    io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.BANK_TRANSFER -> {
+                        selectedBankName.trim()
+                            .ifBlank { acct?.linkedBankName.orEmpty().trim() }
+                    }
+                    else -> ""
                 }
                 val finalTitle = title.trim().ifBlank {
                     selectedSubcategory.ifBlank { fallbackExpenseTitle }
@@ -524,39 +551,6 @@ internal fun DailyQuickEntryContent(
                 .padding(horizontal = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 常用快捷模板列（僅新建支出時顯示，一鍵秒填）
-            if (!isEditing && mode == DailyQuickEntryMode.EXPENSE && quickTemplates.isNotEmpty()) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.testTag("quick_templates_row")
-                ) {
-                    items(quickTemplates.take(6), key = { it.id }) { tpl ->
-                        ExpressiveBadge(
-                            text = "${tpl.title} NT$${numFmt.format(tpl.amount)}",
-                            leadingIcon = dailyCategoryIcon(tpl.category),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedCategory = tpl.category
-                                selectedSubcategory = tpl.subcategory
-                                title = tpl.title
-                                calcState = QuickCalculatorEngine.fromAmount(tpl.amount)
-                                if (tpl.accountId.isNotBlank() && activeAccounts.any { it.id == tpl.accountId }) {
-                                    selectedAccountId = tpl.accountId
-                                }
-                                if (tpl.tags.isNotEmpty()) {
-                                    selectedTags = tpl.tags
-                                    showTagPanel = true
-                                }
-                            },
-                            modifier = Modifier.testTag("quick_tpl_${tpl.id}")
-                        )
-                    }
-                }
-            }
-
             val modeFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
             AnimatedContent(
                 targetState = mode,
@@ -829,14 +823,74 @@ internal fun DailyQuickEntryContent(
                                 ExpressiveSelectChip(
                                     label = acct.name,
                                     selected = selectedAccountId == acct.id,
-                                    onClick = { selectedAccountId = acct.id },
+                                    onClick = {
+                                        selectedAccountId = acct.id
+                                        selectedBankName = acct.linkedBankName.trim()
+                                    },
                                     modifier = Modifier.testTag("quick_acct_${acct.id}")
                                 )
                             }
                         }
 
-                        // 若選定信用卡帳戶記支出，允許手動標記「此筆卡費已繳清」以排除在未繳卡費之外
+                        // 若選定信用卡、行動支付或銀行活存帳戶記支出，顯示「關聯銀行」快選列（自動帶入帳戶預設銀行，並可單筆覆寫）
                         val selectedAccount = activeAccounts.firstOrNull { it.id == selectedAccountId }
+                        val showBankQuickPick = mode == DailyQuickEntryMode.EXPENSE && (
+                            selectedAccount?.type == BookkeepingAccountType.CREDIT_CARD ||
+                                selectedAccount?.type == BookkeepingAccountType.E_WALLET ||
+                                selectedAccount?.type == BookkeepingAccountType.BANK
+                            )
+                        if (showBankQuickPick) {
+                            val defaultAccountBank = selectedAccount.linkedBankName.trim()
+                            val quickBankOptions = remember(existingBanks, selectedBankName, selectedAccount) {
+                                (
+                                    listOfNotNull(
+                                        selectedBankName.takeIf { it.isNotBlank() },
+                                        defaultAccountBank.takeIf { it.isNotBlank() }
+                                    ) +
+                                        existingBanks +
+                                        AccountBalanceEngine.DEFAULT_TW_BANKS
+                                    )
+                                    .map { it.trim() }
+                                    .filter { it.isNotEmpty() }
+                                    .distinctBy {
+                                        io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
+                                            .normalizeBankKey(it)
+                                            .ifBlank { it.lowercase() }
+                                    }
+                                    .take(10)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .testTag("quick_entry_bank_row"),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.quick_entry_bank_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                quickBankOptions.forEach { bank ->
+                                    val isSel = selectedBankName.isNotBlank() &&
+                                        io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
+                                            .isSameBank(selectedBankName, bank)
+                                    ExpressiveSelectChip(
+                                        label = bank,
+                                        selected = isSel,
+                                        onClick = {
+                                            // 若帳戶有預設銀行，點已選晶片退回預設銀行；無預設才清空，避免 UI 與儲存邏輯不一致
+                                            selectedBankName = if (isSel) defaultAccountBank else bank
+                                        },
+                                        showCheckmark = false,
+                                        modifier = Modifier.testTag("quick_bank_$bank")
+                                    )
+                                }
+                            }
+                        }
+
+                        // 若選定信用卡帳戶記支出，允許手動標記「此筆卡費已繳清」以排除在未繳卡費之外
                         if (mode == DailyQuickEntryMode.EXPENSE && selectedAccount?.type == BookkeepingAccountType.CREDIT_CARD) {
                             ExpressiveSwitchRow(
                                 title = stringResource(R.string.quick_entry_card_bill_settled),
@@ -1139,21 +1193,34 @@ private fun TransferAccountBox(
 @Composable
 private fun DailyQuickEntryPreviewEn() {
     InstallmentLedgerTheme {
+        val sampleAccounts = listOf(
+            BookkeepingAccount(
+                id = "acct-ewallet",
+                name = "LINE Pay",
+                type = BookkeepingAccountType.E_WALLET,
+                linkedBankName = "Cathay United"
+            ),
+            BookkeepingAccount(
+                id = "acct-cash",
+                name = "Cash",
+                type = BookkeepingAccountType.CASH
+            )
+        )
         DailyQuickEntryContent(
             initialMode = DailyQuickEntryMode.EXPENSE,
             initialDateIso = "2026-12-27",
             editingExpense = null,
             editingTransfer = null,
             prefilledInvoice = null,
-            accounts = AccountBalanceEngine.defaultStarterAccounts(isEnglish = true),
+            accounts = sampleAccounts,
             accountBalances = emptyMap(),
-            lastAccountId = AccountBalanceEngine.DEFAULT_CASH_ID,
+            lastAccountId = "acct-ewallet",
             customExpenseCategories = emptyList(),
             customSubcategories = emptyMap(),
             customIncomeCategories = emptyList(),
-            quickTemplates = emptyList(),
             recentItemSuggestionsByCategory = emptyMap(),
             allUsedTags = listOf("Travel", "Reimburse"),
+            existingBanks = listOf("Cathay United", "E.SUN Bank", "CTBC Bank"),
             isEnglish = true,
             onScanInvoiceClick = {},
             onAddCustomSubcategory = { _, _ -> },
@@ -1169,21 +1236,34 @@ private fun DailyQuickEntryPreviewEn() {
 @Composable
 private fun DailyQuickEntryPreviewZh() {
     InstallmentLedgerTheme {
+        val sampleAccounts = listOf(
+            BookkeepingAccount(
+                id = "acct-ewallet",
+                name = "LINE Pay",
+                type = BookkeepingAccountType.E_WALLET,
+                linkedBankName = "國泰世華"
+            ),
+            BookkeepingAccount(
+                id = "acct-cash",
+                name = "現金",
+                type = BookkeepingAccountType.CASH
+            )
+        )
         DailyQuickEntryContent(
             initialMode = DailyQuickEntryMode.EXPENSE,
             initialDateIso = "2026-12-27",
             editingExpense = null,
             editingTransfer = null,
             prefilledInvoice = null,
-            accounts = AccountBalanceEngine.defaultStarterAccounts(isEnglish = false),
+            accounts = sampleAccounts,
             accountBalances = emptyMap(),
-            lastAccountId = AccountBalanceEngine.DEFAULT_CASH_ID,
+            lastAccountId = "acct-ewallet",
             customExpenseCategories = emptyList(),
             customSubcategories = emptyMap(),
             customIncomeCategories = emptyList(),
-            quickTemplates = emptyList(),
             recentItemSuggestionsByCategory = emptyMap(),
             allUsedTags = listOf("旅遊", "公司報帳"),
+            existingBanks = listOf("國泰世華", "玉山銀行", "中國信託"),
             isEnglish = false,
             onScanInvoiceClick = {},
             onAddCustomSubcategory = { _, _ -> },

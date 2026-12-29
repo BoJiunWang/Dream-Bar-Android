@@ -11,6 +11,8 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +27,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.BasicAlertDialog
@@ -41,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,12 +63,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import kotlinx.coroutines.launch
+import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
 import io.github.bojiunwang.dreambar.domain.engine.AutoSettlementEngine
 import io.github.bojiunwang.dreambar.domain.engine.InstallmentCalculator
+import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.ui.theme.tabular
@@ -86,10 +96,6 @@ import java.util.UUID
  * `ExpressiveConnectedButtonGroup(onElevatedSurface = true)`、`ExpressiveSwitchRow` 與
  * `ExpressiveInlineDeleteAction`，徹底消除重複樣式定義。
  */
-private val DEFAULT_TW_BANKS = listOf(
-    "玉山銀行", "中國信託", "台新銀行",
-    "台北富邦", "永豐銀行"
-)
 
 /**
  * 長表單的自適應容器（官方 M3 對話框規範：長表單不放在 basic dialog，compact 寬度改用 bottom sheet）。
@@ -150,7 +156,8 @@ fun InstallmentFormDialog(
     customCategories: List<String>,
     isEnglish: Boolean,
     onDismiss: () -> Unit,
-    onSave: (InstallmentItem, Boolean) -> Unit
+    onSave: (InstallmentItem, Boolean) -> Unit,
+    creditCardAccounts: List<BookkeepingAccount> = emptyList()
 ) {
     val isNew = initialItem == null
     val formDraftId = remember(initialItem) {
@@ -247,8 +254,23 @@ fun InstallmentFormDialog(
         }
     }
 
-    val quickBanks = remember(existingBanks) {
-        (existingBanks + DEFAULT_TW_BANKS).distinct().take(8)
+    val activeCreditCards = remember(creditCardAccounts, bankSettings) {
+        creditCardAccounts.filter { card ->
+            card.active &&
+                card.type == BookkeepingAccountType.CREDIT_CARD &&
+                (
+                    card.linkedBankName.isNotBlank() ||
+                        StatementReconciliationEngine.matchExistingBank(card.name, bankSettings) != null
+                    )
+        }
+    }
+    var selectedCreditCardId by remember(initialItem) { mutableStateOf<String?>(null) }
+    val quickBanks = remember(existingBanks, bankSettings) {
+        (bankSettings.map { it.bankName } + existingBanks + AccountBalanceEngine.DEFAULT_TW_BANKS)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { StatementReconciliationEngine.normalizeBankKey(it).ifBlank { it.lowercase() } }
+            .take(10)
     }
     val quickCategories = remember(customCategories, builtinCategoryLabels) {
         val seen = LinkedHashSet<String>()
@@ -309,10 +331,69 @@ fun InstallmentFormDialog(
                         .testTag("input_item_name")
                 )
 
+                if (activeCreditCards.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.installment_credit_card_quick_pick),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ExpressiveSelectChipRow(
+                        items = activeCreditCards,
+                        isSelected = { card ->
+                            if (selectedCreditCardId != null) {
+                                selectedCreditCardId == card.id
+                            } else {
+                                val cardBank = card.linkedBankName.trim().ifBlank {
+                                    StatementReconciliationEngine.matchExistingBank(card.name, bankSettings)?.bankName.orEmpty()
+                                }
+                                val matchingCount = activeCreditCards.count { other ->
+                                    val otherBank = other.linkedBankName.trim().ifBlank {
+                                        StatementReconciliationEngine.matchExistingBank(other.name, bankSettings)?.bankName.orEmpty()
+                                    }
+                                    cardBank.isNotEmpty() && otherBank.isNotEmpty() &&
+                                        StatementReconciliationEngine.isSameBank(cardBank, otherBank)
+                                }
+                                matchingCount == 1 &&
+                                    bankName.isNotBlank() &&
+                                    cardBank.isNotEmpty() &&
+                                    StatementReconciliationEngine.isSameBank(bankName, cardBank)
+                            }
+                        },
+                        labelProvider = { card ->
+                            if (card.linkedBankName.isNotBlank() &&
+                                !card.name.contains(card.linkedBankName, ignoreCase = true)
+                            ) {
+                                "${card.name} · ${card.linkedBankName}"
+                            } else {
+                                card.name
+                            }
+                        },
+                        onItemClick = { card ->
+                            val resolvedBank = card.linkedBankName.trim().ifBlank {
+                                StatementReconciliationEngine.matchExistingBank(card.name, bankSettings)?.bankName
+                                    ?: ""
+                            }
+                            if (resolvedBank.isNotBlank()) {
+                                selectedCreditCardId = card.id
+                                bankName = resolvedBank
+                                validationError = false
+                            }
+                        },
+                        tagProvider = { "installment_card_chip_${it.id}" }
+                    )
+                }
+
                 ExpressiveTextField(
                     value = bankName,
                     onValueChange = { input ->
                         bankName = input
+                        selectedCreditCardId?.let { cardId ->
+                            val selectedCard = activeCreditCards.firstOrNull { it.id == cardId }
+                            val cardBank = selectedCard?.linkedBankName?.trim().orEmpty()
+                            if (cardBank.isEmpty() || !StatementReconciliationEngine.isSameBank(input, cardBank)) {
+                                selectedCreditCardId = null
+                            }
+                        }
                         validationError = false
                     },
                     label = stringResource(R.string.field_bank_name),
@@ -327,12 +408,22 @@ fun InstallmentFormDialog(
                 // 統一共用 M3 Expressive 高辨識度銀行快選列（與「銀行資訊與結帳日」100% 一致）
                 ExpressiveSelectChipRow(
                     items = quickBanks,
-                    isSelected = { bank -> bankName.trim().equals(bank.trim(), ignoreCase = true) },
+                    isSelected = { bank ->
+                        bankName.isNotBlank() && StatementReconciliationEngine.isSameBank(bankName, bank)
+                    },
                     labelProvider = { it },
                     onItemClick = { bank ->
+                        selectedCreditCardId?.let { cardId ->
+                            val selectedCard = activeCreditCards.firstOrNull { it.id == cardId }
+                            val cardBank = selectedCard?.linkedBankName?.trim().orEmpty()
+                            if (cardBank.isEmpty() || !StatementReconciliationEngine.isSameBank(bank, cardBank)) {
+                                selectedCreditCardId = null
+                            }
+                        }
                         bankName = bank
                         validationError = false
-                    }
+                    },
+                    tagProvider = { "installment_bank_chip_$it" }
                 )
 
                 ExpressiveTextField(
@@ -815,7 +906,7 @@ private fun formatInterestRate(rate: Double): String {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BankSettingsDialog(
     bankSettings: List<BankSetting>,
@@ -824,7 +915,52 @@ fun BankSettingsDialog(
     onSaveBank: (BankSetting, Boolean) -> Unit,
     onDeleteBank: (String) -> Unit,
     onSavedFeedback: (String) -> Unit = {},
-    onDeletedFeedback: (String) -> Unit = {}
+    onDeletedFeedback: (String) -> Unit = {},
+    unconfiguredBanks: List<String>? = null,
+    initialSelectedBankName: String? = null,
+    accounts: List<BookkeepingAccount> = emptyList(),
+    onQuickAddAccountForBank: ((BookkeepingAccountType, String) -> Unit)? = null,
+    isEnglish: Boolean = false
+) {
+    BasicAlertDialog(
+        onDismissRequest = onDismiss,
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        BankSettingsDialogContent(
+            bankSettings = bankSettings,
+            existingBanks = existingBanks,
+            onDismiss = onDismiss,
+            onSaveBank = onSaveBank,
+            onDeleteBank = onDeleteBank,
+            onSavedFeedback = onSavedFeedback,
+            onDeletedFeedback = onDeletedFeedback,
+            unconfiguredBanks = unconfiguredBanks,
+            initialSelectedBankName = initialSelectedBankName,
+            accounts = accounts,
+            onQuickAddAccountForBank = onQuickAddAccountForBank,
+            isEnglish = isEnglish
+        )
+    }
+}
+
+/**
+ * [BankSettingsDialog] 之無外層 Window 內容元件，供正式對話框與 `android preview render` 靜態預覽共用。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun BankSettingsDialogContent(
+    bankSettings: List<BankSetting>,
+    existingBanks: List<String>,
+    onDismiss: () -> Unit,
+    onSaveBank: (BankSetting, Boolean) -> Unit,
+    onDeleteBank: (String) -> Unit,
+    onSavedFeedback: (String) -> Unit = {},
+    onDeletedFeedback: (String) -> Unit = {},
+    unconfiguredBanks: List<String>? = null,
+    initialSelectedBankName: String? = null,
+    accounts: List<BookkeepingAccount> = emptyList(),
+    onQuickAddAccountForBank: ((BookkeepingAccountType, String) -> Unit)? = null,
+    isEnglish: Boolean = false
 ) {
     var editingId by remember { mutableStateOf<String?>(null) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
@@ -833,21 +969,26 @@ fun BankSettingsDialog(
     var dueDay by remember { mutableStateOf(28) }
     var validationError by remember { mutableStateOf(false) }
 
-    val configuredNames = remember(bankSettings) {
-        bankSettings.map { it.bankName.trim().lowercase() }.toSet()
+    val unconfiguredLedgerBanks = remember(unconfiguredBanks, existingBanks, bankSettings) {
+        unconfiguredBanks ?: existingBanks.filter { candidate ->
+            bankSettings.none { setting ->
+                StatementReconciliationEngine.isSameBank(candidate, setting.bankName)
+            }
+        }
     }
-    val unconfiguredLedgerBanks = remember(existingBanks, configuredNames) {
-        existingBanks.filter { it.trim().lowercase() !in configuredNames }
-    }
-    val quickPickBanks = remember(existingBanks) {
-        (existingBanks + DEFAULT_TW_BANKS).distinct().take(10)
+    val quickPickBanks = remember(bankSettings, existingBanks) {
+        (bankSettings.map { it.bankName } + existingBanks + AccountBalanceEngine.DEFAULT_TW_BANKS)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { StatementReconciliationEngine.normalizeBankKey(it).ifBlank { it.lowercase() } }
+            .take(10)
     }
 
+    // 選擇銀行（點擊已設定列、未設定提示或快選晶片）皆透過別名引擎自動帶入既有結帳／繳款日；若為新銀行則重設為預設 15／28 日
     fun selectBankForForm(name: String) {
         validationError = false
-        val matched = bankSettings.firstOrNull {
-            it.bankName.trim().equals(name.trim(), ignoreCase = true)
-        }
+        pendingDeleteId = null
+        val matched = StatementReconciliationEngine.matchExistingBank(name, bankSettings)
         if (matched != null) {
             editingId = matched.id
             bankName = matched.bankName
@@ -855,23 +996,35 @@ fun BankSettingsDialog(
             dueDay = matched.paymentDueDay.coerceIn(1, 31)
         } else {
             editingId = null
-            bankName = name
+            bankName = name.trim()
+            closingDay = 15
+            dueDay = 28
+        }
+    }
+
+    LaunchedEffect(initialSelectedBankName) {
+        if (!initialSelectedBankName.isNullOrBlank()) {
+            selectBankForForm(initialSelectedBankName)
+        }
+    }
+
+    val linkedAccountsForCurrentBank = remember(bankName, accounts) {
+        if (bankName.isBlank()) {
+            emptyList()
+        } else {
+            AccountBalanceEngine.findLinkedAccountsForBank(bankName, accounts)
         }
     }
 
     val bankNameInvalid = validationError && bankName.trim().isEmpty()
     val fieldInvalidMsg = stringResource(R.string.validation_field_invalid)
 
-    BasicAlertDialog(
-        onDismissRequest = onDismiss,
-        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
+    // 固定銀行設定彈窗高度，避免編輯、新增或刪除銀行時造成整體彈窗高度跳動
+    ExpressiveDialogSurface(
+        modifier = Modifier
+            .padding(16.dp)
+            .height(640.dp)
     ) {
-        // 固定銀行設定彈窗高度，避免編輯、新增或刪除銀行時造成整體彈窗高度跳動
-        ExpressiveDialogSurface(
-            modifier = Modifier
-                .padding(16.dp)
-                .height(620.dp)
-        ) {
             Text(
                 text = stringResource(R.string.bank_modal_title),
                 style = MaterialTheme.typography.headlineSmall,
@@ -894,9 +1047,12 @@ fun BankSettingsDialog(
                     )
                     ExpressiveSelectChipRow(
                         items = unconfiguredLedgerBanks,
-                        isSelected = { bank -> bankName.trim().equals(bank.trim(), ignoreCase = true) },
+                        isSelected = { bank ->
+                            bankName.isNotBlank() && StatementReconciliationEngine.isSameBank(bankName, bank)
+                        },
                         labelProvider = { it },
-                        onItemClick = { selectBankForForm(it) }
+                        onItemClick = { selectBankForForm(it) },
+                        tagProvider = { "bank_unconfigured_chip_$it" }
                     )
                 }
 
@@ -907,9 +1063,12 @@ fun BankSettingsDialog(
                 )
                 ExpressiveSelectChipRow(
                     items = quickPickBanks,
-                    isSelected = { bank -> bankName.trim().equals(bank.trim(), ignoreCase = true) },
+                    isSelected = { bank ->
+                        bankName.isNotBlank() && StatementReconciliationEngine.isSameBank(bankName, bank)
+                    },
                     labelProvider = { it },
-                    onItemClick = { selectBankForForm(it) }
+                    onItemClick = { selectBankForForm(it) },
+                    tagProvider = { "bank_quick_chip_$it" }
                 )
 
                 ExpressiveTextField(
@@ -973,9 +1132,7 @@ fun BankSettingsDialog(
                                 return@ExpressiveButton
                             }
                             val existing = bankSettings.firstOrNull { it.id == editingId }
-                                ?: bankSettings.firstOrNull {
-                                    it.bankName.trim().equals(trimmedName, ignoreCase = true)
-                                }
+                                ?: StatementReconciliationEngine.matchExistingBank(trimmedName, bankSettings)
                             val setting = BankSetting(
                                 id = existing?.id ?: "",
                                 bankName = trimmedName,
@@ -1006,6 +1163,104 @@ fun BankSettingsDialog(
                     }
                 }
 
+                // 1:N 銀行關聯帳戶總覽與快速新增入口（信用卡／行動支付／活存）
+                if (bankName.trim().isNotEmpty()) {
+                    val activeBankLabel = bankName.trim()
+                    ExpressiveSurfacePanel(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                        shape = MaterialTheme.shapes.large,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.testTag("bank_setting_linked_accounts_panel")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.bank_linked_accounts_title, activeBankLabel),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        if (linkedAccountsForCurrentBank.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.bank_linked_accounts_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                linkedAccountsForCurrentBank.forEach { linked ->
+                                    ExpressiveBadge(
+                                        text = "${linked.name} · ${stringResource(linked.type.labelRes)}",
+                                        containerColor = when (linked.type) {
+                                            BookkeepingAccountType.CREDIT_CARD -> MaterialTheme.colorScheme.primaryContainer
+                                            BookkeepingAccountType.E_WALLET -> MaterialTheme.colorScheme.tertiaryContainer
+                                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                        },
+                                        contentColor = when (linked.type) {
+                                            BookkeepingAccountType.CREDIT_CARD -> MaterialTheme.colorScheme.onPrimaryContainer
+                                            BookkeepingAccountType.E_WALLET -> MaterialTheme.colorScheme.onTertiaryContainer
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        },
+                                        horizontalPadding = 8.dp,
+                                        verticalPadding = 4.dp,
+                                        textStyle = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.testTag("bank_linked_account_badge_${linked.id}")
+                                    )
+                                }
+                            }
+                        }
+
+                        if (onQuickAddAccountForBank != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ExpressiveButton(
+                                    onClick = {
+                                        onQuickAddAccountForBank(BookkeepingAccountType.CREDIT_CARD, activeBankLabel)
+                                    },
+                                    variant = ExpressiveButtonVariant.TONAL,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    hasStartIcon = true,
+                                    modifier = Modifier.testTag("bank_quick_add_credit_card_btn")
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(stringResource(R.string.bank_quick_add_credit_card))
+                                }
+                                ExpressiveButton(
+                                    onClick = {
+                                        onQuickAddAccountForBank(BookkeepingAccountType.E_WALLET, activeBankLabel)
+                                    },
+                                    variant = ExpressiveButtonVariant.TONAL,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    hasStartIcon = true,
+                                    modifier = Modifier.testTag("bank_quick_add_e_wallet_btn")
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(stringResource(R.string.bank_quick_add_e_wallet))
+                                }
+                                ExpressiveButton(
+                                    onClick = {
+                                        onQuickAddAccountForBank(BookkeepingAccountType.BANK, activeBankLabel)
+                                    },
+                                    variant = ExpressiveButtonVariant.TONAL,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    hasStartIcon = true,
+                                    modifier = Modifier.testTag("bank_quick_add_bank_btn")
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(stringResource(R.string.bank_quick_add_bank))
+                                }
+                            }
+                        }
+                    }
+                }
+
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 4.dp),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -1030,7 +1285,14 @@ fun BankSettingsDialog(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
+                        val rowLinkedAccounts = remember(bank.bankName, accounts) {
+                            AccountBalanceEngine.findLinkedAccountsForBank(bank.bankName, accounts)
+                        }
                         ExpressiveListRow(
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.large)
+                                .clickable(role = Role.Button) { selectBankForForm(bank.bankName) }
+                                .testTag("bank_setting_row_${bank.id}"),
                             containerColor = if (isEditing) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
@@ -1044,15 +1306,31 @@ fun BankSettingsDialog(
                                 )
                             },
                             supporting = {
-                                Text(
-                                    text = stringResource(
-                                        R.string.bank_col_closing_due,
-                                        bank.statementClosingDay.toString(),
-                                        bank.paymentDueDay.toString()
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = bankSubtitleColor
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.bank_col_closing_due,
+                                            bank.statementClosingDay.toString(),
+                                            bank.paymentDueDay.toString()
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = bankSubtitleColor
+                                    )
+                                    if (rowLinkedAccounts.isNotEmpty()) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.bank_linked_accounts_summary_fmt,
+                                                rowLinkedAccounts.size,
+                                                AccountBalanceEngine.formatLinkedAccountsSummaryNames(
+                                                    accounts = rowLinkedAccounts,
+                                                    isEnglish = isEnglish
+                                                )
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = bankSubtitleColor
+                                        )
+                                    }
+                                }
                             },
                             trailing = {
                                 ExpressiveInlineDeleteAction(
@@ -1064,6 +1342,8 @@ fun BankSettingsDialog(
                                         if (editingId == bank.id) {
                                             editingId = null
                                             bankName = ""
+                                            closingDay = 15
+                                            dueDay = 28
                                         }
                                         onDeleteBank(bank.id)
                                         onDeletedFeedback(bank.bankName)
@@ -1072,14 +1352,7 @@ fun BankSettingsDialog(
                                     confirmButtonTag = "confirm_delete_bank_${bank.id}",
                                     leadingActions = {
                                         ExpressiveIconButton(
-                                            onClick = {
-                                                pendingDeleteId = null
-                                                editingId = bank.id
-                                                bankName = bank.bankName
-                                                closingDay = bank.statementClosingDay.coerceIn(1, 31)
-                                                dueDay = bank.paymentDueDay.coerceIn(1, 31)
-                                                validationError = false
-                                            },
+                                            onClick = { selectBankForForm(bank.bankName) },
                                             icon = Icons.Default.Edit,
                                             contentDescription = stringResource(R.string.ledger_edit),
                                             style = ExpressiveIconButtonStyle.STANDARD,
@@ -1104,6 +1377,87 @@ fun BankSettingsDialog(
                     Text(stringResource(R.string.action_close))
                 }
             }
-        }
+    }
+}
+
+@Preview(name = "BankSettingsDialog ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 412)
+@Composable
+private fun BankSettingsDialogPreviewZh() {
+    InstallmentLedgerTheme {
+        BankSettingsDialogContent(
+            bankSettings = listOf(
+                BankSetting(id = "b-esun", bankName = "玉山銀行", statementClosingDay = 7, paymentDueDay = 22),
+                BankSetting(id = "b-cathay", bankName = "國泰世華", statementClosingDay = 5, paymentDueDay = 20)
+            ),
+            existingBanks = listOf("玉山銀行", "國泰世華", "中國信託"),
+            unconfiguredBanks = listOf("中國信託"),
+            initialSelectedBankName = "玉山銀行",
+            accounts = listOf(
+                BookkeepingAccount(
+                    id = "c-ubear",
+                    name = "U Bear",
+                    type = BookkeepingAccountType.CREDIT_CARD,
+                    linkedBankName = "玉山銀行"
+                ),
+                BookkeepingAccount(
+                    id = "c-unicard",
+                    name = "Unicard",
+                    type = BookkeepingAccountType.CREDIT_CARD,
+                    linkedBankName = "玉山銀行"
+                ),
+                BookkeepingAccount(
+                    id = "w-pxpay",
+                    name = "全支付",
+                    type = BookkeepingAccountType.E_WALLET,
+                    linkedBankName = "玉山銀行"
+                )
+            ),
+            onQuickAddAccountForBank = { _, _ -> },
+            onDismiss = {},
+            onSaveBank = { _, _ -> },
+            onDeleteBank = {},
+            isEnglish = false
+        )
+    }
+}
+
+@Preview(name = "BankSettingsDialog EN", locale = "en", showBackground = true, widthDp = 412)
+@Composable
+private fun BankSettingsDialogPreviewEn() {
+    InstallmentLedgerTheme {
+        BankSettingsDialogContent(
+            bankSettings = listOf(
+                BankSetting(id = "b-esun", bankName = "E.SUN Bank", statementClosingDay = 7, paymentDueDay = 22),
+                BankSetting(id = "b-cathay", bankName = "Cathay United", statementClosingDay = 5, paymentDueDay = 20)
+            ),
+            existingBanks = listOf("E.SUN Bank", "Cathay United", "CTBC Bank"),
+            unconfiguredBanks = listOf("CTBC Bank"),
+            initialSelectedBankName = "E.SUN Bank",
+            accounts = listOf(
+                BookkeepingAccount(
+                    id = "c-ubear",
+                    name = "U Bear",
+                    type = BookkeepingAccountType.CREDIT_CARD,
+                    linkedBankName = "E.SUN Bank"
+                ),
+                BookkeepingAccount(
+                    id = "c-unicard",
+                    name = "Unicard",
+                    type = BookkeepingAccountType.CREDIT_CARD,
+                    linkedBankName = "E.SUN Bank"
+                ),
+                BookkeepingAccount(
+                    id = "w-pxpay",
+                    name = "PX Pay Plus",
+                    type = BookkeepingAccountType.E_WALLET,
+                    linkedBankName = "E.SUN Bank"
+                )
+            ),
+            onQuickAddAccountForBank = { _, _ -> },
+            onDismiss = {},
+            onSaveBank = { _, _ -> },
+            onDeleteBank = {},
+            isEnglish = true
+        )
     }
 }
