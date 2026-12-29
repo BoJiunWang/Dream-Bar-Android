@@ -62,6 +62,17 @@
 4. **TargetSdk 37 原生適配**：妥善處理強制 **Edge-to-Edge**（`Scaffold` `innerPadding` 與 `WindowInsets`）、大螢幕／摺疊機自適應佈局及 Predictive Back。
 5. **Compose 工程最佳實踐**：運用 **Composite Pattern** 拆解無狀態 Composable（State Hoisting），使用 `@Immutable` / `@Stable` 優化 Recomposition。
 6. **共用元件複用鐵律與新增討論機制**：開發或修改任何畫面時，必須先盤點 `ui/components/` 既有共用 M3 Expressive 元件（如 `ExpressiveComponents.kt`、`ExpressiveSurfaces.kt`、`FinancialCharts.kt`），優先複用既有元件，**嚴禁在單一畫面重複實作相同用途元件、改用裸 M3 基礎控制項替代，或另造風格分歧的元件**。若現有共用元件確實無法滿足需求而需要**新增元件**（含圖表、卡片容器或互動控制項），**必須先向使用者說明現有元件不足處並討論確認必要性與共識後才能新增**；一旦確認新增，優先抽為可跨模組複用的共用元件。
+7. **多字體視覺大小正規化與新字體接入規範（必遵守）**：為確保使用者切換不同英數／繁中字體時體感大小盡可能一致，所有本地打包字體一律套用 `Type.kt` 的光學字面大小補償機制：
+   - **基準字體**：英數 `Inter`（`opticalSize = 0.563f`）、繁中 `思源黑體 Noto Sans TC`（`opticalSize = 0.757f`）；基準組合在任何語系倍率皆為 `1.000f`。
+   - **新字體量測方法（`200px` / Regular `wght=400`）**：
+     - 英數字體：取 `HMN0123456789`（權重 40%）＋ `acemnorsuvwxz`（權重 60%）實測筆墨外框之幾何平均 `sqrt(w * h) / 200`。
+     - 繁中字體：取 `夢想進度條國永帳單銀行分期` 筆墨 5%–95% 核心跨距 `opt90` 之幾何平均 `sqrt(opt90_w * opt90_h) / 200`。
+   - **補償倍率公式**：`latinScale = 0.563f / opticalSize(latin)`、`cjkScale = 0.757f / opticalSize(cjk)`；繁中語系採 `0.70 * cjkScale + 0.30 * latinScale`、英文語系採 `0.85 * latinScale + 0.15 * cjkScale`，夾限於 `[0.94f, 1.08f]` 並四捨五入至小數第 3 位，等比套用於 `Typography` 的 `fontSize` 與 `lineHeight`（四捨五入至 `0.1sp`）。
+   - **新字體接入必檢清單**：
+     1. 必於 `Type.kt` 補齊 `opticalSizeOf(...)`（由 Kotlin `when` 窮舉在編譯期把關，**嚴禁對單一組合硬寫魔術倍率**）。
+     2. 繁中顯示名稱須採「中文名＋英文名」格式（如 `思源黑體 Noto Sans TC`、`粉圓體 Huninn`、`芫荽體 Iansui`）。
+     3. 載入路徑必走 `BundledFontFileCache`（`mmap`）＋ `fontFamilyCache`（跨組合共享單一 `FontFamily`）＋ API 35 `buildVariableFamily()`（或 `nClone` 退回），避免 Java Heap OOM。
+     4. 必更新 `FontOpticalScaleTest` 與 `FontCompositeMatrixPreview`，並透過 `android preview render` 截圖對照驗收。
 
 ## Localization (i18n) Guidelines (多國語系 — 英文 & 繁體中文)
 1. **零硬編碼**：所有面向使用者的文字（含按鈕、標題、錯誤訊息、通知、無障礙 `contentDescription`）一律透過 `stringResource(R.string.xxx)` 取得。

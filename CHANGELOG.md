@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **新增多字體光學視覺大小正規化補償**（`Type.kt`、`FontOpticalScaleTest.kt`）：以基準組合 `Inter`（`0.563f`）+ `思源黑體 Noto Sans TC`（`0.757f`）與 200px 實測光學字面大小（`opticalSizeOf` 窮舉 `when`）計算複合倍率（繁中 `0.70*cjk + 0.30*latin`、英文 `0.85*latin + 0.15*cjk`，安全夾限 `0.94f–1.08f`），等比套用於 `Typography` 全部 15 階的 `fontSize` 與 `lineHeight`，讓 9 組字體切換時體感大小一致；同步將 `FontCompositeMatrixPreview` 擴充為全部 9 組並標示各組補償倍率。
+- **補上繁體中文介面 `Noto Sans TC` 中文名稱**（`values/strings.xml`、`values-zh-rTW/strings.xml`）：更新為「思源黑體 Noto Sans TC」，與「粉圓體 Huninn」、「芫荽體 Iansui」命名風格一致（英文語系維持 `Noto Sans TC`）。
+- **寫入多字體視覺大小正規化與新字體接入規範**（`AGENTS.md`）：明訂基準字體、200px 量測口徑、補償公式、命名格式與新字體接入必檢清單，確保後續新增字體同步納入計算。
+
 ### Fixed
 - 修復 Crashlytics `OutOfMemoryError`（Issue `747269676765722d747970652d6f6f6d`）於頻繁切換字體組合時耗盡 256 MB Java Heap 的問題（`Type.kt`、`LedgerViewModel.kt`、`DailyExpenseModels.kt`、`FontOomPreventionTest.kt`）：
   - 新增 `BundledFontFileCache`，首次需要時以 64 KB 串流緩衝將 APK 內壓縮的 `.ttf` 原子寫入 `cacheDir/fonts_mmap/<version>/`（自動清理舊版目錄），改以 `Font.Builder(File)` 走 OS `mmap`（`FileChannel.map(READ_ONLY)`），避免 AOSP `Font.Builder(Resources, resId)` 對壓縮字體退回 `ByteBuffer.allocateDirect()` 而在 Java Heap 長期釘住不可移動 `byte[]`。
