@@ -32,6 +32,7 @@ import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.round
 
 /**
  * 檔案層級：UI / 完整 Material Design 3 Expressive 可自訂雙語複合字體系統
@@ -43,7 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *           android.graphics.Typeface.CustomFallbackBuilder
  *
  * 為什麼這樣設計（Why）：
- * 全數將 Inter、Varela Round、Quicksand、Noto Sans TC、Huninn（粉圓體）、Iansui（芫荽體）與
+ * 全數將 Inter、Varela Round、Quicksand、思源黑體 Noto Sans TC、Huninn（粉圓體）、Iansui（芫荽體）與
  * Noto Color Emoji（COLRv1 彩色表情符號）本地打包進 APK；透過三層 CustomFallbackBuilder 依序解析：
  * 「英數主字體 → 繁體中文回退字體 → 本地 Noto Color Emoji 表情符號回退 → 系統安全回退」，
  * 讓使用者可於設定頁即時切換字體組合，且全 App 與表情符號不受各廠牌系統字體差異影響。
@@ -63,7 +64,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * 字重限制（M3 Expressive 的 Emphasized 需要真實字重差才看得出來）：
  * - 可變字型（wght 軸）：Inter（inter_variable.ttf，100–900）、Quicksand（quicksand.ttf，300–700）、
- *   Noto Sans TC（noto_sans_tc.ttf，100–900）。
+ *   Noto Sans TC（思源黑體 noto_sans_tc.ttf，100–900）。
  * - 單一字重字型：Varela Round、粉圓體（Huninn）、芫荽體（Iansui）以靜態 Regular（400）
  *   打包進資源。選含單一字重字型的組合時，Emphasized 的 Medium 一律提升為 SemiBold（600），
  *   讓系統對靜態字型合成粗體（是否合成依 minikin 規則推論，未實機驗證），強調層級才不會完全消失。
@@ -412,124 +413,178 @@ private val BundledEmojiPlatformStyle = PlatformTextStyle(
  */
 fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
+/**
+ * 基準與實測光學字面大小（200px / Regular wght=400）：
+ * - 英數：HMN0123456789 (40%) + acemnorsuvwxz (60%) 實測筆墨外框之幾何平均 sqrt(w * h)
+ * - 繁中：夢想進度條國永帳單銀行分期 筆墨 5%–95% 核心跨距 opt90 之幾何平均 sqrt(opt90_w * opt90_h)
+ *
+ * 透過 when 窮舉確保日後新增任何字體選項時，編譯器都會強制補齊光學大小量測值，
+ * 避免人工對單一組合硬寫魔術倍率。
+ */
+private const val LATIN_BASELINE_OPTICAL_SIZE = 0.563f // Inter
+private const val CJK_BASELINE_OPTICAL_SIZE = 0.757f // 思源黑體 Noto Sans TC
+private const val FONT_SCALE_MIN = 0.94f
+private const val FONT_SCALE_MAX = 1.08f
+private const val CJK_LOCALE_CJK_WEIGHT = 0.70f
+private const val LATIN_LOCALE_LATIN_WEIGHT = 0.85f
+
+private fun opticalSizeOf(font: LatinFontOption): Float = when (font) {
+    LatinFontOption.INTER -> 0.563f
+    LatinFontOption.VARELA_ROUND -> 0.550f
+    LatinFontOption.QUICKSAND -> 0.530f
+}
+
+private fun opticalSizeOf(font: CjkFontOption): Float = when (font) {
+    CjkFontOption.NOTO_SANS_TC -> 0.757f
+    CjkFontOption.HUNINN -> 0.735f
+    CjkFontOption.IANSUI -> 0.703f
+}
+
+/**
+ * 依英數與繁中光學字面大小計算複合字體的視覺補償倍率（夾限於 0.94–1.08，四捨五入至小數第 3 位）。
+ * 基準組合（Inter + 思源黑體 Noto Sans TC）在任何語系下皆精確為 1.000f，維持既有排版不變。
+ */
+internal fun resolveOpticalFontSizeScale(
+    latinFont: LatinFontOption,
+    cjkFont: CjkFontOption,
+    isCjkLocale: Boolean
+): Float {
+    val latinScale = LATIN_BASELINE_OPTICAL_SIZE / opticalSizeOf(latinFont)
+    val cjkScale = CJK_BASELINE_OPTICAL_SIZE / opticalSizeOf(cjkFont)
+    val raw = if (isCjkLocale) {
+        CJK_LOCALE_CJK_WEIGHT * cjkScale + (1f - CJK_LOCALE_CJK_WEIGHT) * latinScale
+    } else {
+        LATIN_LOCALE_LATIN_WEIGHT * latinScale + (1f - LATIN_LOCALE_LATIN_WEIGHT) * cjkScale
+    }
+    val clamped = raw.coerceIn(FONT_SCALE_MIN, FONT_SCALE_MAX)
+    return round(clamped * 1000f) / 1000f
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun buildExpressiveTypography(
     fontFamily: FontFamily,
     emphasizedMedium: FontWeight = FontWeight.Medium,
-    isCjkLocale: Boolean = false
+    isCjkLocale: Boolean = false,
+    fontSizeScale: Float = 1f
 ): Typography {
+    // 基準倍率 1f 時維持整數 sp；補償時等比縮放 fontSize 與 lineHeight 並四捨五入至 0.1sp，維持閱讀比例
+    fun scaledSp(base: Int) = if (fontSizeScale == 1f) {
+        base.sp
+    } else {
+        (round(base * fontSizeScale * 10f) / 10f).sp
+    }
     // 中文字填滿 em 方框：負字距會讓字擠在一起，中文語系一律 0；拉丁語系保留原本的緊字距
     fun tracking(value: Double) = if (isCjkLocale) 0.sp else value.sp
     val displayLargeBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 57.sp,
-        lineHeight = 64.sp,
+        fontSize = scaledSp(57),
+        lineHeight = scaledSp(64),
         letterSpacing = tracking(-0.5),
         platformStyle = BundledEmojiPlatformStyle
     )
     val displayMediumBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 45.sp,
-        lineHeight = 52.sp,
+        fontSize = scaledSp(45),
+        lineHeight = scaledSp(52),
         letterSpacing = tracking(-0.4),
         platformStyle = BundledEmojiPlatformStyle
     )
     val displaySmallBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
+        fontSize = scaledSp(34),
+        lineHeight = scaledSp(40),
         letterSpacing = tracking(-0.8),
         platformStyle = BundledEmojiPlatformStyle
     )
     val headlineLargeBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 32.sp,
-        lineHeight = 40.sp,
+        fontSize = scaledSp(32),
+        lineHeight = scaledSp(40),
         letterSpacing = tracking(-0.4),
         platformStyle = BundledEmojiPlatformStyle
     )
     val headlineMediumBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
+        fontSize = scaledSp(28),
+        lineHeight = scaledSp(34),
         letterSpacing = tracking(-0.5),
         platformStyle = BundledEmojiPlatformStyle
     )
     val headlineSmallBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = scaledSp(22),
+        lineHeight = scaledSp(28),
         letterSpacing = tracking(-0.25),
         platformStyle = BundledEmojiPlatformStyle
     )
     val titleLargeBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
+        fontSize = scaledSp(20),
+        lineHeight = scaledSp(26),
         letterSpacing = tracking(-0.2),
         platformStyle = BundledEmojiPlatformStyle
     )
     val titleMediumBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = scaledSp(16),
+        lineHeight = scaledSp(22),
         platformStyle = BundledEmojiPlatformStyle
     )
     val titleSmallBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = scaledSp(14),
+        lineHeight = scaledSp(20),
         platformStyle = BundledEmojiPlatformStyle
     )
     val bodyLargeBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
+        fontSize = scaledSp(16),
+        lineHeight = scaledSp(24),
         platformStyle = BundledEmojiPlatformStyle
     )
     val bodyMediumBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = (if (isCjkLocale) 21 else 20).sp,
+        fontSize = scaledSp(14),
+        lineHeight = scaledSp(if (isCjkLocale) 21 else 20),
         platformStyle = BundledEmojiPlatformStyle
     )
     val bodySmallBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = (if (isCjkLocale) 18 else 16).sp,
+        fontSize = scaledSp(12),
+        lineHeight = scaledSp(if (isCjkLocale) 18 else 16),
         platformStyle = BundledEmojiPlatformStyle
     )
     val labelLargeBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = scaledSp(14),
+        lineHeight = scaledSp(20),
         platformStyle = BundledEmojiPlatformStyle
     )
     val labelMediumBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = scaledSp(12),
+        lineHeight = scaledSp(16),
         platformStyle = BundledEmojiPlatformStyle
     )
     val labelSmallBase = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = (if (isCjkLocale) 17 else 16).sp,
+        fontSize = scaledSp(11),
+        lineHeight = scaledSp(if (isCjkLocale) 17 else 16),
         fontFeatureSettings = "tnum",
         platformStyle = BundledEmojiPlatformStyle
     )
@@ -568,7 +623,13 @@ fun buildExpressiveTypography(
     )
 }
 
-private val TypographyCache = HashMap<Pair<FontFamily, Boolean>, Typography>()
+private data class TypographyCacheKey(
+    val latinFont: LatinFontOption,
+    val cjkFont: CjkFontOption,
+    val isCjkLocale: Boolean
+)
+
+private val TypographyCache = HashMap<TypographyCacheKey, Typography>()
 
 private fun emphasizedMediumFor(family: FontFamily): FontWeight =
     if (family === InterNotoFontFamily || family === QuicksandNotoFontFamily) {
@@ -588,10 +649,12 @@ fun resolveExpressiveTypography(
     cjkFont: CjkFontOption,
     isCjkLocale: Boolean
 ): Typography {
-    val family = resolveCompositeFontFamily(latinFont, cjkFont)
+    val key = TypographyCacheKey(latinFont, cjkFont, isCjkLocale)
     return synchronized(TypographyCache) {
-        TypographyCache.getOrPut(family to isCjkLocale) {
-            buildExpressiveTypography(family, emphasizedMediumFor(family), isCjkLocale)
+        TypographyCache.getOrPut(key) {
+            val family = resolveCompositeFontFamily(latinFont, cjkFont)
+            val scale = resolveOpticalFontSizeScale(latinFont, cjkFont, isCjkLocale)
+            buildExpressiveTypography(family, emphasizedMediumFor(family), isCjkLocale, scale)
         }
     }
 }
@@ -601,12 +664,15 @@ fun resolveExpressiveTypography(
 @Composable
 private fun FontCompositeMatrixPreview() {
     val combos = listOf(
-        "Quicksand + Noto Sans TC" to (LatinFontOption.QUICKSAND to CjkFontOption.NOTO_SANS_TC),
-        "Quicksand + Huninn" to (LatinFontOption.QUICKSAND to CjkFontOption.HUNINN),
-        "Quicksand + Iansui" to (LatinFontOption.QUICKSAND to CjkFontOption.IANSUI),
-        "Varela Round + Noto Sans TC" to (LatinFontOption.VARELA_ROUND to CjkFontOption.NOTO_SANS_TC),
-        "Varela Round + Huninn" to (LatinFontOption.VARELA_ROUND to CjkFontOption.HUNINN),
-        "Inter + Iansui" to (LatinFontOption.INTER to CjkFontOption.IANSUI)
+        "Inter + 思源黑體 Noto Sans TC" to (LatinFontOption.INTER to CjkFontOption.NOTO_SANS_TC),
+        "Inter + 粉圓體 Huninn" to (LatinFontOption.INTER to CjkFontOption.HUNINN),
+        "Inter + 芫荽體 Iansui" to (LatinFontOption.INTER to CjkFontOption.IANSUI),
+        "Varela Round + 思源黑體 Noto Sans TC" to (LatinFontOption.VARELA_ROUND to CjkFontOption.NOTO_SANS_TC),
+        "Varela Round + 粉圓體 Huninn" to (LatinFontOption.VARELA_ROUND to CjkFontOption.HUNINN),
+        "Varela Round + 芫荽體 Iansui" to (LatinFontOption.VARELA_ROUND to CjkFontOption.IANSUI),
+        "Quicksand + 思源黑體 Noto Sans TC" to (LatinFontOption.QUICKSAND to CjkFontOption.NOTO_SANS_TC),
+        "Quicksand + 粉圓體 Huninn" to (LatinFontOption.QUICKSAND to CjkFontOption.HUNINN),
+        "Quicksand + 芫荽體 Iansui" to (LatinFontOption.QUICKSAND to CjkFontOption.IANSUI)
     )
     Column(
         modifier = Modifier
@@ -615,9 +681,13 @@ private fun FontCompositeMatrixPreview() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         combos.forEach { (label, pair) ->
+            val scale = resolveOpticalFontSizeScale(pair.first, pair.second, isCjkLocale = true)
             val typo = resolveExpressiveTypography(pair.first, pair.second, isCjkLocale = true)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(text = label, style = Typography.labelSmall)
+                Text(
+                    text = "$label (×${"%.3f".format(scale)})",
+                    style = Typography.labelSmall
+                )
                 Text(
                     text = "夢想進度條 Dream Bar NT\$12,800 AaGgQqRr ✨🎉🏠",
                     style = typo.titleSmall
