@@ -1017,6 +1017,11 @@
     <string name="statement_action_retry">Try Again</string>
     <string name="statement_bank_section_title">Issuing Bank</string>
     <string name="statement_cycle_label_fmt">Statement cycle: %1$s</string>
+    <string name="statement_billing_cycle_title">Unified Statement Cycle</string>
+    <string name="statement_billing_cycle_hint">All imported credit card items in this batch will be assigned to this single statement cycle, even across the closing date</string>
+    <string name="statement_billing_cycle_prev_fmt">Prev (%1$s)</string>
+    <string name="statement_billing_cycle_current_fmt">This (%1$s)</string>
+    <string name="statement_billing_cycle_next_fmt">Next (%1$s)</string>
     <string name="statement_bank_badge_matched">Matched Existing</string>
     <string name="statement_bank_badge_new">New Bank Detected</string>
     <string name="statement_bank_mode_existing">Use Existing</string>

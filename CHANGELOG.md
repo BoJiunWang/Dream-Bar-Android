@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **寫入多字體視覺大小正規化與新字體接入規範**（`AGENTS.md`）：明訂基準字體、200px 量測口徑、補償公式、命名格式與新字體接入必檢清單，確保後續新增字體同步納入計算。
 
 ### Fixed
+- 修復 AI 匯入信用卡帳單時，跨結帳日明細（如前一期晚請款或假日順延）或同月扣款未扣款帳單被誤拆至前後期的問題（`StatementReconciliationEngine.kt`、`StatementImportModels.kt`、`StatementImportViewModel.kt`、`StatementReviewSection.kt`、`StatementImportSheet.kt`、`MainActivity.kt`、`StatementImportEngineTest.kt`）：
+  - 新增 `StatementReconciliationEngine.resolveStatementBillingCycle(...)`，統一收斂整批信用卡消費之歸屬結帳年月（`closingYearMonth`），支援表頭缺漏時依交易日多數決推算，並於跨月扣款銀行表頭誤印「繳款月」且多數明細明顯落在前一期時自動校正。
+  - 修正 `buildCommitRequest(...)` 中信用卡 `DailyExpense.billingCycle` 誤用分期自動結算基準 `alignedCycle` 的問題，改為統一寫入整批 `statementBillingCycle`（分期 `lastAutoSettledCycle` 維持原有邏輯不受影響）。
+  - 於 AI 帳單核對頁新增「整批歸屬帳單期別」三選一晶片列（上期／本期／下期，複用 `ExpressiveSelectChip`），讓使用者在匯入前清楚確認或一鍵覆寫整批歸屬期別。
 - 修復 Crashlytics `OutOfMemoryError`（Issue `747269676765722d747970652d6f6f6d`）於頻繁切換字體組合時耗盡 256 MB Java Heap 的問題（`Type.kt`、`LedgerViewModel.kt`、`DailyExpenseModels.kt`、`FontOomPreventionTest.kt`）：
   - 新增 `BundledFontFileCache`，首次需要時以 64 KB 串流緩衝將 APK 內壓縮的 `.ttf` 原子寫入 `cacheDir/fonts_mmap/<version>/`（自動清理舊版目錄），改以 `Font.Builder(File)` 走 OS `mmap`（`FileChannel.map(READ_ONLY)`），避免 AOSP `Font.Builder(Resources, resId)` 對壓縮字體退回 `ByteBuffer.allocateDirect()` 而在 Java Heap 長期釘住不可移動 `byte[]`。
   - 重構 `BundledCompositeTypefaceLoader` 新增 `fontFamilyCache`，讓全 App 最多 7 份字體資源（含 24.17 MiB `noto_color_emoji.ttf`）跨 9 組複合字體共享單一 native `FontFamily`；可變字型優先採用 API 35 `FontFamily.Builder.buildVariableFamily()`（若環境回傳 `null` 則退回 `Font.Builder(baseFont)` 走 `nClone` 共用底層 buffer）。
