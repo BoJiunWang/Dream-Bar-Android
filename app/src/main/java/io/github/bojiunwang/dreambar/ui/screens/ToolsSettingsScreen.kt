@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.TextFields
@@ -124,6 +125,7 @@ import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
+import io.github.bojiunwang.dreambar.domain.model.StatementImportRule
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
 import io.github.bojiunwang.dreambar.system.NotificationHelper
@@ -146,6 +148,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitch
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveTextField
 import io.github.bojiunwang.dreambar.ui.components.IncomeSheetTab
+import io.github.bojiunwang.dreambar.ui.components.StatementImportRulesSheet
 import io.github.bojiunwang.dreambar.ui.components.spriteVoiceStyleLabelRes
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
@@ -225,6 +228,12 @@ fun ToolsSettingsScreen(
     onSaveCustomSpriteStyleNote: (String, (StyleValidationResult) -> Unit) -> Unit = { _, cb -> cb(StyleValidationResult.Valid("")) },
     coachProfile: UserFinancialCoachProfile = UserFinancialCoachProfile(),
     onResetAiLearningClick: () -> Unit = {},
+    onToggleCloudSync: (Boolean) -> Unit = {},
+    onToggleStatementRulesCloudSync: (Boolean) -> Unit = {},
+    onSyncNowToCloud: () -> Unit = {},
+    onDeleteStatementRule: (String) -> Unit = {},
+    onClearAllStatementRules: () -> Unit = {},
+    onImportStatementRules: (List<StatementImportRule>) -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -239,6 +248,7 @@ fun ToolsSettingsScreen(
     var categoryDuplicateError by remember { mutableStateOf(false) }
     var pendingDeleteCategory by remember { mutableStateOf<String?>(null) }
     var showReminderTimePicker by remember { mutableStateOf(false) }
+    var showStatementRulesSheet by rememberSaveable { mutableStateOf(false) }
     var customStyleInput by remember(preferences.customSpriteStyleNote) {
         mutableStateOf(preferences.customSpriteStyleNote)
     }
@@ -318,6 +328,9 @@ fun ToolsSettingsScreen(
                             payload.customSubcategories
                         )
                     }
+                    if (payload.statementImportRules.isNotEmpty()) {
+                        onImportStatementRules(payload.statementImportRules)
+                    }
                     val totalImported = payload.installments.size +
                         payload.mortgages.size +
                         payload.charityDonations.size +
@@ -329,6 +342,7 @@ fun ToolsSettingsScreen(
                         payload.bankSettings.size +
                         payload.categoryBudgets.size +
                         payload.customSubcategories.values.sumOf { it.size } +
+                        payload.statementImportRules.size +
                         (if (payload.monthlyDailyBudget != null) 1 else 0)
                     if (totalImported > 0) {
                         onShowMessage(context.getString(R.string.import_success_msg, totalImported))
@@ -1836,6 +1850,73 @@ fun ToolsSettingsScreen(
                         }
                     }
                 }
+
+                // 4-2. AI 帳單記憶規則管理（支援檢視、搜尋、單筆忘記與獨立雲端同步開關）
+                item(key = "statement_rules_card") {
+                    val ruleCount = uiState.statementImportRules.size
+                    val isRulesSynced = userEmail != null && preferences.statementRulesCloudSyncEnabled
+                    ExpressiveCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.testTag("tools_statement_rules_card")
+                    ) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.AutoAwesome,
+                            title = stringResource(R.string.statement_rules_manager_title),
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            trailing = {
+                                ExpressiveBadge(
+                                    text = stringResource(R.string.statement_rules_count_badge_fmt, ruleCount),
+                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    horizontalPadding = 10.dp,
+                                    verticalPadding = 5.dp,
+                                    modifier = Modifier.testTag("tools_statement_rules_count_badge")
+                                )
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.statement_rules_card_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (isRulesSynced) {
+                                    R.string.statement_rules_status_cloud_synced
+                                } else {
+                                    R.string.statement_rules_status_local_only
+                                }
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isRulesSynced) {
+                                MaterialTheme.semanticColors.paidOff
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ExpressiveButton(
+                            onClick = { showStatementRulesSheet = true },
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL,
+                            hasStartIcon = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tools_manage_statement_rules_btn")
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.statement_rules_manage_btn),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
 
             // =========================================================================
@@ -1849,10 +1930,35 @@ fun ToolsSettingsScreen(
                     )
                 }
 
-                // 5-1. 帳號與 Firebase 雲端同步（本機訪客模式／雲端已同步狀態統一集中於設定頁）
+                // 5-1. 帳號與自主選擇 Firebase 雲端同步（預設本機優先，使用者可各自開關主帳本與 AI 記憶規則上雲）
                 item(key = "account_card") {
                     val isSignedIn = userEmail != null
+                    val ledgerSyncOn = isSignedIn && preferences.cloudSyncEnabled
+                    val rulesSyncOn = isSignedIn && preferences.statementRulesCloudSyncEnabled
+                    val anySyncOn = ledgerSyncOn || rulesSyncOn
                     val paidOffColor = MaterialTheme.semanticColors.paidOff
+                    val (badgeTextRes, badgeIcon, badgeIconTint) = when {
+                        !isSignedIn -> Triple(
+                            R.string.auth_guest_badge,
+                            Icons.Default.Smartphone,
+                            MaterialTheme.colorScheme.primary
+                        )
+                        ledgerSyncOn -> Triple(
+                            R.string.auth_cloud_synced,
+                            Icons.Default.CloudDone,
+                            paidOffColor
+                        )
+                        rulesSyncOn -> Triple(
+                            R.string.auth_rules_only_synced,
+                            Icons.Default.CloudDone,
+                            MaterialTheme.colorScheme.tertiary
+                        )
+                        else -> Triple(
+                            R.string.auth_sync_paused_local,
+                            Icons.Default.CloudOff,
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         ExpressiveSectionHeader(
                             icon = Icons.Default.AccountCircle,
@@ -1861,13 +1967,11 @@ fun ToolsSettingsScreen(
                             iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                             trailing = {
                                 ExpressiveBadge(
-                                    text = stringResource(
-                                        if (isSignedIn) R.string.auth_cloud_synced else R.string.auth_guest_badge
-                                    ),
+                                    text = stringResource(badgeTextRes),
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface,
-                                    leadingIcon = if (isSignedIn) Icons.Default.CloudDone else Icons.Default.Smartphone,
-                                    leadingIconTint = if (isSignedIn) paidOffColor else MaterialTheme.colorScheme.primary,
+                                    leadingIcon = badgeIcon,
+                                    leadingIconTint = badgeIconTint,
                                     horizontalPadding = 10.dp,
                                     verticalPadding = 5.dp,
                                     modifier = Modifier.testTag("settings_auth_badge")
@@ -1886,6 +1990,59 @@ fun ToolsSettingsScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ExpressiveSwitchRow(
+                                title = stringResource(R.string.cloud_sync_ledger_switch_title),
+                                subtitle = stringResource(
+                                    if (preferences.cloudSyncEnabled) {
+                                        R.string.cloud_sync_ledger_switch_on_desc
+                                    } else {
+                                        R.string.cloud_sync_ledger_switch_off_desc
+                                    }
+                                ),
+                                checked = preferences.cloudSyncEnabled,
+                                onCheckedChange = onToggleCloudSync,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_cloud_sync_switch")
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            ExpressiveSwitchRow(
+                                title = stringResource(R.string.statement_rules_sync_switch_title),
+                                subtitle = stringResource(
+                                    if (preferences.statementRulesCloudSyncEnabled) {
+                                        R.string.statement_rules_sync_switch_on_desc
+                                    } else {
+                                        R.string.statement_rules_sync_switch_off_desc
+                                    }
+                                ),
+                                checked = preferences.statementRulesCloudSyncEnabled,
+                                onCheckedChange = onToggleStatementRulesCloudSync,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_statement_rules_cloud_sync_switch")
+                            )
+                            if (anySyncOn) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                ExpressiveButton(
+                                    onClick = onSyncNowToCloud,
+                                    enabled = !uiState.isSyncingToCloud,
+                                    variant = ExpressiveButtonVariant.TONAL,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    hasStartIcon = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_sync_now_btn")
+                                ) {
+                                    if (uiState.isSyncingToCloud) {
+                                        LoadingIndicator(modifier = Modifier.size(18.dp))
+                                    } else {
+                                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(stringResource(R.string.cloud_sync_now_btn))
+                                    }
+                                }
                             }
                             if (uiState.guestPendingMigrationCount > 0) {
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -2117,7 +2274,8 @@ fun ToolsSettingsScreen(
                                             bookkeepingAccounts = uiState.bookkeepingAccounts,
                                             accountTransfers = uiState.accountTransfers,
                                             categoryBudgets = preferences.categoryBudgets,
-                                            customSubcategories = preferences.customSubcategories
+                                            customSubcategories = preferences.customSubcategories,
+                                            statementImportRules = uiState.statementImportRules
                                         )
                                         ShareCardRenderer.shareTextFile(
                                             context = context,
@@ -2134,7 +2292,8 @@ fun ToolsSettingsScreen(
                                         uiState.dailyExpenses.isNotEmpty() ||
                                         uiState.recurringExpenseTemplates.isNotEmpty() ||
                                         uiState.bookkeepingAccounts.isNotEmpty() ||
-                                        uiState.accountTransfers.isNotEmpty(),
+                                        uiState.accountTransfers.isNotEmpty() ||
+                                        uiState.statementImportRules.isNotEmpty(),
                                     variant = ExpressiveButtonVariant.TONAL,
                                     hasStartIcon = true,
                                     modifier = Modifier
@@ -2417,6 +2576,19 @@ fun ToolsSettingsScreen(
                 onReminderTimeChange(hour, minute)
                 showReminderTimePicker = false
             }
+        )
+    }
+
+    if (showStatementRulesSheet) {
+        StatementImportRulesSheet(
+            rules = uiState.statementImportRules,
+            isSignedIn = userEmail != null,
+            rulesCloudSyncEnabled = preferences.statementRulesCloudSyncEnabled,
+            isEnglish = preferences.language == AppLanguage.EN,
+            onToggleRulesCloudSync = onToggleStatementRulesCloudSync,
+            onDeleteRule = onDeleteStatementRule,
+            onClearAllRules = onClearAllStatementRules,
+            onDismiss = { showStatementRulesSheet = false }
         )
     }
 }

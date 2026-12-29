@@ -317,7 +317,37 @@ interface LedgerDao {
             upsertAccountTransfers(entities)
         }
     }
+
+    @Query("SELECT * FROM statement_import_rules WHERE ownerScope = :ownerScope ORDER BY lastUsedAt DESC, hitCount DESC")
+    fun observeStatementImportRules(ownerScope: String): Flow<List<StatementImportRuleEntity>>
+
+    @Query("SELECT * FROM statement_import_rules WHERE ownerScope = :ownerScope ORDER BY lastUsedAt DESC, hitCount DESC")
+    suspend fun getStatementImportRulesOnce(ownerScope: String): List<StatementImportRuleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStatementImportRule(entity: StatementImportRuleEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStatementImportRules(entities: List<StatementImportRuleEntity>)
+
+    @Query("DELETE FROM statement_import_rules WHERE id = :id AND ownerScope = :ownerScope")
+    suspend fun deleteStatementImportRule(id: String, ownerScope: String)
+
+    @Query("DELETE FROM statement_import_rules WHERE ownerScope = :ownerScope")
+    suspend fun deleteAllStatementImportRulesForScope(ownerScope: String)
+
+    @Transaction
+    suspend fun replaceStatementImportRulesForScope(
+        ownerScope: String,
+        entities: List<StatementImportRuleEntity>
+    ) {
+        deleteAllStatementImportRulesForScope(ownerScope)
+        if (entities.isNotEmpty()) {
+            upsertStatementImportRules(entities)
+        }
+    }
 }
+
 
 
 

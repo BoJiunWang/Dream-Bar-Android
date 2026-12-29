@@ -421,7 +421,15 @@ data class ReviewableStatementItem(
     /** 建立新房貸時之還款方式。 */
     val mortgageNewRepaymentMethod: MortgageRepaymentMethod = MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT,
     /** 建立新房貸時之每月扣款日（1..31）。 */
-    val mortgageNewPaymentDay: Int = 15
+    val mortgageNewPaymentDay: Int = 15,
+    /** AI 原始辨識的商戶字串（即使使用者後續改名仍完整保留，供學習規則指紋比對使用）。 */
+    val rawMerchantName: String = title,
+    /** 若此項目自動套用了過往記憶規則，記錄命中的規則 ID（用於顯示「已記憶」與單筆忘記）。 */
+    val appliedRuleId: String? = null,
+    /** 套用記憶規則的原因（用於提示使用者為何自動套用）。 */
+    val appliedRuleReason: StatementRuleAppliedReason? = null,
+    /** 若使用者剛按下「忘記此記憶」且未再手動改動此筆，本次提交時暫不重新學習，避免立刻重建剛忘記的規則。 */
+    val suppressLearning: Boolean = false
 ) {
     val isMatchedExisting: Boolean
         get() = matchInfo !is StatementMatchInfo.NewItem
@@ -493,7 +501,9 @@ data class StatementImportCommitRequest(
     /** 愛心公益批次新增／更新清單。 */
     val charityUpserts: List<StatementCharityUpsert> = emptyList(),
     /** 築巢房貸批次新建／實繳覆寫清單。 */
-    val mortgageUpserts: List<StatementMortgageUpsert> = emptyList()
+    val mortgageUpserts: List<StatementMortgageUpsert> = emptyList(),
+    /** 本次確認匯入所學習／更新的帳單記憶規則清單。 */
+    val learnedRulesToUpsert: List<StatementImportRule> = emptyList()
 ) {
     val totalActionCount: Int
         get() = (if (newBankSetting != null) 1 else 0) +
@@ -516,7 +526,8 @@ data class StatementImportCommitSummary(
     val addedCharities: Int = 0,
     val updatedCharities: Int = 0,
     val addedMortgages: Int = 0,
-    val updatedMortgages: Int = 0
+    val updatedMortgages: Int = 0,
+    val learnedRuleCount: Int = 0
 ) {
     val totalWrittenItems: Int
         get() = totalAddedItems + totalUpdatedItems

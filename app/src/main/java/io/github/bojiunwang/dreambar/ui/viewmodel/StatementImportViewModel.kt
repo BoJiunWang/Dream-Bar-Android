@@ -20,6 +20,7 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.ParsedStatementDocument
 import io.github.bojiunwang.dreambar.domain.model.PdfOpenResult
 import io.github.bojiunwang.dreambar.domain.model.ReviewableStatementItem
 import io.github.bojiunwang.dreambar.domain.model.StatementAiParser
@@ -29,6 +30,7 @@ import io.github.bojiunwang.dreambar.domain.model.StatementBankResolution
 import io.github.bojiunwang.dreambar.domain.model.StatementImportCommitRequest
 import io.github.bojiunwang.dreambar.domain.model.StatementImportErrorReason
 import io.github.bojiunwang.dreambar.domain.model.StatementImportException
+import io.github.bojiunwang.dreambar.domain.model.StatementImportRule
 import io.github.bojiunwang.dreambar.domain.model.StatementImportSessionState
 import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
 import io.github.bojiunwang.dreambar.domain.model.StatementMatchInfo
@@ -65,9 +67,16 @@ class StatementImportViewModel(
 
     /** 快取最近一次成功開啟的頁碼清單，支援從審核頁或錯誤頁直接退回重選頁碼而不必重輸密碼。 */
     private var cachedPageSelection: StatementImportSessionState.PageSelection? = null
-    /** 快取當次分析時傳入的既有愛心與房貸清單，供使用者手動切換四向歸屬時即時比對。 */
+    /** 快取當次 AI 解析原始結果與帳本快照，供手動切換四向歸屬或「忘記記憶」時即時無延遲還原。 */
+    private var cachedParsedDocument: ParsedStatementDocument? = null
+    private var cachedExistingBanks: List<BankSetting> = emptyList()
+    private var cachedExistingInstallments: List<InstallmentItem> = emptyList()
+    private var cachedExistingDailyExpenses: List<DailyExpense> = emptyList()
+    private var cachedExistingAccounts: List<BookkeepingAccount> = emptyList()
     private var cachedExistingCharities: List<CharityDonation> = emptyList()
     private var cachedExistingMortgages: List<MortgageLoan> = emptyList()
+    private var cachedExistingRules: List<StatementImportRule> = emptyList()
+    private var cachedIsEnglish: Boolean = false
     private var activeJob: Job? = null
 
     /**
@@ -204,7 +213,8 @@ class StatementImportViewModel(
         isEnglish: Boolean,
         existingAccounts: List<BookkeepingAccount> = emptyList(),
         existingCharities: List<CharityDonation> = emptyList(),
-        existingMortgages: List<MortgageLoan> = emptyList()
+        existingMortgages: List<MortgageLoan> = emptyList(),
+        existingRules: List<StatementImportRule> = emptyList()
     ) {
         val pageState = (_sessionState.value as? StatementImportSessionState.PageSelection)
             ?: cachedPageSelection
@@ -225,8 +235,14 @@ class StatementImportViewModel(
 
         activeJob?.cancel()
         cachedPageSelection = pageState
+        cachedExistingBanks = existingBanks
+        cachedExistingInstallments = existingInstallments
+        cachedExistingDailyExpenses = existingDailyExpenses
+        cachedExistingAccounts = existingAccounts
         cachedExistingCharities = existingCharities
         cachedExistingMortgages = existingMortgages
+        cachedExistingRules = existingRules
+        cachedIsEnglish = isEnglish
         _sessionState.value = StatementImportSessionState.Analyzing(
             fileName = pageState.fileName,
             selectedPages = pageState.selectedPages,
@@ -259,6 +275,7 @@ class StatementImportViewModel(
                     customInstallmentCategories = customInstallmentCategories,
                     isEnglish = isEnglish
                 )
+                cachedParsedDocument = parsed
 
                 _sessionState.value = StatementImportSessionState.Analyzing(
                     fileName = pageState.fileName,
@@ -284,7 +301,8 @@ class StatementImportViewModel(
                     existingAccounts = existingAccounts,
                     isEnglish = isEnglish,
                     existingCharities = existingCharities,
-                    existingMortgages = existingMortgages
+                    existingMortgages = existingMortgages,
+                    existingRules = existingRules
                 )
 
                 _sessionState.value = StatementImportSessionState.ReviewReady(
@@ -363,7 +381,7 @@ class StatementImportViewModel(
         )
     }
 
-    /** 更新審核畫面中的銀行配對／新銀行／記帳信用卡帳戶設定，並於銀行變更時自動重配對對應信用卡帳戶與重複明細。 */
+    /** 更新審核畫面中的銀行配對／新銀行／記帳信用卡帳戶設定，並於銀行變更時自動重配對對應信用卡帳戶、學習規則與重複明細。 */
     fun updateBankResolution(
         transform: (StatementBankResolution) -> StatementBankResolution,
         existingInstallments: List<InstallmentItem>,
@@ -371,9 +389,12 @@ class StatementImportViewModel(
         existingAccounts: List<BookkeepingAccount> = emptyList(),
         isEnglish: Boolean = false,
         existingCharities: List<CharityDonation> = emptyList(),
-        existingMortgages: List<MortgageLoan> = emptyList()
+        existingMortgages: List<MortgageLoan> = emptyList(),
+        existingRules: List<StatementImportRule> = emptyList()
     ) {
         val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return
+        val resolvedRules = existingRules.ifEmpty { cachedExistingRules }
+        if (existingRules.isNotEmpty()) cachedExistingRules = existingRules
         val rawUpdatedBank = transform(current.bankResolution)
         val bankChanged = !rawUpdatedBank.effectiveBankName.equals(
             current.bankResolution.effectiveBankName,
@@ -414,7 +435,9 @@ class StatementImportViewModel(
                 existingDailyExpenses = existingDailyExpenses,
                 settlementStatus = nextSettlementStatus,
                 existingCharities = existingCharities,
-                existingMortgages = existingMortgages
+                existingMortgages = existingMortgages,
+                existingAccounts = existingAccounts,
+                existingRules = resolvedRules
             )
         } else {
             recalculatedItems
@@ -427,16 +450,67 @@ class StatementImportViewModel(
         )
     }
 
-    /** 更新審核清單中單一項目的處置狀態、歸類目標或編輯欄位。 */
+    /** 更新審核清單中單一項目的處置狀態、歸類目標或編輯欄位；若使用者手動覆寫，取消「暫不學習」旗標讓新偏好能被記住。 */
     fun updateReviewItem(
         itemId: String,
         transform: (ReviewableStatementItem) -> ReviewableStatementItem
     ) {
         val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return
         val nextItems = current.items.map { item ->
-            if (item.id == itemId) transform(item) else item
+            if (item.id == itemId) {
+                val updated = transform(item)
+                if (updated != item && updated.suppressLearning && item.suppressLearning) {
+                    updated.copy(suppressLearning = false)
+                } else {
+                    updated
+                }
+            } else {
+                item
+            }
         }
         _sessionState.value = current.copy(items = nextItems)
+    }
+
+    /**
+     * 審核頁單筆「忘記此記憶」操作：
+     * 1. 回傳欲刪除的 [StatementImportRule.id]，供外部同步從 Room／雲端移除；
+     * 2. 即時將該筆明細還原為未套用歷史記憶的原始 AI 判斷結果，並標記 `suppressLearning = true`，
+     *    確保使用者此次直接匯入時不會立刻又學回同一條剛遺忘的規則（除非再手動修改）。
+     */
+    fun forgetRuleForItem(itemId: String): String? {
+        val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return null
+        val target = current.items.firstOrNull { it.id == itemId } ?: return null
+        val ruleId = target.appliedRuleId ?: return null
+        cachedExistingRules = cachedExistingRules.filterNot { it.id == ruleId }
+
+        val parsedDoc = cachedParsedDocument
+        val itemIndex = itemId.removePrefix("stmt_").substringBefore('_').toIntOrNull()
+        val parsedLine = parsedDoc?.items?.let { lines ->
+            when {
+                itemIndex != null && itemIndex in lines.indices -> lines[itemIndex]
+                else -> lines.firstOrNull {
+                    it.merchantName == target.rawMerchantName && it.amount == target.amount
+                }
+            }
+        }
+
+        val restored = StatementReconciliationEngine.reconcileSingleItemWithoutRules(
+            item = target,
+            originalLine = parsedLine,
+            bankResolution = current.bankResolution,
+            statementMonth = current.statementMonth,
+            existingBanks = cachedExistingBanks,
+            existingInstallments = cachedExistingInstallments,
+            existingDailyExpenses = cachedExistingDailyExpenses,
+            existingAccounts = cachedExistingAccounts,
+            existingCharities = cachedExistingCharities,
+            existingMortgages = cachedExistingMortgages,
+            settlementStatus = current.settlementStatus
+        )
+
+        val nextItems = current.items.map { if (it.id == itemId) restored else it }
+        _sessionState.value = current.copy(items = nextItems)
+        return ruleId
     }
 
     /**
@@ -594,13 +668,14 @@ class StatementImportViewModel(
         }
     }
 
-    /** 產生最終四合一批次寫入請求並轉入 Importing 狀態，交由 LedgerViewModel 完成資料庫與雲端寫入。 */
+    /** 產生最終四合一批次寫入請求（含本次學習到的記憶規則）並轉入 Importing 狀態，交由 LedgerViewModel 完成資料庫與雲端寫入。 */
     fun prepareCommitRequest(
         existingBanks: List<BankSetting>,
         existingAccounts: List<BookkeepingAccount> = emptyList(),
         isEnglish: Boolean = false,
         existingCharities: List<CharityDonation> = emptyList(),
-        existingMortgages: List<MortgageLoan> = emptyList()
+        existingMortgages: List<MortgageLoan> = emptyList(),
+        existingRules: List<StatementImportRule> = emptyList()
     ): StatementImportCommitRequest? {
         val current = _sessionState.value as? StatementImportSessionState.ReviewReady ?: return null
         val request = StatementReconciliationEngine.buildCommitRequest(
@@ -612,9 +687,10 @@ class StatementImportViewModel(
             existingAccounts = existingAccounts,
             isEnglish = isEnglish,
             existingCharities = existingCharities.ifEmpty { cachedExistingCharities },
-            existingMortgages = existingMortgages.ifEmpty { cachedExistingMortgages }
+            existingMortgages = existingMortgages.ifEmpty { cachedExistingMortgages },
+            existingRules = existingRules.ifEmpty { cachedExistingRules }
         )
-        if (request.totalActionCount <= 0) return null
+        if (request.totalActionCount <= 0 && request.learnedRulesToUpsert.isEmpty()) return null
         _sessionState.value = StatementImportSessionState.Importing(fileName = current.fileName)
         return request
     }
@@ -624,8 +700,15 @@ class StatementImportViewModel(
         activeJob?.cancel()
         activeJob = null
         cachedPageSelection = null
+        cachedParsedDocument = null
+        cachedExistingBanks = emptyList()
+        cachedExistingInstallments = emptyList()
+        cachedExistingDailyExpenses = emptyList()
+        cachedExistingAccounts = emptyList()
         cachedExistingCharities = emptyList()
         cachedExistingMortgages = emptyList()
+        cachedExistingRules = emptyList()
+        cachedIsEnglish = false
         pdfReader.clearSession()
         _sessionState.value = StatementImportSessionState.Idle
     }

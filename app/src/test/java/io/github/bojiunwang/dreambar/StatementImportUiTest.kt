@@ -35,6 +35,7 @@ import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
 import io.github.bojiunwang.dreambar.domain.model.StatementLineKind
 import io.github.bojiunwang.dreambar.domain.model.StatementMatchInfo
 import io.github.bojiunwang.dreambar.domain.model.StatementPdfPagePreview
+import io.github.bojiunwang.dreambar.domain.model.StatementRuleAppliedReason
 import io.github.bojiunwang.dreambar.domain.model.StatementSettlementStatus
 import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
@@ -578,4 +579,98 @@ class StatementImportUiTest {
             .performClick()
         assertTrue(commitClicked)
     }
+
+    @Test
+    fun statementImportSheet_learnedItemShowsBadgeAndTriggersForgetRule() {
+        var forgottenItemId: String? = null
+        composeRule.setContent {
+            var items by remember {
+                mutableStateOf(
+                    listOf(
+                        ReviewableStatementItem(
+                            id = "item-learned",
+                            title = "MacBook Air M4",
+                            rawMerchantName = "PChome 線上購物 (02/12)",
+                            amount = 3_000L,
+                            transactionDate = "2026-06-05",
+                            originalKind = StatementLineKind.INSTALLMENT,
+                            targetDestination = StatementTargetDestination.INSTALLMENT,
+                            currentPeriod = 2,
+                            totalPeriods = 12,
+                            remainingPeriods = 11,
+                            totalInstallmentAmount = 36_000L,
+                            dailyCategory = DailyExpenseCategory.OTHER.name,
+                            installmentCategory = InstallmentCategory.ELECTRONICS.name,
+                            notes = "",
+                            matchInfo = StatementMatchInfo.NewItem,
+                            decision = StatementItemDecision.ADD_NEW,
+                            appliedRuleId = "rule_pchome_12",
+                            appliedRuleReason = StatementRuleAppliedReason.LINKED_INSTALLMENT
+                        )
+                    )
+                )
+            }
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                StatementImportSheet(
+                    sessionState = StatementImportSessionState.ReviewReady(
+                        fileName = "202606_cathay.pdf",
+                        statementMonth = "2026-06",
+                        bankResolution = StatementBankResolution(
+                            detectedBankName = "國泰世華",
+                            matchedExistingBank = null,
+                            mode = StatementBankMode.CREATE_NEW,
+                            selectedExistingBankName = "",
+                            newBankName = "國泰世華",
+                            statementClosingDay = 12,
+                            paymentDueDay = 27
+                        ),
+                        items = items
+                    ),
+                    existingBanks = emptyList(),
+                    customDailyCategories = emptyList(),
+                    customInstallmentCategories = emptyList(),
+                    isEnglish = false,
+                    onPickAnotherPdf = {},
+                    onSubmitPassword = {},
+                    onTogglePageSelection = {},
+                    onToggleSelectAllPages = {},
+                    onAnalyzeSelectedPages = {},
+                    onReturnToPageSelection = {},
+                    onUpdateBankResolution = {},
+                    onUpdateReviewItem = { _, _ -> },
+                    onSwitchItemDestination = { _, _ -> },
+                    onForgetItemRule = { id ->
+                        forgottenItemId = id
+                        items = items.map {
+                            if (it.id == id) {
+                                it.copy(
+                                    title = it.rawMerchantName,
+                                    appliedRuleId = null,
+                                    appliedRuleReason = null,
+                                    suppressLearning = true
+                                )
+                            } else it
+                        }
+                    },
+                    onConfirmCommit = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("statement_review_list")
+            .performScrollToNode(hasTestTag("statement_item_item-learned_forget_rule_btn"))
+        composeRule.onNodeWithTag("statement_item_item-learned_learned_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("statement_item_item-learned_learned_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("statement_item_item-learned_forget_rule_btn")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("item-learned", forgottenItemId)
+        composeRule.onNodeWithTag("statement_item_item-learned_learned_badge").assertDoesNotExist()
+        composeRule.onNodeWithText("PChome 線上購物 (02/12)").assertIsDisplayed()
+    }
 }
+

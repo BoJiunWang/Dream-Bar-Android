@@ -14,6 +14,7 @@ import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
+import io.github.bojiunwang.dreambar.domain.model.StatementImportRule
 import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -22,13 +23,16 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
 /**
- * 檔案層級：Data / 混合式帳本儲存庫（Room SQLite + Cloud Firestore）
- * 套用模式：Repository Pattern + Facade Pattern
+ * 檔案層級：Data / 混合式帳本儲存庫（Room SQLite + 選擇性 Cloud Firestore）
+ * 套用模式：Repository Pattern + Facade Pattern + Strategy Gate（雙開關選擇性雲端同步）
  *
  * 為什麼這樣設計（Why）：
- * 統一協調本地 SQLite（離線訪客模式與本地快取）與 Cloud Firestore（登入後多裝置同步）：
- * - 未登入（uid == null）或 `remote == null`（未配置 Firebase 時的防呆降級）時完全不接觸 Firestore，所有讀寫只在 Room 完成。
- * - 已登入（uid != null 且 `remote != null`）時優先讀寫該 UID 之 Room 快取並同步至 Firestore，且提供一鍵將訪客資料遷移至雲端。
+ * 統一協調本地 SQLite（離線訪客與已登入本機儲存）與 Cloud Firestore（由使用者自主決定的選擇性雲端同步）：
+ * 1. 未登入（`uid == null`）或未配置 Firebase（`remote == null`）時，所有讀寫皆僅落於本機 Room SQLite。
+ * 2. 已登入後仍保有本機 `ownerScope = uid` 的完整資料，並透過「主帳本雲端同步」與「AI 帳單記憶規則雲端同步」
+ *    兩組獨立閘道（[isLedgerCloudSyncEnabled] / [isStatementRulesCloudSyncEnabled]）決定是否對 Firestore 寫入；
+ *    即使關閉同步，本機 Room 資料依然完整保留且持續運作，再次開啟時可透過 [syncLocalLedgerToCloud] 與
+ *    [syncLocalStatementRulesToCloud] 將本機累積資料補傳至雲端。
  */
 interface LedgerRepository {
     fun observeLocalInstallments(uid: String?): Flow<List<InstallmentItem>>
@@ -42,6 +46,7 @@ interface LedgerRepository {
     fun observeLocalAccountTransfers(uid: String?): Flow<List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>>
     fun observeLocalAiInteractionLogs(uid: String?): Flow<List<AiInteractionLog>>
     fun observeLocalAiCoachProfile(uid: String?): Flow<UserFinancialCoachProfile>
+    fun observeLocalStatementImportRules(uid: String?): Flow<List<StatementImportRule>>
     fun observeRemoteInstallmentsAndCache(uid: String): Flow<List<InstallmentItem>>
     fun observeRemoteBankSettingsAndCache(uid: String): Flow<List<BankSetting>>
     fun observeRemoteMortgagesAndCache(uid: String): Flow<List<MortgageLoan>>
@@ -53,6 +58,7 @@ interface LedgerRepository {
     fun observeRemoteAccountTransfersAndCache(uid: String): Flow<List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>>
     fun observeRemoteAiInteractionLogsAndCache(uid: String): Flow<List<AiInteractionLog>>
     fun observeRemoteAiCoachProfileAndCache(uid: String): Flow<UserFinancialCoachProfile?>
+    fun observeRemoteStatementImportRulesAndCache(uid: String): Flow<List<StatementImportRule>>
     suspend fun getGuestInstallmentCount(): Int
     suspend fun upsertInstallment(uid: String?, item: InstallmentItem, isNew: Boolean = false): Result<Unit>
     suspend fun upsertInstallments(uid: String?, items: List<InstallmentItem>): Result<Unit>
@@ -81,6 +87,10 @@ interface LedgerRepository {
     suspend fun upsertAccountTransfer(uid: String?, transfer: io.github.bojiunwang.dreambar.domain.model.AccountTransfer, isNew: Boolean = false): Result<Unit>
     suspend fun upsertAccountTransfers(uid: String?, transfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>): Result<Unit>
     suspend fun deleteAccountTransfer(uid: String?, transferId: String): Result<Unit>
+    suspend fun upsertStatementImportRule(uid: String?, rule: StatementImportRule, isNew: Boolean = false): Result<Unit>
+    suspend fun upsertStatementImportRules(uid: String?, rules: List<StatementImportRule>): Result<Unit>
+    suspend fun deleteStatementImportRule(uid: String?, ruleId: String): Result<Unit>
+    suspend fun clearAllStatementImportRules(uid: String?): Result<Unit>
     suspend fun getAiInteractionLogsOnce(uid: String?): List<AiInteractionLog>
     suspend fun getAiCoachProfileOnce(uid: String?): UserFinancialCoachProfile
     suspend fun recordAiInteraction(
@@ -90,14 +100,26 @@ interface LedgerRepository {
     ): Result<Unit>
     suspend fun resetAiLearning(uid: String?): Result<Unit>
     suspend fun migrateGuestDataToCloud(uid: String): Result<Int>
+    suspend fun syncLocalLedgerToCloud(uid: String): Result<Int>
+    suspend fun syncLocalStatementRulesToCloud(uid: String): Result<Int>
 }
 
 class HybridLedgerRepository(
     private val dao: LedgerDao,
-    private val remote: FirestoreLedgerDataSource? = null
+    private val remote: FirestoreLedgerDataSource? = null,
+    private val isLedgerCloudSyncEnabled: () -> Boolean = { true },
+    private val isStatementRulesCloudSyncEnabled: () -> Boolean = { false }
 ) : LedgerRepository {
 
     private fun scopeFor(uid: String?): String = uid?.takeIf { it.isNotBlank() } ?: LedgerDatabase.GUEST_SCOPE
+
+    /** 主帳本是否允許對 Firestore 寫入（須同時滿足已登入、已初始化 Firebase 且使用者開啟主帳本雲端同步）。 */
+    private fun remoteLedgerIfEnabled(uid: String?): FirestoreLedgerDataSource? =
+        if (!uid.isNullOrBlank() && isLedgerCloudSyncEnabled()) remote else null
+
+    /** AI 帳單記憶規則是否允許對 Firestore 寫入（獨立開關控制）。 */
+    private fun remoteRulesIfEnabled(uid: String?): FirestoreLedgerDataSource? =
+        if (!uid.isNullOrBlank() && isStatementRulesCloudSyncEnabled()) remote else null
 
     override fun observeLocalInstallments(uid: String?): Flow<List<InstallmentItem>> =
         dao.observeInstallments(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
@@ -131,6 +153,9 @@ class HybridLedgerRepository(
 
     override fun observeLocalAiCoachProfile(uid: String?): Flow<UserFinancialCoachProfile> =
         dao.observeAiCoachProfile(scopeFor(uid)).map { it?.toDomain() ?: UserFinancialCoachProfile() }
+
+    override fun observeLocalStatementImportRules(uid: String?): Flow<List<StatementImportRule>> =
+        dao.observeStatementImportRules(scopeFor(uid)).map { list -> list.map { it.toDomain() } }
 
     override fun observeRemoteInstallmentsAndCache(uid: String): Flow<List<InstallmentItem>> {
         val remoteSource = remote ?: return emptyFlow()
@@ -213,6 +238,13 @@ class HybridLedgerRepository(
         }
     }
 
+    override fun observeRemoteStatementImportRulesAndCache(uid: String): Flow<List<StatementImportRule>> {
+        val remoteSource = remote ?: return emptyFlow()
+        return remoteSource.observeStatementImportRules(uid).onEach { cloudRules ->
+            dao.replaceStatementImportRulesForScope(uid, cloudRules.map { it.toEntity(uid) })
+        }
+    }
+
     override suspend fun getGuestInstallmentCount(): Int {
         return dao.getInstallmentsOnce(LedgerDatabase.GUEST_SCOPE).size +
             dao.getMortgagesOnce(LedgerDatabase.GUEST_SCOPE).size +
@@ -220,7 +252,8 @@ class HybridLedgerRepository(
             dao.getIncomeRecordsOnce(LedgerDatabase.GUEST_SCOPE).size +
             dao.getDailyExpensesOnce(LedgerDatabase.GUEST_SCOPE).size +
             dao.getRecurringExpensesOnce(LedgerDatabase.GUEST_SCOPE).size +
-            dao.getAccountTransfersOnce(LedgerDatabase.GUEST_SCOPE).size
+            dao.getAccountTransfersOnce(LedgerDatabase.GUEST_SCOPE).size +
+            dao.getStatementImportRulesOnce(LedgerDatabase.GUEST_SCOPE).size
     }
 
     override suspend fun upsertInstallment(
@@ -230,8 +263,8 @@ class HybridLedgerRepository(
     ): Result<Unit> {
         val scope = scopeFor(uid)
         dao.upsertInstallment(item.toEntity(scope))
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.upsertInstallment(item, isNewHint = isNew)
         }
         return Result.success(Unit)
@@ -244,8 +277,8 @@ class HybridLedgerRepository(
         if (items.isEmpty()) return Result.success(Unit)
         val scope = scopeFor(uid)
         dao.upsertInstallments(items.map { it.toEntity(scope) })
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             var lastFailure: Throwable? = null
             for (item in items) {
                 val res = remoteSource.upsertInstallment(item, isNewHint = false)
@@ -261,8 +294,8 @@ class HybridLedgerRepository(
     override suspend fun deleteInstallment(uid: String?, itemId: String): Result<Unit> {
         val scope = scopeFor(uid)
         dao.deleteInstallment(itemId, scope)
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.deleteInstallment(itemId)
         }
         return Result.success(Unit)
@@ -275,8 +308,8 @@ class HybridLedgerRepository(
     ): Result<Unit> {
         val scope = scopeFor(uid)
         dao.upsertBankSetting(setting.toEntity(scope))
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.upsertBankSetting(setting, isNewHint = isNew)
         }
         return Result.success(Unit)
@@ -285,8 +318,8 @@ class HybridLedgerRepository(
     override suspend fun deleteBankSetting(uid: String?, settingId: String): Result<Unit> {
         val scope = scopeFor(uid)
         dao.deleteBankSetting(settingId, scope)
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.deleteBankSetting(settingId)
         }
         return Result.success(Unit)
@@ -299,8 +332,8 @@ class HybridLedgerRepository(
     ): Result<Unit> {
         val scope = scopeFor(uid)
         dao.upsertMortgage(loan.toEntity(scope))
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.upsertMortgage(loan, isNewHint = isNew)
         }
         return Result.success(Unit)
@@ -313,8 +346,8 @@ class HybridLedgerRepository(
         if (loans.isEmpty()) return Result.success(Unit)
         val scope = scopeFor(uid)
         dao.upsertMortgages(loans.map { it.toEntity(scope) })
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             var lastFailure: Throwable? = null
             for (loan in loans) {
                 val res = remoteSource.upsertMortgage(loan, isNewHint = false)
@@ -330,8 +363,8 @@ class HybridLedgerRepository(
     override suspend fun deleteMortgage(uid: String?, loanId: String): Result<Unit> {
         val scope = scopeFor(uid)
         dao.deleteMortgage(loanId, scope)
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.deleteMortgage(loanId)
         }
         return Result.success(Unit)
@@ -344,8 +377,8 @@ class HybridLedgerRepository(
     ): Result<Unit> {
         val scope = scopeFor(uid)
         dao.upsertCharityDonation(donation.toEntity(scope))
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.upsertCharityDonation(donation, isNewHint = isNew)
         }
         return Result.success(Unit)
@@ -358,8 +391,8 @@ class HybridLedgerRepository(
         if (donations.isEmpty()) return Result.success(Unit)
         val scope = scopeFor(uid)
         dao.upsertCharityDonations(donations.map { it.toEntity(scope) })
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             var lastFailure: Throwable? = null
             for (donation in donations) {
                 val res = remoteSource.upsertCharityDonation(donation, isNewHint = false)
@@ -375,8 +408,8 @@ class HybridLedgerRepository(
     override suspend fun deleteCharityDonation(uid: String?, donationId: String): Result<Unit> {
         val scope = scopeFor(uid)
         dao.deleteCharityDonation(donationId, scope)
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.deleteCharityDonation(donationId)
         }
         return Result.success(Unit)
@@ -389,8 +422,8 @@ class HybridLedgerRepository(
     ): Result<Unit> {
         val scope = scopeFor(uid)
         dao.upsertIncomeRecord(record.toEntity(scope))
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.upsertIncomeRecord(record, isNewHint = isNew)
         }
         return Result.success(Unit)
@@ -403,8 +436,8 @@ class HybridLedgerRepository(
         if (records.isEmpty()) return Result.success(Unit)
         val scope = scopeFor(uid)
         dao.upsertIncomeRecords(records.map { it.toEntity(scope) })
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             var lastFailure: Throwable? = null
             for (record in records) {
                 val res = remoteSource.upsertIncomeRecord(record, isNewHint = false)
@@ -420,8 +453,8 @@ class HybridLedgerRepository(
     override suspend fun deleteIncomeRecord(uid: String?, recordId: String): Result<Unit> {
         val scope = scopeFor(uid)
         dao.deleteIncomeRecord(recordId, scope)
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.deleteIncomeRecord(recordId)
         }
         return Result.success(Unit)
@@ -434,8 +467,8 @@ class HybridLedgerRepository(
     ): Result<Unit> {
         val scope = scopeFor(uid)
         dao.upsertDailyExpense(expense.toEntity(scope))
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.upsertDailyExpense(expense, isNewHint = isNew)
         }
         return Result.success(Unit)
@@ -448,8 +481,8 @@ class HybridLedgerRepository(
         if (expenses.isEmpty()) return Result.success(Unit)
         val scope = scopeFor(uid)
         dao.upsertDailyExpenses(expenses.map { it.toEntity(scope) })
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             var lastFailure: Throwable? = null
             for (expense in expenses) {
                 val res = remoteSource.upsertDailyExpense(expense, isNewHint = false)
@@ -465,8 +498,8 @@ class HybridLedgerRepository(
     override suspend fun deleteDailyExpense(uid: String?, expenseId: String): Result<Unit> {
         val scope = scopeFor(uid)
         dao.deleteDailyExpense(expenseId, scope)
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.deleteDailyExpense(expenseId)
         }
         return Result.success(Unit)
@@ -479,8 +512,8 @@ class HybridLedgerRepository(
     ): Result<Unit> {
         val scope = scopeFor(uid)
         dao.upsertRecurringExpense(template.toEntity(scope))
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.upsertRecurringExpense(template, isNewHint = isNew)
         }
         return Result.success(Unit)
@@ -493,8 +526,8 @@ class HybridLedgerRepository(
         if (templates.isEmpty()) return Result.success(Unit)
         val scope = scopeFor(uid)
         dao.upsertRecurringExpenses(templates.map { it.toEntity(scope) })
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             var lastFailure: Throwable? = null
             for (template in templates) {
                 val res = remoteSource.upsertRecurringExpense(template, isNewHint = false)
@@ -510,8 +543,8 @@ class HybridLedgerRepository(
     override suspend fun deleteRecurringExpense(uid: String?, templateId: String): Result<Unit> {
         val scope = scopeFor(uid)
         dao.deleteRecurringExpense(templateId, scope)
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.deleteRecurringExpense(templateId)
         }
         return Result.success(Unit)
@@ -524,8 +557,8 @@ class HybridLedgerRepository(
     ): Result<Unit> {
         val scope = scopeFor(uid)
         dao.upsertBookkeepingAccount(account.toEntity(scope))
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.upsertBookkeepingAccount(account, isNewHint = isNew)
         }
         return Result.success(Unit)
@@ -538,8 +571,8 @@ class HybridLedgerRepository(
         if (accounts.isEmpty()) return Result.success(Unit)
         val scope = scopeFor(uid)
         dao.upsertBookkeepingAccounts(accounts.map { it.toEntity(scope) })
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             var lastFailure: Throwable? = null
             for (acc in accounts) {
                 val res = remoteSource.upsertBookkeepingAccount(acc, isNewHint = false)
@@ -555,7 +588,14 @@ class HybridLedgerRepository(
         defaults: List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount>
     ): Result<Unit> {
         if (defaults.isEmpty() || uid.isBlank()) return Result.success(Unit)
-        val remoteSource = remote ?: return Result.success(Unit)
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource == null) {
+            // 本機模式或雲端同步關閉時：僅於本地尚無帳戶時種入預設帳戶
+            if (dao.getBookkeepingAccountsOnce(uid).isEmpty()) {
+                dao.upsertBookkeepingAccounts(defaults.map { it.toEntity(uid) })
+            }
+            return Result.success(Unit)
+        }
         var lastFailure: Throwable? = null
         for (acc in defaults) {
             val res = remoteSource.createBookkeepingAccountIfAbsent(acc)
@@ -571,8 +611,8 @@ class HybridLedgerRepository(
     override suspend fun deleteBookkeepingAccount(uid: String?, accountId: String): Result<Unit> {
         val scope = scopeFor(uid)
         dao.deleteBookkeepingAccount(accountId, scope)
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.deleteBookkeepingAccount(accountId)
         }
         return Result.success(Unit)
@@ -585,8 +625,8 @@ class HybridLedgerRepository(
     ): Result<Unit> {
         val scope = scopeFor(uid)
         dao.upsertAccountTransfer(transfer.toEntity(scope))
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.upsertAccountTransfer(transfer, isNewHint = isNew)
         }
         return Result.success(Unit)
@@ -599,8 +639,8 @@ class HybridLedgerRepository(
         if (transfers.isEmpty()) return Result.success(Unit)
         val scope = scopeFor(uid)
         dao.upsertAccountTransfers(transfers.map { it.toEntity(scope) })
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             var lastFailure: Throwable? = null
             for (tr in transfers) {
                 val res = remoteSource.upsertAccountTransfer(tr, isNewHint = false)
@@ -614,9 +654,62 @@ class HybridLedgerRepository(
     override suspend fun deleteAccountTransfer(uid: String?, transferId: String): Result<Unit> {
         val scope = scopeFor(uid)
         dao.deleteAccountTransfer(transferId, scope)
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.deleteAccountTransfer(transferId)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun upsertStatementImportRule(
+        uid: String?,
+        rule: StatementImportRule,
+        isNew: Boolean
+    ): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.upsertStatementImportRule(rule.toEntity(scope))
+        val remoteSource = remoteRulesIfEnabled(uid)
+        if (remoteSource != null) {
+            return remoteSource.upsertStatementImportRule(rule, isNewHint = isNew)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun upsertStatementImportRules(
+        uid: String?,
+        rules: List<StatementImportRule>
+    ): Result<Unit> {
+        if (rules.isEmpty()) return Result.success(Unit)
+        val scope = scopeFor(uid)
+        dao.upsertStatementImportRules(rules.map { it.toEntity(scope) })
+        val remoteSource = remoteRulesIfEnabled(uid)
+        if (remoteSource != null) {
+            var lastFailure: Throwable? = null
+            for (rule in rules) {
+                val res = remoteSource.upsertStatementImportRule(rule, isNewHint = false)
+                if (res.isFailure) lastFailure = res.exceptionOrNull()
+            }
+            if (lastFailure != null) return Result.failure(lastFailure)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun deleteStatementImportRule(uid: String?, ruleId: String): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.deleteStatementImportRule(ruleId, scope)
+        val remoteSource = remoteRulesIfEnabled(uid)
+        if (remoteSource != null) {
+            return remoteSource.deleteStatementImportRule(ruleId)
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun clearAllStatementImportRules(uid: String?): Result<Unit> {
+        val scope = scopeFor(uid)
+        dao.deleteAllStatementImportRulesForScope(scope)
+        val remoteSource = remoteRulesIfEnabled(uid)
+        if (remoteSource != null) {
+            return remoteSource.clearStatementImportRules()
         }
         return Result.success(Unit)
     }
@@ -635,8 +728,8 @@ class HybridLedgerRepository(
         val scope = scopeFor(uid)
         dao.upsertAiInteractionLog(log.toEntity(scope))
         dao.upsertAiCoachProfile(updatedProfile.toEntity(scope))
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             val logRes = remoteSource.upsertAiInteractionLog(log)
             val profileRes = remoteSource.upsertAiCoachProfile(updatedProfile)
             if (logRes.isFailure) return logRes
@@ -649,19 +742,20 @@ class HybridLedgerRepository(
         val scope = scopeFor(uid)
         dao.deleteAllAiInteractionLogsForScope(scope)
         dao.deleteAiCoachProfileForScope(scope)
-        val remoteSource = remote
-        if (!uid.isNullOrBlank() && remoteSource != null) {
+        val remoteSource = remoteLedgerIfEnabled(uid)
+        if (remoteSource != null) {
             return remoteSource.resetAiLearningData()
         }
         return Result.success(Unit)
     }
 
     /**
-     * 一鍵將本地訪客模式的分期、房貸、公益、多元收入、日常記帳、固定開銷、記帳帳戶、轉帳、銀行設定與 AI 學習歷程遷移至已登入使用者的雲端 Firestore，並清除訪客待遷移清單。
+     * 一鍵將本地訪客模式的全部帳本與 AI 帳單記憶規則遷移至已登入使用者的 `uid` 範圍；
+     * 若對應雲端同步開關為開啟則一併上傳至 Firestore，若關閉則安全留存於本機 `uid` 空間不遺失。
      */
     override suspend fun migrateGuestDataToCloud(uid: String): Result<Int> {
-        val remoteSource = remote
-            ?: return Result.failure(IllegalStateException("Cloud sync is unavailable without Firebase configuration."))
+        val remoteLedger = remoteLedgerIfEnabled(uid)
+        val remoteRules = remoteRulesIfEnabled(uid)
         return try {
             val guestInstallments = dao.getInstallmentsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestBanks = dao.getBankSettingsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
@@ -674,97 +768,130 @@ class HybridLedgerRepository(
             val guestTransfers = dao.getAccountTransfersOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestAiLogs = dao.getAiInteractionLogsOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
             val guestCoachProfile = dao.getAiCoachProfileOnce(LedgerDatabase.GUEST_SCOPE)?.toDomain()
+            val guestStatementRules = dao.getStatementImportRulesOnce(LedgerDatabase.GUEST_SCOPE).map { it.toDomain() }
 
             var migratedCount = 0
             for (bank in guestBanks) {
-                val res = remoteSource.upsertBankSetting(bank, isNewHint = false)
-                if (res.isSuccess) {
+                if (remoteLedger != null) {
+                    val res = remoteLedger.upsertBankSetting(bank, isNewHint = false)
+                    if (res.isSuccess) dao.upsertBankSetting(bank.toEntity(uid))
+                } else {
                     dao.upsertBankSetting(bank.toEntity(uid))
                 }
             }
             for (acc in guestAccounts) {
-                val res = if (acc.id.startsWith("acc_default_")) {
-                    remoteSource.createBookkeepingAccountIfAbsent(acc).map { created ->
-                        if (created) {
+                if (remoteLedger != null) {
+                    val res = if (acc.id.startsWith("acc_default_")) {
+                        remoteLedger.createBookkeepingAccountIfAbsent(acc).map { created ->
+                            if (created) dao.upsertBookkeepingAccount(acc.toEntity(uid))
+                        }
+                    } else {
+                        remoteLedger.upsertBookkeepingAccount(acc, isNewHint = false).onSuccess {
                             dao.upsertBookkeepingAccount(acc.toEntity(uid))
                         }
                     }
-                } else {
-                    remoteSource.upsertBookkeepingAccount(acc, isNewHint = false).onSuccess {
-                        dao.upsertBookkeepingAccount(acc.toEntity(uid))
+                    if (res.isFailure) {
+                        return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Bookkeeping account migration failed"))
                     }
-                }
-                if (res.isFailure) {
-                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Bookkeeping account migration failed"))
+                } else {
+                    dao.upsertBookkeepingAccount(acc.toEntity(uid))
                 }
             }
             for (item in guestInstallments) {
-                val res = remoteSource.upsertInstallment(item, isNewHint = false)
-                if (res.isFailure) {
-                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Migration failed"))
+                if (remoteLedger != null) {
+                    val res = remoteLedger.upsertInstallment(item, isNewHint = false)
+                    if (res.isFailure) {
+                        return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Migration failed"))
+                    }
                 }
                 dao.upsertInstallment(item.toEntity(uid))
                 migratedCount++
             }
             for (loan in guestMortgages) {
-                val res = remoteSource.upsertMortgage(loan, isNewHint = false)
-                if (res.isFailure) {
-                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Mortgage migration failed"))
+                if (remoteLedger != null) {
+                    val res = remoteLedger.upsertMortgage(loan, isNewHint = false)
+                    if (res.isFailure) {
+                        return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Mortgage migration failed"))
+                    }
                 }
                 dao.upsertMortgage(loan.toEntity(uid))
                 migratedCount++
             }
             for (donation in guestDonations) {
-                val res = remoteSource.upsertCharityDonation(donation, isNewHint = false)
-                if (res.isFailure) {
-                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Charity donation migration failed"))
+                if (remoteLedger != null) {
+                    val res = remoteLedger.upsertCharityDonation(donation, isNewHint = false)
+                    if (res.isFailure) {
+                        return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Charity donation migration failed"))
+                    }
                 }
                 dao.upsertCharityDonation(donation.toEntity(uid))
                 migratedCount++
             }
             for (income in guestIncomes) {
-                val res = remoteSource.upsertIncomeRecord(income, isNewHint = false)
-                if (res.isFailure) {
-                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Income record migration failed"))
+                if (remoteLedger != null) {
+                    val res = remoteLedger.upsertIncomeRecord(income, isNewHint = false)
+                    if (res.isFailure) {
+                        return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Income record migration failed"))
+                    }
                 }
                 dao.upsertIncomeRecord(income.toEntity(uid))
                 migratedCount++
             }
             for (expense in guestDailyExpenses) {
-                val res = remoteSource.upsertDailyExpense(expense, isNewHint = false)
-                if (res.isFailure) {
-                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Daily expense migration failed"))
+                if (remoteLedger != null) {
+                    val res = remoteLedger.upsertDailyExpense(expense, isNewHint = false)
+                    if (res.isFailure) {
+                        return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Daily expense migration failed"))
+                    }
                 }
                 dao.upsertDailyExpense(expense.toEntity(uid))
                 migratedCount++
             }
             for (template in guestRecurringExpenses) {
-                val res = remoteSource.upsertRecurringExpense(template, isNewHint = false)
-                if (res.isFailure) {
-                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Recurring expense migration failed"))
+                if (remoteLedger != null) {
+                    val res = remoteLedger.upsertRecurringExpense(template, isNewHint = false)
+                    if (res.isFailure) {
+                        return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Recurring expense migration failed"))
+                    }
                 }
                 dao.upsertRecurringExpense(template.toEntity(uid))
                 migratedCount++
             }
             for (transfer in guestTransfers) {
-                val res = remoteSource.upsertAccountTransfer(transfer, isNewHint = false)
-                if (res.isFailure) {
-                    return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Account transfer migration failed"))
+                if (remoteLedger != null) {
+                    val res = remoteLedger.upsertAccountTransfer(transfer, isNewHint = false)
+                    if (res.isFailure) {
+                        return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Account transfer migration failed"))
+                    }
                 }
                 dao.upsertAccountTransfer(transfer.toEntity(uid))
                 migratedCount++
             }
             for (log in guestAiLogs) {
-                val res = remoteSource.upsertAiInteractionLog(log)
-                if (res.isSuccess) {
+                if (remoteLedger != null) {
+                    val res = remoteLedger.upsertAiInteractionLog(log)
+                    if (res.isSuccess) dao.upsertAiInteractionLog(log.toEntity(uid))
+                } else {
                     dao.upsertAiInteractionLog(log.toEntity(uid))
                 }
             }
             if (guestCoachProfile != null && guestCoachProfile.hasLearnedHistory) {
-                val res = remoteSource.upsertAiCoachProfile(guestCoachProfile)
-                if (res.isSuccess) {
+                if (remoteLedger != null) {
+                    val res = remoteLedger.upsertAiCoachProfile(guestCoachProfile)
+                    if (res.isSuccess) dao.upsertAiCoachProfile(guestCoachProfile.toEntity(uid))
+                } else {
                     dao.upsertAiCoachProfile(guestCoachProfile.toEntity(uid))
                 }
+            }
+            for (rule in guestStatementRules) {
+                if (remoteRules != null) {
+                    val res = remoteRules.upsertStatementImportRule(rule, isNewHint = false)
+                    if (res.isFailure) {
+                        return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Statement rule migration failed"))
+                    }
+                }
+                dao.upsertStatementImportRule(rule.toEntity(uid))
+                migratedCount++
             }
             dao.deleteAllInstallmentsForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAllBankSettingsForScope(LedgerDatabase.GUEST_SCOPE)
@@ -777,7 +904,105 @@ class HybridLedgerRepository(
             dao.deleteAllAccountTransfersForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAllAiInteractionLogsForScope(LedgerDatabase.GUEST_SCOPE)
             dao.deleteAiCoachProfileForScope(LedgerDatabase.GUEST_SCOPE)
+            dao.deleteAllStatementImportRulesForScope(LedgerDatabase.GUEST_SCOPE)
             Result.success(migratedCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 當使用者將「帳本雲端同步」從關閉切換為開啟（或點擊立即同步）時，
+     * 將本機 Room `uid` 範圍內已累積的所有主帳本資料非破壞性補傳至 Firestore，確保離線新增資料不會被雲端快照覆蓋。
+     */
+    override suspend fun syncLocalLedgerToCloud(uid: String): Result<Int> {
+        if (uid.isBlank()) return Result.success(0)
+        val remoteSource = remote
+            ?: return Result.failure(IllegalStateException("Cloud sync is unavailable without Firebase configuration."))
+        return try {
+            var syncedCount = 0
+            for (bank in dao.getBankSettingsOnce(uid).map { it.toDomain() }) {
+                val res = remoteSource.upsertBankSetting(bank, isNewHint = false)
+                if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Bank sync failed"))
+                syncedCount++
+            }
+            for (acc in dao.getBookkeepingAccountsOnce(uid).map { it.toDomain() }) {
+                val res = if (acc.id.startsWith("acc_default_")) {
+                    remoteSource.createBookkeepingAccountIfAbsent(acc).map { Unit }
+                } else {
+                    remoteSource.upsertBookkeepingAccount(acc, isNewHint = false)
+                }
+                if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Account sync failed"))
+                syncedCount++
+            }
+            for (item in dao.getInstallmentsOnce(uid).map { it.toDomain() }) {
+                val res = remoteSource.upsertInstallment(item, isNewHint = false)
+                if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Installment sync failed"))
+                syncedCount++
+            }
+            for (loan in dao.getMortgagesOnce(uid).map { it.toDomain() }) {
+                val res = remoteSource.upsertMortgage(loan, isNewHint = false)
+                if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Mortgage sync failed"))
+                syncedCount++
+            }
+            for (donation in dao.getCharityDonationsOnce(uid).map { it.toDomain() }) {
+                val res = remoteSource.upsertCharityDonation(donation, isNewHint = false)
+                if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Charity sync failed"))
+                syncedCount++
+            }
+            for (income in dao.getIncomeRecordsOnce(uid).map { it.toDomain() }) {
+                val res = remoteSource.upsertIncomeRecord(income, isNewHint = false)
+                if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Income sync failed"))
+                syncedCount++
+            }
+            for (expense in dao.getDailyExpensesOnce(uid).map { it.toDomain() }) {
+                val res = remoteSource.upsertDailyExpense(expense, isNewHint = false)
+                if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Daily expense sync failed"))
+                syncedCount++
+            }
+            for (template in dao.getRecurringExpensesOnce(uid).map { it.toDomain() }) {
+                val res = remoteSource.upsertRecurringExpense(template, isNewHint = false)
+                if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Recurring sync failed"))
+                syncedCount++
+            }
+            for (transfer in dao.getAccountTransfersOnce(uid).map { it.toDomain() }) {
+                val res = remoteSource.upsertAccountTransfer(transfer, isNewHint = false)
+                if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Transfer sync failed"))
+                syncedCount++
+            }
+            for (log in dao.getAiInteractionLogsOnce(uid).map { it.toDomain() }) {
+                remoteSource.upsertAiInteractionLog(log)
+            }
+            val coachProfile = dao.getAiCoachProfileOnce(uid)?.toDomain()
+            if (coachProfile != null && coachProfile.hasLearnedHistory) {
+                remoteSource.upsertAiCoachProfile(coachProfile)
+            }
+            Result.success(syncedCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 當使用者將「AI 帳單記憶規則雲端同步」切換為開啟（或點擊立即同步）時，
+     * 將本機 Room `uid` 範圍內的記憶規則補傳至 Firestore。
+     */
+    override suspend fun syncLocalStatementRulesToCloud(uid: String): Result<Int> {
+        if (uid.isBlank()) return Result.success(0)
+        val remoteSource = remote
+            ?: return Result.failure(IllegalStateException("Cloud sync is unavailable without Firebase configuration."))
+        return try {
+            var syncedCount = 0
+            for (rule in dao.getStatementImportRulesOnce(uid).map { it.toDomain() }) {
+                val res = remoteSource.upsertStatementImportRule(rule, isNewHint = false)
+                if (res.isFailure) return Result.failure(res.exceptionOrNull() ?: IllegalStateException("Statement rule sync failed"))
+                syncedCount++
+            }
+            Result.success(syncedCount)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

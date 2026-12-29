@@ -277,7 +277,11 @@ data class AppPreferences(
     val lastDailyPaymentMethod: DailyPaymentMethod = DailyPaymentMethod.CASH,
     val lastDailyPaymentBankName: String = "",
     val categoryBudgets: Map<String, Long> = emptyMap(),
-    val customSubcategories: Map<String, List<String>> = emptyMap()
+    val customSubcategories: Map<String, List<String>> = emptyMap(),
+    /** 是否啟用主要帳本雲端同步（預設關閉，登入後由使用者自主開啟）。 */
+    val cloudSyncEnabled: Boolean = false,
+    /** 是否啟用 AI 帳單記憶規則雲端同步（預設關閉，可與主帳本獨立開關）。 */
+    val statementRulesCloudSyncEnabled: Boolean = false
 ) {
     /** 格式化每日提醒時間為 24 小時制 `HH:mm` 字串，並防禦越界數值。 */
     fun formattedReminderTime(): String =

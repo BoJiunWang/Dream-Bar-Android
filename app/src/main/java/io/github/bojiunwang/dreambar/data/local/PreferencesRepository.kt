@@ -86,6 +86,8 @@ class PreferencesRepository(private val context: Context) :
         val LAST_DAILY_PAYMENT_BANK_NAME = stringPreferencesKey("last_daily_payment_bank_name")
         val CATEGORY_BUDGETS_JSON = stringPreferencesKey("category_budgets_json")
         val CUSTOM_SUBCATEGORIES_JSON = stringPreferencesKey("custom_subcategories_json")
+        val CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
+        val STATEMENT_RULES_CLOUD_SYNC_ENABLED = booleanPreferencesKey("statement_rules_cloud_sync_enabled")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -125,6 +127,8 @@ class PreferencesRepository(private val context: Context) :
         val lastDailyPaymentBankName = prefs[Keys.LAST_DAILY_PAYMENT_BANK_NAME].orEmpty()
         val categoryBudgets = decodeCategoryBudgets(prefs[Keys.CATEGORY_BUDGETS_JSON])
         val customSubcategories = decodeCustomSubcategories(prefs[Keys.CUSTOM_SUBCATEGORIES_JSON])
+        val cloudSyncEnabled = prefs[Keys.CLOUD_SYNC_ENABLED] ?: false
+        val statementRulesCloudSyncEnabled = prefs[Keys.STATEMENT_RULES_CLOUD_SYNC_ENABLED] ?: false
         AppPreferences(
             themeMode = theme,
             dynamicColorEnabled = dynamicColor,
@@ -151,8 +155,20 @@ class PreferencesRepository(private val context: Context) :
             lastDailyPaymentMethod = lastDailyPaymentMethod,
             lastDailyPaymentBankName = lastDailyPaymentBankName,
             categoryBudgets = categoryBudgets,
-            customSubcategories = customSubcategories
+            customSubcategories = customSubcategories,
+            cloudSyncEnabled = cloudSyncEnabled,
+            statementRulesCloudSyncEnabled = statementRulesCloudSyncEnabled
         )
+    }
+
+    /** 切換主要帳本雲端同步開關（預設關閉，登入後由使用者自主啟用或暫停）。 */
+    suspend fun setCloudSyncEnabled(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { it[Keys.CLOUD_SYNC_ENABLED] = enabled }
+    }
+
+    /** 切換 AI 帳單記憶規則雲端同步開關（獨立於主帳本，預設關閉）。 */
+    suspend fun setStatementRulesCloudSyncEnabled(enabled: Boolean) {
+        context.appPreferencesDataStore.edit { it[Keys.STATEMENT_RULES_CLOUD_SYNC_ENABLED] = enabled }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {

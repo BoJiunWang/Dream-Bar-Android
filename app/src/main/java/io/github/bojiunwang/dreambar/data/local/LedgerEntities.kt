@@ -246,6 +246,39 @@ data class RecurringExpenseEntity(
     val ownerScope: String
 )
 
+@Entity(
+    tableName = "statement_import_rules",
+    primaryKeys = ["id", "ownerScope"]
+)
+data class StatementImportRuleEntity(
+    val id: String,
+    val merchantKey: String,
+    val sampleMerchantName: String,
+    val bankKey: String,
+    val sourceLineKind: String,
+    val signatureTotalPeriods: Int?,
+    val signatureAmountPerPeriod: Long?,
+    val targetDestination: String,
+    val preferredDecision: String,
+    val hasExplicitExistingDecision: Boolean,
+    val customTitle: String,
+    val dailyCategory: String,
+    val subcategory: String,
+    val tagsJson: String,
+    val preferredAccountId: String?,
+    val installmentCategory: String,
+    val charityKind: String,
+    val charityFrequency: String,
+    val charityPaymentMethod: String,
+    val linkedRecordType: String,
+    val linkedRecordId: String?,
+    val hitCount: Int,
+    val lastUsedAt: Long,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val ownerScope: String
+)
+
 fun InstallmentEntity.toDomain(): InstallmentItem = InstallmentItem(
     id = id,
     itemName = itemName,
@@ -732,6 +765,92 @@ fun RecurringExpenseTemplate.toEntity(ownerScope: String): RecurringExpenseEntit
         ownerScope = ownerScope
     )
 }
+
+fun StatementImportRuleEntity.toDomain(): io.github.bojiunwang.dreambar.domain.model.StatementImportRule {
+    val parsedKind = io.github.bojiunwang.dreambar.domain.model.StatementLineKind.entries
+        .firstOrNull { it.name == sourceLineKind }
+        ?: io.github.bojiunwang.dreambar.domain.model.StatementLineKind.SINGLE
+    val parsedDest = io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination.entries
+        .firstOrNull { it.name == targetDestination }
+        ?: io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination.DAILY_EXPENSE
+    val parsedDecision = io.github.bojiunwang.dreambar.domain.model.StatementItemDecision.entries
+        .firstOrNull { it.name == preferredDecision }
+        ?: io.github.bojiunwang.dreambar.domain.model.StatementItemDecision.ADD_NEW
+    val parsedCharityKind = CharityDonationKind.entries
+        .firstOrNull { it.name == charityKind }
+        ?: CharityDonationKind.RECURRING
+    val parsedCharityFreq = CharityDonationFrequency.entries
+        .firstOrNull { it.name == charityFrequency }
+        ?: if (parsedCharityKind == CharityDonationKind.ONE_TIME) {
+            CharityDonationFrequency.ONE_TIME
+        } else {
+            CharityDonationFrequency.MONTHLY
+        }
+    val parsedCharityMethod = CharityPaymentMethod.entries
+        .firstOrNull { it.name == charityPaymentMethod }
+        ?: CharityPaymentMethod.CREDIT_CARD
+    val parsedLinkedType = io.github.bojiunwang.dreambar.domain.model.StatementLinkedRecordType.entries
+        .firstOrNull { it.name == linkedRecordType }
+        ?: io.github.bojiunwang.dreambar.domain.model.StatementLinkedRecordType.NONE
+    return io.github.bojiunwang.dreambar.domain.model.StatementImportRule(
+        id = id,
+        merchantKey = merchantKey,
+        sampleMerchantName = sampleMerchantName,
+        bankKey = bankKey,
+        sourceLineKind = parsedKind,
+        signatureTotalPeriods = signatureTotalPeriods?.takeIf { it in 2..360 },
+        signatureAmountPerPeriod = signatureAmountPerPeriod?.takeIf { it > 0L },
+        targetDestination = parsedDest,
+        preferredDecision = parsedDecision,
+        hasExplicitExistingDecision = hasExplicitExistingDecision,
+        customTitle = customTitle,
+        dailyCategory = DailyExpenseCategory.normalizeForStorage(dailyCategory),
+        subcategory = io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.normalizeSubcategory(subcategory),
+        tags = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.decodeTagsJson(tagsJson),
+        preferredAccountId = preferredAccountId?.takeIf { it.isNotBlank() },
+        installmentCategory = InstallmentCategory.normalizeForStorage(installmentCategory),
+        charityKind = parsedCharityKind,
+        charityFrequency = parsedCharityFreq,
+        charityPaymentMethod = parsedCharityMethod,
+        linkedRecordType = parsedLinkedType,
+        linkedRecordId = linkedRecordId?.takeIf { it.isNotBlank() },
+        hitCount = hitCount.coerceAtLeast(1),
+        lastUsedAt = lastUsedAt,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+}
+
+fun io.github.bojiunwang.dreambar.domain.model.StatementImportRule.toEntity(ownerScope: String): StatementImportRuleEntity =
+    StatementImportRuleEntity(
+        id = id,
+        merchantKey = merchantKey.trim().take(80),
+        sampleMerchantName = sampleMerchantName.trim().take(120),
+        bankKey = bankKey.trim().take(60),
+        sourceLineKind = sourceLineKind.name,
+        signatureTotalPeriods = signatureTotalPeriods?.takeIf { it in 2..360 },
+        signatureAmountPerPeriod = signatureAmountPerPeriod?.takeIf { it > 0L },
+        targetDestination = targetDestination.name,
+        preferredDecision = preferredDecision.name,
+        hasExplicitExistingDecision = hasExplicitExistingDecision,
+        customTitle = customTitle.trim().take(120),
+        dailyCategory = DailyExpenseCategory.normalizeForStorage(dailyCategory),
+        subcategory = io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.normalizeSubcategory(subcategory),
+        tagsJson = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags),
+        preferredAccountId = preferredAccountId?.trim()?.take(64)?.ifEmpty { null },
+        installmentCategory = InstallmentCategory.normalizeForStorage(installmentCategory),
+        charityKind = charityKind.name,
+        charityFrequency = charityFrequency.name,
+        charityPaymentMethod = charityPaymentMethod.name,
+        linkedRecordType = linkedRecordType.name,
+        linkedRecordId = linkedRecordId?.trim()?.take(64)?.ifEmpty { null },
+        hitCount = hitCount.coerceAtLeast(1),
+        lastUsedAt = lastUsedAt,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        ownerScope = ownerScope
+    )
+
 
 
 
