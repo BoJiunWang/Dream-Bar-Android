@@ -56,6 +56,23 @@
     <string name="bank_col_closing_due">Close Day %1$s · Due Day %2$s</string>
     <string name="bank_col_closing_due_cycle">Close Day %1$s · Due Day %2$s (Cycle %3$s)</string>
     <string name="bank_day_unset">—</string>
+    <string name="bank_detail_sheet_title">%1$s Statement Items</string>
+    <string name="bank_detail_monthly_due_label">Statement Due</string>
+    <string name="bank_detail_remaining_label">Remaining Balance</string>
+    <string name="bank_detail_item_count_label">Included Items</string>
+    <string name="bank_detail_item_count_value">%1$d items</string>
+    <string name="bank_detail_group_installments">Installments (%1$d)</string>
+    <string name="bank_detail_group_daily">Card Daily Expenses (%1$d)</string>
+    <string name="bank_detail_group_mortgages">Mortgages (%1$d)</string>
+    <string name="bank_detail_group_charities">Charity Donations (%1$d)</string>
+    <string name="bank_detail_cycle_override_badge">Cycle %1$s</string>
+    <string name="bank_detail_empty_title">No items in this cycle</string>
+    <string name="bank_detail_empty_desc">There are no active installments or card expenses included for this bank yet.</string>
+    <string name="bank_detail_daily_excluded_hint">Daily expenses are not currently included in the dashboard summary.</string>
+    <string name="bank_detail_enable_daily_btn">Include Daily Expenses</string>
+    <string name="bank_detail_enable_daily_short">Enable</string>
+    <string name="bank_detail_tap_to_edit_hint">Tap an item to edit or adjust its billing cycle</string>
+    <string name="bank_detail_open_row_desc">View all items in %1$s current statement</string>
 
     <!-- Ledger -->
     <string name="ledger_title">Dream List</string>

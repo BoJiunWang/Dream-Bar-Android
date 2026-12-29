@@ -205,16 +205,19 @@ object FinancialSummaryCalculator {
         // - 未傳入完整清單時則相容既有行為，直接採用當月摘要。
         val dailyCardTotalsByBank: Map<String, Long>
         val dailyCardCountsByBank: Map<String, Int>
+        val dailyCardItemsByBank: Map<String, List<DailyExpense>>
         val currentMonthDailyTotal: Long
 
         if (!includeDailyExpenses) {
             dailyCardTotalsByBank = emptyMap()
             dailyCardCountsByBank = emptyMap()
+            dailyCardItemsByBank = emptyMap()
             currentMonthDailyTotal = 0L
         } else if (allDailyExpenses != null) {
             val accountMap = bookkeepingAccounts.associateBy { it.id }
             val totals = LinkedHashMap<String, Long>()
             val counts = LinkedHashMap<String, Int>()
+            val itemsByBank = LinkedHashMap<String, MutableList<DailyExpense>>()
             var unbankedMonthCardTotal = 0L
             var nonCardMonthTotal = 0L
 
@@ -259,11 +262,19 @@ object FinancialSummaryCalculator {
                 if (inActiveCycle) {
                     totals[canonicalBank] = (totals[canonicalBank] ?: 0L) + amount
                     counts[canonicalBank] = (counts[canonicalBank] ?: 0) + 1
+                    itemsByBank.getOrPut(canonicalBank) { mutableListOf() }.add(exp)
                 }
             }
 
             dailyCardTotalsByBank = totals
             dailyCardCountsByBank = counts
+            dailyCardItemsByBank = itemsByBank.mapValues { (_, list) ->
+                list.sortedWith(
+                    compareByDescending<DailyExpense> { it.expenseDate }
+                        .thenByDescending { it.createdAt }
+                        .thenByDescending { it.amount }
+                )
+            }
             currentMonthDailyTotal = nonCardMonthTotal + unbankedMonthCardTotal + totals.values.sum()
         } else if (dailyExpensePortfolio != null) {
             val totals = LinkedHashMap<String, Long>()
@@ -282,10 +293,12 @@ object FinancialSummaryCalculator {
             }
             dailyCardTotalsByBank = totals
             dailyCardCountsByBank = counts
+            dailyCardItemsByBank = emptyMap()
             currentMonthDailyTotal = dailyExpensePortfolio.monthTotal
         } else {
             dailyCardTotalsByBank = emptyMap()
             dailyCardCountsByBank = emptyMap()
+            dailyCardItemsByBank = emptyMap()
             currentMonthDailyTotal = 0L
         }
 
@@ -347,11 +360,26 @@ object FinancialSummaryCalculator {
             .distinct()
 
         val bankSummaryRows = allBankNames.map { bank ->
-            val bankActive = activeItems.filter { canonicalBankName(it.bankName) == bank }
-            val bankMortgages = activeMortgages.filter { canonicalBankName(it.loan.bankName) == bank }
+            val bankActive = activeItems
+                .filter { canonicalBankName(it.bankName) == bank }
+                .sortedWith(
+                    compareByDescending<InstallmentItem> { it.currentPeriodAmount }
+                        .thenBy { it.remainingPeriods }
+                        .thenBy { it.itemName }
+                )
+            val bankMortgages = activeMortgages
+                .filter { canonicalBankName(it.loan.bankName) == bank }
+                .sortedWith(
+                    compareByDescending<MortgageScheduleSummary> { it.effectiveCurrentMonthPayment }
+                        .thenBy { it.loan.loanName }
+                )
             val bankCharities = charityByBank[bank].orEmpty()
+                .sortedWith(
+                    compareByDescending { it.currentMonthScheduledDue }
+                )
             val bankDailyCardAmount = dailyCardTotalsByBank[bank] ?: 0L
             val bankDailyCardCount = dailyCardCountsByBank[bank] ?: 0
+            val bankDailyCardItems = dailyCardItemsByBank[bank].orEmpty()
             val setting = bankSettingMap[bank]
             val cycleWindow = activeBillingCyclesByBank[bank]
             BankSummaryRow(
@@ -365,7 +393,11 @@ object FinancialSummaryCalculator {
                     bankMortgages.sumOf { it.remainingPrincipal },
                 statementClosingDay = setting?.statementClosingDay,
                 paymentDueDay = setting?.paymentDueDay,
-                billingCycleLabel = cycleWindow?.shortRangeLabel
+                billingCycleLabel = cycleWindow?.shortRangeLabel,
+                relatedInstallments = bankActive,
+                relatedDailyExpenses = bankDailyCardItems,
+                relatedMortgages = bankMortgages,
+                relatedCharities = bankCharities
             )
         }.sortedWith(
             compareByDescending<BankSummaryRow> { it.remainingTotal }

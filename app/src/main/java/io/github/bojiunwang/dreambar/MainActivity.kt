@@ -252,6 +252,7 @@ class MainActivity : ComponentActivity() {
     private val pendingWidgetActionState = mutableStateOf<Pair<Long, DreamWidgetLaunchAction>?>(null)
     private val pendingReminderGroupState = mutableStateOf<Pair<Long, BankReminderGroup>?>(null)
     private val pendingSharedPdfUriState = mutableStateOf<Pair<Long, Uri>?>(null)
+    private var isLaunchIntentConsumed = false
 
     override fun attachBaseContext(newBase: Context) {
         val savedLanguage = LocaleHelper.getSavedLanguage(newBase)
@@ -268,64 +269,150 @@ class MainActivity : ComponentActivity() {
         // 初始化 Firebase Remote Config，供所有 AI 服務動態讀取主／備援模型與思考等級
         FirebaseAiModelConfigProvider.shared.initialize(this)
         enableEdgeToEdge()
-        captureLaunchIntents(intent)
+
+        // 螢幕轉向等組態變更會以相同 Intent 重建 Activity；僅在初次啟動或先前 Intent 尚未消費時才派發一次性動作，
+        // 避免轉向時重複觸發 ACTION_SEND PDF 載入而中斷進行中的 AI 帳單解析並退回輸入密碼畫面。
+        isLaunchIntentConsumed = savedInstanceState?.getBoolean(STATE_LAUNCH_INTENT_CONSUMED, true) ?: false
+        if (shouldCaptureLaunchIntent(intent, isLaunchIntentConsumed)) {
+            captureLaunchIntents(intent)
+        }
 
         setContent {
             InstallmentLedgerRoot(
                 pendingWidgetAction = pendingWidgetActionState.value,
-                onWidgetActionConsumed = { pendingWidgetActionState.value = null },
+                onWidgetActionConsumed = {
+                    pendingWidgetActionState.value = null
+                    markCurrentLaunchIntentConsumedIfIdle()
+                },
                 pendingReminderGroup = pendingReminderGroupState.value,
-                onReminderGroupConsumed = { pendingReminderGroupState.value = null },
+                onReminderGroupConsumed = {
+                    pendingReminderGroupState.value = null
+                    markCurrentLaunchIntentConsumedIfIdle()
+                },
                 pendingSharedPdfUri = pendingSharedPdfUriState.value,
-                onSharedPdfUriConsumed = { pendingSharedPdfUriState.value = null },
+                onSharedPdfUriConsumed = {
+                    pendingSharedPdfUriState.value = null
+                    markCurrentLaunchIntentConsumedIfIdle()
+                },
                 onInitialPreferencesReady = { isInitialPreferencesReady = true }
             )
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_LAUNCH_INTENT_CONSUMED, isLaunchIntentConsumed)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // singleTask 模式下，從桌面圖示重新點開 App 會送入不帶荷載的 ACTION_MAIN：
+        // 若沒有待派發動作，直接以新 Intent 取代舊的已消費 Intent（清除殘留的 ACTION_SEND），
+        // 且絕不中斷進行中的 PDF 解析或覆寫尚未被畫面消費的待辦動作。
+        if (!hasActionableLaunchPayload(intent)) {
+            if (isPendingLaunchQueueEmpty()) {
+                setIntent(intent)
+                isLaunchIntentConsumed = true
+            }
+            return
+        }
         setIntent(intent)
-        captureLaunchIntents(intent)
+        isLaunchIntentConsumed = false
+        if (shouldCaptureLaunchIntent(intent, alreadyConsumed = false)) {
+            captureLaunchIntents(intent)
+        }
+    }
+
+    private fun isPendingLaunchQueueEmpty(): Boolean =
+        pendingWidgetActionState.value == null &&
+            pendingReminderGroupState.value == null &&
+            pendingSharedPdfUriState.value == null
+
+    private fun markCurrentLaunchIntentConsumedIfIdle() {
+        if (isPendingLaunchQueueEmpty()) {
+            isLaunchIntentConsumed = true
+            markLaunchIntentConsumed(intent)
+        }
     }
 
     private fun captureLaunchIntents(intent: Intent?) {
+        var capturedAny = false
         DreamWidgetIntentContract.parseAction(intent)?.let { action ->
             pendingWidgetActionState.value = SystemClock.elapsedRealtimeNanos() to action
+            capturedAny = true
         }
         ReminderNotificationContract.parseFromIntent(intent)?.let { group ->
             pendingReminderGroupState.value = SystemClock.elapsedRealtimeNanos() to group
+            capturedAny = true
         }
         extractSharedPdfUri(intent)?.let { pdfUri ->
             pendingSharedPdfUriState.value = SystemClock.elapsedRealtimeNanos() to pdfUri
+            capturedAny = true
+        }
+        if (!capturedAny) {
+            isLaunchIntentConsumed = true
         }
     }
 
-    /**
-     * 解析來自 Gmail、LINE、檔案總管或其他 App 的分享（ACTION_SEND）或開啟（ACTION_VIEW）PDF Intent。
-     * 僅接受安全的 `content://` URI（拒絕外部傳入 `file://`），並使用型別安全的 `getParcelableExtra(..., Uri::class.java)` 與 `clipData` 備援。
-     */
-    private fun extractSharedPdfUri(intent: Intent?): Uri? {
-        if (intent == null) return null
-        val action = intent.action ?: return null
-        val mime = intent.type?.lowercase()
-        return when (action) {
-            Intent.ACTION_SEND -> {
-                val uri = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-                    ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-                val isContentScheme = uri?.scheme.equals("content", ignoreCase = true)
-                val looksLikePdf = mime == "application/pdf" ||
-                    uri?.toString()?.contains(".pdf", ignoreCase = true) == true
-                if (isContentScheme && looksLikePdf) uri else null
+    companion object {
+        private const val STATE_LAUNCH_INTENT_CONSUMED = "dream_bar_launch_intent_consumed"
+        internal const val EXTRA_LAUNCH_INTENT_CONSUMED = "io.github.bojiunwang.dreambar.EXTRA_LAUNCH_INTENT_CONSUMED"
+
+        /**
+         * 判斷此次 Activity 啟動或重建的 [intent] 是否應派發一次性啟動動作（分享 PDF、小工具捷徑、提醒通知）。
+         * 排除已消費、由系統歷史列表還原（`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`）或組態變更重建時重複派發的 Intent。
+         */
+        internal fun shouldCaptureLaunchIntent(intent: Intent?, alreadyConsumed: Boolean): Boolean {
+            if (intent == null || alreadyConsumed) return false
+            if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false
+            if (intent.getBooleanExtra(EXTRA_LAUNCH_INTENT_CONSUMED, false)) return false
+            return true
+        }
+
+        /**
+         * 判斷外部傳入的 [intent] 是否包含實際可派發動作（小工具捷徑、繳款提醒通知或外部 PDF 分享／開啟），
+         * 供 `singleTask` 的 `onNewIntent` 區分「新外部請求」與「單純從桌面圖示喚醒既有視窗」。
+         */
+        internal fun hasActionableLaunchPayload(intent: Intent?): Boolean {
+            if (intent == null) return false
+            return DreamWidgetIntentContract.parseAction(intent) != null ||
+                ReminderNotificationContract.parseFromIntent(intent) != null ||
+                extractSharedPdfUri(intent) != null
+        }
+
+        internal fun markLaunchIntentConsumed(intent: Intent?) {
+            intent?.putExtra(EXTRA_LAUNCH_INTENT_CONSUMED, true)
+        }
+
+        /**
+         * 解析來自 Gmail、LINE、檔案總管或其他 App 的分享（ACTION_SEND）或開啟（ACTION_VIEW）PDF Intent。
+         * 僅接受安全的 `content://` URI（拒絕外部傳入 `file://`），並使用型別安全的 `getParcelableExtra(..., Uri::class.java)` 與 `clipData` 備援。
+         */
+        internal fun extractSharedPdfUri(intent: Intent?): Uri? {
+            if (intent == null) return null
+            val action = intent.action ?: return null
+            val mime = intent.type?.lowercase()
+            return when (action) {
+                Intent.ACTION_SEND -> {
+                    val uri = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                        ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                    val isContentScheme = uri?.scheme.equals("content", ignoreCase = true)
+                    val looksLikePdf = mime == "application/pdf" ||
+                        uri?.toString()?.contains(".pdf", ignoreCase = true) == true
+                    if (isContentScheme && looksLikePdf) uri else null
+                }
+                Intent.ACTION_VIEW -> {
+                    val uri = intent.data
+                        ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                        ?: return null
+                    val isContentScheme = uri.scheme.equals("content", ignoreCase = true)
+                    val looksLikePdf = mime == "application/pdf" ||
+                        uri.lastPathSegment?.endsWith(".pdf", ignoreCase = true) == true ||
+                        uri.toString().contains(".pdf", ignoreCase = true)
+                    if (isContentScheme && looksLikePdf) uri else null
+                }
+                else -> null
             }
-            Intent.ACTION_VIEW -> {
-                val uri = intent.data ?: return null
-                val isContentScheme = uri.scheme.equals("content", ignoreCase = true)
-                val looksLikePdf = mime == "application/pdf" ||
-                    uri.lastPathSegment?.endsWith(".pdf", ignoreCase = true) == true
-                if (isContentScheme && looksLikePdf) uri else null
-            }
-            else -> null
         }
     }
 
@@ -1474,7 +1561,24 @@ private fun MainAppScaffold(
                                         initialIncomeSheetTab = tab
                                         showIncomeSheet = true
                                     },
-                                    onToggleIncludeBonusInBurden = ledgerViewModel::setIncludeBonusInBurdenRatio
+                                    onToggleIncludeBonusInBurden = ledgerViewModel::setIncludeBonusInBurdenRatio,
+                                    onEditInstallment = { item ->
+                                        editingInstallment = item
+                                        showInstallmentForm = true
+                                    },
+                                    onEditDailyExpense = { expense ->
+                                        openQuickEntry(
+                                            DailyQuickEntryMode.EXPENSE,
+                                            expense.expenseDate,
+                                            expense,
+                                            null,
+                                            null
+                                        )
+                                    },
+                                    onOpenMortgageTab = { loanId ->
+                                        highlightedMortgageId = loanId
+                                        currentDestination = AppDestination.MORTGAGE
+                                    }
                                 )
 
                                 AppDestination.LEDGER -> LedgerScreen(

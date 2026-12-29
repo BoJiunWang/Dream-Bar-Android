@@ -22,11 +22,12 @@
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
             android:value="barcode_ui" />
+        <!-- 使用 singleTask 確保 Gmail／檔案總管透過 ACTION_SEND／ACTION_VIEW 開啟 PDF 與桌面啟動一律回到同一個 Dream Bar 任務視窗，避免出現雙重 App 實例 -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.MyApplication"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

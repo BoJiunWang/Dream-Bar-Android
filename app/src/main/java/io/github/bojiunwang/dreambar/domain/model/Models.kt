@@ -347,7 +347,11 @@ data class BankSummaryRow(
     val remainingTotal: Long,
     val statementClosingDay: Int?,
     val paymentDueDay: Int?,
-    val billingCycleLabel: String? = null
+    val billingCycleLabel: String? = null,
+    val relatedInstallments: List<InstallmentItem> = emptyList(),
+    val relatedDailyExpenses: List<DailyExpense> = emptyList(),
+    val relatedMortgages: List<MortgageScheduleSummary> = emptyList(),
+    val relatedCharities: List<CharityDonationComputedItem> = emptyList()
 )
 
 @Immutable

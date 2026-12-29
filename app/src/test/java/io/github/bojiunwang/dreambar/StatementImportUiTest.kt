@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -46,6 +47,7 @@ import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -786,6 +788,159 @@ class StatementImportUiTest {
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, dismissClicks)
+    }
+
+    @Test
+    fun mainActivity_sharedPdfLaunchIntent_isNotRecapturedOnRotationOrRecentsRestore() {
+        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse("content://com.example.mail/bill.pdf"))
+        }
+
+        // 初次從外部 App 分享進入時應派發 PDF 解析
+        assertTrue(MainActivity.shouldCaptureLaunchIntent(shareIntent, alreadyConsumed = false))
+
+        // 消費完成後（模擬螢幕轉向重建 Activity）：不論 savedInstanceState 標記或 Intent 內建已消費旗標皆不得重開 PDF
+        MainActivity.markLaunchIntentConsumed(shareIntent)
+        assertFalse(MainActivity.shouldCaptureLaunchIntent(shareIntent, alreadyConsumed = true))
+        assertFalse(MainActivity.shouldCaptureLaunchIntent(shareIntent, alreadyConsumed = false))
+
+        // 自最近應用程式紀錄還原（FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY）不得重觸發舊分享
+        val historyIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            flags = android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
+            putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse("content://com.example.mail/old_bill.pdf"))
+        }
+        assertFalse(MainActivity.shouldCaptureLaunchIntent(historyIntent, alreadyConsumed = false))
+
+        // 後續再次由外部 App 分享全新 PDF（onNewIntent）應正常派發
+        val secondShareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse("content://com.example.mail/bill_2.pdf"))
+        }
+        assertTrue(MainActivity.shouldCaptureLaunchIntent(secondShareIntent, alreadyConsumed = false))
+    }
+
+    @Test
+    fun mainActivity_declaresSingleTaskAndDistinguishesLauncherVsExternalPdfIntents() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val activityInfo = context.packageManager.getActivityInfo(
+            android.content.ComponentName(context, MainActivity::class.java),
+            0
+        )
+        assertEquals(android.content.pm.ActivityInfo.LAUNCH_SINGLE_TASK, activityInfo.launchMode)
+
+        // 桌面圖示喚醒既有 singleTask 視窗時（ACTION_MAIN）不得視為外部啟動荷載
+        val launcherIntent = android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
+            addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        }
+        assertFalse(MainActivity.hasActionableLaunchPayload(launcherIntent))
+
+        // Gmail 透過 ACTION_VIEW 開啟 content:// PDF 應被辨識為有效外部荷載
+        val gmailViewIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            setDataAndType(
+                android.net.Uri.parse("content://com.google.android.gm.sapi/attachments/statement"),
+                "application/pdf"
+            )
+        }
+        assertTrue(MainActivity.hasActionableLaunchPayload(gmailViewIntent))
+
+        // 僅透過 clipData 傳遞 content:// PDF 的 ACTION_VIEW 亦能安全擷取
+        val clipViewIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            type = "application/pdf"
+            clipData = android.content.ClipData.newRawUri(
+                "bill",
+                android.net.Uri.parse("content://com.example.files/202612.pdf")
+            )
+        }
+        assertTrue(MainActivity.hasActionableLaunchPayload(clipViewIntent))
+
+        // 不安全的 file:// URI 必須拒絕
+        val unsafeFileIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            setDataAndType(android.net.Uri.parse("file:///sdcard/bill.pdf"), "application/pdf")
+        }
+        assertFalse(MainActivity.hasActionableLaunchPayload(unsafeFileIntent))
+    }
+
+    @Test
+    fun bankStatementDetailContent_displaysAllRelatedItemsAndOnlyBadgesCycleOverride() {
+        var editedInstallmentId: String? = null
+        var editedExpenseId: String? = null
+        val installment = InstallmentItem(
+            id = "inst-esun-1",
+            itemName = "iPad Pro 分期",
+            bankName = "玉山銀行",
+            totalAmount = 36_000L,
+            totalPeriods = 12,
+            remainingPeriods = 6,
+            amountPerPeriod = 3_000L,
+            billingDay = 6,
+            purchaseDate = "2026-06-01",
+            category = InstallmentCategory.ELECTRONICS.name
+        )
+        // 11/30 在結帳日 21 下自然落點即為 2026-12，不應重複顯示「指定 2026-12 期」徽章
+        val naturalExpense = io.github.bojiunwang.dreambar.domain.model.DailyExpense(
+            id = "exp-esun-1",
+            title = "11/30 晚餐刷卡",
+            amount = 880L,
+            category = DailyExpenseCategory.FOOD.name,
+            paymentMethod = io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CREDIT_CARD,
+            bankName = "玉山銀行",
+            expenseDate = "2026-11-30",
+            billingCycle = "2026-12"
+        )
+        // 11/20 自然落點為 2026-11，跨結帳日歸入 2026-12 時應顯示「指定 2026-12 期」徽章
+        val overrideExpense = naturalExpense.copy(
+            id = "exp-esun-2",
+            title = "11/20 晚請款",
+            amount = 650L,
+            expenseDate = "2026-11-20",
+            billingCycle = "2026-12"
+        )
+        val row = io.github.bojiunwang.dreambar.domain.model.BankSummaryRow(
+            bankName = "玉山銀行",
+            activeCount = 3,
+            monthlyDue = 4_530L,
+            remainingTotal = 18_000L,
+            statementClosingDay = 21,
+            paymentDueDay = 6,
+            billingCycleLabel = "11/22–12/21",
+            relatedInstallments = listOf(installment),
+            relatedDailyExpenses = listOf(naturalExpense, overrideExpense)
+        )
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                io.github.bojiunwang.dreambar.ui.components.BankStatementDetailContent(
+                    row = row,
+                    isEnglish = false,
+                    includeDailyExpensesInDashboard = true,
+                    onEditInstallment = { editedInstallmentId = it.id },
+                    onEditDailyExpense = { editedExpenseId = it.id },
+                    onOpenMortgage = {},
+                    onOpenCharity = {},
+                    onEnableDailyExpensesInDashboard = {},
+                    onManageBanksClick = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("bank_detail_installment_inst-esun-1")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals("inst-esun-1", editedInstallmentId)
+
+        composeRule.onNodeWithTag("bank_detail_daily_exp-esun-1")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals("exp-esun-1", editedExpenseId)
+
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithText("指定 2026-12 期", useUnmergedTree = true).fetchSemanticsNodes().size
+        )
     }
 }
 
