@@ -1,9 +1,12 @@
 package io.github.bojiunwang.dreambar
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -764,5 +767,201 @@ class BankAccountLinkingTest {
 
         assertNull(commit.newBookkeepingAccount)
         assertEquals(existingDuplicateCard.id, commit.dailyExpenseUpserts.single().expense.accountId)
+    }
+
+    @Test
+    fun formatPaymentSourceLabel_formatsBankDashMethod_forCreditMobileBankAndCash() {
+        val genericCard = BookkeepingAccount(
+            id = "c-default",
+            name = "信用卡",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = ""
+        )
+        val esunCard = BookkeepingAccount(
+            id = "c-ubear",
+            name = "U Bear",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = "玉山銀行"
+        )
+        val bankSavings = BookkeepingAccount(
+            id = "b-first",
+            name = "薪轉活存",
+            type = BookkeepingAccountType.BANK,
+            linkedBankName = "第一銀行"
+        )
+
+        // 1. 單筆已選銀行 + 通用信用卡帳戶 -> 銀行名稱-支付方式
+        assertEquals(
+            "台新銀行-信用卡",
+            AccountBalanceEngine.formatPaymentSourceLabel(
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                expenseBankName = "台新銀行",
+                account = genericCard,
+                paymentMethodLabel = "信用卡"
+            )
+        )
+        // 2. 單筆未填銀行但帳戶已綁定銀行 -> 自動補齊帳戶銀行名稱-支付方式
+        assertEquals(
+            "玉山銀行-信用卡",
+            AccountBalanceEngine.formatPaymentSourceLabel(
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                expenseBankName = "",
+                account = esunCard,
+                paymentMethodLabel = "信用卡"
+            )
+        )
+        // 3. 行動支付帶銀行 -> 銀行名稱-行動支付
+        assertEquals(
+            "國泰世華-行動支付",
+            AccountBalanceEngine.formatPaymentSourceLabel(
+                paymentMethod = DailyPaymentMethod.MOBILE_PAY,
+                expenseBankName = "國泰世華",
+                account = null,
+                paymentMethodLabel = "行動支付"
+            )
+        )
+        // 4. 銀行活存轉帳繼承帳戶銀行 -> 銀行名稱-銀行轉帳
+        assertEquals(
+            "第一銀行-銀行轉帳",
+            AccountBalanceEngine.formatPaymentSourceLabel(
+                paymentMethod = DailyPaymentMethod.BANK_TRANSFER,
+                expenseBankName = "",
+                account = bankSavings,
+                paymentMethodLabel = "銀行轉帳"
+            )
+        )
+        // 5. 現金與未綁定銀行的信用卡 -> 乾淨輸出支付方式名稱
+        assertEquals(
+            "現金",
+            AccountBalanceEngine.formatPaymentSourceLabel(
+                paymentMethod = DailyPaymentMethod.CASH,
+                expenseBankName = "玉山銀行",
+                account = null,
+                paymentMethodLabel = "現金"
+            )
+        )
+        assertEquals(
+            "信用卡",
+            AccountBalanceEngine.formatPaymentSourceLabel(
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                expenseBankName = "",
+                account = genericCard,
+                paymentMethodLabel = "信用卡"
+            )
+        )
+    }
+
+    @Test
+    fun bankSettingsDialog_supportsEditAndBindExistingAccounts_andBottomSaveKeepsSelection() {
+        val banks = listOf(
+            BankSetting(id = "b-esun", bankName = "玉山銀行", statementClosingDay = 7, paymentDueDay = 22)
+        )
+        val linkedCard = BookkeepingAccount(
+            id = "c-ubear",
+            name = "U Bear",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = "玉山銀行"
+        )
+        val unlinkedCard = BookkeepingAccount(
+            id = "c-generic",
+            name = "預設信用卡",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = ""
+        )
+        var editedAccount: BookkeepingAccount? = null
+        var boundTarget: Pair<String, String>? = null
+        var savedBank: BankSetting? = null
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                BankSettingsDialog(
+                    bankSettings = banks,
+                    existingBanks = listOf("玉山銀行"),
+                    initialSelectedBankName = "玉山銀行",
+                    accounts = listOf(linkedCard, unlinkedCard),
+                    onQuickAddAccountForBank = { _, _ -> },
+                    onEditAccount = { editedAccount = it },
+                    onBindExistingAccountToBank = { acct, bankName -> boundTarget = acct.id to bankName },
+                    onDismiss = {},
+                    onSaveBank = { setting, _ -> savedBank = setting },
+                    onDeleteBank = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. 中間已不再有「取消編輯」按鈕；底部「關閉」與「更新銀行設定」並列顯示
+        assertTrue(composeRule.onAllNodesWithText("取消編輯").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("close_bank_settings_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("save_bank_setting_btn").assertIsDisplayed()
+
+        // 2. 點擊已關聯帳戶晶片觸發帳戶編輯／刪除流程
+        composeRule.onNodeWithTag("bank_linked_account_badge_c-ubear").performScrollTo().performClick()
+        assertEquals("c-ubear", editedAccount?.id)
+
+        // 3. 點擊「綁定既有帳戶」晶片觸發一鍵關聯至此銀行
+        composeRule.onNodeWithTag("bank_bind_existing_account_c-generic").performScrollTo().performClick()
+        assertEquals("c-generic" to "玉山銀行", boundTarget)
+
+        // 4. 點擊底部儲存按鈕會儲存並保持目前銀行選取狀態（不清空欄位）
+        composeRule.onNodeWithTag("save_bank_setting_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals("玉山銀行", savedBank?.bankName)
+        composeRule.onNodeWithTag("bank_setting_name_input").assertTextContains("玉山銀行")
+    }
+
+    @Test
+    fun dailyQuickEntry_bankChipSelection_preservesOrderAndMarksSelected() {
+        val accounts = listOf(
+            BookkeepingAccount(
+                id = "acct-card",
+                name = "信用卡",
+                type = BookkeepingAccountType.CREDIT_CARD,
+                linkedBankName = ""
+            )
+        )
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                DailyQuickEntryContent(
+                    initialMode = DailyQuickEntryMode.EXPENSE,
+                    initialDateIso = "2026-05-10",
+                    editingExpense = null,
+                    editingTransfer = null,
+                    prefilledInvoice = null,
+                    accounts = accounts,
+                    accountBalances = emptyMap(),
+                    lastAccountId = "acct-card",
+                    customExpenseCategories = emptyList(),
+                    customSubcategories = emptyMap(),
+                    customIncomeCategories = emptyList(),
+                    recentItemSuggestionsByCategory = emptyMap(),
+                    allUsedTags = emptyList(),
+                    existingBanks = listOf("國泰世華", "玉山銀行", "台新銀行"),
+                    isEnglish = false,
+                    onScanInvoiceClick = {},
+                    onAddCustomSubcategory = { _, _ -> },
+                    onSaveExpense = { _, _, _ -> },
+                    onSaveIncome = { _, _ -> },
+                    onSaveTransfer = { _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 點選位於第三順位的「台新銀行」
+        composeRule.onNodeWithTag("quick_bank_台新銀行").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 確認選中狀態生效，且橫向順序維持「國泰世華 < 玉山銀行 < 台新銀行」不跳到第一位
+        composeRule.onNodeWithTag("quick_bank_台新銀行").assertIsSelected()
+        val cathayBounds = composeRule.onNodeWithTag("quick_bank_國泰世華").getUnclippedBoundsInRoot()
+        val esunBounds = composeRule.onNodeWithTag("quick_bank_玉山銀行").getUnclippedBoundsInRoot()
+        val taishinBounds = composeRule.onNodeWithTag("quick_bank_台新銀行").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Selected bank chip should stay in place instead of jumping to first position",
+            cathayBounds.left < esunBounds.left && esunBounds.left < taishinBounds.left
+        )
     }
 }

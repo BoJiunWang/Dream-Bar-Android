@@ -163,6 +163,12 @@ data class DailyExpense(
     val invoiceNumber: String = "",
     /** 標示此筆信用卡消費所屬帳單是否已繳清；為 true 時仍計入支出與分類統計，但不再計入信用卡待繳負債餘額。 */
     val cardBillSettled: Boolean = false,
+    /**
+     * 信用卡帳單歸屬期別覆寫（格式 `YYYY-MM`，代表該銀行該月結帳之帳單，例如 `"2026-12"`）。
+     * 預設 `null` 表示自動依消費日與銀行結帳日推算；當店家延遲請款（例如結帳日 21 日但 11/20 消費實際歸入 12 月帳單）
+     * 或匯入 PDF 帳單時可顯式指定，確保各銀行本期帳單精準對應實際帳單歸屬。
+     */
+    val billingCycle: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {

@@ -138,6 +138,7 @@ fun DailyQuickEntrySheet(
     recentItemSuggestionsByCategory: Map<String, List<String>>,
     allUsedTags: List<String>,
     existingBanks: List<String> = emptyList(),
+    bankSettings: List<io.github.bojiunwang.dreambar.domain.model.BankSetting> = emptyList(),
     isEnglish: Boolean,
     onScanInvoiceClick: () -> Unit,
     onAddCustomSubcategory: (String, String) -> Unit,
@@ -182,6 +183,7 @@ fun DailyQuickEntrySheet(
             recentItemSuggestionsByCategory = recentItemSuggestionsByCategory,
             allUsedTags = allUsedTags,
             existingBanks = existingBanks,
+            bankSettings = bankSettings,
             isEnglish = isEnglish,
             onScanInvoiceClick = onScanInvoiceClick,
             onAddCustomSubcategory = onAddCustomSubcategory,
@@ -221,6 +223,7 @@ internal fun DailyQuickEntryContent(
     recentItemSuggestionsByCategory: Map<String, List<String>>,
     allUsedTags: List<String>,
     existingBanks: List<String> = emptyList(),
+    bankSettings: List<io.github.bojiunwang.dreambar.domain.model.BankSetting> = emptyList(),
     isEnglish: Boolean,
     onScanInvoiceClick: () -> Unit,
     onAddCustomSubcategory: (String, String) -> Unit,
@@ -297,6 +300,9 @@ internal fun DailyQuickEntryContent(
     }
     var cardBillSettled by remember(editingExpense) {
         mutableStateOf(editingExpense?.cardBillSettled ?: false)
+    }
+    var selectedBillingCycle by remember(editingExpense) {
+        mutableStateOf(editingExpense?.billingCycle)
     }
     var selectedIncomeCategory by remember { mutableStateOf(IncomeCategory.BONUS.name) }
     val validPrefilledToId = prefilledTransferToAccountId?.takeIf { id -> activeAccounts.any { it.id == id } }
@@ -419,6 +425,11 @@ internal fun DailyQuickEntryContent(
                     expenseDate = entryDate,
                     notes = notes.trim(),
                     cardBillSettled = paymentMethod == io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CREDIT_CARD && cardBillSettled,
+                    billingCycle = if (paymentMethod == io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CREDIT_CARD) {
+                        selectedBillingCycle
+                    } else {
+                        null
+                    },
                     recurringTemplateId = editingExpense?.recurringTemplateId,
                     generatedCycle = editingExpense?.generatedCycle,
                     createdAt = editingExpense?.createdAt ?: System.currentTimeMillis(),
@@ -826,6 +837,9 @@ internal fun DailyQuickEntryContent(
                                     onClick = {
                                         selectedAccountId = acct.id
                                         selectedBankName = acct.linkedBankName.trim()
+                                        if (!isEditingExpense) {
+                                            selectedBillingCycle = null
+                                        }
                                     },
                                     modifier = Modifier.testTag("quick_acct_${acct.id}")
                                 )
@@ -841,11 +855,14 @@ internal fun DailyQuickEntryContent(
                             )
                         if (showBankQuickPick) {
                             val defaultAccountBank = selectedAccount.linkedBankName.trim()
-                            val quickBankOptions = remember(existingBanks, selectedBankName, selectedAccount) {
+                            val editingInitialBank = editingExpense?.bankName?.trim().orEmpty()
+                            // 維持快選銀行順序固定：僅依帳戶預設銀行、編輯原始銀行、既有銀行與常見清單排列，
+                            // 點擊切換銀行時不會把該晶片移至第一位，原地顯示勾號與選中樣式。
+                            val quickBankOptions = remember(existingBanks, editingInitialBank, selectedAccount) {
                                 (
                                     listOfNotNull(
-                                        selectedBankName.takeIf { it.isNotBlank() },
-                                        defaultAccountBank.takeIf { it.isNotBlank() }
+                                        defaultAccountBank.takeIf { it.isNotBlank() },
+                                        editingInitialBank.takeIf { it.isNotBlank() }
                                     ) +
                                         existingBanks +
                                         AccountBalanceEngine.DEFAULT_TW_BANKS
@@ -883,15 +900,103 @@ internal fun DailyQuickEntryContent(
                                             // 若帳戶有預設銀行，點已選晶片退回預設銀行；無預設才清空，避免 UI 與儲存邏輯不一致
                                             selectedBankName = if (isSel) defaultAccountBank else bank
                                         },
-                                        showCheckmark = false,
+                                        showCheckmark = true,
                                         modifier = Modifier.testTag("quick_bank_$bank")
                                     )
                                 }
                             }
                         }
 
-                        // 若選定信用卡帳戶記支出，允許手動標記「此筆卡費已繳清」以排除在未繳卡費之外
+                        // 若選定信用卡帳戶記支出，支援調整歸屬帳單期別（處理店家延遲請款，如 20 日刷卡入下期帳單）與已繳清開關
                         if (mode == DailyQuickEntryMode.EXPENSE && selectedAccount?.type == BookkeepingAccountType.CREDIT_CARD) {
+                            val effectiveBankForCycle = selectedBankName.trim()
+                                .ifBlank { selectedAccount.linkedBankName.trim() }
+                            val matchedBankSetting = remember(effectiveBankForCycle, bankSettings) {
+                                if (effectiveBankForCycle.isBlank()) {
+                                    null
+                                } else {
+                                    io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
+                                        .matchExistingBank(effectiveBankForCycle, bankSettings)
+                                }
+                            }
+                            val parsedEntryDate = remember(entryDate) {
+                                DailyExpenseEngine.parseLocalDate(entryDate) ?: LocalDate.now()
+                            }
+                            val autoCycleYm = remember(matchedBankSetting, parsedEntryDate) {
+                                if (matchedBankSetting != null) {
+                                    io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
+                                        .resolveBillingCycleForExpenseDate(
+                                            closingDay = matchedBankSetting.statementClosingDay,
+                                            paymentDueDay = matchedBankSetting.paymentDueDay,
+                                            expenseDate = parsedEntryDate
+                                        ).closingYearMonth
+                                } else {
+                                    java.time.YearMonth.from(parsedEntryDate)
+                                }
+                            }
+                            val autoCycleStr = autoCycleYm.toString()
+                            val nextCycleStr = autoCycleYm.plusMonths(1).toString()
+                            val prevCycleStr = autoCycleYm.minusMonths(1).toString()
+
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .testTag("quick_entry_billing_cycle_row"),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.daily_billing_cycle_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    ExpressiveSelectChip(
+                                        label = stringResource(R.string.daily_billing_cycle_auto_fmt, autoCycleStr),
+                                        selected = selectedBillingCycle.isNullOrBlank() || selectedBillingCycle == autoCycleStr,
+                                        onClick = { selectedBillingCycle = null },
+                                        showCheckmark = true,
+                                        modifier = Modifier.testTag("quick_billing_cycle_auto")
+                                    )
+                                    ExpressiveSelectChip(
+                                        label = stringResource(R.string.daily_billing_cycle_next_fmt, nextCycleStr),
+                                        selected = selectedBillingCycle == nextCycleStr,
+                                        onClick = {
+                                            selectedBillingCycle = if (selectedBillingCycle == nextCycleStr) null else nextCycleStr
+                                        },
+                                        showCheckmark = true,
+                                        modifier = Modifier.testTag("quick_billing_cycle_next")
+                                    )
+                                    ExpressiveSelectChip(
+                                        label = stringResource(R.string.daily_billing_cycle_prev_fmt, prevCycleStr),
+                                        selected = selectedBillingCycle == prevCycleStr,
+                                        onClick = {
+                                            selectedBillingCycle = if (selectedBillingCycle == prevCycleStr) null else prevCycleStr
+                                        },
+                                        showCheckmark = true,
+                                        modifier = Modifier.testTag("quick_billing_cycle_prev")
+                                    )
+                                    val customCycle = selectedBillingCycle?.takeIf {
+                                        it.isNotBlank() && it != autoCycleStr && it != nextCycleStr && it != prevCycleStr
+                                    }
+                                    if (customCycle != null) {
+                                        ExpressiveSelectChip(
+                                            label = stringResource(R.string.daily_billing_cycle_custom_fmt, customCycle),
+                                            selected = true,
+                                            onClick = { selectedBillingCycle = null },
+                                            showCheckmark = true,
+                                            modifier = Modifier.testTag("quick_billing_cycle_custom")
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(R.string.daily_billing_cycle_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
                             ExpressiveSwitchRow(
                                 title = stringResource(R.string.quick_entry_card_bill_settled),
                                 subtitle = stringResource(R.string.quick_entry_card_bill_settled_sub),
@@ -1195,9 +1300,9 @@ private fun DailyQuickEntryPreviewEn() {
     InstallmentLedgerTheme {
         val sampleAccounts = listOf(
             BookkeepingAccount(
-                id = "acct-ewallet",
-                name = "LINE Pay",
-                type = BookkeepingAccountType.E_WALLET,
+                id = "acct-card",
+                name = "CUBE Card",
+                type = BookkeepingAccountType.CREDIT_CARD,
                 linkedBankName = "Cathay United"
             ),
             BookkeepingAccount(
@@ -1214,13 +1319,21 @@ private fun DailyQuickEntryPreviewEn() {
             prefilledInvoice = null,
             accounts = sampleAccounts,
             accountBalances = emptyMap(),
-            lastAccountId = "acct-ewallet",
+            lastAccountId = "acct-card",
             customExpenseCategories = emptyList(),
             customSubcategories = emptyMap(),
             customIncomeCategories = emptyList(),
             recentItemSuggestionsByCategory = emptyMap(),
             allUsedTags = listOf("Travel", "Reimburse"),
             existingBanks = listOf("Cathay United", "E.SUN Bank", "CTBC Bank"),
+            bankSettings = listOf(
+                io.github.bojiunwang.dreambar.domain.model.BankSetting(
+                    id = "b-cathay",
+                    bankName = "Cathay United",
+                    statementClosingDay = 21,
+                    paymentDueDay = 6
+                )
+            ),
             isEnglish = true,
             onScanInvoiceClick = {},
             onAddCustomSubcategory = { _, _ -> },
@@ -1238,10 +1351,10 @@ private fun DailyQuickEntryPreviewZh() {
     InstallmentLedgerTheme {
         val sampleAccounts = listOf(
             BookkeepingAccount(
-                id = "acct-ewallet",
-                name = "LINE Pay",
-                type = BookkeepingAccountType.E_WALLET,
-                linkedBankName = "國泰世華"
+                id = "acct-card",
+                name = "U Bear 卡",
+                type = BookkeepingAccountType.CREDIT_CARD,
+                linkedBankName = "玉山銀行"
             ),
             BookkeepingAccount(
                 id = "acct-cash",
@@ -1257,13 +1370,21 @@ private fun DailyQuickEntryPreviewZh() {
             prefilledInvoice = null,
             accounts = sampleAccounts,
             accountBalances = emptyMap(),
-            lastAccountId = "acct-ewallet",
+            lastAccountId = "acct-card",
             customExpenseCategories = emptyList(),
             customSubcategories = emptyMap(),
             customIncomeCategories = emptyList(),
             recentItemSuggestionsByCategory = emptyMap(),
             allUsedTags = listOf("旅遊", "公司報帳"),
             existingBanks = listOf("國泰世華", "玉山銀行", "中國信託"),
+            bankSettings = listOf(
+                io.github.bojiunwang.dreambar.domain.model.BankSetting(
+                    id = "b-esun",
+                    bankName = "玉山銀行",
+                    statementClosingDay = 21,
+                    paymentDueDay = 6
+                )
+            ),
             isEnglish = false,
             onScanInvoiceClick = {},
             onAddCustomSubcategory = { _, _ -> },

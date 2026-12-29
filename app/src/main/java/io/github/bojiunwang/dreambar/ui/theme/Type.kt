@@ -2,10 +2,16 @@ package io.github.bojiunwang.dreambar.ui.theme
 
 import android.content.Context
 import android.graphics.Typeface
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.EmojiSupportMatch
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -16,6 +22,8 @@ import androidx.compose.ui.text.font.FontLoadingStrategy
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
@@ -29,19 +37,19 @@ import java.util.concurrent.ConcurrentHashMap
  *           android.graphics.Typeface.CustomFallbackBuilder
  *
  * 為什麼這樣設計（Why）：
- * 全數將 Inter、Varela Round、Noto Sans TC、Huninn（粉圓體）與 Noto Color Emoji（COLRv1
- * 彩色表情符號）本地打包進 APK；透過三層 CustomFallbackBuilder 依序解析：
+ * 全數將 Inter、Varela Round、Quicksand、Noto Sans TC、Huninn（粉圓體）、Iansui（芫荽體）與
+ * Noto Color Emoji（COLRv1 彩色表情符號）本地打包進 APK；透過三層 CustomFallbackBuilder 依序解析：
  * 「英數主字體 → 繁體中文回退字體 → 本地 Noto Color Emoji 表情符號回退 → 系統安全回退」，
  * 讓使用者可於設定頁即時切換字體組合，且全 App 與表情符號不受各廠牌系統字體差異影響。
  *
  * 字重限制（M3 Expressive 的 Emphasized 需要真實字重差才看得出來）：
- * - 可變字型（wght 軸）：Inter（inter_variable.ttf，100–900）、Noto Sans TC（100–900）。
- *   以 Font.Builder.setFontVariationSettings("'wght' N") 為 400/500/600/700/800 各建一個實例，
+ * - 可變字型（wght 軸）：Inter（inter_variable.ttf，100–900）、Quicksand（quicksand.ttf，300–700）、
+ *   Noto Sans TC（noto_sans_tc.ttf，100–900）。
+ *   以 Font.Builder.setFontVariationSettings("'wght' N") 建立各字重實例（Quicksand 最高夾限至 700），
  *   Emphasized 的 Medium／Bold 因此會有真實字重差。
- * - 單一字重字型：Varela Round、粉圓體（Huninn）官方只發行 Regular（400），無法可變。
- *   選這兩款時，Emphasized 的 Medium（500）看起來會與 Regular 相同，故對含單一字重字型的組合，
- *   Emphasized 的 Medium 一律提升為 SemiBold（600），讓系統對靜態字型合成粗體（是否合成依 minikin
- *   規則推論，未實機驗證），強調層級才不會完全消失。
+ * - 單一字重字型：Varela Round、粉圓體（Huninn）、芫荽體（Iansui）以靜態 Regular（400）
+ *   打包進資源。選含單一字重字型的組合時，Emphasized 的 Medium 一律提升為 SemiBold（600），
+ *   讓系統對靜態字型合成粗體（是否合成依 minikin 規則推論，未實機驗證），強調層級才不會完全消失。
  */
 private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
     private val baseCache = ConcurrentHashMap<Pair<Int, Int>, Typeface>()
@@ -49,20 +57,26 @@ private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
     private fun buildFontFamily(
         res: android.content.res.Resources,
         resId: Int,
-        isVariableWeight: Boolean
+        isVariableWeight: Boolean,
+        maxWeight: Int = 800
     ): android.graphics.fonts.FontFamily {
         if (!isVariableWeight) {
             val font = android.graphics.fonts.Font.Builder(res, resId).build()
             return android.graphics.fonts.FontFamily.Builder(font).build()
         }
-        val weights = intArrayOf(400, 500, 600, 700, 800)
+        val weights = if (maxWeight >= 800) {
+            intArrayOf(400, 500, 600, 700, 800)
+        } else {
+            intArrayOf(400, 500, 600, 700)
+        }
+        val firstWeight = weights[0].coerceAtMost(maxWeight)
         val first = android.graphics.fonts.Font.Builder(res, resId)
-            .setWeight(weights[0])
-            .setFontVariationSettings("'wght' ${weights[0]}")
+            .setWeight(firstWeight)
+            .setFontVariationSettings("'wght' $firstWeight")
             .build()
         val builder = android.graphics.fonts.FontFamily.Builder(first)
         for (i in 1 until weights.size) {
-            val w = weights[i]
+            val w = weights[i].coerceAtMost(maxWeight)
             builder.addFont(
                 android.graphics.fonts.Font.Builder(res, resId)
                     .setWeight(w)
@@ -84,10 +98,13 @@ private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
             baseCache[key]?.let { return it }
             runCatching {
                 val res = context.resources
+                val latinIsVariable = latinResId == R.font.inter_variable || latinResId == R.font.quicksand
+                val latinMaxWeight = if (latinResId == R.font.quicksand) 700 else 800
                 val latinFamily = buildFontFamily(
                     res = res,
                     resId = latinResId,
-                    isVariableWeight = (latinResId == R.font.inter_variable)
+                    isVariableWeight = latinIsVariable,
+                    maxWeight = latinMaxWeight
                 )
                 val cjkFamily = buildFontFamily(
                     res = res,
@@ -161,6 +178,14 @@ val VarelaRoundFontFamily = FontFamily(
     Font(R.font.varela_round, FontWeight.ExtraBold)
 )
 
+val QuicksandFontFamily = FontFamily(
+    Font(R.font.quicksand, FontWeight.Normal),
+    Font(R.font.quicksand, FontWeight.Medium),
+    Font(R.font.quicksand, FontWeight.SemiBold),
+    Font(R.font.quicksand, FontWeight.Bold),
+    Font(R.font.quicksand, FontWeight.ExtraBold)
+)
+
 val NotoSansTcFontFamily = FontFamily(
     Font(R.font.noto_sans_tc, FontWeight.Normal),
     Font(R.font.noto_sans_tc, FontWeight.Medium),
@@ -177,6 +202,14 @@ val HuninnFontFamily = FontFamily(
     Font(R.font.huninn, FontWeight.ExtraBold)
 )
 
+val IansuiFontFamily = FontFamily(
+    Font(R.font.iansui, FontWeight.Normal),
+    Font(R.font.iansui, FontWeight.Medium),
+    Font(R.font.iansui, FontWeight.SemiBold),
+    Font(R.font.iansui, FontWeight.Bold),
+    Font(R.font.iansui, FontWeight.ExtraBold)
+)
+
 private fun buildCompositeFontFamily(
     latinResId: Int,
     cjkResId: Int
@@ -190,8 +223,13 @@ private fun buildCompositeFontFamily(
 
 val InterNotoFontFamily = buildCompositeFontFamily(R.font.inter_variable, R.font.noto_sans_tc)
 val InterHuninnFontFamily = buildCompositeFontFamily(R.font.inter_variable, R.font.huninn)
+val InterIansuiFontFamily = buildCompositeFontFamily(R.font.inter_variable, R.font.iansui)
 val VarelaNotoFontFamily = buildCompositeFontFamily(R.font.varela_round, R.font.noto_sans_tc)
 val VarelaHuninnFontFamily = buildCompositeFontFamily(R.font.varela_round, R.font.huninn)
+val VarelaIansuiFontFamily = buildCompositeFontFamily(R.font.varela_round, R.font.iansui)
+val QuicksandNotoFontFamily = buildCompositeFontFamily(R.font.quicksand, R.font.noto_sans_tc)
+val QuicksandHuninnFontFamily = buildCompositeFontFamily(R.font.quicksand, R.font.huninn)
+val QuicksandIansuiFontFamily = buildCompositeFontFamily(R.font.quicksand, R.font.iansui)
 
 fun resolveCompositeFontFamily(
     latinFont: LatinFontOption,
@@ -200,10 +238,17 @@ fun resolveCompositeFontFamily(
     LatinFontOption.INTER -> when (cjkFont) {
         CjkFontOption.NOTO_SANS_TC -> InterNotoFontFamily
         CjkFontOption.HUNINN -> InterHuninnFontFamily
+        CjkFontOption.IANSUI -> InterIansuiFontFamily
     }
     LatinFontOption.VARELA_ROUND -> when (cjkFont) {
         CjkFontOption.NOTO_SANS_TC -> VarelaNotoFontFamily
         CjkFontOption.HUNINN -> VarelaHuninnFontFamily
+        CjkFontOption.IANSUI -> VarelaIansuiFontFamily
+    }
+    LatinFontOption.QUICKSAND -> when (cjkFont) {
+        CjkFontOption.NOTO_SANS_TC -> QuicksandNotoFontFamily
+        CjkFontOption.HUNINN -> QuicksandHuninnFontFamily
+        CjkFontOption.IANSUI -> QuicksandIansuiFontFamily
     }
 }
 
@@ -378,7 +423,11 @@ fun buildExpressiveTypography(
 private val TypographyCache = HashMap<Pair<FontFamily, Boolean>, Typography>()
 
 private fun emphasizedMediumFor(family: FontFamily): FontWeight =
-    if (family === InterNotoFontFamily) FontWeight.Medium else FontWeight.SemiBold
+    if (family === InterNotoFontFamily || family === QuicksandNotoFontFamily) {
+        FontWeight.Medium
+    } else {
+        FontWeight.SemiBold
+    }
 
 val Typography: Typography = resolveExpressiveTypography(
     LatinFontOption.INTER,
@@ -395,6 +444,41 @@ fun resolveExpressiveTypography(
     return synchronized(TypographyCache) {
         TypographyCache.getOrPut(family to isCjkLocale) {
             buildExpressiveTypography(family, emphasizedMediumFor(family), isCjkLocale)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Preview(name = "Font Matrix ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 412)
+@Composable
+private fun FontCompositeMatrixPreview() {
+    val combos = listOf(
+        "Quicksand + Noto Sans TC" to (LatinFontOption.QUICKSAND to CjkFontOption.NOTO_SANS_TC),
+        "Quicksand + Huninn" to (LatinFontOption.QUICKSAND to CjkFontOption.HUNINN),
+        "Quicksand + Iansui" to (LatinFontOption.QUICKSAND to CjkFontOption.IANSUI),
+        "Varela Round + Noto Sans TC" to (LatinFontOption.VARELA_ROUND to CjkFontOption.NOTO_SANS_TC),
+        "Varela Round + Huninn" to (LatinFontOption.VARELA_ROUND to CjkFontOption.HUNINN),
+        "Inter + Iansui" to (LatinFontOption.INTER to CjkFontOption.IANSUI)
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        combos.forEach { (label, pair) ->
+            val typo = resolveExpressiveTypography(pair.first, pair.second, isCjkLocale = true)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(text = label, style = Typography.labelSmall)
+                Text(
+                    text = "夢想進度條 Dream Bar NT\$12,800 AaGgQqRr ✨🎉🏠",
+                    style = typo.titleSmall
+                )
+                Text(
+                    text = "夢想進度條 Dream Bar NT\$12,800 AaGgQqRr",
+                    style = typo.titleLargeEmphasized
+                )
+            }
         }
     }
 }

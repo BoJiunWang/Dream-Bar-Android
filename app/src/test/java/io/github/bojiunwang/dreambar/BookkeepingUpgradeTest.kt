@@ -573,7 +573,7 @@ class BookkeepingUpgradeTest {
                 .build()
             helperFactory.create(v10Config).writableDatabase.close()
 
-            // 不掛 fallbackToDestructiveMigration，強制驗證 MIGRATION_10_11 + MIGRATION_11_12 100% 通過 Room onValidateSchema
+            // 不掛 fallbackToDestructiveMigration，強制驗證 MIGRATION_10_11 + MIGRATION_11_12 + MIGRATION_12_13 100% 通過 Room onValidateSchema
             val roomDb = androidx.room.Room.databaseBuilder(
                 context,
                 io.github.bojiunwang.dreambar.data.local.LedgerDatabase::class.java,
@@ -583,7 +583,8 @@ class BookkeepingUpgradeTest {
                     io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_8_9,
                     io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_9_10,
                     io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_10_11,
-                    io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_11_12
+                    io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_11_12,
+                    io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_12_13
                 )
                 .allowMainThreadQueries()
                 .build()

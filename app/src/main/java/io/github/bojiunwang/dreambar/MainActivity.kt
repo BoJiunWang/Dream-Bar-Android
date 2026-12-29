@@ -1804,6 +1804,25 @@ private fun MainAppScaffold(
                 quickAddAccountPrefillBankName = bankName
                 showAccountFormDialog = true
             },
+            onEditAccount = { account ->
+                editingBookkeepingAccount = account
+                quickAddAccountPrefillType = null
+                quickAddAccountPrefillBankName = ""
+                showAccountFormDialog = true
+            },
+            onBindExistingAccountToBank = { account, bankName ->
+                val updated = account.copy(
+                    linkedBankName = bankName.trim(),
+                    updatedAt = System.currentTimeMillis()
+                )
+                ledgerViewModel.saveBookkeepingAccount(updated, isNew = false) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.bank_account_bound_toast, account.name, bankName)
+                        )
+                    }
+                }
+            },
             onDismiss = {
                 showBankSettings = false
                 bankSettingsInitialBankName = null
@@ -2085,6 +2104,7 @@ private fun MainAppScaffold(
             recentItemSuggestionsByCategory = uiState.dailyExpensePortfolio.recentItemSuggestionsByCategory,
             allUsedTags = uiState.dailyExpensePortfolio.allUsedTags,
             existingBanks = uiState.availableBanks,
+            bankSettings = uiState.bankSettings,
             isEnglish = isEnglish,
             onScanInvoiceClick = launchInvoiceScan,
             onAddCustomSubcategory = { categoryKey, sub ->

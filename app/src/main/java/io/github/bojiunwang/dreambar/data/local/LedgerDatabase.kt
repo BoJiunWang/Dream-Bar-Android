@@ -35,7 +35,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AccountTransferEntity::class,
         StatementImportRuleEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -226,6 +226,17 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 顯式非破壞性遷移（v12 -> v13）：
+         * - 既有 `daily_expenses` 新增可選欄位 `billingCycle`（預設 NULL），
+         *   供信用卡延遲請款（如結帳日前一天消費被歸入下期帳單）或 PDF 帳單匯入顯式指定帳單期別。
+         */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE daily_expenses ADD COLUMN billingCycle TEXT")
+            }
+        }
+
         @Volatile
         private var INSTANCE: LedgerDatabase? = null
 
@@ -236,8 +247,8 @@ abstract class LedgerDatabase : RoomDatabase() {
                     LedgerDatabase::class.java,
                     "installment_ledger.db"
                 )
-                    .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
-                    // 僅在遇無法相容之極舊版本時安全重建，v8->v9->v10->v11->v12 永遠走顯式非破壞性遷移
+                    .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                    // 僅在遇無法相容之極舊版本時安全重建，v8->v9->v10->v11->v12->v13 永遠走顯式非破壞性遷移
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

@@ -35,7 +35,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
 import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
+import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
+import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategoryBreakdown
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseMonthlyTrendPoint
@@ -97,6 +100,24 @@ fun dailyPaymentMethodLabel(method: DailyPaymentMethod): String = when (method) 
     DailyPaymentMethod.CREDIT_CARD -> stringResource(R.string.daily_method_credit_card)
     DailyPaymentMethod.MOBILE_PAY -> stringResource(R.string.daily_method_mobile_pay)
     DailyPaymentMethod.BANK_TRANSFER -> stringResource(R.string.daily_method_bank_transfer)
+}
+
+/**
+ * 統一解析單筆日常支出的「銀行名稱-支付方式」顯示文字（清單視圖與月曆視圖共用）。
+ */
+@Composable
+fun dailyExpensePaymentSourceLabel(
+    expense: DailyExpense,
+    account: BookkeepingAccount?
+): String {
+    val effectiveMethod = account?.type?.toDefaultPaymentMethod() ?: expense.paymentMethod
+    val methodLabel = dailyPaymentMethodLabel(effectiveMethod)
+    return AccountBalanceEngine.formatPaymentSourceLabel(
+        paymentMethod = effectiveMethod,
+        expenseBankName = expense.bankName,
+        account = account,
+        paymentMethodLabel = methodLabel
+    )
 }
 
 /**

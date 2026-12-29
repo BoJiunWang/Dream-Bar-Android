@@ -464,7 +464,10 @@ fun DailyExpenseCalendarView(
                                     )
                                     val subMeta = listOfNotNull(
                                         exp.subcategory.takeIf { it.isNotBlank() },
-                                        accountMap[exp.accountId]?.name
+                                        dailyExpensePaymentSourceLabel(
+                                            expense = exp,
+                                            account = accountMap[exp.accountId]
+                                        ).takeIf { it.isNotBlank() }
                                     ).joinToString(" · ")
                                     if (subMeta.isNotBlank()) {
                                         Text(

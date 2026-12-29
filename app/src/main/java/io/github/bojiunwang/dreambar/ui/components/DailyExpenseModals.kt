@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
 import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
@@ -126,6 +127,9 @@ fun DailyExpenseFormDialog(
     var bankName by remember(initialExpense) { mutableStateOf(initialExpense?.bankName.orEmpty()) }
     var expenseDate by remember(initialExpense) {
         mutableStateOf(initialExpense?.expenseDate?.ifBlank { todayStr } ?: todayStr)
+    }
+    var billingCycle by remember(initialExpense) {
+        mutableStateOf(initialExpense?.billingCycle)
     }
     var notes by remember(initialExpense) { mutableStateOf(initialExpense?.notes.orEmpty()) }
 
@@ -434,6 +438,82 @@ fun DailyExpenseFormDialog(
                                     .fillMaxWidth()
                                     .testTag("daily_form_bank_input")
                             )
+                            if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                                val matchedSetting = remember(bankName, bankSettings) {
+                                    if (bankName.isBlank()) {
+                                        null
+                                    } else {
+                                        io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
+                                            .matchExistingBank(bankName, bankSettings)
+                                    }
+                                }
+                                val parsedExpDate = remember(expenseDate) {
+                                    DailyExpenseEngine.parseLocalDate(expenseDate) ?: today
+                                }
+                                val autoCycleYm = remember(matchedSetting, parsedExpDate) {
+                                    if (matchedSetting != null) {
+                                        io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
+                                            .resolveBillingCycleForExpenseDate(
+                                                closingDay = matchedSetting.statementClosingDay,
+                                                paymentDueDay = matchedSetting.paymentDueDay,
+                                                expenseDate = parsedExpDate
+                                            ).closingYearMonth
+                                    } else {
+                                        java.time.YearMonth.from(parsedExpDate)
+                                    }
+                                }
+                                val autoCycleStr = autoCycleYm.toString()
+                                val nextCycleStr = autoCycleYm.plusMonths(1).toString()
+                                val prevCycleStr = autoCycleYm.minusMonths(1).toString()
+
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.daily_billing_cycle_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.testTag("daily_form_billing_cycle_row")
+                                    ) {
+                                        ExpressiveSelectChip(
+                                            label = stringResource(R.string.daily_billing_cycle_auto_fmt, autoCycleStr),
+                                            selected = billingCycle.isNullOrBlank() || billingCycle == autoCycleStr,
+                                            onClick = { billingCycle = null },
+                                            showCheckmark = true
+                                        )
+                                        ExpressiveSelectChip(
+                                            label = stringResource(R.string.daily_billing_cycle_next_fmt, nextCycleStr),
+                                            selected = billingCycle == nextCycleStr,
+                                            onClick = { billingCycle = if (billingCycle == nextCycleStr) null else nextCycleStr },
+                                            showCheckmark = true
+                                        )
+                                        ExpressiveSelectChip(
+                                            label = stringResource(R.string.daily_billing_cycle_prev_fmt, prevCycleStr),
+                                            selected = billingCycle == prevCycleStr,
+                                            onClick = { billingCycle = if (billingCycle == prevCycleStr) null else prevCycleStr },
+                                            showCheckmark = true
+                                        )
+                                        val customCycle = billingCycle?.takeIf {
+                                            it.isNotBlank() && it != autoCycleStr && it != nextCycleStr && it != prevCycleStr
+                                        }
+                                        if (customCycle != null) {
+                                            ExpressiveSelectChip(
+                                                label = stringResource(R.string.daily_billing_cycle_custom_fmt, customCycle),
+                                                selected = true,
+                                                onClick = { billingCycle = null },
+                                                showCheckmark = true
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.daily_billing_cycle_hint),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -529,6 +609,12 @@ fun DailyExpenseFormDialog(
                             notes = notes.trim(),
                             recurringTemplateId = initialExpense?.recurringTemplateId,
                             generatedCycle = initialExpense?.generatedCycle,
+                            accountId = initialExpense?.accountId.orEmpty(),
+                            subcategory = initialExpense?.subcategory.orEmpty(),
+                            tags = initialExpense?.tags.orEmpty(),
+                            invoiceNumber = initialExpense?.invoiceNumber.orEmpty(),
+                            cardBillSettled = paymentMethod == DailyPaymentMethod.CREDIT_CARD && (initialExpense?.cardBillSettled ?: false),
+                            billingCycle = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) billingCycle else null,
                             createdAt = initialExpense?.createdAt ?: System.currentTimeMillis(),
                             updatedAt = System.currentTimeMillis()
                         )
@@ -888,13 +974,12 @@ fun RecurringExpensesDialog(
                                             horizontalPadding = 8.dp,
                                             verticalPadding = 2.dp
                                         )
-                                        val methodText = if (
-                                            tpl.paymentMethod.supportsBankAssociation() && tpl.bankName.isNotBlank()
-                                        ) {
-                                            "${dailyPaymentMethodLabel(tpl.paymentMethod)} · ${tpl.bankName}"
-                                        } else {
-                                            dailyPaymentMethodLabel(tpl.paymentMethod)
-                                        }
+                                        val methodText = AccountBalanceEngine.formatPaymentSourceLabel(
+                                            paymentMethod = tpl.paymentMethod,
+                                            expenseBankName = tpl.bankName,
+                                            account = null,
+                                            paymentMethodLabel = dailyPaymentMethodLabel(tpl.paymentMethod)
+                                        )
                                         ExpressiveBadge(
                                             text = methodText,
                                             containerColor = MaterialTheme.colorScheme.secondaryContainer,

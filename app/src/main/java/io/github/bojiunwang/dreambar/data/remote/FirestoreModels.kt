@@ -691,6 +691,7 @@ data class FirestoreDailyExpense(
     val tagsJson: String = "[]",
     val invoiceNumber: String = "",
     val cardBillSettled: Boolean = false,
+    val billingCycle: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -713,6 +714,11 @@ data class FirestoreDailyExpense(
             tags = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.decodeTagsJson(tagsJson),
             invoiceNumber = invoiceNumber,
             cardBillSettled = parsedMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled,
+            billingCycle = if (parsedMethod == DailyPaymentMethod.CREDIT_CARD) {
+                io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator.normalizeBillingCycle(billingCycle)
+            } else {
+                null
+            },
             createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
             updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
         )
@@ -721,6 +727,11 @@ data class FirestoreDailyExpense(
 
 fun DailyExpense.toFirestoreCreateMap(userId: String): Map<String, Any> {
     val normalizedCategory = DailyExpenseCategory.normalizeForStorage(category)
+    val safeBillingCycle = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+        io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator.normalizeBillingCycle(billingCycle)
+    } else {
+        null
+    }
     return mapOf<String, Any?>(
         "userId" to userId,
         "title" to title.trim().take(120).ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) },
@@ -737,6 +748,7 @@ fun DailyExpense.toFirestoreCreateMap(userId: String): Map<String, Any> {
         "tagsJson" to io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags),
         "invoiceNumber" to invoiceNumber.trim().uppercase().take(16),
         "cardBillSettled" to (paymentMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled),
+        "billingCycle" to safeBillingCycle,
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     ).filterValues { it != null }.mapValues { it.value!! }
@@ -744,6 +756,11 @@ fun DailyExpense.toFirestoreCreateMap(userId: String): Map<String, Any> {
 
 fun DailyExpense.toFirestoreUpdateMap(): Map<String, Any> {
     val normalizedCategory = DailyExpenseCategory.normalizeForStorage(category)
+    val safeBillingCycle = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+        io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator.normalizeBillingCycle(billingCycle).orEmpty()
+    } else {
+        ""
+    }
     return mapOf<String, Any?>(
         "title" to title.trim().take(120).ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) },
         "amount" to amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
@@ -759,6 +776,7 @@ fun DailyExpense.toFirestoreUpdateMap(): Map<String, Any> {
         "tagsJson" to io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags),
         "invoiceNumber" to invoiceNumber.trim().uppercase().take(16),
         "cardBillSettled" to (paymentMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled),
+        "billingCycle" to safeBillingCycle,
         "updatedAt" to FieldValue.serverTimestamp()
     ).filterValues { it != null }.mapValues { it.value!! }
 }

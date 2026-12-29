@@ -329,6 +329,7 @@ service cloud.firestore {
              (!('tagsJson' in data) || (data.tagsJson is string && data.tagsJson.size() <= 512)) &&
              (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 16)) &&
              (!('cardBillSettled' in data) || data.cardBillSettled is bool) &&
+             (!('billingCycle' in data) || (data.billingCycle is string && data.billingCycle.size() <= 10)) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -959,6 +960,7 @@ service cloud.firestore {
                            'tagsJson',
                            'invoiceNumber',
                            'cardBillSettled',
+                           'billingCycle',
                            'createdAt',
                            'updatedAt'
                          ]) &&
@@ -984,6 +986,7 @@ service cloud.firestore {
                            'tagsJson',
                            'invoiceNumber',
                            'cardBillSettled',
+                           'billingCycle',
                            'updatedAt'
                          ]);
 

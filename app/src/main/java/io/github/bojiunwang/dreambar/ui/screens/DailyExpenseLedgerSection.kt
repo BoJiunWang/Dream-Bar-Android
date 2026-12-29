@@ -91,6 +91,7 @@ import io.github.bojiunwang.dreambar.ui.components.BookkeepingAccountsView
 import io.github.bojiunwang.dreambar.ui.components.CreditCardAccountDetailSheet
 import io.github.bojiunwang.dreambar.ui.components.DailyExpenseCalendarView
 import io.github.bojiunwang.dreambar.ui.components.DailyExpenseStatsView
+import io.github.bojiunwang.dreambar.ui.components.dailyExpensePaymentSourceLabel
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
@@ -910,11 +911,13 @@ private fun CompactDayGroupCard(
                         is DailyLedgerEntry.ExpenseEntry -> {
                             val exp = entry.expense
                             val catColor = dailyCategoryAccentColor(exp.category)
-                            val accountLabel = accountMap[exp.accountId]?.name
-                                ?: exp.bankName.takeIf { it.isNotBlank() }
+                            val paymentSourceLabel = dailyExpensePaymentSourceLabel(
+                                expense = exp,
+                                account = accountMap[exp.accountId]
+                            )
                             val metaParts = buildList {
                                 if (exp.subcategory.isNotBlank()) add(exp.subcategory)
-                                if (!accountLabel.isNullOrBlank()) add(accountLabel)
+                                if (paymentSourceLabel.isNotBlank()) add(paymentSourceLabel)
                                 exp.tags.take(2).forEach { add("#$it") }
                                 if (exp.invoiceNumber.isNotBlank()) add(exp.invoiceNumber)
                             }
