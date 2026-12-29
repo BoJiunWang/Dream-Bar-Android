@@ -763,6 +763,61 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "StatementImportRule": {
+      "title": "AI PDF Statement Import Learning Rule",
+      "description": "A learned user preference rule for recurring merchants and multi-period installments extracted from confirmed AI PDF statement imports.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "merchantKey": { "type": "string", "description": "Normalized merchant fingerprint (1 to 80 chars)." },
+        "sampleMerchantName": { "type": "string", "description": "Recent raw merchant label for display and fuzzy similarity (1 to 120 chars)." },
+        "bankKey": { "type": "string", "description": "Normalized issuing bank key (0 to 60 chars)." },
+        "sourceLineKind": { "type": "string", "enum": ["SINGLE", "INSTALLMENT", "CHARITY", "MORTGAGE"] },
+        "signatureTotalPeriods": { "type": "integer", "description": "Optional installment total periods signature (2 to 360)." },
+        "signatureAmountPerPeriod": { "type": "integer", "description": "Optional installment regular period amount signature in TWD." },
+        "targetDestination": { "type": "string", "enum": ["DAILY_EXPENSE", "INSTALLMENT", "CHARITY", "MORTGAGE"] },
+        "preferredDecision": { "type": "string", "enum": ["ADD_NEW", "UPDATE_EXISTING", "SKIP"] },
+        "hasExplicitExistingDecision": { "type": "boolean" },
+        "customTitle": { "type": "string", "description": "Optional custom renamed title (0 to 120 chars)." },
+        "dailyCategory": { "type": "string" },
+        "subcategory": { "type": "string", "description": "Optional daily expense subcategory (0 to 30 chars)." },
+        "tagsJson": { "type": "string", "description": "JSON array string of project/event tags (0 to 512 chars)." },
+        "preferredAccountId": { "type": "string", "description": "Optional preferred BookkeepingAccount ID (1 to 64 chars)." },
+        "installmentCategory": { "type": "string" },
+        "charityKind": { "type": "string", "enum": ["RECURRING", "ONE_TIME"] },
+        "charityFrequency": { "type": "string", "enum": ["MONTHLY", "QUARTERLY", "YEARLY", "CUSTOM_MONTHS", "ONE_TIME"] },
+        "charityPaymentMethod": { "type": "string", "enum": ["CREDIT_CARD", "BANK_TRANSFER", "OTHER"] },
+        "linkedRecordType": { "type": "string", "enum": ["NONE", "INSTALLMENT", "CHARITY", "MORTGAGE"] },
+        "linkedRecordId": { "type": "string", "description": "Optional linked ledger record ID (1 to 64 chars)." },
+        "hitCount": { "type": "integer", "description": "Cumulative confirmed hits (1 to 100,000)." },
+        "lastUsedAt": { "type": "integer", "description": "Epoch milliseconds of last rule usage." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "merchantKey",
+        "sampleMerchantName",
+        "bankKey",
+        "sourceLineKind",
+        "targetDestination",
+        "preferredDecision",
+        "hasExplicitExistingDecision",
+        "customTitle",
+        "dailyCategory",
+        "subcategory",
+        "tagsJson",
+        "installmentCategory",
+        "charityKind",
+        "charityFrequency",
+        "charityPaymentMethod",
+        "linkedRecordType",
+        "hitCount",
+        "lastUsedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -813,6 +868,10 @@
     "/users/{userId}/accountTransfers/{transferId}": {
       "schema": { "$ref": "#/entities/AccountTransfer" },
       "description": "Per-user account-to-account transfers and credit card bill repayments."
+    },
+    "/users/{userId}/statementImportRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/StatementImportRule" },
+      "description": "Per-user opt-in cloud synced AI PDF statement learning rules."
     }
   }
 }

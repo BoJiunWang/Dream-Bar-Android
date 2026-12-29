@@ -32,9 +32,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DailyExpenseEntity::class,
         RecurringExpenseEntity::class,
         BookkeepingAccountEntity::class,
-        AccountTransferEntity::class
+        AccountTransferEntity::class,
+        StatementImportRuleEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -182,6 +183,49 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 顯式非破壞性遷移（v11 -> v12）：
+         * 新增 `statement_import_rules` 資料表（採 `(id, ownerScope)` 複合主鍵），
+         * 儲存 AI PDF 帳單學習記憶規則，保留既有 11 張資料表完整不動。
+         */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `statement_import_rules` (
+                        `id` TEXT NOT NULL,
+                        `merchantKey` TEXT NOT NULL,
+                        `sampleMerchantName` TEXT NOT NULL,
+                        `bankKey` TEXT NOT NULL,
+                        `sourceLineKind` TEXT NOT NULL,
+                        `signatureTotalPeriods` INTEGER,
+                        `signatureAmountPerPeriod` INTEGER,
+                        `targetDestination` TEXT NOT NULL,
+                        `preferredDecision` TEXT NOT NULL,
+                        `hasExplicitExistingDecision` INTEGER NOT NULL,
+                        `customTitle` TEXT NOT NULL,
+                        `dailyCategory` TEXT NOT NULL,
+                        `subcategory` TEXT NOT NULL,
+                        `tagsJson` TEXT NOT NULL,
+                        `preferredAccountId` TEXT,
+                        `installmentCategory` TEXT NOT NULL,
+                        `charityKind` TEXT NOT NULL,
+                        `charityFrequency` TEXT NOT NULL,
+                        `charityPaymentMethod` TEXT NOT NULL,
+                        `linkedRecordType` TEXT NOT NULL,
+                        `linkedRecordId` TEXT,
+                        `hitCount` INTEGER NOT NULL,
+                        `lastUsedAt` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `ownerScope` TEXT NOT NULL,
+                        PRIMARY KEY(`id`, `ownerScope`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: LedgerDatabase? = null
 
@@ -192,8 +236,8 @@ abstract class LedgerDatabase : RoomDatabase() {
                     LedgerDatabase::class.java,
                     "installment_ledger.db"
                 )
-                    .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
-                    // 僅在遇無法相容之極舊版本時安全重建，v8->v9->v10->v11 永遠走顯式非破壞性遷移
+                    .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                    // 僅在遇無法相容之極舊版本時安全重建，v8->v9->v10->v11->v12 永遠走顯式非破壞性遷移
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

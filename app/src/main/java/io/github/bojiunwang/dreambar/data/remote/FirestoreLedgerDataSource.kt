@@ -932,7 +932,109 @@ class FirestoreLedgerDataSource(private val db: FirebaseFirestore) {
             Result.failure(e)
         }
     }
+
+    /** 即時觀察已登入使用者的 AI PDF 帳單記憶規則清單。僅在有效 UID 且使用者開啟規則雲端同步時呼叫。 */
+    fun observeStatementImportRules(
+        expectedUid: String
+    ): Flow<List<io.github.bojiunwang.dreambar.domain.model.StatementImportRule>> = flow {
+        val uid = requireUserId()
+        require(uid == expectedUid) { "Mismatched authenticated UID" }
+        val path = "users/$uid/statementImportRules"
+        emitAll(
+            db.collection("users").document(uid).collection("statementImportRules")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        FirestoreStatementImportRule::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).map { it.toDomain() }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun upsertStatementImportRule(
+        rule: io.github.bojiunwang.dreambar.domain.model.StatementImportRule,
+        isNewHint: Boolean = false
+    ): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/statementImportRules/${rule.id}"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(rule.id)
+            val docRef = db.collection("users").document(uid)
+                .collection("statementImportRules").document(safeId)
+            docPath = docRef.path
+
+            val exists = if (isNewHint) false else docRef.get().await().exists()
+            if (exists) {
+                docRef.update(rule.toFirestoreUpdateMap()).await()
+            } else {
+                docRef.set(rule.toFirestoreCreateMap(uid)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(
+                e,
+                if (isNewHint) OperationType.CREATE else OperationType.WRITE,
+                docPath
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteStatementImportRule(ruleId: String): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/statementImportRules/$ruleId"
+        return try {
+            val uid = requireUserId()
+            val safeId = sanitizeDocId(ruleId)
+            val docRef = db.collection("users").document(uid)
+                .collection("statementImportRules").document(safeId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    /** 批次清除雲端所有 AI 帳單記憶規則（每批上限 400 筆避免超過 Firestore Batch 500 筆限制）。 */
+    suspend fun clearStatementImportRules(): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}/statementImportRules"
+        return try {
+            val uid = requireUserId()
+            val colRef = db.collection("users").document(uid).collection("statementImportRules")
+            docPath = colRef.path
+            val snapshot = colRef.get().await()
+            snapshot.documents.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it.reference) }
+                batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
 }
+
 
 
 

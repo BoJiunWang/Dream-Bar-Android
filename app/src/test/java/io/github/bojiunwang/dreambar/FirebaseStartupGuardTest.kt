@@ -164,10 +164,17 @@ class FirebaseStartupGuardTest {
             assertEquals(1, localItems.size)
             assertEquals("local-only-1", localItems.first().id)
 
-            // 遠端觀察與雲端遷移在無遠端資料來源時應安全降級
+            // 遠端觀察安全降級；無 Firebase 設定時訪客遷移仍可無損移轉至本機 uid scope（預設本機優先）
             assertTrue(repo.observeRemoteInstallmentsAndCache("uid-1").firstOrNull() == null)
             val migrateResult = repo.migrateGuestDataToCloud("uid-1")
-            assertTrue(migrateResult.isFailure)
+            assertTrue(migrateResult.isSuccess)
+            assertEquals(1, migrateResult.getOrThrow())
+            assertTrue(repo.observeLocalInstallments(uid = null).first().isEmpty())
+            assertEquals(listOf("local-only-1"), repo.observeLocalInstallments(uid = "uid-1").first().map { it.id })
+
+            // 明確要求上傳至雲端的方法在 remote == null 時應安全回傳失敗
+            assertTrue(repo.syncLocalLedgerToCloud("uid-1").isFailure)
+            assertTrue(repo.syncLocalStatementRulesToCloud("uid-1").isFailure)
         } finally {
             db.close()
         }

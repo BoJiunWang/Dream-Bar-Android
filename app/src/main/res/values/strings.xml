@@ -1356,5 +1356,49 @@
     <string name="statement_match_charity_amount_changed_fmt">已比對既有愛心「%1$s」（原 %2$s → 本期 %3$s，將新增調額歷程）</string>
     <string name="statement_match_mortgage_found_fmt">已比對既有房貸「%1$s」（第 %2$d 期，公式 %3$s）</string>
     <string name="statement_match_mortgage_already_recorded_fmt">已比對既有房貸「%1$s」第 %2$d 期已記錄相同實繳（預設略過）</string>
-</resources>
 
+    <!-- AI 帳單記憶學習與自主選擇雲端同步 -->
+    <string name="action_clear">清除</string>
+    <string name="statement_badge_learned">已記憶</string>
+    <string name="statement_learned_reason_linked_installment">依過往記憶自動連動既有分期（跨期辨識）</string>
+    <string name="statement_learned_reason_linked_charity">依過往記憶自動連動既有愛心公益</string>
+    <string name="statement_learned_reason_linked_mortgage">依過往記憶自動連動既有房貸</string>
+    <string name="statement_learned_reason_skip">依過往記憶預設略過此項目</string>
+    <string name="statement_learned_reason_preferences">依過往記憶自動套用歸屬、名稱與分類</string>
+    <string name="statement_action_forget_rule">忘記</string>
+    <string name="statement_rule_forgotten_toast">已忘記此項目記憶，並還原為 AI 預設判斷</string>
+    <string name="statement_commit_with_learned_suffix_fmt">%1$s（已記住 %2$d 筆偏好）</string>
+    <string name="statement_rules_manager_title">AI 帳單記憶規則</string>
+    <string name="statement_rules_count_badge_fmt">%1$d 筆記憶</string>
+    <string name="statement_rules_card_desc">確認匯入帳單後，系統會自動記住你的歸屬、改名、分類標籤、分期／愛心／房貸綁定與略過習慣，讓下期帳單免重複判斷。</string>
+    <string name="statement_rules_status_cloud_synced">目前狀態：本機與雲端同步中</string>
+    <string name="statement_rules_status_local_only">目前狀態：僅存本機（可自行決定是否上雲）</string>
+    <string name="statement_rules_manage_btn">檢視與管理記憶規則</string>
+    <string name="statement_rules_sync_switch_title">AI 帳單記憶規則雲端同步</string>
+    <string name="statement_rules_sync_switch_on_desc">已開啟：記憶規則將跨裝置同步至你的雲端帳號</string>
+    <string name="statement_rules_sync_switch_off_desc">已關閉：記憶規則僅保存在本機裝置，不上傳雲端</string>
+    <string name="statement_rules_sync_guest_hint">目前為本機模式：記憶規則安全保存在裝置上；登入 Google 帳號後即可自主選擇是否開啟雲端同步。</string>
+    <string name="statement_rules_search_hint">搜尋商戶、自訂名稱、銀行或標籤</string>
+    <string name="statement_rules_filter_all">全部</string>
+    <string name="statement_rules_filter_skipped">略過</string>
+    <string name="statement_rules_empty_title">尚未建立帳單記憶</string>
+    <string name="statement_rules_empty_desc">當你完成一次 AI PDF 帳單審核與確認匯入後，系統會自動記住你的偏好與分期對應，下次不同期匯入即自動套用。</string>
+    <string name="statement_rules_no_match">找不到符合條件的記憶規則</string>
+    <string name="statement_rules_clear_all_btn">清除全部記憶規則</string>
+    <string name="statement_rules_clear_confirm_title">清除所有帳單記憶？</string>
+    <string name="statement_rules_clear_confirm_desc">這將移除目前共 %1$d 筆學習到的帳單偏好規則（不會影響已入帳的帳本紀錄），確定要清除嗎？</string>
+    <string name="statement_rules_linked_badge">已綁定項目</string>
+    <string name="statement_rules_periods_fmt">共 %1$d 期</string>
+    <string name="statement_rules_hit_count_fmt">已套用 %1$d 次</string>
+    <string name="statement_rules_delete_cd">刪除此記憶規則</string>
+    <string name="statement_rule_deleted_toast">已刪除該筆帳單記憶規則</string>
+    <string name="statement_rules_cleared_toast">已清除全部 AI 帳單記憶規則</string>
+    <string name="auth_rules_only_synced">僅同步記憶規則</string>
+    <string name="auth_sync_paused_local">僅存本機（未同步）</string>
+    <string name="cloud_sync_ledger_switch_title">主帳本雲端同步</string>
+    <string name="cloud_sync_ledger_switch_on_desc">已開啟：日常記帳、分期、愛心、房貸與銀行設定將同步至雲端</string>
+    <string name="cloud_sync_ledger_switch_off_desc">已關閉：所有帳本與帳單紀錄僅保留在本機，不上傳雲端</string>
+    <string name="cloud_sync_now_btn">立即同步本機資料至雲端</string>
+    <string name="cloud_sync_now_success_toast">已完成同步，共檢查並上傳 %1$d 筆資料</string>
+    <string name="cloud_sync_now_error_toast">雲端同步暫時失敗，請稍後再試</string>
+</resources>

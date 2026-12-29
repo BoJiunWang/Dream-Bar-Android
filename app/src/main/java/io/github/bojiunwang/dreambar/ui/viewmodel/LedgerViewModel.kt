@@ -69,10 +69,12 @@ import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.StatementImportCommitRequest
 import io.github.bojiunwang.dreambar.domain.model.StatementImportCommitSummary
+import io.github.bojiunwang.dreambar.domain.model.StatementImportRule
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
 import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -80,7 +82,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -143,6 +147,8 @@ data class LedgerUiState(
     val customCategories: List<String> = emptyList(),
     val summary: FinancialSummary = FinancialSummaryCalculator.calculateSummary(emptyList(), emptyList()),
     val filters: LedgerFilterState = LedgerFilterState(),
+    val statementImportRules: List<StatementImportRule> = emptyList(),
+    val isSyncingToCloud: Boolean = false,
     val guestPendingMigrationCount: Int = 0,
     val isMigrating: Boolean = false,
     val syncError: String? = null,
@@ -152,12 +158,15 @@ data class LedgerUiState(
 class LedgerViewModel(
     private val currentUid: String?,
     private val repository: LedgerRepository,
-    private val preferencesRepository: PreferencesRepository
+    private val preferencesRepository: PreferencesRepository,
+    private val onCloudSyncPolicyChanged: (ledgerEnabled: Boolean, rulesEnabled: Boolean) -> Unit = { _, _ -> }
 ) : ViewModel() {
 
     private val _filters = MutableStateFlow(LedgerFilterState())
     private val _guestPendingCount = MutableStateFlow(0)
     private val _isMigrating = MutableStateFlow(false)
+    // 以並行計數器追蹤雙軌同步狀態，避免其中一條協程先結束就提前關閉 loading 狀態
+    private val _activeSyncOps = MutableStateFlow(0)
     private val _syncError = MutableStateFlow<String?>(null)
     private val _celebrationQueue = MutableStateFlow<List<CelebrationEvent>>(emptyList())
     private var autoSettlementChecked = false
@@ -173,7 +182,9 @@ class LedgerViewModel(
         MutableStateFlow<InAppUpdateDownloadState>(InAppUpdateDownloadState.Idle)
     val inAppUpdateState: StateFlow<InAppUpdateDownloadState> = _inAppUpdateState.asStateFlow()
 
-    private var remoteSyncJob: Job? = null
+    private var cloudSyncPolicyObserverJob: Job? = null
+    private var ledgerRemoteSyncJob: Job? = null
+    private var statementRulesRemoteSyncJob: Job? = null
     private var updateDownloadJob: Job? = null
 
     val preferences: StateFlow<AppPreferences> = preferencesRepository.preferencesFlow
@@ -192,6 +203,7 @@ class LedgerViewModel(
     private val localRecurringExpensesFlow = repository.observeLocalRecurringExpenses(currentUid)
     private val localBookkeepingAccountsFlow = repository.observeLocalBookkeepingAccounts(currentUid)
     private val localAccountTransfersFlow = repository.observeLocalAccountTransfers(currentUid)
+    private val localStatementImportRulesFlow = repository.observeLocalStatementImportRules(currentUid)
 
     val coachProfile: StateFlow<UserFinancialCoachProfile> = repository
         .observeLocalAiCoachProfile(currentUid)
@@ -218,47 +230,58 @@ class LedgerViewModel(
         val dailyExpenses: List<DailyExpense>,
         val recurringExpenseTemplates: List<RecurringExpenseTemplate>,
         val bookkeepingAccounts: List<BookkeepingAccount>,
-        val accountTransfers: List<AccountTransfer>
+        val accountTransfers: List<AccountTransfer>,
+        val statementImportRules: List<StatementImportRule> = emptyList()
     )
 
     val uiState: StateFlow<LedgerUiState> = combine(
         combine(
             combine(
-                localInstallmentsFlow,
-                localBankSettingsFlow,
-                localMortgagesFlow,
-                localCharityDonationsFlow,
-                localIncomeRecordsFlow
-            ) { items, banks, mortgages, charityDonations, incomeRecords ->
-                CoreDataBundle(
-                    items = items,
-                    banks = banks,
-                    mortgages = mortgages,
-                    charityDonations = charityDonations,
-                    incomeRecords = incomeRecords,
-                    dailyExpenses = emptyList(),
-                    recurringExpenseTemplates = emptyList(),
-                    bookkeepingAccounts = emptyList(),
-                    accountTransfers = emptyList()
+                combine(
+                    localInstallmentsFlow,
+                    localBankSettingsFlow,
+                    localMortgagesFlow,
+                    localCharityDonationsFlow,
+                    localIncomeRecordsFlow
+                ) { items, banks, mortgages, charityDonations, incomeRecords ->
+                    CoreDataBundle(
+                        items = items,
+                        banks = banks,
+                        mortgages = mortgages,
+                        charityDonations = charityDonations,
+                        incomeRecords = incomeRecords,
+                        dailyExpenses = emptyList(),
+                        recurringExpenseTemplates = emptyList(),
+                        bookkeepingAccounts = emptyList(),
+                        accountTransfers = emptyList()
+                    )
+                },
+                localDailyExpensesFlow,
+                localRecurringExpensesFlow,
+                localBookkeepingAccountsFlow,
+                localAccountTransfersFlow
+            ) { base, dailyExpenses, recurringTemplates, bookkeepingAccounts, accountTransfers ->
+                base.copy(
+                    dailyExpenses = dailyExpenses,
+                    recurringExpenseTemplates = recurringTemplates,
+                    bookkeepingAccounts = bookkeepingAccounts,
+                    accountTransfers = accountTransfers
                 )
             },
-            localDailyExpensesFlow,
-            localRecurringExpensesFlow,
-            localBookkeepingAccountsFlow,
-            localAccountTransfersFlow
-        ) { base, dailyExpenses, recurringTemplates, bookkeepingAccounts, accountTransfers ->
-            base.copy(
-                dailyExpenses = dailyExpenses,
-                recurringExpenseTemplates = recurringTemplates,
-                bookkeepingAccounts = bookkeepingAccounts,
-                accountTransfers = accountTransfers
-            )
+            localStatementImportRulesFlow
+        ) { base, rules ->
+            base.copy(statementImportRules = rules)
         },
         _filters,
         preferencesRepository.preferencesFlow,
-        combine(_guestPendingCount, _isMigrating, _syncError, _celebrationQueue) {
-                guestCount, migrating, syncErr, queue ->
-            AuxState(guestCount, migrating, syncErr, queue.firstOrNull())
+        combine(
+            _guestPendingCount,
+            _isMigrating,
+            _activeSyncOps,
+            _syncError,
+            _celebrationQueue
+        ) { guestCount, migrating, activeSyncOps, syncErr, queue ->
+            AuxState(guestCount, migrating, activeSyncOps > 0, syncErr, queue.firstOrNull())
         }
     ) { core, filters, prefs, aux ->
         val items = core.items
@@ -400,6 +423,8 @@ class LedgerViewModel(
             customCategories = customCategories,
             summary = summary,
             filters = filters,
+            statementImportRules = core.statementImportRules,
+            isSyncingToCloud = aux.isSyncingToCloud,
             guestPendingMigrationCount = aux.guestCount,
             isMigrating = aux.migrating,
             syncError = aux.syncError,
@@ -414,6 +439,7 @@ class LedgerViewModel(
     private data class AuxState(
         val guestCount: Int,
         val migrating: Boolean,
+        val isSyncingToCloud: Boolean,
         val syncError: String?,
         val activeCelebration: CelebrationEvent?
     )
@@ -422,9 +448,10 @@ class LedgerViewModel(
 
     init {
         if (!currentUid.isNullOrBlank()) {
-            startCloudSync(currentUid)
+            observeCloudSyncPolicies(currentUid)
             refreshGuestMigrationCount()
         } else {
+            onCloudSyncPolicyChanged(false, false)
             seedDefaultBookkeepingAccountsOnce()
         }
         runAutoSettlementOnce()
@@ -433,12 +460,74 @@ class LedgerViewModel(
     }
 
     /**
-     * 啟動已登入帳號的雲端 Firestore 即時同步監聽，並寫入本地 SQLite 快取。
-     * 嚴格解包兩層 CancellationException，防止 Firestore 權限或連線錯誤導致崩潰。
+     * 監聽使用者自主控制的雙軌雲端同步偏好開關（主帳本與 AI 帳單記憶規則各自獨立）：
+     * - 開關關閉時：不啟動對應 Firestore 即時監聽，所有寫入僅落盤本地 Room SQLite；
+     * - 開關開啟時：先執行一次無損本地→雲端補傳，再開啟即時監聽，避免離線新增資料被舊雲端快照覆寫。
      */
-    private fun startCloudSync(uid: String) {
-        remoteSyncJob?.cancel()
-        remoteSyncJob = viewModelScope.launch {
+    private fun observeCloudSyncPolicies(uid: String) {
+        cloudSyncPolicyObserverJob?.cancel()
+        cloudSyncPolicyObserverJob = viewModelScope.launch {
+            preferencesRepository.preferencesFlow
+                .map { it.cloudSyncEnabled to it.statementRulesCloudSyncEnabled }
+                .distinctUntilChanged()
+                .collect { (ledgerSyncEnabled, rulesSyncEnabled) ->
+                    onCloudSyncPolicyChanged(ledgerSyncEnabled, rulesSyncEnabled)
+                    if (ledgerSyncEnabled) {
+                        if (ledgerRemoteSyncJob == null) {
+                            startLedgerCloudSync(uid)
+                        }
+                    } else {
+                        ledgerRemoteSyncJob?.cancel()
+                        ledgerRemoteSyncJob = null
+                        _syncError.value = null
+                        seedDefaultBookkeepingAccountsOnce()
+                    }
+                    if (rulesSyncEnabled) {
+                        if (statementRulesRemoteSyncJob == null) {
+                            startStatementRulesCloudSync(uid)
+                        }
+                    } else {
+                        statementRulesRemoteSyncJob?.cancel()
+                        statementRulesRemoteSyncJob = null
+                    }
+                }
+        }
+    }
+
+    /** 並行安全的雲端同步計數器包裝，確保主帳本與記憶規則同時補傳時 loading 狀態正確維持。 */
+    private suspend inline fun <T> withCloudSyncInProgress(block: () -> T): T {
+        _activeSyncOps.update { it + 1 }
+        return try {
+            block()
+        } finally {
+            _activeSyncOps.update { (it - 1).coerceAtLeast(0) }
+        }
+    }
+
+    /**
+     * 啟動已登入帳號且已授權「主帳本雲端同步」的 Firestore 即時同步監聽，並寫入本地 SQLite 快取。
+     * 先將停用同步期間累積在本機的資料補傳上雲；若補傳失敗則立即中止，避免具覆蓋性的快照監聽清空本機未同步資料。
+     */
+    private fun startLedgerCloudSync(uid: String) {
+        ledgerRemoteSyncJob?.cancel()
+        ledgerRemoteSyncJob = viewModelScope.launch {
+            val catchUpRes = withCloudSyncInProgress {
+                repository.syncLocalLedgerToCloud(uid)
+            }
+            if (catchUpRes.isFailure) {
+                val err = catchUpRes.exceptionOrNull() ?: IllegalStateException("Cloud sync error")
+                if (err is CancellationException) throw err
+                CrashReporter.recordNonFatal("LedgerCatchUpSync", err)
+                _syncError.value = err.localizedMessage ?: "Cloud sync error"
+                // 補傳失敗時不可繼續啟動 observeRemote*AndCache（內含 replace*ForScope），以免覆寫本機尚未同步的紀錄
+                return@launch
+            }
+            launchLedgerRemoteObservers(uid)
+        }
+    }
+
+    /** 啟動主帳本所有集合的 Firestore 即時監聽並同步快取至本地 Room。 */
+    private fun CoroutineScope.launchLedgerRemoteObservers(uid: String) {
             launch {
                 repository.observeRemoteInstallmentsAndCache(uid)
                     .catch { error ->
@@ -605,12 +694,154 @@ class LedgerViewModel(
                     }
                     .collect { /* synced into Room cache */ }
             }
+    }
+
+    /**
+     * 獨立啟動「AI 帳單記憶規則」的雲端補傳與 Firestore 即時監聽，與主帳本同步完全解耦。
+     * 若補傳失敗則立即中止，避免遠端快照覆蓋尚未同步至雲端的本機記憶規則。
+     */
+    private fun startStatementRulesCloudSync(uid: String) {
+        statementRulesRemoteSyncJob?.cancel()
+        statementRulesRemoteSyncJob = viewModelScope.launch {
+            val catchUpRes = withCloudSyncInProgress {
+                repository.syncLocalStatementRulesToCloud(uid)
+            }
+            if (catchUpRes.isFailure) {
+                val err = catchUpRes.exceptionOrNull() ?: IllegalStateException("Cloud sync error")
+                if (err is CancellationException) throw err
+                CrashReporter.recordNonFatal("StatementRulesCatchUpSync", err)
+                _syncError.value = err.localizedMessage ?: "Cloud sync error"
+                return@launch
+            }
+            launchStatementRulesRemoteObservers(uid)
+        }
+    }
+
+    /** 啟動 AI 帳單記憶規則集合的 Firestore 即時監聽。 */
+    private fun CoroutineScope.launchStatementRulesRemoteObservers(uid: String) {
+        launch {
+            repository.observeRemoteStatementImportRulesAndCache(uid)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val root = firestoreError ?: error
+                    CrashReporter.recordNonFatal("FirestoreStatementRulesSync", root)
+                    _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                }
+                .collect { /* synced into Room cache */ }
         }
     }
 
     fun stopCloudSyncForSignOut() {
-        remoteSyncJob?.cancel()
-        remoteSyncJob = null
+        cloudSyncPolicyObserverJob?.cancel()
+        cloudSyncPolicyObserverJob = null
+        ledgerRemoteSyncJob?.cancel()
+        ledgerRemoteSyncJob = null
+        statementRulesRemoteSyncJob?.cancel()
+        statementRulesRemoteSyncJob = null
+        onCloudSyncPolicyChanged(false, false)
+    }
+
+    /** 切換「主帳本雲端同步」自主開關（預設關閉；開啟時自動補傳本地資料並啟動同步）。 */
+    fun setCloudSyncEnabled(enabled: Boolean) {
+        onCloudSyncPolicyChanged(enabled, preferences.value.statementRulesCloudSyncEnabled)
+        viewModelScope.launch {
+            preferencesRepository.setCloudSyncEnabled(enabled)
+        }
+    }
+
+    /** 切換「AI 帳單記憶規則雲端同步」自主開關（預設關閉；開啟時自動補傳記憶規則並啟動同步）。 */
+    fun setStatementRulesCloudSyncEnabled(enabled: Boolean) {
+        onCloudSyncPolicyChanged(preferences.value.cloudSyncEnabled, enabled)
+        viewModelScope.launch {
+            preferencesRepository.setStatementRulesCloudSyncEnabled(enabled)
+        }
+    }
+
+    /** 手動觸發「立即同步至雲端」，僅同步使用者已開啟的軌道（主帳本與／或記憶規則），成功後自動補啟先前因補傳失敗而中止的即時監聽。 */
+    fun syncNowToCloud(onCompleted: (Result<Int>) -> Unit = {}) {
+        val uid = currentUid
+        if (uid.isNullOrBlank()) {
+            onCompleted(Result.success(0))
+            return
+        }
+        viewModelScope.launch {
+            withCloudSyncInProgress {
+                val prefs = preferencesRepository.preferencesFlow.first()
+                var totalUploaded = 0
+                if (prefs.cloudSyncEnabled) {
+                    val ledgerRes = repository.syncLocalLedgerToCloud(uid)
+                    if (ledgerRes.isFailure) {
+                        val err = ledgerRes.exceptionOrNull() ?: IllegalStateException("Sync failed")
+                        _syncError.value = err.localizedMessage
+                        onCompleted(Result.failure(err))
+                        return@withCloudSyncInProgress
+                    }
+                    totalUploaded += ledgerRes.getOrDefault(0)
+                    if (ledgerRemoteSyncJob?.isActive != true) {
+                        ledgerRemoteSyncJob = viewModelScope.launch {
+                            launchLedgerRemoteObservers(uid)
+                        }
+                    }
+                }
+                if (prefs.statementRulesCloudSyncEnabled) {
+                    val rulesRes = repository.syncLocalStatementRulesToCloud(uid)
+                    if (rulesRes.isFailure) {
+                        val err = rulesRes.exceptionOrNull() ?: IllegalStateException("Sync failed")
+                        _syncError.value = err.localizedMessage
+                        onCompleted(Result.failure(err))
+                        return@withCloudSyncInProgress
+                    }
+                    totalUploaded += rulesRes.getOrDefault(0)
+                    if (statementRulesRemoteSyncJob?.isActive != true) {
+                        statementRulesRemoteSyncJob = viewModelScope.launch {
+                            launchStatementRulesRemoteObservers(uid)
+                        }
+                    }
+                }
+                _syncError.value = null
+                onCompleted(Result.success(totalUploaded))
+            }
+        }
+    }
+
+    /** 單筆刪除（遺忘）AI 帳單記憶規則；若已啟用記憶雲端同步則同步刪除雲端文件。 */
+    fun deleteStatementImportRule(ruleId: String) {
+        if (ruleId.isBlank()) return
+        viewModelScope.launch {
+            repository.deleteStatementImportRule(currentUid, ruleId).onFailure {
+                CrashReporter.recordNonFatal("DeleteStatementImportRule", it)
+                _syncError.value = it.localizedMessage
+            }
+        }
+    }
+
+    /** 清空當前使用者的所有 AI 帳單記憶規則；若已啟用記憶雲端同步則同步清空雲端。 */
+    fun clearAllStatementImportRules(onCompleted: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.clearAllStatementImportRules(currentUid).onFailure {
+                CrashReporter.recordNonFatal("ClearStatementImportRules", it)
+                _syncError.value = it.localizedMessage
+            }
+            onCompleted()
+        }
+    }
+
+    /** JSON 備份還原時批次匯入 AI 帳單記憶規則。 */
+    fun importStatementImportRules(
+        rules: List<StatementImportRule>,
+        onImported: (Int) -> Unit = {}
+    ) {
+        if (rules.isEmpty()) return
+        viewModelScope.launch {
+            repository.upsertStatementImportRules(currentUid, rules).onFailure {
+                CrashReporter.recordNonFatal("ImportStatementImportRules", it)
+                _syncError.value = it.localizedMessage
+            }
+            onImported(rules.size)
+        }
     }
 
     private fun refreshGuestMigrationCount() {
@@ -1994,7 +2225,7 @@ class LedgerViewModel(
         request: StatementImportCommitRequest,
         onCompleted: (StatementImportCommitSummary) -> Unit = {}
     ) {
-        if (request.totalActionCount <= 0) return
+        if (request.totalActionCount <= 0 && request.learnedRulesToUpsert.isEmpty()) return
         viewModelScope.launch {
             var createdBankName: String? = null
             request.newBankSetting?.let { newBank ->
@@ -2080,6 +2311,20 @@ class LedgerViewModel(
                 }
             }
 
+            var learnedRuleCount = 0
+            if (request.learnedRulesToUpsert.isNotEmpty()) {
+                val res = repository.upsertStatementImportRules(
+                    uid = currentUid,
+                    rules = request.learnedRulesToUpsert
+                )
+                res.onSuccess {
+                    learnedRuleCount = request.learnedRulesToUpsert.size
+                }.onFailure {
+                    CrashReporter.recordNonFatal("StatementImportLearnedRules", it)
+                    _syncError.value = it.localizedMessage
+                }
+            }
+
             onCompleted(
                 StatementImportCommitSummary(
                     createdBankName = createdBankName,
@@ -2091,7 +2336,8 @@ class LedgerViewModel(
                     addedCharities = addedCharities,
                     updatedCharities = updatedCharities,
                     addedMortgages = addedMortgages,
-                    updatedMortgages = updatedMortgages
+                    updatedMortgages = updatedMortgages,
+                    learnedRuleCount = learnedRuleCount
                 )
             )
         }

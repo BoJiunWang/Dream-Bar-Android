@@ -1069,5 +1069,116 @@ test("aiInteractionLogs allows targetRecordType DAILY_EXPENSE", async () => {
   await assertSucceeds(logRef.delete());
 });
 
+function validStatementImportRulePayload(uid, overrides = {}) {
+  const now = new Date(Date.now() - 5000);
+  return {
+    userId: uid,
+    merchantKey: "pchome24h",
+    sampleMerchantName: "PChome 24h購物 01/12期",
+    bankKey: "國泰世華",
+    sourceLineKind: "INSTALLMENT",
+    signatureTotalPeriods: 12,
+    signatureAmountPerPeriod: 3000,
+    targetDestination: "INSTALLMENT",
+    preferredDecision: "UPDATE_EXISTING",
+    hasExplicitExistingDecision: true,
+    customTitle: "iPhone 16 Pro",
+    dailyCategory: "SHOPPING",
+    subcategory: "",
+    tagsJson: "[]",
+    installmentCategory: "ELECTRONICS",
+    charityKind: "RECURRING",
+    charityFrequency: "MONTHLY",
+    charityPaymentMethod: "CREDIT_CARD",
+    linkedRecordType: "INSTALLMENT",
+    linkedRecordId: "inst_iphone_12",
+    hitCount: 2,
+    lastUsedAt: Date.now() - 5000,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+test("Owner can CRUD statementImportRules while blocking unauth, invalid payloads, and cross-user access", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const rulesCol = aliceDb.collection("users").doc(ALICE_UID).collection("statementImportRules");
+
+  // Unauthenticated denied
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("statementImportRules").get()
+  );
+
+  // Empty list + create with installment signature and minimal daily rule (optional fields omitted)
+  await assertSucceeds(rulesCol.get());
+  await assertSucceeds(rulesCol.doc("rule_inst_1").set(validStatementImportRulePayload(ALICE_UID)));
+
+  const minimalDailyRule = validStatementImportRulePayload(ALICE_UID, {
+    merchantKey: "starbucks",
+    sampleMerchantName: "STARBUCKS TAIPEI",
+    sourceLineKind: "SINGLE",
+    targetDestination: "DAILY_EXPENSE",
+    preferredDecision: "ADD_NEW",
+    hasExplicitExistingDecision: false,
+    dailyCategory: "FOOD",
+    subcategory: "咖啡飲品",
+    tagsJson: JSON.stringify(["上班日"]),
+    linkedRecordType: "NONE",
+    hitCount: 1,
+  });
+  delete minimalDailyRule.signatureTotalPeriods;
+  delete minimalDailyRule.signatureAmountPerPeriod;
+  delete minimalDailyRule.linkedRecordId;
+  await assertSucceeds(rulesCol.doc("rule_daily_1").set(minimalDailyRule));
+
+  // Valid update (increment hitCount, change customTitle, keep immutable userId/createdAt)
+  await assertSucceeds(
+    rulesCol.doc("rule_inst_1").update({
+      customTitle: "iPhone 16 Pro Max",
+      hitCount: 3,
+      lastUsedAt: Date.now() - 1000,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject invalid payloads (id in body, unknown field, invalid enum, zero hitCount, immutable createdAt mutation)
+  await assertFails(
+    rulesCol.doc("rule_with_id").set(validStatementImportRulePayload(ALICE_UID, { id: "rule_with_id" }))
+  );
+  await assertFails(
+    rulesCol.doc("rule_ghost").set(validStatementImportRulePayload(ALICE_UID, { extraFlag: true }))
+  );
+  await assertFails(
+    rulesCol.doc("rule_bad_dest").set(validStatementImportRulePayload(ALICE_UID, { targetDestination: "CRYPTO" }))
+  );
+  await assertFails(
+    rulesCol.doc("rule_bad_periods").set(validStatementImportRulePayload(ALICE_UID, { signatureTotalPeriods: 1 }))
+  );
+  await assertFails(
+    rulesCol.doc("rule_zero_hits").set(validStatementImportRulePayload(ALICE_UID, { hitCount: 0 }))
+  );
+  await assertFails(
+    rulesCol.doc("rule_inst_1").update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Cross-user isolation
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("statementImportRules").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("statementImportRules").doc("rule_inst_1").delete()
+  );
+
+  // Owner delete succeeds
+  await assertSucceeds(rulesCol.doc("rule_inst_1").delete());
+  await assertSucceeds(rulesCol.doc("rule_daily_1").delete());
+});
+
+
 
 

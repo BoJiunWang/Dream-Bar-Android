@@ -28,6 +28,7 @@ import io.github.bojiunwang.dreambar.domain.model.StatementBankResolution
 import io.github.bojiunwang.dreambar.domain.model.StatementCharityUpsert
 import io.github.bojiunwang.dreambar.domain.model.StatementDailyExpenseUpsert
 import io.github.bojiunwang.dreambar.domain.model.StatementImportCommitRequest
+import io.github.bojiunwang.dreambar.domain.model.StatementImportRule
 import io.github.bojiunwang.dreambar.domain.model.StatementInstallmentUpsert
 import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
 import io.github.bojiunwang.dreambar.domain.model.StatementLineKind
@@ -563,7 +564,8 @@ object StatementReconciliationEngine {
         existingAccounts: List<BookkeepingAccount> = emptyList(),
         isEnglish: Boolean = false,
         existingCharities: List<CharityDonation> = emptyList(),
-        existingMortgages: List<MortgageLoan> = emptyList()
+        existingMortgages: List<MortgageLoan> = emptyList(),
+        existingRules: List<StatementImportRule> = emptyList()
     ): StatementReconciliationResult {
         val detectedBank = parsed.bankName?.trim().orEmpty()
         val matchedBank = matchExistingBank(detectedBank, existingBanks)
@@ -740,9 +742,10 @@ object StatementReconciliationEngine {
             val mortgageNewAnnualRate = line.mortgageAnnualRate ?: mortgageFallback.annualRate ?: 2.185
             val mortgageNewPaymentDay = (matchedMortgage?.existing?.paymentDay ?: txDay).coerceIn(1, 31)
 
-            ReviewableStatementItem(
+            val rawMerchant = line.merchantName.trim().take(120)
+            val baseItem = ReviewableStatementItem(
                 id = "stmt_${index}_${UUID.randomUUID().toString().replace("-", "").take(6)}",
-                title = line.merchantName.trim().take(120),
+                title = rawMerchant,
                 amount = line.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
                 transactionDate = safeDate,
                 originalKind = effectiveKind,
@@ -771,8 +774,37 @@ object StatementReconciliationEngine {
                     MortgageAmortizationEngine.MAX_MONTHS
                 ),
                 mortgageNewAnnualRate = mortgageNewAnnualRate,
-                mortgageNewPaymentDay = mortgageNewPaymentDay
+                mortgageNewPaymentDay = mortgageNewPaymentDay,
+                rawMerchantName = rawMerchant
             )
+
+            // 疊加過往學習記憶規則（自動對位不同期同筆分期、愛心／房貸關聯、改名、分類標籤與略過偏好）
+            val ruleMatch = if (existingRules.isNotEmpty()) {
+                StatementLearningEngine.findBestRule(
+                    rawMerchantName = rawMerchant,
+                    bankName = targetBankName,
+                    sourceLineKind = effectiveKind,
+                    totalPeriods = if (isInstallment) totalPeriods else null,
+                    amount = baseItem.amount,
+                    existingRules = existingRules
+                )
+            } else {
+                null
+            }
+            if (ruleMatch != null) {
+                StatementLearningEngine.applyRuleToItem(
+                    item = baseItem,
+                    match = ruleMatch,
+                    existingInstallments = existingInstallments,
+                    existingCharities = existingCharities,
+                    existingMortgages = existingMortgages,
+                    existingAccounts = existingAccounts,
+                    settlementStatus = settlementStatus,
+                    today = today
+                )
+            } else {
+                baseItem
+            }
         }
 
         return StatementReconciliationResult(
@@ -796,7 +828,8 @@ object StatementReconciliationEngine {
         existingAccounts: List<BookkeepingAccount> = emptyList(),
         isEnglish: Boolean = false,
         existingCharities: List<CharityDonation> = emptyList(),
-        existingMortgages: List<MortgageLoan> = emptyList()
+        existingMortgages: List<MortgageLoan> = emptyList(),
+        existingRules: List<StatementImportRule> = emptyList()
     ): Pair<StatementBankResolution, List<ReviewableStatementItem>> {
         val result = reconcileWithDetails(
             parsed = parsed,
@@ -808,13 +841,74 @@ object StatementReconciliationEngine {
             existingAccounts = existingAccounts,
             isEnglish = isEnglish,
             existingCharities = existingCharities,
-            existingMortgages = existingMortgages
+            existingMortgages = existingMortgages,
+            existingRules = existingRules
         )
         return result.bankResolution to result.items
     }
 
     /**
-     * 當使用者在審核頁變更發卡銀行時，依新選銀行重新執行一次帳本重複比對，
+     * 當使用者於單筆審核卡按下「忘記此記憶」時，立即將該筆草稿還原成未套用記憶規則前的 AI 原始比對結果，
+     * 並標記 `suppressLearning = true`，避免尚未再次手動編輯前提交又立刻重建同一條記憶。
+     */
+    fun reconcileSingleItemWithoutRules(
+        item: ReviewableStatementItem,
+        originalLine: ParsedStatementLine?,
+        bankResolution: StatementBankResolution,
+        statementMonth: String?,
+        rawDocumentTextHint: String = "",
+        existingBanks: List<BankSetting>,
+        existingInstallments: List<InstallmentItem>,
+        existingDailyExpenses: List<DailyExpense>,
+        existingAccounts: List<BookkeepingAccount> = emptyList(),
+        existingCharities: List<CharityDonation> = emptyList(),
+        existingMortgages: List<MortgageLoan> = emptyList(),
+        settlementStatus: StatementSettlementStatus = StatementSettlementStatus.PENDING_PAYMENT,
+        today: LocalDate = LocalDate.now()
+    ): ReviewableStatementItem {
+        val line = originalLine ?: ParsedStatementLine(
+            merchantName = item.rawMerchantName.ifBlank { item.title },
+            transactionDate = item.transactionDate,
+            amount = item.amount,
+            kind = item.originalKind,
+            currentPeriod = item.currentPeriod.takeIf { item.originalKind == StatementLineKind.INSTALLMENT },
+            totalPeriods = item.totalPeriods.takeIf { item.originalKind == StatementLineKind.INSTALLMENT },
+            totalInstallmentAmount = item.totalInstallmentAmount.takeIf { item.originalKind == StatementLineKind.INSTALLMENT },
+            suggestedDailyCategory = item.dailyCategory,
+            suggestedInstallmentCategory = item.installmentCategory,
+            rawLineNote = item.notes
+        )
+        val singleDoc = ParsedStatementDocument(
+            bankName = bankResolution.effectiveBankName.ifBlank { bankResolution.detectedBankName },
+            statementMonth = statementMonth,
+            statementClosingDay = bankResolution.statementClosingDay,
+            paymentDueDay = bankResolution.paymentDueDay,
+            items = listOf(line),
+            rawExtractedTextHint = rawDocumentTextHint
+        )
+        val restored = reconcileWithDetails(
+            parsed = singleDoc,
+            existingBanks = existingBanks,
+            existingInstallments = existingInstallments,
+            existingDailyExpenses = existingDailyExpenses,
+            today = today,
+            settlementStatusOverride = settlementStatus,
+            existingAccounts = existingAccounts,
+            existingCharities = existingCharities,
+            existingMortgages = existingMortgages,
+            existingRules = emptyList()
+        ).items.firstOrNull()
+        return (restored ?: item).copy(
+            id = item.id,
+            rawMerchantName = item.rawMerchantName.ifBlank { line.merchantName.trim().take(120) },
+            appliedRuleId = null,
+            appliedRuleReason = null,
+            suppressLearning = true
+        )
+    }
+
+    /**
+     * 當使用者在審核頁變更發卡銀行時，依新選銀行重新執行一次帳本重複比對與記憶規則匹配，
      * 同時保留使用者先前手動調整過名稱／金額／分類的草稿內容。
      */
     fun reReconcileForBankChange(
@@ -825,7 +919,9 @@ object StatementReconciliationEngine {
         settlementStatus: StatementSettlementStatus = StatementSettlementStatus.PENDING_PAYMENT,
         existingCharities: List<CharityDonation> = emptyList(),
         existingMortgages: List<MortgageLoan> = emptyList(),
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        existingRules: List<StatementImportRule> = emptyList(),
+        existingAccounts: List<BookkeepingAccount> = emptyList()
     ): List<ReviewableStatementItem> {
         val consumedDailyIds = mutableSetOf<String>()
         return currentItems.map { item ->
@@ -878,7 +974,7 @@ object StatementReconciliationEngine {
                 else -> item.decision
             }
             val matchedMortgage = updatedMatch as? StatementMatchInfo.ExistingMortgage
-            item.copy(
+            val reMatchedItem = item.copy(
                 matchInfo = updatedMatch,
                 decision = updatedDecision,
                 mortgageTargetLoanId = if (item.targetDestination == StatementTargetDestination.MORTGAGE) {
@@ -888,6 +984,32 @@ object StatementReconciliationEngine {
                 },
                 mortgagePeriod = matchedMortgage?.matchedPeriod ?: item.mortgagePeriod
             )
+            if (existingRules.isNotEmpty() && !reMatchedItem.suppressLearning) {
+                val ruleMatch = StatementLearningEngine.findBestRule(
+                    rawMerchantName = reMatchedItem.rawMerchantName,
+                    bankName = newBankName,
+                    sourceLineKind = reMatchedItem.originalKind,
+                    totalPeriods = reMatchedItem.totalPeriods.takeIf { reMatchedItem.originalKind == StatementLineKind.INSTALLMENT },
+                    amount = reMatchedItem.amount,
+                    existingRules = existingRules
+                )
+                if (ruleMatch != null) {
+                    StatementLearningEngine.applyRuleToItem(
+                        item = reMatchedItem,
+                        match = ruleMatch,
+                        existingInstallments = existingInstallments,
+                        existingCharities = existingCharities,
+                        existingMortgages = existingMortgages,
+                        existingAccounts = existingAccounts,
+                        settlementStatus = settlementStatus,
+                        today = today
+                    )
+                } else {
+                    reMatchedItem.copy(appliedRuleId = null, appliedRuleReason = null)
+                }
+            } else {
+                reMatchedItem
+            }
         }
     }
 
@@ -1195,7 +1317,8 @@ object StatementReconciliationEngine {
         existingAccounts: List<BookkeepingAccount> = emptyList(),
         isEnglish: Boolean = false,
         existingCharities: List<CharityDonation> = emptyList(),
-        existingMortgages: List<MortgageLoan> = emptyList()
+        existingMortgages: List<MortgageLoan> = emptyList(),
+        existingRules: List<StatementImportRule> = emptyList()
     ): StatementImportCommitRequest {
         val effectiveBankName = bankResolution.effectiveBankName.trim()
         val matchedExisting = existingBanks.firstOrNull {
@@ -1301,6 +1424,10 @@ object StatementReconciliationEngine {
         val updatedMortgagesById = linkedMapOf<String, MortgageLoan>()
         val existingCharityById = existingCharities.associateBy { it.id }
         val existingMortgageById = existingMortgages.associateBy { it.id }
+        // 追蹤本次新建立的分期／愛心／房貸 ID，供記憶規則於第 1 期匯入後即自動綁定，讓第 2 期精準對位
+        val createdInstallmentIdsByDraftId = mutableMapOf<String, String>()
+        val createdCharityIdsByDraftId = mutableMapOf<String, String>()
+        val createdMortgageIdsByDraftId = mutableMapOf<String, String>()
 
         items.forEach { draft ->
             if (draft.decision == StatementItemDecision.SKIP) return@forEach
@@ -1347,15 +1474,15 @@ object StatementReconciliationEngine {
                         nowMillis = nowMillis
                     )
                 } else if (draft.isDraftValidForCommit) {
-                    newMortgageUpserts.add(
-                        buildNewMortgageUpsert(
-                            draft = draft,
-                            safeTitle = safeTitle,
-                            safeDate = safeDate,
-                            effectiveBankName = effectiveBankName,
-                            nowMillis = nowMillis
-                        )
+                    val newMortgage = buildNewMortgageUpsert(
+                        draft = draft,
+                        safeTitle = safeTitle,
+                        safeDate = safeDate,
+                        effectiveBankName = effectiveBankName,
+                        nowMillis = nowMillis
                     )
+                    newMortgageUpserts.add(newMortgage)
+                    createdMortgageIdsByDraftId[draft.id] = newMortgage.loan.id
                 }
                 return@forEach
             }
@@ -1449,7 +1576,9 @@ object StatementReconciliationEngine {
                                 nowMillis = nowMillis,
                                 installmentUpserts = installmentUpserts,
                                 dailyUpserts = dailyUpserts,
-                                charityUpserts = charityUpserts
+                                charityUpserts = charityUpserts,
+                                createdInstallmentIdsByDraftId = createdInstallmentIdsByDraftId,
+                                createdCharityIdsByDraftId = createdCharityIdsByDraftId
                             )
                         }
 
@@ -1471,7 +1600,9 @@ object StatementReconciliationEngine {
                                 nowMillis = nowMillis,
                                 installmentUpserts = installmentUpserts,
                                 dailyUpserts = dailyUpserts,
-                                charityUpserts = charityUpserts
+                                charityUpserts = charityUpserts,
+                                createdInstallmentIdsByDraftId = createdInstallmentIdsByDraftId,
+                                createdCharityIdsByDraftId = createdCharityIdsByDraftId
                             )
                         }
                     }
@@ -1494,7 +1625,9 @@ object StatementReconciliationEngine {
                         nowMillis = nowMillis,
                         installmentUpserts = installmentUpserts,
                         dailyUpserts = dailyUpserts,
-                        charityUpserts = charityUpserts
+                        charityUpserts = charityUpserts,
+                        createdInstallmentIdsByDraftId = createdInstallmentIdsByDraftId,
+                        createdCharityIdsByDraftId = createdCharityIdsByDraftId
                     )
                 }
 
@@ -1509,13 +1642,24 @@ object StatementReconciliationEngine {
             addAll(newMortgageUpserts)
         }
 
+        val learnedRules = StatementLearningEngine.extractLearnedRules(
+            items = items,
+            effectiveBankName = effectiveBankName,
+            existingRules = existingRules,
+            createdInstallmentIdsByDraftId = createdInstallmentIdsByDraftId,
+            createdCharityIdsByDraftId = createdCharityIdsByDraftId,
+            createdMortgageIdsByDraftId = createdMortgageIdsByDraftId,
+            nowMillis = nowMillis
+        )
+
         return StatementImportCommitRequest(
             newBankSetting = newBankSetting,
             installmentUpserts = installmentUpserts,
             dailyExpenseUpserts = dailyUpserts,
             newBookkeepingAccount = newBookkeepingAccount,
             charityUpserts = charityUpserts,
-            mortgageUpserts = allMortgageUpserts
+            mortgageUpserts = allMortgageUpserts,
+            learnedRulesToUpsert = learnedRules
         )
     }
 
@@ -1677,7 +1821,9 @@ object StatementReconciliationEngine {
         nowMillis: Long,
         installmentUpserts: MutableList<StatementInstallmentUpsert>,
         dailyUpserts: MutableList<StatementDailyExpenseUpsert>,
-        charityUpserts: MutableList<StatementCharityUpsert>
+        charityUpserts: MutableList<StatementCharityUpsert>,
+        createdInstallmentIdsByDraftId: MutableMap<String, String> = mutableMapOf(),
+        createdCharityIdsByDraftId: MutableMap<String, String> = mutableMapOf()
     ) {
         when (draft.targetDestination) {
             StatementTargetDestination.DAILY_EXPENSE -> {
@@ -1736,6 +1882,7 @@ object StatementReconciliationEngine {
                         isNew = true
                     )
                 )
+                createdInstallmentIdsByDraftId[draft.id] = baseItem.id
             }
 
             StatementTargetDestination.CHARITY -> {
@@ -1750,30 +1897,32 @@ object StatementReconciliationEngine {
                     CharityPaymentMethod.BANK_TRANSFER -> effectiveBankName.take(60)
                     CharityPaymentMethod.OTHER -> ""
                 }
+                val createdDonation = CharityDonation(
+                    id = "charity_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+                    organizationName = safeTitle,
+                    kind = draft.charityKind,
+                    frequency = frequency,
+                    amount = draft.amount.coerceIn(1L, CharityDonationEngine.MAX_AMOUNT),
+                    startDate = safeDate,
+                    deductionDay = draft.charityDeductionDay.coerceIn(1, 31),
+                    paymentMethod = draft.charityPaymentMethod,
+                    bankName = charityBank,
+                    status = if (draft.charityKind == CharityDonationKind.ONE_TIME) {
+                        CharityDonationStatus.COMPLETED
+                    } else {
+                        CharityDonationStatus.ACTIVE
+                    },
+                    notes = draft.notes.take(500),
+                    createdAt = nowMillis,
+                    updatedAt = nowMillis
+                )
                 charityUpserts.add(
                     StatementCharityUpsert(
-                        donation = CharityDonation(
-                            id = "charity_${UUID.randomUUID().toString().replace("-", "").take(12)}",
-                            organizationName = safeTitle,
-                            kind = draft.charityKind,
-                            frequency = frequency,
-                            amount = draft.amount.coerceIn(1L, CharityDonationEngine.MAX_AMOUNT),
-                            startDate = safeDate,
-                            deductionDay = draft.charityDeductionDay.coerceIn(1, 31),
-                            paymentMethod = draft.charityPaymentMethod,
-                            bankName = charityBank,
-                            status = if (draft.charityKind == CharityDonationKind.ONE_TIME) {
-                                CharityDonationStatus.COMPLETED
-                            } else {
-                                CharityDonationStatus.ACTIVE
-                            },
-                            notes = draft.notes.take(500),
-                            createdAt = nowMillis,
-                            updatedAt = nowMillis
-                        ),
+                        donation = createdDonation,
                         isNew = true
                     )
                 )
+                createdCharityIdsByDraftId[draft.id] = createdDonation.id
             }
 
             StatementTargetDestination.MORTGAGE -> Unit

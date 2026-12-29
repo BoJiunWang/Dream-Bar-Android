@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.ExpandLess
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -73,6 +75,7 @@ import io.github.bojiunwang.dreambar.domain.model.StatementImportSessionState
 import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
 import io.github.bojiunwang.dreambar.domain.model.StatementLineKind
 import io.github.bojiunwang.dreambar.domain.model.StatementMatchInfo
+import io.github.bojiunwang.dreambar.domain.model.StatementRuleAppliedReason
 import io.github.bojiunwang.dreambar.domain.model.StatementSettlementStatus
 import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
@@ -117,6 +120,7 @@ fun StatementReviewContent(
     onUpdateSettlementStatus: (StatementSettlementStatus) -> Unit = {},
     onUpdateReviewItem: (String, (ReviewableStatementItem) -> ReviewableStatementItem) -> Unit,
     onSwitchItemDestination: (String, StatementTargetDestination) -> Unit,
+    onForgetItemRule: (String) -> Unit = {},
     onConfirmCommit: () -> Unit
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
@@ -345,7 +349,8 @@ fun StatementReviewContent(
                     existingMortgages = existingMortgages,
                     statementBoundAccountLabel = statementBoundAccountLabel,
                     onUpdateItem = { transform -> onUpdateReviewItem(item.id, transform) },
-                    onSwitchDestination = { dest -> onSwitchItemDestination(item.id, dest) }
+                    onSwitchDestination = { dest -> onSwitchItemDestination(item.id, dest) },
+                    onForgetRule = { onForgetItemRule(item.id) }
                 )
             }
         }
@@ -883,7 +888,8 @@ private fun StatementReviewItemCard(
     existingMortgages: List<MortgageLoan>,
     statementBoundAccountLabel: String,
     onUpdateItem: ((ReviewableStatementItem) -> ReviewableStatementItem) -> Unit,
-    onSwitchDestination: (StatementTargetDestination) -> Unit
+    onSwitchDestination: (StatementTargetDestination) -> Unit,
+    onForgetRule: () -> Unit = {}
 ) {
     // 若為新建房貸且尚未補齊貸款本金，預設自動展開卡片引導補填，避免使用者找不到必填欄位
     var expanded by rememberSaveable(item.id) {
@@ -998,6 +1004,19 @@ private fun StatementReviewItemCard(
                     horizontalPadding = 8.dp,
                     verticalPadding = 3.dp
                 )
+
+                if (item.appliedRuleId != null) {
+                    ExpressiveBadge(
+                        text = stringResource(R.string.statement_badge_learned),
+                        leadingIcon = Icons.Default.AutoAwesome,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        textStyle = MaterialTheme.typography.labelSmall,
+                        horizontalPadding = 8.dp,
+                        verticalPadding = 3.dp,
+                        modifier = Modifier.testTag("statement_item_${item.id}_learned_badge")
+                    )
+                }
             }
 
             ExpressiveIconButton(
@@ -1110,6 +1129,69 @@ private fun StatementReviewItemCard(
                     MaterialTheme.colorScheme.primary
                 }
             )
+        }
+
+        // 若本筆項目套用了過往帳單記憶規則，顯示來源說明並提供一鍵「忘記」還原為 AI 預設判斷
+        if (item.appliedRuleId != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            val reasonText = when (item.appliedRuleReason) {
+                StatementRuleAppliedReason.LINKED_INSTALLMENT ->
+                    stringResource(R.string.statement_learned_reason_linked_installment)
+                StatementRuleAppliedReason.LINKED_CHARITY ->
+                    stringResource(R.string.statement_learned_reason_linked_charity)
+                StatementRuleAppliedReason.LINKED_MORTGAGE ->
+                    stringResource(R.string.statement_learned_reason_linked_mortgage)
+                StatementRuleAppliedReason.LEARNED_SKIP ->
+                    stringResource(R.string.statement_learned_reason_skip)
+                StatementRuleAppliedReason.LEARNED_PREFERENCES, null ->
+                    stringResource(R.string.statement_learned_reason_preferences)
+            }
+            ExpressiveSurfacePanel(
+                shape = MaterialTheme.shapes.medium,
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                contentPadding = PaddingValues(start = 10.dp, top = 4.dp, end = 6.dp, bottom = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("statement_item_${item.id}_learned_banner")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = reasonText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                    ExpressiveButton(
+                        onClick = onForgetRule,
+                        variant = ExpressiveButtonVariant.TEXT,
+                        size = ExpressiveButtonSize.EXTRA_SMALL,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("statement_item_${item.id}_forget_rule_btn")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.statement_action_forget_rule),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
         }
 
         // 若比對到既有項目，顯示清楚的對照摘要
@@ -1677,7 +1759,9 @@ private fun sampleReviewState(): StatementImportSessionState.ReviewReady =
                 installmentCategory = InstallmentCategory.ELECTRONICS.name,
                 notes = "",
                 matchInfo = StatementMatchInfo.NewItem,
-                decision = StatementItemDecision.ADD_NEW
+                decision = StatementItemDecision.ADD_NEW,
+                appliedRuleId = "rule_preview_2",
+                appliedRuleReason = StatementRuleAppliedReason.LINKED_INSTALLMENT
             ),
             ReviewableStatementItem(
                 id = "preview-3",

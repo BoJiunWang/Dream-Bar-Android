@@ -18,6 +18,11 @@ import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
+import io.github.bojiunwang.dreambar.domain.model.StatementImportRule
+import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
+import io.github.bojiunwang.dreambar.domain.model.StatementLineKind
+import io.github.bojiunwang.dreambar.domain.model.StatementLinkedRecordType
+import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -53,7 +58,8 @@ data class LedgerBackupPayload(
     val bookkeepingAccounts: List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount> = emptyList(),
     val accountTransfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer> = emptyList(),
     val categoryBudgets: Map<String, Long> = emptyMap(),
-    val customSubcategories: Map<String, List<String>> = emptyMap()
+    val customSubcategories: Map<String, List<String>> = emptyMap(),
+    val statementImportRules: List<StatementImportRule> = emptyList()
 )
 
 object ExportImportCodec {
@@ -201,7 +207,8 @@ object ExportImportCodec {
         bookkeepingAccounts: List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount> = emptyList(),
         accountTransfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer> = emptyList(),
         categoryBudgets: Map<String, Long> = emptyMap(),
-        customSubcategories: Map<String, List<String>> = emptyMap()
+        customSubcategories: Map<String, List<String>> = emptyMap(),
+        statementImportRules: List<StatementImportRule> = emptyList()
     ): String {
         val root = JSONObject()
         root.put("version", BACKUP_SCHEMA_VERSION)
@@ -451,6 +458,40 @@ object ExportImportCodec {
                 }
             }
             root.put("customSubcategories", subObj)
+        }
+
+        if (statementImportRules.isNotEmpty()) {
+            val ruleArray = JSONArray()
+            statementImportRules.forEach { rule ->
+                ruleArray.put(
+                    JSONObject().apply {
+                        put("id", rule.id)
+                        put("merchantKey", rule.merchantKey)
+                        put("sampleMerchantName", rule.sampleMerchantName)
+                        put("bankKey", rule.bankKey)
+                        put("sourceLineKind", rule.sourceLineKind.name)
+                        rule.signatureTotalPeriods?.let { put("signatureTotalPeriods", it) }
+                        rule.signatureAmountPerPeriod?.let { put("signatureAmountPerPeriod", it) }
+                        put("targetDestination", rule.targetDestination.name)
+                        put("preferredDecision", rule.preferredDecision.name)
+                        put("hasExplicitExistingDecision", rule.hasExplicitExistingDecision)
+                        put("customTitle", rule.customTitle)
+                        put("dailyCategory", rule.dailyCategory)
+                        put("subcategory", rule.subcategory)
+                        put("tagsJson", io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(rule.tags))
+                        rule.preferredAccountId?.let { put("preferredAccountId", it) }
+                        put("installmentCategory", rule.installmentCategory)
+                        put("charityKind", rule.charityKind.name)
+                        put("charityFrequency", rule.charityFrequency.name)
+                        put("charityPaymentMethod", rule.charityPaymentMethod.name)
+                        put("linkedRecordType", rule.linkedRecordType.name)
+                        rule.linkedRecordId?.let { put("linkedRecordId", it) }
+                        put("hitCount", rule.hitCount)
+                        put("lastUsedAt", rule.lastUsedAt)
+                    }
+                )
+            }
+            root.put("statementImportRules", ruleArray)
         }
 
         return root.toString(2)
@@ -886,6 +927,74 @@ object ExportImportCodec {
             }
         }
 
+        val statementImportRules = mutableListOf<StatementImportRule>()
+        root.optJSONArray("statementImportRules")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val merchantKey = obj.safeOptString("merchantKey").trim().take(80)
+                val sampleName = obj.safeOptString("sampleMerchantName").trim().take(120)
+                if (merchantKey.isEmpty() && sampleName.isEmpty()) continue
+                val id = obj.safeOptString("id").takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) }
+                    ?: "rule_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                val sourceKind = StatementLineKind.entries.firstOrNull {
+                    it.name == obj.safeOptString("sourceLineKind", StatementLineKind.SINGLE.name)
+                } ?: StatementLineKind.SINGLE
+                val targetDest = StatementTargetDestination.entries.firstOrNull {
+                    it.name == obj.safeOptString("targetDestination", StatementTargetDestination.DAILY_EXPENSE.name)
+                } ?: StatementTargetDestination.DAILY_EXPENSE
+                val prefDecision = StatementItemDecision.entries.firstOrNull {
+                    it.name == obj.safeOptString("preferredDecision", StatementItemDecision.ADD_NEW.name)
+                } ?: StatementItemDecision.ADD_NEW
+                val cKind = CharityDonationKind.entries.firstOrNull {
+                    it.name == obj.safeOptString("charityKind", CharityDonationKind.RECURRING.name)
+                } ?: CharityDonationKind.RECURRING
+                val cFreq = CharityDonationFrequency.entries.firstOrNull {
+                    it.name == obj.safeOptString("charityFrequency", CharityDonationFrequency.MONTHLY.name)
+                } ?: CharityDonationFrequency.MONTHLY
+                val cMethod = CharityPaymentMethod.entries.firstOrNull {
+                    it.name == obj.safeOptString("charityPaymentMethod", CharityPaymentMethod.CREDIT_CARD.name)
+                } ?: CharityPaymentMethod.CREDIT_CARD
+                val linkedType = StatementLinkedRecordType.entries.firstOrNull {
+                    it.name == obj.safeOptString("linkedRecordType", StatementLinkedRecordType.NONE.name)
+                } ?: StatementLinkedRecordType.NONE
+                statementImportRules.add(
+                    StatementImportRule(
+                        id = id,
+                        merchantKey = merchantKey.ifEmpty { StatementLearningEngine.buildMerchantKey(sampleName) },
+                        sampleMerchantName = sampleName.ifEmpty { merchantKey },
+                        bankKey = obj.safeOptString("bankKey").trim().take(60),
+                        sourceLineKind = sourceKind,
+                        signatureTotalPeriods = if (obj.has("signatureTotalPeriods") && !obj.isNull("signatureTotalPeriods")) {
+                            obj.optInt("signatureTotalPeriods", 0).takeIf { it in 2..360 }
+                        } else null,
+                        signatureAmountPerPeriod = if (obj.has("signatureAmountPerPeriod") && !obj.isNull("signatureAmountPerPeriod")) {
+                            obj.optLong("signatureAmountPerPeriod", 0L).takeIf { it > 0L }
+                        } else null,
+                        targetDestination = targetDest,
+                        preferredDecision = prefDecision,
+                        hasExplicitExistingDecision = obj.optBoolean("hasExplicitExistingDecision", false),
+                        customTitle = obj.safeOptString("customTitle").trim().take(120),
+                        dailyCategory = DailyExpenseCategory.normalizeForStorage(obj.safeOptString("dailyCategory")),
+                        subcategory = io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets
+                            .normalizeSubcategory(obj.safeOptString("subcategory")),
+                        tags = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer
+                            .decodeTagsJson(obj.safeOptString("tagsJson", "[]")),
+                        preferredAccountId = obj.safeOptString("preferredAccountId").trim().take(64).ifEmpty { null },
+                        installmentCategory = InstallmentCategory.normalizeForStorage(obj.safeOptString("installmentCategory")),
+                        charityKind = cKind,
+                        charityFrequency = cFreq,
+                        charityPaymentMethod = cMethod,
+                        linkedRecordType = linkedType,
+                        linkedRecordId = obj.safeOptString("linkedRecordId").trim().take(64).ifEmpty { null },
+                        hitCount = obj.optInt("hitCount", 1).coerceIn(1, 100_000),
+                        lastUsedAt = obj.optLong("lastUsedAt", now).coerceAtLeast(0L),
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+            }
+        }
+
         LedgerBackupPayload(
             installments = installments,
             bankSettings = bankSettings,
@@ -900,7 +1009,8 @@ object ExportImportCodec {
             bookkeepingAccounts = bookkeepingAccounts,
             accountTransfers = accountTransfers,
             categoryBudgets = categoryBudgets,
-            customSubcategories = customSubcategories
+            customSubcategories = customSubcategories,
+            statementImportRules = statementImportRules
         )
     }
 

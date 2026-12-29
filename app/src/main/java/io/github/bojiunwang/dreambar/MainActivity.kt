@@ -180,6 +180,7 @@ import io.github.bojiunwang.dreambar.widget.DreamDashboardWidgetUpdater
 import io.github.bojiunwang.dreambar.widget.DreamWidgetIntentContract
 import io.github.bojiunwang.dreambar.widget.DreamWidgetLaunchAction
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -410,10 +411,18 @@ private fun InstallmentLedgerRoot(
     val credentialManager = remember(baseContext) { CredentialManager.create(baseContext) }
 
     val preferencesRepository = remember(appContext) { PreferencesRepository(appContext) }
+    // 自主選擇雲端同步的即時閘門（主帳本與 AI 帳單記憶規則各自預設關閉，由使用者於工具箱決定是否上雲）
+    val ledgerCloudSyncEnabledFlag = remember(appContext) { AtomicBoolean(false) }
+    val statementRulesCloudSyncEnabledFlag = remember(appContext) { AtomicBoolean(false) }
     val hybridRepository = remember(appContext) {
         val dao = LedgerDatabase.getInstance(appContext).ledgerDao()
         val remote = FirestoreLedgerDataSource.createOrNull(appContext)
-        HybridLedgerRepository(dao = dao, remote = remote)
+        HybridLedgerRepository(
+            dao = dao,
+            remote = remote,
+            isLedgerCloudSyncEnabled = { ledgerCloudSyncEnabledFlag.get() },
+            isStatementRulesCloudSyncEnabled = { statementRulesCloudSyncEnabledFlag.get() }
+        )
     }
 
     val initialLanguage = remember(baseContext) { LocaleHelper.getSavedLanguage(baseContext) }
@@ -521,7 +530,11 @@ private fun InstallmentLedgerRoot(
                         LedgerViewModel(
                             currentUid = uid,
                             repository = hybridRepository,
-                            preferencesRepository = preferencesRepository
+                            preferencesRepository = preferencesRepository,
+                            onCloudSyncPolicyChanged = { ledgerEnabled, rulesEnabled ->
+                                ledgerCloudSyncEnabledFlag.set(ledgerEnabled)
+                                statementRulesCloudSyncEnabledFlag.set(rulesEnabled)
+                            }
                         )
                     }
                 }
@@ -1373,6 +1386,44 @@ private fun MainAppScaffold(
                                 onSaveCustomSpriteStyleNote = ledgerViewModel::saveCustomSpriteStyleNote,
                                 coachProfile = coachProfile,
                                 onResetAiLearningClick = handleResetAiLearning,
+                                onToggleCloudSync = ledgerViewModel::setCloudSyncEnabled,
+                                onToggleStatementRulesCloudSync = ledgerViewModel::setStatementRulesCloudSyncEnabled,
+                                onSyncNowToCloud = {
+                                    ledgerViewModel.syncNowToCloud { res ->
+                                        scope.launch {
+                                            val toast = res.fold(
+                                                onSuccess = { count ->
+                                                    context.getString(R.string.cloud_sync_now_success_toast, count)
+                                                },
+                                                onFailure = { err ->
+                                                    err.localizedMessage
+                                                        ?: context.getString(R.string.cloud_sync_now_error_toast)
+                                                }
+                                            )
+                                            snackbarHostState.showSnackbar(toast)
+                                        }
+                                    }
+                                },
+                                onDeleteStatementRule = { ruleId ->
+                                    ledgerViewModel.deleteStatementImportRule(ruleId)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.statement_rule_deleted_toast)
+                                        )
+                                    }
+                                },
+                                onClearAllStatementRules = {
+                                    ledgerViewModel.clearAllStatementImportRules {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.statement_rules_cleared_toast)
+                                            )
+                                        }
+                                    }
+                                },
+                                onImportStatementRules = { rules ->
+                                    ledgerViewModel.importStatementImportRules(rules)
+                                },
                                 onShowMessage = { msg ->
                                     scope.launch { snackbarHostState.showSnackbar(msg) }
                                 }
@@ -2345,7 +2396,8 @@ private fun MainAppScaffold(
                 customInstallmentCategories = uiState.customCategories,
                 isEnglish = isEnglish,
                 existingCharities = uiState.charityDonations,
-                existingMortgages = uiState.mortgages
+                existingMortgages = uiState.mortgages,
+                existingRules = uiState.statementImportRules
             )
         },
         onReturnToPageSelection = statementImportViewModel::returnToPageSelection,
@@ -2357,7 +2409,8 @@ private fun MainAppScaffold(
                 existingDailyExpenses = uiState.dailyExpenses,
                 isEnglish = isEnglish,
                 existingCharities = uiState.charityDonations,
-                existingMortgages = uiState.mortgages
+                existingMortgages = uiState.mortgages,
+                existingRules = uiState.statementImportRules
             )
         },
         onUpdateSettlementStatus = statementImportViewModel::updateSettlementStatus,
@@ -2370,20 +2423,32 @@ private fun MainAppScaffold(
                 existingMortgages = uiState.mortgages
             )
         },
+        onForgetItemRule = { itemId ->
+            val forgottenRuleId = statementImportViewModel.forgetRuleForItem(itemId)
+            if (forgottenRuleId != null) {
+                ledgerViewModel.deleteStatementImportRule(forgottenRuleId)
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.statement_rule_forgotten_toast)
+                    )
+                }
+            }
+        },
         onConfirmCommit = {
             val request = statementImportViewModel.prepareCommitRequest(
                 existingBanks = uiState.bankSettings,
                 existingAccounts = uiState.bookkeepingAccounts,
                 isEnglish = isEnglish,
                 existingCharities = uiState.charityDonations,
-                existingMortgages = uiState.mortgages
+                existingMortgages = uiState.mortgages,
+                existingRules = uiState.statementImportRules
             )
             if (request != null) {
                 ledgerViewModel.commitStatementImport(request) { summary ->
                     statementImportViewModel.dismissSession()
                     DreamDashboardWidgetUpdater.launchUpdateAll(context)
                     scope.launch {
-                        val message = when {
+                        val baseMessage = when {
                             !summary.createdAccountName.isNullOrBlank() && summary.createdBankName.isNullOrBlank() ->
                                 context.getString(
                                     R.string.statement_commit_success_with_account_toast,
@@ -2402,6 +2467,15 @@ private fun MainAppScaffold(
                                     summary.totalAddedItems,
                                     summary.totalUpdatedItems
                                 )
+                        }
+                        val message = if (summary.learnedRuleCount > 0) {
+                            context.getString(
+                                R.string.statement_commit_with_learned_suffix_fmt,
+                                baseMessage,
+                                summary.learnedRuleCount
+                            )
+                        } else {
+                            baseMessage
                         }
                         snackbarHostState.showSnackbar(message)
                     }

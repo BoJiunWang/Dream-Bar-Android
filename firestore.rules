@@ -425,6 +425,59 @@ service cloud.firestore {
              data.updatedAt <= request.time;
     }
 
+    function isValidStatementImportRule(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.merchantKey is string &&
+             data.merchantKey.size() >= 1 &&
+             data.merchantKey.size() <= 80 &&
+             data.sampleMerchantName is string &&
+             data.sampleMerchantName.size() >= 1 &&
+             data.sampleMerchantName.size() <= 120 &&
+             data.bankKey is string &&
+             data.bankKey.size() <= 60 &&
+             data.sourceLineKind is string &&
+             data.sourceLineKind in ['SINGLE', 'INSTALLMENT', 'CHARITY', 'MORTGAGE'] &&
+             (!('signatureTotalPeriods' in data) || (data.signatureTotalPeriods is int && data.signatureTotalPeriods >= 2 && data.signatureTotalPeriods <= 360)) &&
+             (!('signatureAmountPerPeriod' in data) || (data.signatureAmountPerPeriod is int && data.signatureAmountPerPeriod >= 1 && data.signatureAmountPerPeriod <= 100000000)) &&
+             data.targetDestination is string &&
+             data.targetDestination in ['DAILY_EXPENSE', 'INSTALLMENT', 'CHARITY', 'MORTGAGE'] &&
+             data.preferredDecision is string &&
+             data.preferredDecision in ['ADD_NEW', 'UPDATE_EXISTING', 'SKIP'] &&
+             data.hasExplicitExistingDecision is bool &&
+             data.customTitle is string &&
+             data.customTitle.size() <= 120 &&
+             data.dailyCategory is string &&
+             isValidCategory(data.dailyCategory) &&
+             data.subcategory is string &&
+             data.subcategory.size() <= 30 &&
+             data.tagsJson is string &&
+             data.tagsJson.size() <= 512 &&
+             (!('preferredAccountId' in data) || (data.preferredAccountId is string && data.preferredAccountId.size() >= 1 && data.preferredAccountId.size() <= 64)) &&
+             data.installmentCategory is string &&
+             isValidCategory(data.installmentCategory) &&
+             data.charityKind is string &&
+             data.charityKind in ['RECURRING', 'ONE_TIME'] &&
+             data.charityFrequency is string &&
+             data.charityFrequency in ['MONTHLY', 'QUARTERLY', 'YEARLY', 'CUSTOM_MONTHS', 'ONE_TIME'] &&
+             data.charityPaymentMethod is string &&
+             data.charityPaymentMethod in ['CREDIT_CARD', 'BANK_TRANSFER', 'OTHER'] &&
+             data.linkedRecordType is string &&
+             data.linkedRecordType in ['NONE', 'INSTALLMENT', 'CHARITY', 'MORTGAGE'] &&
+             (!('linkedRecordId' in data) || (data.linkedRecordId is string && data.linkedRecordId.size() >= 1 && data.linkedRecordId.size() <= 64)) &&
+             data.hitCount is int &&
+             data.hitCount >= 1 &&
+             data.hitCount <= 100000 &&
+             data.lastUsedAt is int &&
+             data.lastUsedAt >= 0 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -1096,6 +1149,98 @@ service cloud.firestore {
                          ]);
 
         allow delete: if isOwner(userId) && isValidId(transferId);
+      }
+
+      match /statementImportRules/{ruleId} {
+        allow get: if isOwner(userId) && isValidId(ruleId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(ruleId) &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'merchantKey',
+                           'sampleMerchantName',
+                           'bankKey',
+                           'sourceLineKind',
+                           'targetDestination',
+                           'preferredDecision',
+                           'hasExplicitExistingDecision',
+                           'customTitle',
+                           'dailyCategory',
+                           'subcategory',
+                           'tagsJson',
+                           'installmentCategory',
+                           'charityKind',
+                           'charityFrequency',
+                           'charityPaymentMethod',
+                           'linkedRecordType',
+                           'hitCount',
+                           'lastUsedAt',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'merchantKey',
+                           'sampleMerchantName',
+                           'bankKey',
+                           'sourceLineKind',
+                           'signatureTotalPeriods',
+                           'signatureAmountPerPeriod',
+                           'targetDestination',
+                           'preferredDecision',
+                           'hasExplicitExistingDecision',
+                           'customTitle',
+                           'dailyCategory',
+                           'subcategory',
+                           'tagsJson',
+                           'preferredAccountId',
+                           'installmentCategory',
+                           'charityKind',
+                           'charityFrequency',
+                           'charityPaymentMethod',
+                           'linkedRecordType',
+                           'linkedRecordId',
+                           'hitCount',
+                           'lastUsedAt',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidStatementImportRule(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(ruleId) &&
+                         isValidStatementImportRule(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'merchantKey',
+                           'sampleMerchantName',
+                           'bankKey',
+                           'sourceLineKind',
+                           'signatureTotalPeriods',
+                           'signatureAmountPerPeriod',
+                           'targetDestination',
+                           'preferredDecision',
+                           'hasExplicitExistingDecision',
+                           'customTitle',
+                           'dailyCategory',
+                           'subcategory',
+                           'tagsJson',
+                           'preferredAccountId',
+                           'installmentCategory',
+                           'charityKind',
+                           'charityFrequency',
+                           'charityPaymentMethod',
+                           'linkedRecordType',
+                           'linkedRecordId',
+                           'hitCount',
+                           'lastUsedAt',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(ruleId);
       }
     }
   }

@@ -959,5 +959,186 @@ fun io.github.bojiunwang.dreambar.domain.model.AccountTransfer.toFirestoreUpdate
     "updatedAt" to FieldValue.serverTimestamp()
 )
 
+@Keep
+@IgnoreExtraProperties
+data class FirestoreStatementImportRule(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val merchantKey: String = "",
+    val sampleMerchantName: String = "",
+    val bankKey: String = "",
+    val sourceLineKind: String = io.github.bojiunwang.dreambar.domain.model.StatementLineKind.SINGLE.name,
+    val signatureTotalPeriods: Int? = null,
+    val signatureAmountPerPeriod: Long? = null,
+    val targetDestination: String = io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination.DAILY_EXPENSE.name,
+    val preferredDecision: String = io.github.bojiunwang.dreambar.domain.model.StatementItemDecision.ADD_NEW.name,
+    val hasExplicitExistingDecision: Boolean = false,
+    val customTitle: String = "",
+    val dailyCategory: String = DailyExpenseCategory.OTHER.name,
+    val subcategory: String = "",
+    val tagsJson: String = "[]",
+    val preferredAccountId: String? = null,
+    val installmentCategory: String = InstallmentCategory.OTHER.name,
+    val charityKind: String = CharityDonationKind.RECURRING.name,
+    val charityFrequency: String = CharityDonationFrequency.MONTHLY.name,
+    val charityPaymentMethod: String = CharityPaymentMethod.CREDIT_CARD.name,
+    val linkedRecordType: String = io.github.bojiunwang.dreambar.domain.model.StatementLinkedRecordType.NONE.name,
+    val linkedRecordId: String? = null,
+    val hitCount: Int = 1,
+    val lastUsedAt: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toDomain(): io.github.bojiunwang.dreambar.domain.model.StatementImportRule {
+        val parsedKind = io.github.bojiunwang.dreambar.domain.model.StatementLineKind.entries
+            .firstOrNull { it.name == sourceLineKind }
+            ?: io.github.bojiunwang.dreambar.domain.model.StatementLineKind.SINGLE
+        val parsedDest = io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination.entries
+            .firstOrNull { it.name == targetDestination }
+            ?: io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination.DAILY_EXPENSE
+        val parsedDecision = io.github.bojiunwang.dreambar.domain.model.StatementItemDecision.entries
+            .firstOrNull { it.name == preferredDecision }
+            ?: io.github.bojiunwang.dreambar.domain.model.StatementItemDecision.ADD_NEW
+        val parsedCharityKind = CharityDonationKind.entries
+            .firstOrNull { it.name == charityKind }
+            ?: CharityDonationKind.RECURRING
+        val parsedCharityFreq = CharityDonationFrequency.entries
+            .firstOrNull { it.name == charityFrequency }
+            ?: if (parsedCharityKind == CharityDonationKind.ONE_TIME) {
+                CharityDonationFrequency.ONE_TIME
+            } else {
+                CharityDonationFrequency.MONTHLY
+            }
+        val parsedCharityMethod = CharityPaymentMethod.entries
+            .firstOrNull { it.name == charityPaymentMethod }
+            ?: CharityPaymentMethod.CREDIT_CARD
+        val parsedLinkedType = io.github.bojiunwang.dreambar.domain.model.StatementLinkedRecordType.entries
+            .firstOrNull { it.name == linkedRecordType }
+            ?: io.github.bojiunwang.dreambar.domain.model.StatementLinkedRecordType.NONE
+        val fallbackNow = System.currentTimeMillis()
+        val resolvedCreatedAt = createdAt?.toDate()?.time ?: fallbackNow
+        val resolvedUpdatedAt = updatedAt?.toDate()?.time ?: fallbackNow
+        return io.github.bojiunwang.dreambar.domain.model.StatementImportRule(
+            id = id,
+            merchantKey = merchantKey,
+            sampleMerchantName = sampleMerchantName,
+            bankKey = bankKey,
+            sourceLineKind = parsedKind,
+            signatureTotalPeriods = signatureTotalPeriods?.takeIf { it in 2..360 },
+            signatureAmountPerPeriod = signatureAmountPerPeriod?.takeIf { it in 1L..DailyExpenseEngine.MAX_AMOUNT },
+            targetDestination = parsedDest,
+            preferredDecision = parsedDecision,
+            hasExplicitExistingDecision = hasExplicitExistingDecision,
+            customTitle = customTitle,
+            dailyCategory = DailyExpenseCategory.normalizeForStorage(dailyCategory),
+            subcategory = io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.normalizeSubcategory(subcategory),
+            tags = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.decodeTagsJson(tagsJson),
+            preferredAccountId = preferredAccountId?.takeIf { it.isNotBlank() },
+            installmentCategory = InstallmentCategory.normalizeForStorage(installmentCategory),
+            charityKind = parsedCharityKind,
+            charityFrequency = parsedCharityFreq,
+            charityPaymentMethod = parsedCharityMethod,
+            linkedRecordType = parsedLinkedType,
+            linkedRecordId = linkedRecordId?.takeIf { it.isNotBlank() },
+            hitCount = hitCount.coerceIn(1, 100_000),
+            lastUsedAt = if (lastUsedAt > 0L) lastUsedAt else resolvedUpdatedAt,
+            createdAt = resolvedCreatedAt,
+            updatedAt = resolvedUpdatedAt
+        )
+    }
+}
+
+fun io.github.bojiunwang.dreambar.domain.model.StatementImportRule.toFirestoreCreateMap(userId: String): Map<String, Any> {
+    val safeMerchantKey = merchantKey.trim().take(80).ifEmpty { "merchant" }
+    val safeSampleName = sampleMerchantName.trim().take(120).ifEmpty { safeMerchantKey }
+    val safeCharityFreq = if (charityKind == CharityDonationKind.ONE_TIME) {
+        CharityDonationFrequency.ONE_TIME
+    } else if (charityFrequency == CharityDonationFrequency.ONE_TIME) {
+        CharityDonationFrequency.MONTHLY
+    } else {
+        charityFrequency
+    }
+    return buildMap {
+        put("userId", userId)
+        put("merchantKey", safeMerchantKey)
+        put("sampleMerchantName", safeSampleName)
+        put("bankKey", bankKey.trim().take(60))
+        put("sourceLineKind", sourceLineKind.name)
+        signatureTotalPeriods?.takeIf { it in 2..360 }?.let { put("signatureTotalPeriods", it) }
+        signatureAmountPerPeriod?.takeIf { it in 1L..DailyExpenseEngine.MAX_AMOUNT }?.let {
+            put("signatureAmountPerPeriod", it)
+        }
+        put("targetDestination", targetDestination.name)
+        put("preferredDecision", preferredDecision.name)
+        put("hasExplicitExistingDecision", hasExplicitExistingDecision)
+        put("customTitle", customTitle.trim().take(120))
+        put("dailyCategory", DailyExpenseCategory.normalizeForStorage(dailyCategory))
+        put("subcategory", io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.normalizeSubcategory(subcategory))
+        put("tagsJson", io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags).take(512))
+        preferredAccountId?.trim()?.take(64)?.takeIf { it.isNotEmpty() }?.let {
+            put("preferredAccountId", it)
+        }
+        put("installmentCategory", InstallmentCategory.normalizeForStorage(installmentCategory))
+        put("charityKind", charityKind.name)
+        put("charityFrequency", safeCharityFreq.name)
+        put("charityPaymentMethod", charityPaymentMethod.name)
+        put("linkedRecordType", linkedRecordType.name)
+        linkedRecordId?.trim()?.take(64)?.takeIf { it.isNotEmpty() }?.let {
+            put("linkedRecordId", it)
+        }
+        put("hitCount", hitCount.coerceIn(1, 100_000))
+        put("lastUsedAt", lastUsedAt.coerceAtLeast(0L))
+        put("createdAt", FieldValue.serverTimestamp())
+        put("updatedAt", FieldValue.serverTimestamp())
+    }
+}
+
+fun io.github.bojiunwang.dreambar.domain.model.StatementImportRule.toFirestoreUpdateMap(): Map<String, Any> {
+    val safeMerchantKey = merchantKey.trim().take(80).ifEmpty { "merchant" }
+    val safeSampleName = sampleMerchantName.trim().take(120).ifEmpty { safeMerchantKey }
+    val safeCharityFreq = if (charityKind == CharityDonationKind.ONE_TIME) {
+        CharityDonationFrequency.ONE_TIME
+    } else if (charityFrequency == CharityDonationFrequency.ONE_TIME) {
+        CharityDonationFrequency.MONTHLY
+    } else {
+        charityFrequency
+    }
+    return buildMap {
+        put("merchantKey", safeMerchantKey)
+        put("sampleMerchantName", safeSampleName)
+        put("bankKey", bankKey.trim().take(60))
+        put("sourceLineKind", sourceLineKind.name)
+        put("signatureTotalPeriods", signatureTotalPeriods?.takeIf { it in 2..360 } ?: FieldValue.delete())
+        put(
+            "signatureAmountPerPeriod",
+            signatureAmountPerPeriod?.takeIf { it in 1L..DailyExpenseEngine.MAX_AMOUNT } ?: FieldValue.delete()
+        )
+        put("targetDestination", targetDestination.name)
+        put("preferredDecision", preferredDecision.name)
+        put("hasExplicitExistingDecision", hasExplicitExistingDecision)
+        put("customTitle", customTitle.trim().take(120))
+        put("dailyCategory", DailyExpenseCategory.normalizeForStorage(dailyCategory))
+        put("subcategory", io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets.normalizeSubcategory(subcategory))
+        put("tagsJson", io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.encodeTagsJson(tags).take(512))
+        put(
+            "preferredAccountId",
+            preferredAccountId?.trim()?.take(64)?.takeIf { it.isNotEmpty() } ?: FieldValue.delete()
+        )
+        put("installmentCategory", InstallmentCategory.normalizeForStorage(installmentCategory))
+        put("charityKind", charityKind.name)
+        put("charityFrequency", safeCharityFreq.name)
+        put("charityPaymentMethod", charityPaymentMethod.name)
+        put("linkedRecordType", linkedRecordType.name)
+        put(
+            "linkedRecordId",
+            linkedRecordId?.trim()?.take(64)?.takeIf { it.isNotEmpty() } ?: FieldValue.delete()
+        )
+        put("hitCount", hitCount.coerceIn(1, 100_000))
+        put("lastUsedAt", lastUsedAt.coerceAtLeast(0L))
+        put("updatedAt", FieldValue.serverTimestamp())
+    }
+}
+
+
 
 

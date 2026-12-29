@@ -142,6 +142,7 @@ fun StatementImportSheet(
     onUpdateSettlementStatus: (StatementSettlementStatus) -> Unit = {},
     onUpdateReviewItem: (String, (ReviewableStatementItem) -> ReviewableStatementItem) -> Unit,
     onSwitchItemDestination: (String, StatementTargetDestination) -> Unit,
+    onForgetItemRule: (String) -> Unit = {},
     onConfirmCommit: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -362,6 +363,7 @@ fun StatementImportSheet(
                             onUpdateSettlementStatus = onUpdateSettlementStatus,
                             onUpdateReviewItem = onUpdateReviewItem,
                             onSwitchItemDestination = onSwitchItemDestination,
+                            onForgetItemRule = onForgetItemRule,
                             onConfirmCommit = onConfirmCommit
                         )
 

@@ -1356,5 +1356,49 @@
     <string name="statement_match_charity_amount_changed_fmt">Matches charity \"%1$s\" (%2$s → %3$s, will record amount change)</string>
     <string name="statement_match_mortgage_found_fmt">Matches mortgage \"%1$s\" (Period %2$d, formula %3$s)</string>
     <string name="statement_match_mortgage_already_recorded_fmt">Matches mortgage \"%1$s\" Period %2$d already recorded with same payment (skipped)</string>
-</resources>
 
+    <!-- AI Statement Learning Memory & Opt-In Cloud Sync -->
+    <string name="action_clear">Clear</string>
+    <string name="statement_badge_learned">Learned</string>
+    <string name="statement_learned_reason_linked_installment">Auto-linked to existing installment from memory</string>
+    <string name="statement_learned_reason_linked_charity">Auto-linked to existing charity donation from memory</string>
+    <string name="statement_learned_reason_linked_mortgage">Auto-linked to existing mortgage from memory</string>
+    <string name="statement_learned_reason_skip">Defaulted to skip based on past memory</string>
+    <string name="statement_learned_reason_preferences">Applied saved destination, title, and category</string>
+    <string name="statement_action_forget_rule">Forget</string>
+    <string name="statement_rule_forgotten_toast">Memory forgotten and restored to AI default</string>
+    <string name="statement_commit_with_learned_suffix_fmt">%1$s (%2$d preferences learned)</string>
+    <string name="statement_rules_manager_title">AI Statement Memory Rules</string>
+    <string name="statement_rules_count_badge_fmt">%1$d rules</string>
+    <string name="statement_rules_card_desc">After confirming a statement import, your destination, custom title, category/tags, linked plans, and skip habits are saved to speed up future periods.</string>
+    <string name="statement_rules_status_cloud_synced">Status: Synced across local and cloud</string>
+    <string name="statement_rules_status_local_only">Status: Local only (cloud sync optional)</string>
+    <string name="statement_rules_manage_btn">View &amp; Manage Memory Rules</string>
+    <string name="statement_rules_sync_switch_title">AI Statement Rules Cloud Sync</string>
+    <string name="statement_rules_sync_switch_on_desc">On: Learned statement rules sync across devices via your account</string>
+    <string name="statement_rules_sync_switch_off_desc">Off: Learned rules stay strictly on this device</string>
+    <string name="statement_rules_sync_guest_hint">Local mode: Learned rules are stored on this device. Sign in with Google to optionally enable cloud sync.</string>
+    <string name="statement_rules_search_hint">Search merchant, title, bank, or tag</string>
+    <string name="statement_rules_filter_all">All</string>
+    <string name="statement_rules_filter_skipped">Skipped</string>
+    <string name="statement_rules_empty_title">No statement memories yet</string>
+    <string name="statement_rules_empty_desc">Once you review and confirm an AI PDF statement import, your choices and installment links are learned automatically for future periods.</string>
+    <string name="statement_rules_no_match">No memory rules match your filter</string>
+    <string name="statement_rules_clear_all_btn">Clear All Memory Rules</string>
+    <string name="statement_rules_clear_confirm_title">Clear all statement memories?</string>
+    <string name="statement_rules_clear_confirm_desc">This removes all %1$d learned statement rules (your saved ledger records will not be affected). Continue?</string>
+    <string name="statement_rules_linked_badge">Linked</string>
+    <string name="statement_rules_periods_fmt">%1$d periods</string>
+    <string name="statement_rules_hit_count_fmt">Applied %1$d×</string>
+    <string name="statement_rules_delete_cd">Delete this memory rule</string>
+    <string name="statement_rule_deleted_toast">Statement memory rule deleted</string>
+    <string name="statement_rules_cleared_toast">All AI statement memory rules cleared</string>
+    <string name="auth_rules_only_synced">Rules Synced Only</string>
+    <string name="auth_sync_paused_local">Local Only (Sync Off)</string>
+    <string name="cloud_sync_ledger_switch_title">Ledger Cloud Sync</string>
+    <string name="cloud_sync_ledger_switch_on_desc">On: Expenses, installments, charity, mortgages, and bank settings sync to cloud</string>
+    <string name="cloud_sync_ledger_switch_off_desc">Off: All ledger and statement records stay strictly on this device</string>
+    <string name="cloud_sync_now_btn">Sync Local Data to Cloud Now</string>
+    <string name="cloud_sync_now_success_toast">Sync complete (%1$d records checked and uploaded)</string>
+    <string name="cloud_sync_now_error_toast">Cloud sync failed. Please try again later.</string>
+</resources>

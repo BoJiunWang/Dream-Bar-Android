@@ -22,8 +22,19 @@ import io.github.bojiunwang.dreambar.domain.model.AiModelConfig
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSnapshot
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfigSource
 import io.github.bojiunwang.dreambar.domain.model.AiModelFetchStatus
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.performTextInput
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
+import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
+import io.github.bojiunwang.dreambar.domain.model.StatementImportRule
+import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
+import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
+import io.github.bojiunwang.dreambar.ui.components.StatementImportRulesSheetContent
 import io.github.bojiunwang.dreambar.ui.screens.ToolsSettingsScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
@@ -103,7 +114,7 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("settings_auth_badge").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("check_update_btn").fetchSemanticsNodes().isEmpty())
 
-        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.1.3 版號
+        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.1.4 版號
         composeRule.onNodeWithTag("toolbox_cat_system").performScrollTo().performClick()
         composeRule.onNodeWithTag("toolbox_cat_system").assertIsSelected()
         composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("check_update_btn"))
@@ -140,7 +151,7 @@ class ToolsSettingsGroupingAndCopyTest {
 
     @Test
     fun versionAndPositiveDreamBarStringsStayUnified() {
-        assertEquals("1.1.3", BuildConfig.VERSION_NAME)
+        assertEquals("1.1.4", BuildConfig.VERSION_NAME)
         assertEquals(17, BuildConfig.VERSION_CODE)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -501,4 +512,157 @@ class ToolsSettingsGroupingAndCopyTest {
         assertTrue(baseContext.getString(R.string.statement_err_ai_template_not_found).contains("Firebase Console"))
         assertTrue(enContext.getString(R.string.statement_err_ai_template_not_found).contains("Firebase Console"))
     }
+
+    @Test
+    fun signedInAccountCardDefaultsToLocalOnlyAndAllowsOptInDualCloudSync() {
+        var ledgerSyncToggledTo: Boolean? = null
+        var rulesSyncToggledTo: Boolean? = null
+        var syncNowClicks = 0
+
+        composeRule.setContent {
+            var prefs by remember { mutableStateOf(AppPreferences()) }
+            InstallmentLedgerTheme {
+                ToolsSettingsScreen(
+                    uiState = LedgerUiState(),
+                    preferences = prefs,
+                    userEmail = "tester@example.com",
+                    userName = "Dream Tester",
+                    isSigningIn = false,
+                    onGoogleSignInClick = {},
+                    onSignOutClick = {},
+                    onMigrateGuestClick = {},
+                    onThemeChange = {},
+                    onDynamicColorToggle = {},
+                    onLatinFontChange = {},
+                    onCjkFontChange = {},
+                    onLanguageChange = {},
+                    onGlobalReminderToggle = {},
+                    onReminderLeadDaysChange = {},
+                    onManageBanksClick = {},
+                    onDeleteBank = { _, _ -> },
+                    onAddCustomCategory = {},
+                    onDeleteCustomCategory = {},
+                    updateState = AppUpdateState.Idle,
+                    onAutoCheckUpdatesToggle = {},
+                    onCheckForUpdate = {},
+                    onOpenUpdateDialog = {},
+                    onPreviewCelebration = {},
+                    onImportInstallments = {},
+                    onImportBanks = {},
+                    onToggleCloudSync = { enabled ->
+                        ledgerSyncToggledTo = enabled
+                        prefs = prefs.copy(cloudSyncEnabled = enabled)
+                    },
+                    onToggleStatementRulesCloudSync = { enabled ->
+                        rulesSyncToggledTo = enabled
+                        prefs = prefs.copy(statementRulesCloudSyncEnabled = enabled)
+                    },
+                    onSyncNowToCloud = { syncNowClicks++ },
+                    onShowMessage = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("toolbox_cat_data_system").performScrollTo().performClick()
+        composeRule.onNodeWithTag("tools_settings_list")
+            .performScrollToNode(hasTestTag("settings_cloud_sync_switch"))
+
+        // 預設登入後兩組同步開關皆關閉，狀態徽章顯示「僅存本機（未同步）」，且不顯示立即同步按鈕
+        composeRule.onNodeWithText("僅存本機（未同步）").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("settings_sync_now_btn").fetchSemanticsNodes().isEmpty())
+
+        // 開啟「主帳本雲端同步」後，狀態切換為「雲端已同步」並顯示立即同步按鈕
+        composeRule.onNodeWithTag("settings_cloud_sync_switch").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, ledgerSyncToggledTo)
+        composeRule.onNodeWithText("雲端已同步").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("tools_settings_list")
+            .performScrollToNode(hasTestTag("settings_statement_rules_cloud_sync_switch"))
+        composeRule.onNodeWithTag("settings_statement_rules_cloud_sync_switch").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, rulesSyncToggledTo)
+
+        composeRule.onNodeWithTag("tools_settings_list")
+            .performScrollToNode(hasTestTag("settings_sync_now_btn"))
+        composeRule.onNodeWithTag("settings_sync_now_btn").assertIsEnabled().performClick()
+        assertEquals(1, syncNowClicks)
+    }
+
+    @Test
+    fun statementRulesSheetSupportsSearchFilterDeleteAndTwoStepClearAll() {
+        val deletedIds = mutableListOf<String>()
+        var clearedAll = false
+
+        composeRule.setContent {
+            var rules by remember {
+                mutableStateOf(
+                    listOf(
+                        StatementImportRule(
+                            id = "r1",
+                            merchantKey = "pchome",
+                            sampleMerchantName = "PChome 線上購物",
+                            bankKey = "cathay",
+                            targetDestination = StatementTargetDestination.INSTALLMENT,
+                            preferredDecision = StatementItemDecision.UPDATE_EXISTING,
+                            customTitle = "MacBook Air M4",
+                            installmentCategory = InstallmentCategory.ELECTRONICS.name,
+                            signatureTotalPeriods = 12,
+                            hitCount = 3
+                        ),
+                        StatementImportRule(
+                            id = "r2",
+                            merchantKey = "netflix",
+                            sampleMerchantName = "NETFLIX.COM",
+                            bankKey = "esun",
+                            targetDestination = StatementTargetDestination.DAILY_EXPENSE,
+                            preferredDecision = StatementItemDecision.ADD_NEW,
+                            customTitle = "Netflix 家庭方案",
+                            dailyCategory = DailyExpenseCategory.ENTERTAINMENT.name,
+                            tags = listOf("訂閱"),
+                            hitCount = 4
+                        )
+                    )
+                )
+            }
+            InstallmentLedgerTheme {
+                StatementImportRulesSheetContent(
+                    rules = rules,
+                    isSignedIn = true,
+                    rulesCloudSyncEnabled = false,
+                    isEnglish = false,
+                    onToggleRulesCloudSync = {},
+                    onDeleteRule = { id ->
+                        deletedIds += id
+                        rules = rules.filterNot { it.id == id }
+                    },
+                    onClearAllRules = {
+                        clearedAll = true
+                        rules = emptyList()
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        // 驗證搜尋過濾與單筆刪除
+        composeRule.onNodeWithTag("statement_rules_search_input").performTextInput("Netflix")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("statement_rule_card_r2").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("statement_rule_card_r1").fetchSemanticsNodes().isEmpty())
+
+        composeRule.onNodeWithTag("statement_rule_delete_r2").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("r2"), deletedIds)
+
+        // 清除搜尋後點擊「清除全部記憶規則」並二次確認
+        composeRule.onNodeWithTag("statement_rules_clear_all_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("statement_rules_clear_confirm_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(clearedAll)
+        composeRule.onNodeWithTag("statement_rules_empty_state").assertIsDisplayed()
+    }
 }
+

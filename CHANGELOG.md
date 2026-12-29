@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-29
+
 ### Added
 - 新增第二種獨立桌面小工具「**日常記帳快手**」（`DailyBookkeepingGlanceWidget`、`DailyBookkeepingWidgetReceiver`），保留原「夢想進度儀表板」純粹追蹤分期／圓夢與小精靈互動，並將高頻日常記帳功能完整搬上主畫面：
   - **2×2／4×2／4×4 三尺寸自適應**：即時量測縮放尺寸、支援「跟隨 App 主題（純粹霜白／深邃夜霜）」或系統 Material You 動態配色，並共用零閃爍進度條、4×4 獨立四鍵快捷膠囊列、2×2 超支色階、進度條滿寬不擠壓百分比、單／多張與已結清待繳卡費文案及大額字級自適應。
@@ -18,8 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **愛心公益自動核對與單筆／常態切換**：自動比對既有 `CharityDonation`（同額預設略過防重複；常態捐款調額則安全追加 `CharityAmountChange` 並保留歷史起始基準與 `pauseIntervals`）；新項目可於行內自由切換常態定額（月／季／年）或單筆捐款與扣款方式。
   - **築巢房貸雙模式連動（核對實繳＋新建房貸）**：自動比對既有房貸與對應期數並即時顯示公式月付差額，匯入即合併 `MortgagePaymentOverride` 並同步 `bankActualMonthlyPayment`（同額同筆自動略過）；無既有房貸或選擇「建立新房貸」時提供 20／30／40 年期快捷與本金／期數／利率完整檢核防呆（清空或超範圍立即顯示紅字提示並阻擋匯入），且純房貸通知單不誤建信用卡帳戶。
   - **四向審核介面（`StatementCharityMortgageEditors`、`StatementReviewSection`）**：每筆明細提供四向歸屬切換晶片與專屬愛心／房貸行內編輯區（含中英文 `@Preview`），並於 `LedgerViewModel.commitStatementImport` 一次原子寫入四大模組（同步 Room 與 Firestore）。
+- 新增 **AI PDF 帳單自動學習記憶系統**（`StatementImportRule`、`StatementLearningEngine`、`StatementImportRulesSheet`），解決跨期同筆分期與常態商戶每次匯入皆須重複判斷的痛點：
+  - **跨期商戶指紋與多分期消歧**：自動剝離期數、日期與末四碼雜訊建立穩定商戶指紋，並結合分期總期數與每期金額簽章精準區分同商戶同時進行的多筆分期；第二期起自動連動既有分期／愛心／房貸紀錄並安全更新期數，絕不重複新建，亦保留失效關聯自癒與同日重複消費防呆。
+  - **全方位偏好記憶與單筆／全域管理**：確認匯入後自動學習四向歸屬、自訂改名、主／子分類、標籤、指定記帳帳戶、關聯項目與明確略過偏好；審核卡片顯示「已記憶」徽章與來源提示並支援一鍵「忘記」即時還原 AI 預設；工具箱新增「AI 帳單記憶規則」管理面板（複用 `ExpressiveSearchBar` 搜尋、篩選、單筆刪除與兩段式 `DANGER` 全部清除）並支援 JSON 備份還原。
+  - **自主選擇雙軌雲端同步（預設本機優先）**：將登入 Google 帳號與雲端同步解耦，於工具箱帳號卡提供獨立的「**主帳本雲端同步**」與「**AI 帳單記憶規則雲端同步**」開關（預設皆關閉）及「立即同步本機資料至雲端」按鈕；關閉時所有帳本與記憶寫入僅存本機 Room（`v12` 無損遷移 `MIGRATION_11_12`），開啟時先無損補傳本機紀錄（若補傳失敗則阻擋啟動具覆蓋性的遠端監聽以保護本機資料），並受完整零信任安全規則保護。
 
 ### Changed
+- 應用程式版號調整為 `1.1.4`（維持 `versionCode = 17`，`app/build.gradle.kts`）。
 - 完成專案 Firebase CLI 初始化設定：新增 `.firebaserc`（綁定預設專案 `gen-lang-client-0016377335`）與 `firestore.indexes.json`，並於 `firebase.json` 補齊 Firestore indexes 及 Remote Config 模板（`firebase-prompt-templates/remoteconfig.template.json`）設定，保留既有命名資料庫、安全規則與本地模擬器埠號。
 - **統一 App 內 AI 讀帳單入口為單一全域按鈕**：於 `MainActivity` 頂欄（`MediumFlexibleTopAppBar`）新增唯一的全域 `global_ai_import_pdf_button`（跨總覽／記帳／夢想清單／愛心／築巢 5 大分頁與平板佈局皆隨手可達），移除分散在夢想清單頁、記帳頁「更多」選單、帳戶頁與信用卡明細工作表的重複入口，同時完整保留系統分享 PDF 與桌面小工具快捷入口。
 
