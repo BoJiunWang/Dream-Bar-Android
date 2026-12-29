@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- 修復 Crashlytics `OutOfMemoryError`（Issue `747269676765722d747970652d6f6f6d`）於頻繁切換字體組合時耗盡 256 MB Java Heap 的問題（`Type.kt`、`LedgerViewModel.kt`、`DailyExpenseModels.kt`、`FontOomPreventionTest.kt`）：
+  - 新增 `BundledFontFileCache`，首次需要時以 64 KB 串流緩衝將 APK 內壓縮的 `.ttf` 原子寫入 `cacheDir/fonts_mmap/<version>/`（自動清理舊版目錄），改以 `Font.Builder(File)` 走 OS `mmap`（`FileChannel.map(READ_ONLY)`），避免 AOSP `Font.Builder(Resources, resId)` 對壓縮字體退回 `ByteBuffer.allocateDirect()` 而在 Java Heap 長期釘住不可移動 `byte[]`。
+  - 重構 `BundledCompositeTypefaceLoader` 新增 `fontFamilyCache`，讓全 App 最多 7 份字體資源（含 24.17 MiB `noto_color_emoji.ttf`）跨 9 組複合字體共享單一 native `FontFamily`；可變字型優先採用 API 35 `FontFamily.Builder.buildVariableFamily()`（若環境回傳 `null` 則退回 `Font.Builder(baseFont)` 走 `nClone` 共用底層 buffer）。
+  - 隔離 `LedgerViewModel.uiState` 的偏好相依（新增 `LedgerCalculationPreferences` 投影與 `distinctUntilChanged()`），切換字體／主題等純 UI 偏好不再觸發全帳務財務引擎重算。
+  - 優化 `DailyExpenseCategory.findPresetOrNull` 為預建 `Map` 快路徑查表，減少大量明細彙總時的 `Regex`／`Matcher`／`StringBuilder` 短命配置。
+
 ## [1.1.5] - 2026-12-29
 
 ### Added

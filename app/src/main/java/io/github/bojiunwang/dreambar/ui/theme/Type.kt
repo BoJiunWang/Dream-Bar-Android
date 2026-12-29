@@ -25,15 +25,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.bojiunwang.dreambar.BuildConfig
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 檔案層級：UI / 完整 Material Design 3 Expressive 可自訂雙語複合字體系統
  * 套用模式：M3 Expressive Typography Token System + Android CustomFallbackBuilder 三層字體回退鏈
+ *           + Adapter/Cache Pattern（BundledFontFileCache）
  * 原生 API：androidx.compose.material3.Typography（含 15 階標準與 15 階 Emphasized 字型槽位）、
+ *           android.graphics.fonts.Font.Builder(File)、
+ *           android.graphics.fonts.FontFamily.Builder.buildVariableFamily()（API 35+）、
  *           android.graphics.Typeface.CustomFallbackBuilder
  *
  * 為什麼這樣設計（Why）：
@@ -42,35 +48,155 @@ import java.util.concurrent.ConcurrentHashMap
  * 「英數主字體 → 繁體中文回退字體 → 本地 Noto Color Emoji 表情符號回退 → 系統安全回退」，
  * 讓使用者可於設定頁即時切換字體組合，且全 App 與表情符號不受各廠牌系統字體差異影響。
  *
+ * 防 OOM 設計（修復 Crashlytics Issue 747269676765722d747970652d6f6f6d）：
+ * APK 內 `res/font` 下的 TTF 檔採 Deflate 壓縮儲存，直接呼叫 `Font.Builder(Resources, resId)` 時，
+ * AOSP 無法對壓縮項目執行 `mmap`，會退回 `ByteBuffer.allocateDirect()`；在 ART 上這會在 Java Heap
+ * 配置不可移動 `byte[]` 並被 native `minikin::Font` 長期釘住。本檔透過三層防護將字體 Java Heap
+ * 壓低至近乎 0：
+ * 1. `BundledFontFileCache`：首次需要時以 64 KB 串流緩衝把壓縮 `.ttf` 原子寫入 `cacheDir/fonts_mmap`，
+ *    改由 `Font.Builder(File)` 走 OS `FileChannel.map(READ_ONLY)`，不佔用 Java Heap 且不膨脹 APK。
+ * 2. `fontFamilyCache`：每個字體資源檔全行程只建立一次 `android.graphics.fonts.FontFamily`，
+ *    跨所有 9 組英數×中文複合字體共享同一個 native `FontFamily`（含單一份 Noto Color Emoji）。
+ * 3. 可變字型優先使用 API 35 `buildVariableFamily()`（單一 `Font` 實例即可動態插值並自動夾限字重）；
+ *    若環境回傳 `null`（如 LayoutLib 預覽／Robolectric），則退回 `Font.Builder(baseFont)` 走 `nClone`
+ *    共用同一底層 buffer，不再重複讀取字型檔。
+ *
  * 字重限制（M3 Expressive 的 Emphasized 需要真實字重差才看得出來）：
  * - 可變字型（wght 軸）：Inter（inter_variable.ttf，100–900）、Quicksand（quicksand.ttf，300–700）、
  *   Noto Sans TC（noto_sans_tc.ttf，100–900）。
- *   以 Font.Builder.setFontVariationSettings("'wght' N") 建立各字重實例（Quicksand 最高夾限至 700），
- *   Emphasized 的 Medium／Bold 因此會有真實字重差。
  * - 單一字重字型：Varela Round、粉圓體（Huninn）、芫荽體（Iansui）以靜態 Regular（400）
  *   打包進資源。選含單一字重字型的組合時，Emphasized 的 Medium 一律提升為 SemiBold（600），
  *   讓系統對靜態字型合成粗體（是否合成依 minikin 規則推論，未實機驗證），強調層級才不會完全消失。
  */
-private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
+internal object BundledFontFileCache {
+    private const val CACHE_DIR_NAME = "fonts_mmap"
+    private const val STREAM_BUFFER_SIZE = 64 * 1024
+    private val cleanupDone = AtomicBoolean(false)
+
+    private fun resolveVersionDirName(context: Context): String {
+        val lastUpdateTime = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        }.getOrDefault(0L)
+        return "v${BuildConfig.VERSION_CODE}_$lastUpdateTime"
+    }
+
+    private fun cleanupOldVersionsOnce(rootDir: File, currentVersionDirName: String) {
+        if (!cleanupDone.compareAndSet(false, true)) return
+        rootDir.listFiles()?.forEach { child ->
+            if (child.name != currentVersionDirName) {
+                child.deleteRecursively()
+            }
+        }
+    }
+
+    /**
+     * 若字體資源在 APK 內為壓縮狀態，串流落盤至 `cacheDir/fonts_mmap/<version>/<name>.ttf` 供 `mmap` 使用；
+     * 若資源本身未壓縮（`openRawResourceFd` 可開）或快取寫入失敗，回傳 `null` 交由呼叫端走資源載入。
+     *
+     * 選擇 `cacheDir` 而非 `filesDir`，是因為 AndroidManifest 開啟了 `allowBackup="true"`，
+     * 落於快取目錄可避免大型字型檔被納入雲端備份，也允許系統在低空間時安全管理。
+     */
+    fun getOrExtractFontFile(context: Context, resId: Int): File? = runCatching {
+        val isUncompressedInApk = runCatching {
+            context.resources.openRawResourceFd(resId)?.use { true } ?: false
+        }.getOrDefault(false)
+        if (isUncompressedInApk) return null
+
+        val rootDir = File(context.cacheDir, CACHE_DIR_NAME)
+        val versionDirName = resolveVersionDirName(context)
+        cleanupOldVersionsOnce(rootDir, versionDirName)
+
+        val versionDir = File(rootDir, versionDirName)
+        if (!versionDir.exists() && !versionDir.mkdirs() && !versionDir.exists()) {
+            return null
+        }
+
+        val entryName = runCatching {
+            context.resources.getResourceEntryName(resId)
+        }.getOrElse { "font_$resId" }
+        val targetFile = File(versionDir, "$entryName.ttf")
+        if (targetFile.isFile && targetFile.length() > 0L) {
+            return targetFile
+        }
+
+        synchronized(this) {
+            if (targetFile.isFile && targetFile.length() > 0L) {
+                return targetFile
+            }
+            val tmpFile = File(versionDir, "$entryName.${System.nanoTime()}.tmp")
+            var succeeded = false
+            try {
+                context.resources.openRawResource(resId).use { input ->
+                    tmpFile.outputStream().use { output ->
+                        val buffer = ByteArray(STREAM_BUFFER_SIZE)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                }
+                if (tmpFile.length() > 0L && tmpFile.renameTo(targetFile)) {
+                    succeeded = true
+                    return targetFile
+                }
+                // 併發情況下目標檔可能已寫入完成
+                if (targetFile.isFile && targetFile.length() > 0L) {
+                    return targetFile
+                }
+                return null
+            } finally {
+                if (!succeeded && tmpFile.exists()) {
+                    tmpFile.delete()
+                }
+            }
+        }
+    }.getOrNull()
+
+    internal fun resetForTest() {
+        cleanupDone.set(false)
+    }
+}
+
+internal object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
+    private val fontFamilyCache = ConcurrentHashMap<Int, android.graphics.fonts.FontFamily>()
     private val baseCache = ConcurrentHashMap<Pair<Int, Int>, Typeface>()
 
+    private fun buildBaseFont(context: Context, resId: Int): android.graphics.fonts.Font {
+        BundledFontFileCache.getOrExtractFontFile(context, resId)?.let { file ->
+            val mappedFont = runCatching {
+                android.graphics.fonts.Font.Builder(file).build()
+            }.getOrNull()
+            if (mappedFont != null) return mappedFont
+        }
+        return android.graphics.fonts.Font.Builder(context.resources, resId).build()
+    }
+
     private fun buildFontFamily(
-        res: android.content.res.Resources,
+        context: Context,
         resId: Int,
         isVariableWeight: Boolean,
         maxWeight: Int = 800
     ): android.graphics.fonts.FontFamily {
+        val baseFont = buildBaseFont(context, resId)
         if (!isVariableWeight) {
-            val font = android.graphics.fonts.Font.Builder(res, resId).build()
-            return android.graphics.fonts.FontFamily.Builder(font).build()
+            return android.graphics.fonts.FontFamily.Builder(baseFont).build()
         }
+        // API 35+ 原生可變字型家族：單一 Font 即可依請求字重動態插值並自動夾限至字型支援範圍
+        val variableFamily = runCatching {
+            android.graphics.fonts.FontFamily.Builder(baseFont).buildVariableFamily()
+        }.getOrNull()
+        if (variableFamily != null) {
+            return variableFamily
+        }
+        // 退回方案（LayoutLib 預覽／Robolectric）：使用 Font.Builder(baseFont) 走 nClone 共用底層 buffer
         val weights = if (maxWeight >= 800) {
             intArrayOf(400, 500, 600, 700, 800)
         } else {
             intArrayOf(400, 500, 600, 700)
         }
         val firstWeight = weights[0].coerceAtMost(maxWeight)
-        val first = android.graphics.fonts.Font.Builder(res, resId)
+        val first = android.graphics.fonts.Font.Builder(baseFont)
             .setWeight(firstWeight)
             .setFontVariationSettings("'wght' $firstWeight")
             .build()
@@ -78,13 +204,31 @@ private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
         for (i in 1 until weights.size) {
             val w = weights[i].coerceAtMost(maxWeight)
             builder.addFont(
-                android.graphics.fonts.Font.Builder(res, resId)
+                android.graphics.fonts.Font.Builder(baseFont)
                     .setWeight(w)
                     .setFontVariationSettings("'wght' $w")
                     .build()
             )
         }
         return builder.build()
+    }
+
+    private fun getOrCreateFontFamily(
+        context: Context,
+        resId: Int,
+        isVariableWeight: Boolean,
+        maxWeight: Int = 800
+    ): android.graphics.fonts.FontFamily {
+        fontFamilyCache[resId]?.let { return it }
+        return synchronized(this) {
+            fontFamilyCache[resId]?.let { return it }
+            buildFontFamily(
+                context = context,
+                resId = resId,
+                isVariableWeight = isVariableWeight,
+                maxWeight = maxWeight
+            ).also { fontFamilyCache[resId] = it }
+        }
     }
 
     private fun getOrCreateBaseTypeface(
@@ -97,17 +241,16 @@ private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
         return synchronized(this) {
             baseCache[key]?.let { return it }
             runCatching {
-                val res = context.resources
                 val latinIsVariable = latinResId == R.font.inter_variable || latinResId == R.font.quicksand
                 val latinMaxWeight = if (latinResId == R.font.quicksand) 700 else 800
-                val latinFamily = buildFontFamily(
-                    res = res,
+                val latinFamily = getOrCreateFontFamily(
+                    context = context,
                     resId = latinResId,
                     isVariableWeight = latinIsVariable,
                     maxWeight = latinMaxWeight
                 )
-                val cjkFamily = buildFontFamily(
-                    res = res,
+                val cjkFamily = getOrCreateFontFamily(
+                    context = context,
                     resId = cjkResId,
                     isVariableWeight = (cjkResId == R.font.noto_sans_tc)
                 )
@@ -115,10 +258,13 @@ private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
                 val builder = Typeface.CustomFallbackBuilder(latinFamily)
                     .addCustomFallback(cjkFamily)
 
-                // 預設強制銜接本地打包之 Noto Color Emoji（COLRv1 彩色表情符號）
+                // 預設強制銜接本地打包之 Noto Color Emoji（全行程共享單一份 FontFamily）
                 runCatching {
-                    val emojiFont = android.graphics.fonts.Font.Builder(res, R.font.noto_color_emoji).build()
-                    val emojiFamily = android.graphics.fonts.FontFamily.Builder(emojiFont).build()
+                    val emojiFamily = getOrCreateFontFamily(
+                        context = context,
+                        resId = R.font.noto_color_emoji,
+                        isVariableWeight = false
+                    )
                     builder.addCustomFallback(emojiFamily)
                 }
 
@@ -136,6 +282,8 @@ private object BundledCompositeTypefaceLoader : AndroidFont.TypefaceLoader {
 
     override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface? =
         loadBlocking(context, font)
+
+    internal fun cachedFontFamilyCountForTest(): Int = fontFamilyCache.size
 }
 
 private class BundledCompositeFont(
