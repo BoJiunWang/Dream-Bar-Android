@@ -7,8 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-29
+
 ### Added
 - 新增 **AI 智慧讀帳單入口前置說明對話框**（`StatementImportIntroDialog`）：每次點擊頂部「AI 讀帳單」按鈕或桌面小工具捷徑時，先以 M3 Expressive 跨視窗模糊對話框（複用 `BasicAlertDialog`、`rememberExpressiveDialogProperties`、`ExpressiveDialogSurface`、`ExpressiveSurfacePanel`、`ExpressiveCard`）清楚說明支援檔案（信用卡帳單與房貸通知單 PDF）、四大帳本分流、跨期自動記憶、本機解鎖加密 PDF 隱私承諾與外部信箱／銀行 App 分享匯入小技巧；內嵌「已記憶規則數」一鍵直達規則管理面板（支援中英文 `plurals` 單複數文法與窄螢幕 `FlowRow` 按鈕自動換行），並抽離無 Window `StatementImportIntroDialogContent` 供 `android preview render` 靜態預覽。外部直接分享 PDF 時會自動關閉說明與規則彈窗，維持直通匯入不重複攔截。
+- 升級 **1 銀行：多帳戶（信用卡／行動支付／活存）全鏈路關聯與快速建檔**：
+  - **銀行設定 1:N 總覽與一鍵新增**（`BankSettingsDialog`、`ToolsSettingsScreen`、`AccountBalanceEngine`）：點選工具箱銀行列、設定彈窗整列或別名快選晶片皆即時自動帶入該銀行結帳日與繳款日（支援銀行全稱／簡稱別名比對），並列顯示該銀行所有關聯信用卡、行動支付與銀行活存帳戶，並內建「＋信用卡／＋行動支付／＋活存」快捷入口自動預帶類型與銀行名稱；同時抽離無外層 Window 的 `BankSettingsDialogContent` 並新增中英文 `@Preview`。
+  - **行動支付與活存銀行綁定**（`BookkeepingAccountModals`、`BookkeepingAccountsView`、`LedgerViewModel`）：開放 `E_WALLET` 行動支付與 `BANK` 活存設定歸屬銀行（搭配共用台灣銀行快選晶片），並於帳戶總覽卡片以 `FlowRow` 顯示類型與關聯銀行徽章。
+  - **單筆分期、記一筆與日常表單銀行連動**（`InstallmentModals`、`DailyQuickEntrySheet`、`DailyExpenseModals`）：單筆分期新增「信用卡快選（自動帶入發卡銀行）」列；快速記一筆與日常支出／週期模板在選用信用卡、行動支付或銀行活存轉帳時皆支援自動帶入與快選覆寫歸屬銀行並完整保存。
+  - **AI PDF 帳單「銀行信用卡關聯」雙向連動**（`StatementReconciliationEngine`、`StatementImportViewModel`、`StatementReviewSection`）：審核頁帳戶綁定區嚴格只列信用卡並將同銀行多張卡片置頂（同銀行 2 張以上自動顯示合併帳單提示），點選信用卡即時同步發卡銀行與結帳／繳款日、支援為既有銀行新增第 2 張信用卡帳戶，並於確認匯入時自動回補未綁定銀行之自訂信用卡 `linkedBankName`。
+
+### Fixed
+- 修復刪除銀行設定後仍會重新出現在「尚待設定結帳日」區域的問題（`LedgerViewModel.computeUnconfiguredCycleBanks`、`PreferencesRepository`）：改為僅納入「進行中分期（`remainingPeriods > 0`）」與「啟用中信用卡帳戶」作為候選銀行，透過 `isSameBank` 別名群組去重，並於刪除銀行時記錄正規化鍵值（`dismissedUnconfiguredBankKeys`）持久排除；使用者主動重新新增同銀行（含別名）時會自動解除隱藏。
+- 修復快速記一筆工作表（`DailyQuickEntrySheet`）全高展開時，頂部掃描發票 QR Code 與關閉按鈕落在系統狀態列後方不易點擊的問題：保留 `WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)` 頂部安全邊距，同時維持底部計算機鍵盤零雙重留白。
+- 修復多帳戶卡片（`BookkeepingAccountsView`）標題列在窄螢幕／英文語系下擠壓帳戶名稱的問題：將帳戶類型與關聯銀行徽章移至第二行 `FlowRow` 自適應換行。
+- 修復 AI PDF 帳單新建同名信用卡時，目標帳戶可能回退至不相關卡片的邊界問題（`StatementReconciliationEngine.buildCommitRequest`）。
+- 修復單筆分期信用卡快選可能顯示無銀行通用預設「信用卡」晶片，以及同銀行多卡同時高亮的 UX 問題（`InstallmentFormDialog`）。
+- 修復銀行關聯帳戶摘要在英文語系下混用中文頓號 `"、"` 與超過 2 個帳戶時未顯示 `+N` 提示的問題（`AccountBalanceEngine.formatLinkedAccountsSummaryNames`）。
+- 修復快速記一筆點擊已選中銀行晶片時可能導致 UI 與儲存邏輯不一致的互動細節，並統一共用 `AccountBalanceEngine.DEFAULT_TW_BANKS`。
+
+### Changed
+- 應用程式版號調整為 `1.1.5`（維持 `versionCode = 17`，`app/build.gradle.kts`）。
+- 移除快速記一筆工作表（`DailyQuickEntrySheet`）上方較少立即重複使用的歷史常用項目列（`quick_templates_row`），讓版面更精簡清爽，一開啟即直達消費分類與金額輸入。
 
 ## [1.1.4] - 2026-12-29
 

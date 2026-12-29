@@ -88,6 +88,7 @@ class PreferencesRepository(private val context: Context) :
         val CUSTOM_SUBCATEGORIES_JSON = stringPreferencesKey("custom_subcategories_json")
         val CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
         val STATEMENT_RULES_CLOUD_SYNC_ENABLED = booleanPreferencesKey("statement_rules_cloud_sync_enabled")
+        val DISMISSED_UNCONFIGURED_BANK_KEYS_JSON = stringPreferencesKey("dismissed_unconfigured_bank_keys_json")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -129,6 +130,7 @@ class PreferencesRepository(private val context: Context) :
         val customSubcategories = decodeCustomSubcategories(prefs[Keys.CUSTOM_SUBCATEGORIES_JSON])
         val cloudSyncEnabled = prefs[Keys.CLOUD_SYNC_ENABLED] ?: false
         val statementRulesCloudSyncEnabled = prefs[Keys.STATEMENT_RULES_CLOUD_SYNC_ENABLED] ?: false
+        val dismissedUnconfiguredBankKeys = decodeDismissedBankKeys(prefs[Keys.DISMISSED_UNCONFIGURED_BANK_KEYS_JSON])
         AppPreferences(
             themeMode = theme,
             dynamicColorEnabled = dynamicColor,
@@ -157,7 +159,8 @@ class PreferencesRepository(private val context: Context) :
             categoryBudgets = categoryBudgets,
             customSubcategories = customSubcategories,
             cloudSyncEnabled = cloudSyncEnabled,
-            statementRulesCloudSyncEnabled = statementRulesCloudSyncEnabled
+            statementRulesCloudSyncEnabled = statementRulesCloudSyncEnabled,
+            dismissedUnconfiguredBankKeys = dismissedUnconfiguredBankKeys
         )
     }
 
@@ -169,6 +172,35 @@ class PreferencesRepository(private val context: Context) :
     /** 切換 AI 帳單記憶規則雲端同步開關（獨立於主帳本，預設關閉）。 */
     suspend fun setStatementRulesCloudSyncEnabled(enabled: Boolean) {
         context.appPreferencesDataStore.edit { it[Keys.STATEMENT_RULES_CLOUD_SYNC_ENABLED] = enabled }
+    }
+
+    /** 記錄使用者主動刪除的銀行標準化鍵值，避免後續反覆出現在「尚待設定結帳日」提示區。 */
+    suspend fun addDismissedUnconfiguredBankKey(bankKey: String) {
+        val clean = bankKey.trim().lowercase().take(60)
+        if (clean.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val next = decodeDismissedBankKeys(prefs[Keys.DISMISSED_UNCONFIGURED_BANK_KEYS_JSON])
+                .toMutableSet()
+            next.add(clean)
+            prefs[Keys.DISMISSED_UNCONFIGURED_BANK_KEYS_JSON] = encodeCategories(next.sorted())
+        }
+    }
+
+    /** 當使用者主動重新新增該銀行設定時，自動解除原本的忽略狀態（含同銀行別名鍵值）。 */
+    suspend fun removeDismissedUnconfiguredBankKey(bankKey: String) {
+        val clean = bankKey.trim().lowercase().take(60)
+        if (clean.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val next = decodeDismissedBankKeys(prefs[Keys.DISMISSED_UNCONFIGURED_BANK_KEYS_JSON])
+                .toMutableSet()
+            val removed = next.removeAll { existingKey ->
+                existingKey.equals(clean, ignoreCase = true) ||
+                    io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine.isSameBank(existingKey, clean)
+            }
+            if (removed) {
+                prefs[Keys.DISMISSED_UNCONFIGURED_BANK_KEYS_JSON] = encodeCategories(next.sorted())
+            }
+        }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -868,5 +900,18 @@ class PreferencesRepository(private val context: Context) :
             .mapNotNull { token -> ReminderLeadDay.entries.firstOrNull { it.name == token.trim() } }
             .toSet()
         return parsed.ifEmpty { ReminderLeadDay.DEFAULT_SET }
+    }
+
+    private fun decodeDismissedBankKeys(raw: String?): Set<String> {
+        if (raw.isNullOrBlank()) return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    val key = arr.optString(i, "").trim().lowercase().take(60)
+                    if (key.isNotEmpty()) add(key)
+                }
+            }
+        }.getOrDefault(emptySet())
     }
 }

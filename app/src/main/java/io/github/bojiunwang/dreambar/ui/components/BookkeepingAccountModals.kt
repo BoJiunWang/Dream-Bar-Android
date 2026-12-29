@@ -44,7 +44,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
 import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
+import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
@@ -75,7 +77,9 @@ fun BookkeepingAccountFormDialog(
     isEnglish: Boolean,
     onDismiss: () -> Unit,
     onSave: (BookkeepingAccount, Boolean) -> Unit,
-    onDelete: (String) -> Unit
+    onDelete: (String) -> Unit,
+    initialPrefillType: BookkeepingAccountType? = null,
+    initialPrefillBankName: String = ""
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -88,7 +92,9 @@ fun BookkeepingAccountFormDialog(
             isEnglish = isEnglish,
             onDismiss = onDismiss,
             onSave = onSave,
-            onDelete = onDelete
+            onDelete = onDelete,
+            initialPrefillType = initialPrefillType,
+            initialPrefillBankName = initialPrefillBankName
         )
     }
 }
@@ -103,18 +109,20 @@ internal fun BookkeepingAccountFormContent(
     isEnglish: Boolean,
     onDismiss: () -> Unit,
     onSave: (BookkeepingAccount, Boolean) -> Unit,
-    onDelete: (String) -> Unit
+    onDelete: (String) -> Unit,
+    initialPrefillType: BookkeepingAccountType? = null,
+    initialPrefillBankName: String = ""
 ) {
     val isNew = initialAccount == null
     var name by remember(initialAccount) { mutableStateOf(initialAccount?.name.orEmpty()) }
-    var type by remember(initialAccount) {
-        mutableStateOf(initialAccount?.type ?: BookkeepingAccountType.BANK)
+    var type by remember(initialAccount, initialPrefillType) {
+        mutableStateOf(initialAccount?.type ?: initialPrefillType ?: BookkeepingAccountType.BANK)
     }
     var initialBalanceText by remember(initialAccount) {
         mutableStateOf(initialAccount?.initialBalance?.takeIf { it != 0L }?.toString().orEmpty())
     }
-    var linkedBankName by remember(initialAccount) {
-        mutableStateOf(initialAccount?.linkedBankName.orEmpty())
+    var linkedBankName by remember(initialAccount, initialPrefillBankName) {
+        mutableStateOf(initialAccount?.linkedBankName ?: initialPrefillBankName.trim())
     }
     var includeInNetWorth by remember(initialAccount) {
         mutableStateOf(initialAccount?.includeInNetWorth ?: true)
@@ -218,25 +226,45 @@ internal fun BookkeepingAccountFormContent(
                         .testTag("account_form_balance_input")
                 )
 
-                if (type == BookkeepingAccountType.CREDIT_CARD || type == BookkeepingAccountType.BANK) {
+                val supportsLinkedBank = type == BookkeepingAccountType.CREDIT_CARD ||
+                    type == BookkeepingAccountType.BANK ||
+                    type == BookkeepingAccountType.E_WALLET
+                if (supportsLinkedBank) {
+                    val quickBankOptions = remember(existingBanks) {
+                        (existingBanks + AccountBalanceEngine.DEFAULT_TW_BANKS)
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinctBy { StatementReconciliationEngine.normalizeBankKey(it).ifBlank { it.lowercase() } }
+                            .take(8)
+                    }
                     ExpressiveTextField(
                         value = linkedBankName,
                         onValueChange = { linkedBankName = it.take(60) },
-                        label = stringResource(R.string.account_form_linked_bank),
-                        placeholder = existingBanks.firstOrNull().orEmpty(),
-                        modifier = Modifier.fillMaxWidth()
+                        label = stringResource(
+                            if (type == BookkeepingAccountType.E_WALLET) {
+                                R.string.account_form_linked_bank_ewallet
+                            } else {
+                                R.string.account_form_linked_bank
+                            }
+                        ),
+                        placeholder = quickBankOptions.firstOrNull().orEmpty(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("account_form_linked_bank_input")
                     )
-                    if (existingBanks.isNotEmpty()) {
+                    if (quickBankOptions.isNotEmpty()) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            existingBanks.take(6).forEach { bank ->
+                            quickBankOptions.forEach { bank ->
                                 ExpressiveSelectChip(
                                     label = bank,
-                                    selected = linkedBankName.equals(bank, ignoreCase = true),
+                                    selected = linkedBankName.isNotBlank() &&
+                                        StatementReconciliationEngine.isSameBank(linkedBankName, bank),
                                     onClick = { linkedBankName = bank },
-                                    showCheckmark = false
+                                    showCheckmark = false,
+                                    modifier = Modifier.testTag("account_form_bank_chip_$bank")
                                 )
                             }
                         }
@@ -286,7 +314,15 @@ internal fun BookkeepingAccountFormContent(
                                 name = name.trim(),
                                 type = type,
                                 initialBalance = parsedBalance,
-                                linkedBankName = linkedBankName.trim(),
+                                linkedBankName = if (
+                                    type == BookkeepingAccountType.CREDIT_CARD ||
+                                    type == BookkeepingAccountType.BANK ||
+                                    type == BookkeepingAccountType.E_WALLET
+                                ) {
+                                    linkedBankName.trim()
+                                } else {
+                                    ""
+                                },
                                 includeInNetWorth = includeInNetWorth,
                                 active = true,
                                 sortOrder = initialAccount?.sortOrder ?: 10,

@@ -1416,4 +1416,15 @@
     <string name="statement_intro_rules_manage_subtitle">點此檢視、刪除記憶規則或設定規則雲端同步</string>
     <string name="statement_intro_rules_manage_action">管理</string>
     <string name="statement_intro_primary_btn">選擇 PDF 帳單</string>
+    <string name="installment_credit_card_quick_pick">信用卡快選（自動帶入發卡銀行）</string>
+    <string name="bank_linked_accounts_title">%1$s 關聯帳戶</string>
+    <string name="bank_linked_accounts_empty">尚未關聯任何帳戶，可直接從下方快速新增信用卡、行動支付或活存。</string>
+    <string name="bank_quick_add_credit_card">信用卡</string>
+    <string name="bank_quick_add_e_wallet">行動支付</string>
+    <string name="bank_quick_add_bank">活存</string>
+    <string name="bank_linked_accounts_summary_fmt">已關聯 %1$d 個帳戶：%2$s</string>
+    <string name="account_form_linked_bank_ewallet">綁定扣款銀行（選填，如 LINE Pay／街口綁定銀行）</string>
+    <string name="quick_entry_bank_label">銀行</string>
+    <string name="statement_bank_card_binding_title">銀行信用卡關聯</string>
+    <string name="statement_multi_card_hint_fmt">%1$s 共有 %2$d 張關聯信用卡；合併帳單可先選主卡，下方明細亦可逐筆指定卡片。</string>
 </resources>

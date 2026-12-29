@@ -74,36 +74,119 @@ object AccountBalanceEngine {
     )
 
     /**
-     * 依發卡銀行名稱尋找專屬的信用卡記帳帳戶（支援全名、簡稱與英文別名比對）。
+     * 依發卡銀行名稱尋找該銀行底下**所有**專屬信用卡記帳帳戶（支援 1 家銀行對多張信用卡與別名比對）。
      * 刻意排除未綁定銀行名稱的通用預設「信用卡」帳戶（[DEFAULT_CREDIT_ID]），
-     * 讓 PDF 帳單匯入不同銀行時能精準判斷是否需要建立該銀行專屬卡別。
+     * 並將精準命中 `linkedBankName` 的卡片排在前面、卡名命中者次之。
      */
-    fun findMatchingCreditCardAccount(
+    fun findMatchingCreditCardAccounts(
         bankName: String?,
         accounts: List<BookkeepingAccount>
-    ): BookkeepingAccount? {
+    ): List<BookkeepingAccount> {
         val trimmed = bankName?.trim().orEmpty()
-        if (trimmed.isEmpty() || accounts.isEmpty()) return null
+        if (trimmed.isEmpty() || accounts.isEmpty()) return emptyList()
         val creditCards = accounts.filter { it.active && it.type == BookkeepingAccountType.CREDIT_CARD }
             .ifEmpty { accounts.filter { it.type == BookkeepingAccountType.CREDIT_CARD } }
-        if (creditCards.isEmpty()) return null
+        if (creditCards.isEmpty()) return emptyList()
 
-        // 1. 優先精準／別名比對 linkedBankName
-        creditCards.firstOrNull { acc ->
+        val byLinkedBank = creditCards.filter { acc ->
             acc.linkedBankName.isNotBlank() && (
                 acc.linkedBankName.trim().equals(trimmed, ignoreCase = true) ||
                     StatementReconciliationEngine.isSameBank(acc.linkedBankName, trimmed)
                 )
-        }?.let { return it }
-
-        // 2. 次優先比對非通用預設卡的帳戶名稱（如「玉山信用卡」、「國泰 CUBE 卡」）
-        return creditCards.firstOrNull { acc ->
-            val isGenericDefault = acc.id == DEFAULT_CREDIT_ID && acc.linkedBankName.isBlank()
-            !isGenericDefault && (
-                acc.name.contains(trimmed, ignoreCase = true) ||
-                    StatementReconciliationEngine.isSameBank(acc.name, trimmed)
-                )
         }
+        val byLinkedIds = byLinkedBank.mapTo(HashSet()) { it.id }
+        val byCardName = creditCards.filter { acc ->
+            acc.id !in byLinkedIds &&
+                !(acc.id == DEFAULT_CREDIT_ID && acc.linkedBankName.isBlank()) &&
+                (
+                    acc.name.contains(trimmed, ignoreCase = true) ||
+                        StatementReconciliationEngine.isSameBank(acc.name, trimmed)
+                    )
+        }
+        return (byLinkedBank + byCardName).sortedBy { it.sortOrder }
+    }
+
+    /**
+     * 依發卡銀行名稱尋找最佳匹配的單張專屬信用卡記帳帳戶（向下相容既有多數呼叫點）。
+     */
+    fun findMatchingCreditCardAccount(
+        bankName: String?,
+        accounts: List<BookkeepingAccount>
+    ): BookkeepingAccount? = findMatchingCreditCardAccounts(bankName, accounts).firstOrNull()
+
+    /**
+     * 依銀行名稱尋找所有關聯帳戶（支援 1 銀行對多張信用卡、銀行活存與行動支付帳戶）。
+     * 排序優先序：信用卡 → 銀行活存 → 行動支付，再依 `sortOrder` 排序。
+     */
+    fun findLinkedAccountsForBank(
+        bankName: String?,
+        accounts: List<BookkeepingAccount>
+    ): List<BookkeepingAccount> {
+        val trimmed = bankName?.trim().orEmpty()
+        if (trimmed.isEmpty() || accounts.isEmpty()) return emptyList()
+        val activeAccounts = accounts.filter { it.active }.ifEmpty { accounts }
+        val eligibleTypes = setOf(
+            BookkeepingAccountType.CREDIT_CARD,
+            BookkeepingAccountType.BANK,
+            BookkeepingAccountType.E_WALLET
+        )
+        return activeAccounts
+            .filter { acc ->
+                if (acc.type !in eligibleTypes) return@filter false
+                val isGenericDefault = (acc.id == DEFAULT_CREDIT_ID || acc.id == DEFAULT_BANK_ID) &&
+                    acc.linkedBankName.isBlank()
+                if (isGenericDefault) return@filter false
+                val linkedMatch = acc.linkedBankName.isNotBlank() && (
+                    acc.linkedBankName.trim().equals(trimmed, ignoreCase = true) ||
+                        StatementReconciliationEngine.isSameBank(acc.linkedBankName, trimmed)
+                    )
+                val nameMatch = acc.linkedBankName.isBlank() && (
+                    acc.name.contains(trimmed, ignoreCase = true) ||
+                        StatementReconciliationEngine.isSameBank(acc.name, trimmed)
+                    )
+                linkedMatch || nameMatch
+            }
+            .sortedWith(
+                compareBy<BookkeepingAccount>(
+                    {
+                        when (it.type) {
+                            BookkeepingAccountType.CREDIT_CARD -> 0
+                            BookkeepingAccountType.BANK -> 1
+                            BookkeepingAccountType.E_WALLET -> 2
+                            else -> 3
+                        }
+                    },
+                    { it.sortOrder }
+                )
+            )
+    }
+
+    /** 常見台灣發卡／往來銀行快選預設清單（供分期表單、帳戶表單與快速記一筆共用）。 */
+    val DEFAULT_TW_BANKS: List<String> = listOf(
+        "玉山銀行",
+        "中國信託",
+        "台新銀行",
+        "台北富邦",
+        "國泰世華",
+        "永豐銀行"
+    )
+
+    /**
+     * 依語系格式化銀行關聯帳戶摘要名稱：
+     * - 繁中使用全形頓號 `"、"`、英文使用 `", "`，避免英文畫面混用中文標點；
+     * - 超過 [maxVisible] 個帳戶時於尾端加上 `" +N"`，避免「已關聯 3 個帳戶：A、B」造成資訊不完整。
+     */
+    fun formatLinkedAccountsSummaryNames(
+        accounts: List<BookkeepingAccount>,
+        isEnglish: Boolean,
+        maxVisible: Int = 2
+    ): String {
+        if (accounts.isEmpty()) return ""
+        val separator = if (isEnglish) ", " else "、"
+        val visibleLimit = maxVisible.coerceAtLeast(1)
+        val shown = accounts.take(visibleLimit).joinToString(separator) { it.name }
+        val hiddenCount = (accounts.size - visibleLimit).coerceAtLeast(0)
+        return if (hiddenCount > 0) "$shown +$hiddenCount" else shown
     }
 
     /**

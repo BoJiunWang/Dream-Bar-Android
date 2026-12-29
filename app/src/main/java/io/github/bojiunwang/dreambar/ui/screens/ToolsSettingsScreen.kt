@@ -147,6 +147,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitch
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveTextField
+import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
 import io.github.bojiunwang.dreambar.ui.components.IncomeSheetTab
 import io.github.bojiunwang.dreambar.ui.components.StatementImportRulesSheet
 import io.github.bojiunwang.dreambar.ui.components.spriteVoiceStyleLabelRes
@@ -194,6 +195,7 @@ fun ToolsSettingsScreen(
     onReminderLeadDaysChange: (Set<ReminderLeadDay>) -> Unit = {},
     onReminderTimeChange: (Int, Int) -> Unit = { _, _ -> },
     onManageBanksClick: () -> Unit,
+    onEditBankClick: (String) -> Unit = { onManageBanksClick() },
     onDeleteBank: (String, String) -> Unit,
     onAddCustomCategory: (String) -> Unit,
     onDeleteCustomCategory: (String) -> Unit,
@@ -393,12 +395,7 @@ fun ToolsSettingsScreen(
 
                 // 1-1. 銀行資訊與結帳／扣款日專屬設定卡片
                 item(key = "bank_settings_card") {
-                    val configuredNames = remember(uiState.bankSettings) {
-                        uiState.bankSettings.map { it.bankName.trim().lowercase() }.toSet()
-                    }
-                    val unconfiguredBanks = remember(uiState.availableBanks, configuredNames) {
-                        uiState.availableBanks.filter { it.trim().lowercase() !in configuredNames }
-                    }
+                    val unconfiguredBanks = uiState.unconfiguredCycleBanks
                     ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         ExpressiveSectionHeader(
                             icon = Icons.Default.AccountBalance,
@@ -418,10 +415,17 @@ fun ToolsSettingsScreen(
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 uiState.bankSettings.forEach { bank ->
+                                    val linkedAccounts = remember(bank.bankName, uiState.bookkeepingAccounts) {
+                                        AccountBalanceEngine.findLinkedAccountsForBank(
+                                            bank.bankName,
+                                            uiState.bookkeepingAccounts
+                                        )
+                                    }
                                     ExpressiveListRow(
                                         modifier = Modifier
                                             .clip(MaterialTheme.shapes.large)
-                                            .clickable(role = Role.Button, onClick = onManageBanksClick),
+                                            .clickable(role = Role.Button) { onEditBankClick(bank.bankName) }
+                                            .testTag("tools_bank_row_${bank.id}"),
                                         headline = {
                                             Text(
                                                 text = bank.bankName,
@@ -430,15 +434,31 @@ fun ToolsSettingsScreen(
                                             )
                                         },
                                         supporting = {
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.bank_col_closing_due,
-                                                    bank.statementClosingDay.toString(),
-                                                    bank.paymentDueDay.toString()
-                                                ),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.bank_col_closing_due,
+                                                        bank.statementClosingDay.toString(),
+                                                        bank.paymentDueDay.toString()
+                                                    ),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                if (linkedAccounts.isNotEmpty()) {
+                                                    Text(
+                                                        text = stringResource(
+                                                            R.string.bank_linked_accounts_summary_fmt,
+                                                            linkedAccounts.size,
+                                                            AccountBalanceEngine.formatLinkedAccountsSummaryNames(
+                                                                accounts = linkedAccounts,
+                                                                isEnglish = preferences.language == AppLanguage.EN
+                                                            )
+                                                        ),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                            }
                                         },
                                         trailing = {
                                             ExpressiveInlineDeleteAction(
@@ -462,7 +482,13 @@ fun ToolsSettingsScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             ExpressiveSurfacePanel(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .clip(MaterialTheme.shapes.large)
+                                    .clickable(role = Role.Button) {
+                                        onEditBankClick(unconfiguredBanks.first())
+                                    }
+                                    .testTag("tools_unconfigured_banks_panel")
                             ) {
                                 Text(
                                     text = stringResource(R.string.bank_unconfigured_hint),

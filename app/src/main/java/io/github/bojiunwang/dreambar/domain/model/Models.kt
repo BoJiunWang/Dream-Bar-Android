@@ -281,7 +281,9 @@ data class AppPreferences(
     /** 是否啟用主要帳本雲端同步（預設關閉，登入後由使用者自主開啟）。 */
     val cloudSyncEnabled: Boolean = false,
     /** 是否啟用 AI 帳單記憶規則雲端同步（預設關閉，可與主帳本獨立開關）。 */
-    val statementRulesCloudSyncEnabled: Boolean = false
+    val statementRulesCloudSyncEnabled: Boolean = false,
+    /** 使用者主動刪除銀行後忽略的標準化銀行鍵值，避免被歷史消費或已結清紀錄拉回「尚待設定結帳日」提示。 */
+    val dismissedUnconfiguredBankKeys: Set<String> = emptySet()
 ) {
     /** 格式化每日提醒時間為 24 小時制 `HH:mm` 字串，並防禦越界數值。 */
     fun formattedReminderTime(): String =
