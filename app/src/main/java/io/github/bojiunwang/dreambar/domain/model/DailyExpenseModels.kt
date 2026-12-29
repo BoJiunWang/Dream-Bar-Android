@@ -97,18 +97,24 @@ enum class DailyExpenseCategory(
         const val MAX_CATEGORY_LENGTH = 40
         private val WHITESPACE_REGEX = Regex("\\s+")
 
+        // 預建不可變查表，避免在大量明細彙總時反覆執行 Regex / Matcher / StringBuilder 配置
+        private val presetLookupByCompactKey: Map<String, DailyExpenseCategory> = buildMap {
+            DailyExpenseCategory.entries.forEach { preset ->
+                put(preset.name.lowercase(), preset)
+                put(compactKey(preset.zhLabel), preset)
+                put(compactKey(preset.enLabel), preset)
+            }
+        }
+
         private fun compactKey(value: String): String =
             value.trim().replace(WHITESPACE_REGEX, "").lowercase()
 
         fun findPresetOrNull(raw: String?): DailyExpenseCategory? {
             if (raw.isNullOrBlank()) return null
             val trimmed = raw.trim()
-            val compact = compactKey(trimmed)
-            return entries.firstOrNull { preset ->
-                preset.name.equals(trimmed, ignoreCase = true) ||
-                    compactKey(preset.zhLabel) == compact ||
-                    compactKey(preset.enLabel) == compact
-            }
+            // 快路徑：多數儲存值直接是枚舉名或標準標籤，免走 Regex
+            presetLookupByCompactKey[trimmed.lowercase()]?.let { return it }
+            return presetLookupByCompactKey[compactKey(trimmed)]
         }
 
         fun normalizeForStorage(raw: String?): String {

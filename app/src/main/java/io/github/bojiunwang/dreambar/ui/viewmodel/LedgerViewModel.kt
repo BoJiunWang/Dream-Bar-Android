@@ -236,6 +236,44 @@ class LedgerViewModel(
         val statementImportRules: List<StatementImportRule> = emptyList()
     )
 
+    /**
+     * 僅投影 `uiState` 財務計算實際相依的偏好欄位。
+     * 避免切換字體、主題、提醒時間、精靈語氣等純 UI 偏好時，觸發主執行緒重算整份財務引擎。
+     */
+    private data class LedgerCalculationPreferences(
+        val language: AppLanguage,
+        val includeBonusInBurdenRatio: Boolean,
+        val monthlyDailyBudget: Long?,
+        val categoryBudgets: Map<String, Long>,
+        val includeMortgagesInDashboard: Boolean,
+        val includeDonationsInDashboard: Boolean,
+        val includeDailyExpensesInDashboard: Boolean,
+        val dismissedUnconfiguredBankKeys: Set<String>,
+        val customCategories: List<String>,
+        val customIncomeCategories: List<String>,
+        val customExpenseCategories: List<String>,
+        val customSubcategories: Map<String, List<String>>
+    )
+
+    private val calculationPreferencesFlow = preferencesRepository.preferencesFlow
+        .map { prefs ->
+            LedgerCalculationPreferences(
+                language = prefs.language,
+                includeBonusInBurdenRatio = prefs.includeBonusInBurdenRatio,
+                monthlyDailyBudget = prefs.monthlyDailyBudget,
+                categoryBudgets = prefs.categoryBudgets,
+                includeMortgagesInDashboard = prefs.includeMortgagesInDashboard,
+                includeDonationsInDashboard = prefs.includeDonationsInDashboard,
+                includeDailyExpensesInDashboard = prefs.includeDailyExpensesInDashboard,
+                dismissedUnconfiguredBankKeys = prefs.dismissedUnconfiguredBankKeys,
+                customCategories = prefs.customCategories,
+                customIncomeCategories = prefs.customIncomeCategories,
+                customExpenseCategories = prefs.customExpenseCategories,
+                customSubcategories = prefs.customSubcategories
+            )
+        }
+        .distinctUntilChanged()
+
     val uiState: StateFlow<LedgerUiState> = combine(
         combine(
             combine(
@@ -275,7 +313,7 @@ class LedgerViewModel(
             base.copy(statementImportRules = rules)
         },
         _filters,
-        preferencesRepository.preferencesFlow,
+        calculationPreferencesFlow,
         combine(
             _guestPendingCount,
             _isMigrating,
