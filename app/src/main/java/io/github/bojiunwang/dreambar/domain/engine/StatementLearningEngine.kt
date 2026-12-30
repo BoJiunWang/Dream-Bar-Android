@@ -21,6 +21,7 @@ import io.github.bojiunwang.dreambar.domain.model.StatementRuleAppliedReason
 import io.github.bojiunwang.dreambar.domain.model.StatementSettlementStatus
 import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
 import java.security.MessageDigest
+import java.text.Normalizer
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -66,7 +67,8 @@ object StatementLearningEngine {
      * 讓不同月份同一商戶或同筆分期皆產生相同的 `merchantKey`。
      */
     fun buildMerchantKey(rawMerchantName: String): String {
-        val cleaned = rawMerchantName.trim()
+        val nfkc = Normalizer.normalize(rawMerchantName.trim(), Normalizer.Form.NFKC)
+        val cleaned = nfkc
             .replace("（", "(")
             .replace("）", ")")
             .replace(PERIOD_AND_NOISE_REGEX, " ")
@@ -75,7 +77,7 @@ object StatementLearningEngine {
             .replace(NON_ALNUM_CJK_REGEX, "")
             .take(80)
         if (cleaned.isNotEmpty()) return cleaned
-        return rawMerchantName.trim()
+        return nfkc
             .lowercase(Locale.ROOT)
             .replace(NON_ALNUM_CJK_REGEX, "")
             .take(80)
@@ -230,8 +232,8 @@ object StatementLearningEngine {
         val normalizedSubcategory = DailySubcategoryPresets.normalizeSubcategory(rule.subcategory)
         val normalizedTags = DailyTagNormalizer.normalizeTags(rule.tags)
 
-        // 1. 優先嘗試關聯既有帳本紀錄（僅限同銀行規則，避免把 A 銀行的分期／房貸錯綁到 B 銀行）
-        if (!match.isCrossBank && !rule.linkedRecordId.isNullOrBlank()) {
+        // 1. 優先嘗試關聯既有帳本紀錄（僅限同銀行且非負數折抵項目，避免將負數回饋誤綁到分期／公益／房貸）
+        if (!item.isRebateOrRefund && !match.isCrossBank && !rule.linkedRecordId.isNullOrBlank()) {
             when (rule.linkedRecordType) {
                 StatementLinkedRecordType.INSTALLMENT -> {
                     val existing = existingInstallments.firstOrNull { it.id == rule.linkedRecordId }
@@ -358,7 +360,12 @@ object StatementLearningEngine {
         }
 
         // 2. 無有效關聯紀錄（或原紀錄已刪除的自我修復降級）：套用歸屬、改名、分類／次分類／標籤／帳戶與略過偏好
-        val nextDestination = rule.targetDestination
+        // 負數折抵／回饋項目強制維持 DAILY_EXPENSE，僅繼承商戶改名、分類、次分類、標籤與帳戶偏好
+        val nextDestination = if (item.isRebateOrRefund) {
+            StatementTargetDestination.DAILY_EXPENSE
+        } else {
+            rule.targetDestination
+        }
         val matchCompatibleWithDestination = when (item.matchInfo) {
             StatementMatchInfo.NewItem -> true
             is StatementMatchInfo.ExistingDailyExpense -> nextDestination == StatementTargetDestination.DAILY_EXPENSE

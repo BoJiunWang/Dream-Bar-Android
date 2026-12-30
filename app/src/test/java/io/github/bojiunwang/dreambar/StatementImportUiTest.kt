@@ -897,16 +897,24 @@ class StatementImportUiTest {
             expenseDate = "2026-11-20",
             billingCycle = "2026-12"
         )
+        // 獨立負數現金折抵（12/05 在結帳日 21 下自然落點即 2026-12，應顯示「折抵／回饋」徽章與 -NT$96）
+        val rebateExpense = naturalExpense.copy(
+            id = "exp-esun-3",
+            title = "現金回饋折抵",
+            amount = -96L,
+            expenseDate = "2026-12-05",
+            billingCycle = "2026-12"
+        )
         val row = io.github.bojiunwang.dreambar.domain.model.BankSummaryRow(
             bankName = "玉山銀行",
-            activeCount = 3,
-            monthlyDue = 4_530L,
+            activeCount = 4,
+            monthlyDue = 4_434L,
             remainingTotal = 18_000L,
             statementClosingDay = 21,
             paymentDueDay = 6,
             billingCycleLabel = "11/22–12/21",
             relatedInstallments = listOf(installment),
-            relatedDailyExpenses = listOf(naturalExpense, overrideExpense)
+            relatedDailyExpenses = listOf(naturalExpense, overrideExpense, rebateExpense)
         )
 
         composeRule.setContent {
@@ -941,6 +949,11 @@ class StatementImportUiTest {
             1,
             composeRule.onAllNodesWithText("指定 2026-12 期", useUnmergedTree = true).fetchSemanticsNodes().size
         )
+        composeRule.onNodeWithTag("bank_detail_daily_exp-esun-3")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("-NT$96", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("折抵／回饋", useUnmergedTree = true).assertIsDisplayed()
     }
 }
 

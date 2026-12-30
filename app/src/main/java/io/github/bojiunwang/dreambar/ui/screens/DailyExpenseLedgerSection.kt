@@ -372,8 +372,16 @@ fun DailyExpenseLedgerSection(
                         )
                         CompactMetricColumn(
                             label = stringResource(R.string.bookkeeping_month_expense),
-                            value = "-$${numFmt.format(portfolio.monthTotal)}",
-                            valueColor = MaterialTheme.colorScheme.onSurface,
+                            value = if (portfolio.monthTotal < 0L) {
+                                "+$${numFmt.format(-portfolio.monthTotal)}"
+                            } else {
+                                "-$${numFmt.format(portfolio.monthTotal)}"
+                            },
+                            valueColor = if (portfolio.monthTotal < 0L) {
+                                semanticColors.paidOff
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("daily_hero_month_total")
@@ -844,12 +852,20 @@ private fun CompactDayGroupCard(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (expenseTotal > 0L) {
+            if (expenseTotal != 0L) {
                 Text(
-                    text = "-$${numFmt.format(expenseTotal)}",
+                    text = if (expenseTotal < 0L) {
+                        "+$${numFmt.format(-expenseTotal)}"
+                    } else {
+                        "-$${numFmt.format(expenseTotal)}"
+                    },
                     style = MaterialTheme.typography.labelMedium.tabular(),
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (expenseTotal < 0L) {
+                        MaterialTheme.semanticColors.paidOff
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
         }
@@ -920,6 +936,7 @@ private fun CompactDayGroupCard(
                                 if (paymentSourceLabel.isNotBlank()) add(paymentSourceLabel)
                                 exp.tags.take(2).forEach { add("#$it") }
                                 if (exp.invoiceNumber.isNotBlank()) add(exp.invoiceNumber)
+                                if (exp.notes.isNotBlank()) add(exp.notes)
                             }
                             Row(
                                 modifier = Modifier
@@ -959,6 +976,16 @@ private fun CompactDayGroupCard(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
+                                        if (exp.isRebateOrRefund) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.daily_rebate_badge),
+                                                containerColor = MaterialTheme.semanticColors.paidOffContainer,
+                                                contentColor = MaterialTheme.semanticColors.onPaidOffContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
                                         if (exp.cardBillSettled) {
                                             ExpressiveBadge(
                                                 text = stringResource(R.string.card_detail_badge_settled),
@@ -981,10 +1008,18 @@ private fun CompactDayGroupCard(
                                     }
                                 }
                                 Text(
-                                    text = "-NT$${numFmt.format(exp.amount)}",
+                                    text = if (exp.isRebateOrRefund) {
+                                        "+NT$${numFmt.format(-exp.amount)}"
+                                    } else {
+                                        "-NT$${numFmt.format(exp.amount)}"
+                                    },
                                     style = MaterialTheme.typography.titleSmall.tabular(),
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = if (exp.isRebateOrRefund) {
+                                        MaterialTheme.semanticColors.paidOff
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
                                 )
                             }
                         }

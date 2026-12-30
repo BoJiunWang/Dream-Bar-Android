@@ -57,6 +57,7 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageScheduleSummary
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
+import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import java.text.NumberFormat
 import java.util.Locale
@@ -221,7 +222,7 @@ internal fun BankStatementDetailContent(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "NT$${numFmt.format(row.monthlyDue)}",
+                        text = DailyExpenseEngine.formatSignedTwd(row.monthlyDue),
                         style = MaterialTheme.typography.titleLargeEmphasized.tabular(),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         maxLines = 1,
@@ -366,7 +367,7 @@ internal fun BankStatementDetailContent(
                     }
                 }
 
-                // 3.2 本期日常刷卡消費
+                // 3.2 本期日常刷卡消費（含正數消費、合併折抵淨額與負數現金折抵）
                 if (row.relatedDailyExpenses.isNotEmpty()) {
                     item(key = "section_daily") {
                         BankDetailGroupHeader(
@@ -375,7 +376,9 @@ internal fun BankStatementDetailContent(
                                 R.string.bank_detail_group_daily,
                                 row.relatedDailyExpenses.size
                             ),
-                            subtotal = "NT$${numFmt.format(row.relatedDailyExpenses.sumOf { it.amount })}",
+                            subtotal = DailyExpenseEngine.formatSignedTwd(
+                                row.relatedDailyExpenses.sumOf { it.amount }
+                            ),
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -389,6 +392,7 @@ internal fun BankStatementDetailContent(
                         val subtitle = buildList {
                             add(exp.expenseDate)
                             if (exp.title.isNotBlank()) add(catLabel)
+                            if (exp.notes.isNotBlank()) add(exp.notes)
                         }.joinToString(" · ")
                         val explicitCycle = FinancialSummaryCalculator.normalizeBillingCycle(exp.billingCycle)
                         val autoCycleStr = remember(exp.expenseDate, row.statementClosingDay, row.paymentDueDay) {
@@ -408,11 +412,32 @@ internal fun BankStatementDetailContent(
                         val cycleBadge = explicitCycle
                             ?.takeIf { autoCycleStr == null || it != autoCycleStr }
                             ?.let { stringResource(R.string.bank_detail_cycle_override_badge, it) }
+                        val rebateBadge = if (exp.isRebateOrRefund) {
+                            stringResource(R.string.daily_rebate_badge)
+                        } else {
+                            null
+                        }
+                        val displayBadge = listOfNotNull(rebateBadge, cycleBadge).joinToString(" · ").ifBlank { null }
                         BankDetailLineRow(
                             title = title,
                             subtitle = subtitle,
-                            badgeText = cycleBadge,
-                            amountText = "NT$${numFmt.format(exp.amount)}",
+                            badgeText = displayBadge,
+                            badgeContainerColor = if (exp.isRebateOrRefund) {
+                                MaterialTheme.semanticColors.paidOffContainer
+                            } else {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            },
+                            badgeContentColor = if (exp.isRebateOrRefund) {
+                                MaterialTheme.semanticColors.onPaidOffContainer
+                            } else {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            },
+                            amountText = DailyExpenseEngine.formatSignedTwd(exp.amount),
+                            amountColor = if (exp.isRebateOrRefund) {
+                                MaterialTheme.semanticColors.paidOff
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
                             secondaryAmountText = null,
                             onClick = { onEditDailyExpense(exp) },
                             modifier = Modifier.testTag("bank_detail_daily_${exp.id}")
@@ -603,7 +628,10 @@ private fun BankDetailLineRow(
     amountText: String,
     secondaryAmountText: String?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    amountColor: Color = MaterialTheme.colorScheme.primary,
+    badgeContainerColor: Color = MaterialTheme.colorScheme.tertiaryContainer,
+    badgeContentColor: Color = MaterialTheme.colorScheme.onTertiaryContainer
 ) {
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -639,15 +667,15 @@ private fun BankDetailLineRow(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (!badgeText.isNullOrBlank()) {
                         ExpressiveBadge(
                             text = badgeText,
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            containerColor = badgeContainerColor,
+                            contentColor = badgeContentColor,
                             textStyle = MaterialTheme.typography.labelSmall,
                             horizontalPadding = 6.dp,
                             verticalPadding = 2.dp
@@ -660,7 +688,7 @@ private fun BankDetailLineRow(
                 Text(
                     text = amountText,
                     style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
-                    color = MaterialTheme.colorScheme.primary
+                    color = amountColor
                 )
                 if (!secondaryAmountText.isNullOrBlank()) {
                     Text(
@@ -686,8 +714,8 @@ private fun BankDetailLineRow(
 private fun BankStatementDetailContentPreviewZh() {
     val sampleRow = BankSummaryRow(
         bankName = "玉山銀行",
-        activeCount = 3,
-        monthlyDue = 4_900L,
+        activeCount = 5,
+        monthlyDue = 4_825L,
         remainingTotal = 24_000L,
         statementClosingDay = 21,
         paymentDueDay = 6,
@@ -726,6 +754,27 @@ private fun BankStatementDetailContentPreviewZh() {
                 bankName = "玉山銀行",
                 expenseDate = "2026-11-20",
                 billingCycle = "2026-12"
+            ),
+            DailyExpense(
+                id = "exp-3",
+                title = "臺北大眾捷運",
+                amount = 21L,
+                category = DailyExpenseCategory.TRANSPORT.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山銀行",
+                expenseDate = "2026-12-01",
+                billingCycle = "2026-12",
+                notes = "原額 NT$30 · 折抵 -NT$9"
+            ),
+            DailyExpense(
+                id = "exp-4",
+                title = "現金回饋折抵",
+                amount = -96L,
+                category = DailyExpenseCategory.TRANSPORT.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "玉山銀行",
+                expenseDate = "2026-12-05",
+                billingCycle = "2026-12"
             )
         )
     )
@@ -752,8 +801,8 @@ private fun BankStatementDetailContentPreviewZh() {
 private fun BankStatementDetailContentPreviewEn() {
     val sampleRow = BankSummaryRow(
         bankName = "E.SUN Bank",
-        activeCount = 3,
-        monthlyDue = 4_900L,
+        activeCount = 5,
+        monthlyDue = 4_825L,
         remainingTotal = 24_000L,
         statementClosingDay = 21,
         paymentDueDay = 6,
@@ -791,6 +840,27 @@ private fun BankStatementDetailContentPreviewEn() {
                 paymentMethod = DailyPaymentMethod.CREDIT_CARD,
                 bankName = "E.SUN Bank",
                 expenseDate = "2026-11-20",
+                billingCycle = "2026-12"
+            ),
+            DailyExpense(
+                id = "exp-3",
+                title = "Taipei MRT",
+                amount = 21L,
+                category = DailyExpenseCategory.TRANSPORT.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "E.SUN Bank",
+                expenseDate = "2026-12-01",
+                billingCycle = "2026-12",
+                notes = "Orig. NT$30 · Rebate -NT$9"
+            ),
+            DailyExpense(
+                id = "exp-4",
+                title = "Cashback Rebate",
+                amount = -96L,
+                category = DailyExpenseCategory.TRANSPORT.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "E.SUN Bank",
+                expenseDate = "2026-12-05",
                 billingCycle = "2026-12"
             )
         )

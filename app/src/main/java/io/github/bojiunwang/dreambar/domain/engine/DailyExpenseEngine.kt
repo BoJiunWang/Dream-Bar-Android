@@ -11,10 +11,12 @@ import io.github.bojiunwang.dreambar.domain.model.DailyExpensePortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DonutSlice
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
@@ -52,6 +54,19 @@ object DailyExpenseEngine {
     }
 
     fun formatYearMonth(yearMonth: YearMonth): String = yearMonth.format(YM_FMT)
+
+    /**
+     * 將有號金額安全收斂至 `[-MAX_AMOUNT, MAX_AMOUNT]`；保留正負號供日常支出與負數折抵共用。
+     */
+    fun sanitizeSignedAmount(raw: Long): Long = raw.coerceIn(-MAX_AMOUNT, MAX_AMOUNT)
+
+    /**
+     * 統一有號新台幣格式：負數一律顯示 `-NT$96`（絕不出現 `NT$-96`），正數顯示 `NT$30`。
+     */
+    fun formatSignedTwd(amount: Long): String {
+        val formatted = NumberFormat.getNumberInstance(Locale.US).format(abs(amount))
+        return if (amount < 0L) "-NT$$formatted" else "NT$$formatted"
+    }
 
     /**
      * 產生確定性冪等 ID：同一個固定範本在同一個月份永遠對應同一筆 ID，
@@ -218,7 +233,8 @@ object DailyExpenseEngine {
         }
 
         val monthTransferFeeTotal = monthTransfers.sumOf { it.fee.coerceAtLeast(0L) }
-        val monthTotal = monthExpenses.sumOf { it.amount.coerceAtLeast(0L) }
+        // 允許負數消費折抵／現金回饋直接扣減本月日常淨支出
+        val monthTotal = monthExpenses.sumOf { it.amount }
         val monthNetBalance = monthIncomeTotal - monthTotal - monthTransferFeeTotal
         val normalizedBudget = monthlyBudget?.takeIf { it > 0L }
         val budgetUsageRatio = if (normalizedBudget != null) {
@@ -260,20 +276,20 @@ object DailyExpenseEngine {
             null
         }
 
-        // 各付款方式小計
+        // 各付款方式小計（保留負數回饋扣減）
         val paymentMethodTotals = DailyPaymentMethod.entries.associateWith { method ->
-            monthExpenses.filter { it.paymentMethod == method }.sumOf { it.amount.coerceAtLeast(0L) }
+            monthExpenses.filter { it.paymentMethod == method }.sumOf { it.amount }
         }
         val nonCreditCardTotal = monthExpenses
             .filter { it.paymentMethod != DailyPaymentMethod.CREDIT_CARD }
-            .sumOf { it.amount.coerceAtLeast(0L) }
+            .sumOf { it.amount }
 
-        // 僅將「信用卡」且具銀行名稱的支出歸戶至銀行帳單
+        // 僅將「信用卡」且具銀行名稱的支出歸戶至銀行帳單（負數折抵同步扣減該銀行帳單）
         val creditCardByBank = monthExpenses
             .filter { it.paymentMethod == DailyPaymentMethod.CREDIT_CARD && it.bankName.isNotBlank() }
             .groupBy { it.bankName.trim() }
         val creditCardBankTotals = creditCardByBank.mapValues { (_, list) ->
-            list.sumOf { it.amount.coerceAtLeast(0L) }
+            list.sumOf { it.amount }
         }
         val creditCardBankCounts = creditCardByBank.mapValues { (_, list) -> list.size }
 
@@ -326,7 +342,7 @@ object DailyExpenseEngine {
                 val sorted = list.sortedByDescending { it.updatedAt }
                 DailyExpenseDayGroup(
                     dateIso = dateIso,
-                    dayTotal = sorted.sumOf { it.amount.coerceAtLeast(0L) },
+                    dayTotal = sorted.sumOf { it.amount },
                     expenses = sorted
                 )
             }
@@ -343,7 +359,7 @@ object DailyExpenseEngine {
                 val sortedEntries = entries.sortedByDescending { it.updatedAt }
                 val expSum = sortedEntries
                     .filterIsInstance<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.ExpenseEntry>()
-                    .sumOf { it.expense.amount.coerceAtLeast(0L) }
+                    .sumOf { it.expense.amount }
                 val trSum = sortedEntries
                     .filterIsInstance<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.TransferEntry>()
                     .sumOf { it.transfer.amount.coerceAtLeast(0L) }
@@ -355,20 +371,25 @@ object DailyExpenseEngine {
                 )
             }
 
-        // 分類佔比（以本月全部支出計算，讓圓餅圖呈現完整月度結構）
+        // 分類佔比（以本月全部支出淨額計算；負數分類比例歸 0 避免圓餅圖反轉）
         val spentByCategory = monthExpenses
             .groupBy { DailyExpenseCategory.normalizeForStorage(it.category) }
-            .mapValues { (_, list) -> list.sumOf { it.amount.coerceAtLeast(0L) } }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
+        val positiveCategoryTotal = spentByCategory.values.filter { it > 0L }.sum()
 
         val categoryBreakdown = monthExpenses
             .groupBy { DailyExpenseCategory.normalizeForStorage(it.category) }
             .map { (catKey, list) ->
-                val catTotal = list.sumOf { it.amount.coerceAtLeast(0L) }
+                val catTotal = list.sumOf { it.amount }
                 DailyExpenseCategoryBreakdown(
                     category = catKey,
                     totalAmount = catTotal,
                     count = list.size,
-                    ratio = if (monthTotal > 0L) catTotal.toFloat() / monthTotal.toFloat() else 0f
+                    ratio = if (catTotal > 0L && positiveCategoryTotal > 0L) {
+                        (catTotal.toFloat() / positiveCategoryTotal.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
                 )
             }
             .sortedByDescending { it.totalAmount }
@@ -400,10 +421,10 @@ object DailyExpenseEngine {
                     .thenByDescending { it.spentAmount }
             )
 
-        // 專案／事件標籤統計（本月所有帶標籤支出彙總）
+        // 專案／事件標籤統計（本月所有帶標籤支出淨額彙總）
         val tagTotals = mutableMapOf<String, Pair<Long, Int>>()
         monthExpenses.forEach { exp ->
-            val amt = exp.amount.coerceAtLeast(0L)
+            val amt = exp.amount
             exp.tags.distinctBy { it.lowercase() }.forEach { tag ->
                 val clean = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.normalizeTag(tag)
                 if (clean.isNotEmpty()) {
@@ -418,7 +439,11 @@ object DailyExpenseEngine {
                     tag = tag,
                     totalAmount = pair.first,
                     count = pair.second,
-                    ratio = if (monthTotal > 0L) (pair.first.toFloat() / monthTotal.toFloat()).coerceIn(0f, 1f) else 0f
+                    ratio = if (monthTotal > 0L && pair.first > 0L) {
+                        (pair.first.toFloat() / monthTotal.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
                 )
             }
             .sortedByDescending { it.totalAmount }
@@ -446,9 +471,9 @@ object DailyExpenseEngine {
             templates = templates
         )
 
-        // 各主分類歷史品項建議（依出現頻率與最近更新排序，每分類最多 8 筆）
+        // 各主分類歷史品項建議（依出現頻率與最近更新排序，排除負數折抵列，每分類最多 8 筆）
         val recentItemSuggestionsByCategory = allExpenses
-            .filter { it.title.isNotBlank() }
+            .filter { it.title.isNotBlank() && it.amount > 0L }
             .groupBy { DailyExpenseCategory.normalizeForStorage(it.category) }
             .mapValues { (_, list) ->
                 list.groupBy { it.title.trim() }
@@ -470,7 +495,7 @@ object DailyExpenseEngine {
             selectedMonth = selectedMonth
         )
 
-        // 近 6 個月趨勢（以 selectedMonth 為最後一個月往回推 5 個月）
+        // 近 6 個月趨勢（以 selectedMonth 為最後一個月往回推 5 個月；保留負數折抵扣減）
         val byMonthMap = allExpenses
             .mapNotNull { exp ->
                 val ym = parseLocalDate(exp.expenseDate)?.let { YearMonth.from(it) } ?: return@mapNotNull null
@@ -484,7 +509,7 @@ object DailyExpenseEngine {
             DailyExpenseMonthlyTrendPoint(
                 yearMonthKey = formatYearMonth(ym),
                 axisLabel = ym.format(AXIS_YM_FMT),
-                totalAmount = list.sumOf { it.amount.coerceAtLeast(0L) },
+                totalAmount = list.sumOf { it.amount },
                 expenseCount = list.size,
                 isSelectedMonth = ym == selectedMonth
             )
@@ -569,7 +594,7 @@ object DailyExpenseEngine {
                 dayOfMonth = date.dayOfMonth,
                 inSelectedMonth = inMonth,
                 isToday = date == referenceDate,
-                expenseTotal = dayExps.sumOf { it.amount.coerceAtLeast(0L) },
+                expenseTotal = dayExps.sumOf { it.amount },
                 incomeTotal = dayIncs.sumOf { it.amount.coerceAtLeast(0L) },
                 expenseCount = dayExps.size,
                 transferCount = dayTrs.size
@@ -636,19 +661,22 @@ object DailyExpenseEngine {
     }
 
     /**
-     * 將分類佔比轉換為既有 [DonutSlice] 格式，無縫複用全專案圓餅圖元件。
+     * 將分類佔比轉換為既有 [DonutSlice] 格式，無縫複用全專案圓餅圖元件；
+     * 僅納入淨支出 > 0 的分類切片，避免單一分類因純折抵呈現負值而導致圓弧反轉。
      */
     fun toDonutSlices(
         breakdown: List<DailyExpenseCategoryBreakdown>,
         isEnglish: Boolean
-    ): List<DonutSlice> = breakdown.mapIndexed { index, row ->
-        DonutSlice(
-            label = DailyExpenseCategory.displayLabel(row.category, isEnglish = isEnglish),
-            amount = row.totalAmount,
-            percentage = row.ratio.coerceIn(0f, 1f),
-            colorIndex = index
-        )
-    }
+    ): List<DonutSlice> = breakdown
+        .filter { it.totalAmount > 0L }
+        .mapIndexed { index, row ->
+            DonutSlice(
+                label = DailyExpenseCategory.displayLabel(row.category, isEnglish = isEnglish),
+                amount = row.totalAmount,
+                percentage = row.ratio.coerceIn(0f, 1f),
+                colorIndex = index
+            )
+        }
 
     /**
      * 驗證使用者新增或更名的自訂支出分類名稱，確保符合長度、去重與上限規範。

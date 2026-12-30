@@ -617,7 +617,7 @@ fun DailyExpenseEntity.toDomain(): DailyExpense {
     return DailyExpense(
         id = id,
         title = title,
-        amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+        amount = DailyExpenseEngine.sanitizeSignedAmount(amount),
         category = DailyExpenseCategory.normalizeForStorage(category),
         paymentMethod = parsedMethod,
         bankName = if (parsedMethod == DailyPaymentMethod.CREDIT_CARD) bankName else "",
@@ -645,7 +645,7 @@ fun DailyExpense.toEntity(ownerScope: String): DailyExpenseEntity {
     return DailyExpenseEntity(
         id = id,
         title = title.trim().take(120).ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) },
-        amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+        amount = DailyExpenseEngine.sanitizeSignedAmount(amount).takeIf { it != 0L } ?: 1L,
         category = normalizedCategory,
         paymentMethod = paymentMethod.name,
         bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim().take(60) else "",

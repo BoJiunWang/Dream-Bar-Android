@@ -1890,10 +1890,12 @@ class LedgerViewModel(
             } else {
                 null
             }
+            val sanitizedAmount = DailyExpenseEngine.sanitizeSignedAmount(expense.amount)
+            if (sanitizedAmount == 0L) return@launch
             val normalized = expense.copy(
                 id = expense.id.ifBlank { "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
                 title = expense.title.trim().take(120),
-                amount = expense.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+                amount = sanitizedAmount,
                 category = normalizedCategory,
                 subcategory = safeSubcategory,
                 paymentMethod = resolvedMethod,

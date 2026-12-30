@@ -268,7 +268,8 @@ object AccountBalanceEngine {
         allExpenses.forEach { exp ->
             val accId = resolveAccountIdForExpense(exp, sortedAccounts)
             if (accId.isBlank()) return@forEach
-            val amt = exp.amount.coerceAtLeast(0L)
+            // 保留負數折抵／刷退：信用卡待繳餘額自動扣減、資產類帳戶自動回沖餘額
+            val amt = exp.amount
             allExpenseByAcc[accId] = (allExpenseByAcc[accId] ?: 0L) + amt
             if (!exp.cardBillSettled) {
                 allUnsettledExpenseByAcc[accId] = (allUnsettledExpenseByAcc[accId] ?: 0L) + amt

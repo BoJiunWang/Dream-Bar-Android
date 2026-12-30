@@ -283,16 +283,6 @@ class StatementImportViewModel(
                     stage = StatementAnalyzeStage.RECONCILING_LEDGER
                 )
 
-                if (parsed.items.isEmpty()) {
-                    _sessionState.value = StatementImportSessionState.Error(
-                        fileName = pageState.fileName,
-                        reason = StatementImportErrorReason.NO_TRANSACTIONS_FOUND,
-                        isEmptyResult = true,
-                        canReturnToPageSelection = true
-                    )
-                    return@launch
-                }
-
                 val reconciled = StatementReconciliationEngine.reconcileWithDetails(
                     parsed = parsed,
                     existingBanks = existingBanks,
@@ -304,6 +294,16 @@ class StatementImportViewModel(
                     existingMortgages = existingMortgages,
                     existingRules = existingRules
                 )
+
+                if (reconciled.items.isEmpty()) {
+                    _sessionState.value = StatementImportSessionState.Error(
+                        fileName = pageState.fileName,
+                        reason = StatementImportErrorReason.NO_TRANSACTIONS_FOUND,
+                        isEmptyResult = true,
+                        canReturnToPageSelection = true
+                    )
+                    return@launch
+                }
 
                 _sessionState.value = StatementImportSessionState.ReviewReady(
                     fileName = pageState.fileName,
@@ -676,6 +676,10 @@ class StatementImportViewModel(
         val defaultDueDay = current.bankResolution.effectivePaymentDueDay
         updateReviewItem(itemId) { item ->
             if (item.targetDestination == destination) return@updateReviewItem item
+            // 負數折抵／現金回饋／刷退僅能歸屬於日常小帳，避免誤切換到只接受正數的分期／公益／房貸
+            if (item.isRebateOrRefund && destination != StatementTargetDestination.DAILY_EXPENSE) {
+                return@updateReviewItem item
+            }
             val txDay = DailyExpenseEngine.parseLocalDate(item.transactionDate)?.dayOfMonth ?: defaultDueDay
             when (destination) {
                 StatementTargetDestination.INSTALLMENT -> {

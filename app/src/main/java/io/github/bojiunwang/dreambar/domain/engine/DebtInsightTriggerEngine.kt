@@ -92,6 +92,7 @@ object DebtInsightTriggerEngine {
         val topDailyExpenses = snapshot.dailyExpensePortfolio.dayGroups
             .asSequence()
             .flatMap { it.expenses.asSequence() }
+            .filter { it.amount > 0L }
             .sortedByDescending { it.amount }
             .take(5)
             .toList()
@@ -107,7 +108,7 @@ object DebtInsightTriggerEngine {
                 recordType = TargetRecordType.DAILY_EXPENSE,
                 realRecordId = exp.id,
                 displayName = safeTitle,
-                subtitle = "$catLabel · NT$${fmt.format(exp.amount)} · ${exp.expenseDate.take(10)}"
+                subtitle = "$catLabel · ${DailyExpenseEngine.formatSignedTwd(exp.amount)} · ${exp.expenseDate.take(10)}"
             )
         }
 

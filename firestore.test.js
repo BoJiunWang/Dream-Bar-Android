@@ -850,6 +850,17 @@ test("Owner can CRUD dailyExpenses and recurringExpenses while blocking unauth, 
       })
     )
   );
+  await assertSucceeds(
+    dailyCol.doc("dexp_rebate").set(
+      validDailyExpensePayload(ALICE_UID, {
+        title: "ＴＳ＊臺北大眾捷運TAIPEI",
+        amount: -96,
+        paymentMethod: "CREDIT_CARD",
+        bankName: "台新銀行",
+        billingCycle: "2026-12",
+      })
+    )
+  );
   await assertSucceeds(recCol.doc("drec_1").set(validRecurringExpensePayload(ALICE_UID)));
 
   // Valid partial updates
@@ -880,6 +891,9 @@ test("Owner can CRUD dailyExpenses and recurringExpenses while blocking unauth, 
   );
   await assertFails(
     dailyCol.doc("dexp_zero").set(validDailyExpensePayload(ALICE_UID, { amount: 0 }))
+  );
+  await assertFails(
+    dailyCol.doc("dexp_too_neg").set(validDailyExpensePayload(ALICE_UID, { amount: -100000001 }))
   );
   await assertFails(
     recCol.doc("drec_bad_day").set(validRecurringExpensePayload(ALICE_UID, { dayOfMonth: 32 }))

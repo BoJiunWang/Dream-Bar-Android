@@ -66,6 +66,7 @@ import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategoryValidationResult
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
+import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import java.text.NumberFormat
 import java.time.Instant
@@ -114,8 +115,11 @@ fun DailyExpenseFormDialog(
     }
 
     var isSaving by remember(initialExpense) { mutableStateOf(false) }
+    var isRebateCredit by remember(initialExpense) {
+        mutableStateOf(initialExpense?.isRebateOrRefund == true)
+    }
     var amountText by remember(initialExpense) {
-        mutableStateOf(initialExpense?.amount?.toString().orEmpty())
+        mutableStateOf(initialExpense?.amount?.let { kotlin.math.abs(it).toString() }.orEmpty())
     }
     var title by remember(initialExpense) { mutableStateOf(initialExpense?.title.orEmpty()) }
     var selectedCategory by remember(initialExpense) {
@@ -229,9 +233,17 @@ fun DailyExpenseFormDialog(
                         placeholder = stringResource(R.string.daily_form_amount_placeholder),
                         leadingIcon = {
                             Text(
-                                text = "NT$",
+                                text = if (isRebateCredit) {
+                                    stringResource(R.string.daily_entry_rebate_amount_prefix)
+                                } else {
+                                    "NT$"
+                                },
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (isRebateCredit) {
+                                    MaterialTheme.semanticColors.paidOff
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -243,6 +255,12 @@ fun DailyExpenseFormDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        ExpressiveSelectChip(
+                            label = stringResource(R.string.daily_entry_rebate_toggle),
+                            selected = isRebateCredit,
+                            onClick = { isRebateCredit = !isRebateCredit },
+                            modifier = Modifier.testTag("daily_form_rebate_toggle")
+                        )
                         listOf(100L, 200L, 350L, 500L, 1_000L).forEach { preset ->
                             ExpressiveSelectChip(
                                 label = "+$preset",
@@ -598,10 +616,11 @@ fun DailyExpenseFormDialog(
                         if (!canSave) return@ExpressiveButton
                         isSaving = true
                         val finalTitle = title.trim().ifBlank { fallbackTitle }
+                        val signedAmount = if (isRebateCredit) -parsedAmount else parsedAmount
                         val record = DailyExpense(
                             id = draftId,
                             title = finalTitle,
-                            amount = parsedAmount,
+                            amount = signedAmount,
                             category = selectedCategory,
                             paymentMethod = paymentMethod,
                             bankName = if (paymentMethod.supportsBankAssociation()) bankName.trim() else "",

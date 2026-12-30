@@ -620,10 +620,10 @@ fun ExpressiveMonthlyBarChart(
                     Text(
                         text = compactNtShortLabel(point.amount),
                         style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = if (point.isSelected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                        color = when {
+                            point.amount < 0L -> MaterialTheme.semanticColors.paidOff
+                            point.isSelected -> MaterialTheme.colorScheme.onSurface
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -635,7 +635,11 @@ fun ExpressiveMonthlyBarChart(
 }
 
 private fun compactNtShortLabel(amount: Long): String = when {
-    amount <= 0L -> "$0"
+    amount == 0L -> "$0"
+    amount < 0L -> {
+        val absVal = -amount
+        if (absVal >= 10_000L) String.format(Locale.US, "-$%.1fk", absVal / 1_000.0) else "-$$absVal"
+    }
     amount >= 10_000L -> String.format(Locale.US, "$%.1fk", amount / 1_000.0)
     else -> "$$amount"
 }

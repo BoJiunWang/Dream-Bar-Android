@@ -309,8 +309,9 @@ service cloud.firestore {
              data.title.size() >= 1 &&
              data.title.size() <= 120 &&
              data.amount is int &&
-             data.amount >= 1 &&
+             data.amount >= -100000000 &&
              data.amount <= 100000000 &&
+             data.amount != 0 &&
              data.category is string &&
              isValidCategory(data.category) &&
              data.paymentMethod is string &&

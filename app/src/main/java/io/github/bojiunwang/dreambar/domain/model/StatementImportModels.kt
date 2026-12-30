@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
@@ -155,7 +156,8 @@ data class ParsedStatementDocument(
     companion object {
         /**
          * 直接解析 Firebase AI Logic `responseSchema` 回傳的標準 JSON 字串。
-         * 防禦性處理空值、負數退款列（自動略過）與非標準數字格式，並完整相容 v1 與 v2 輸出結構。
+         * 保留單筆消費折抵、現金回饋與刷退的負數整數金額，交由後續 [StatementReconciliationEngine]
+         * 濾除上期繳款並執行同日配對合併，並完整相容 v1 與 v2 輸出結構。
          */
         fun fromJsonString(rawJson: String): ParsedStatementDocument? {
             val trimmed = rawJson.trim()
@@ -194,7 +196,7 @@ data class ParsedStatementDocument(
                             val mortgageTotalMonths = obj.optIntOrNull("mortgageTotalMonths")
                                 ?.takeIf { it in 1..480 }
 
-                            val rawAmount = obj.optPositiveLong("amount")
+                            val rawAmount = obj.optSignedNonZeroLong("amount")
                             val derivedMortgageAmount = if (
                                 rawAmount == null &&
                                 (mortgagePrincipal != null || mortgageInterest != null)
@@ -208,7 +210,9 @@ data class ParsedStatementDocument(
                             val rawKind = obj.optString("kind").trim().uppercase()
                             val totalPeriods = obj.optIntOrNull("totalPeriods")?.takeIf { it in 2..360 }
                             val currentPeriod = obj.optIntOrNull("currentPeriod")?.takeIf { it in 1..480 }
+                            // 負數折抵／現金回饋／刷退一律歸類為 SINGLE，不誤判為分期、捐款或房貸
                             val kind = when {
+                                amount < 0L -> StatementLineKind.SINGLE
                                 rawKind == "MORTGAGE" -> StatementLineKind.MORTGAGE
                                 rawKind == "CHARITY" -> StatementLineKind.CHARITY
                                 rawKind == "INSTALLMENT" || totalPeriods != null -> StatementLineKind.INSTALLMENT
@@ -282,6 +286,27 @@ data class ParsedStatementDocument(
                 is String -> v.trim().toIntOrNull()
                 else -> null
             }
+        }
+
+        /** 解析有號非零整數（相容全形負號、Unicode 減號與幣別符號，用於單筆折抵與現金回饋）。 */
+        private fun JSONObject.optSignedNonZeroLong(key: String): Long? {
+            if (!has(key) || isNull(key)) return null
+            val v = opt(key)
+            val parsed = when (v) {
+                is Number -> v.toDouble().roundToLong()
+                is String -> v
+                    .replace("−", "-")
+                    .replace("－", "-")
+                    .replace(",", "")
+                    .replace("NT$", "", ignoreCase = true)
+                    .replace("NTD", "", ignoreCase = true)
+                    .replace("$", "")
+                    .replace(Regex("\\s+"), "")
+                    .toDoubleOrNull()
+                    ?.roundToLong()
+                else -> null
+            }
+            return parsed?.takeIf { it != 0L }
         }
 
         private fun JSONObject.optPositiveLong(key: String): Long? {
@@ -439,11 +464,20 @@ data class ReviewableStatementItem(
         get() = targetDestination == StatementTargetDestination.MORTGAGE &&
             (decision == StatementItemDecision.ADD_NEW || mortgageTargetLoanId.isNullOrBlank())
 
-    /** 驗證此筆欲寫入草稿是否具備完整必要欄位（特別防止未填貸款本金或利率即送出新建房貸）。 */
+    /** 是否為獨立負數折抵／現金回饋／刷退項目（僅能歸屬於日常小帳並扣減當期銀行帳單）。 */
+    val isRebateOrRefund: Boolean
+        get() = amount < 0L
+
+    /** 驗證此筆欲寫入草稿是否具備完整必要欄位（日常小帳支援負數折抵，分期／公益／房貸維持正數）。 */
     val isDraftValidForCommit: Boolean
         get() {
             if (decision == StatementItemDecision.SKIP) return true
-            if (title.trim().isEmpty() || amount <= 0L) return false
+            if (title.trim().isEmpty()) return false
+            if (targetDestination == StatementTargetDestination.DAILY_EXPENSE) {
+                if (amount == 0L || abs(amount) > 100_000_000L) return false
+            } else {
+                if (amount <= 0L || amount > 100_000_000L) return false
+            }
             if (targetDestination == StatementTargetDestination.MORTGAGE && isNewMortgageMode) {
                 return mortgageNewLoanPrincipal > 0L &&
                     mortgageNewTotalMonths in 1..480 &&

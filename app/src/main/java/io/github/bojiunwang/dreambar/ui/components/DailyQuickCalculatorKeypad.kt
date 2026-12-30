@@ -75,7 +75,8 @@ fun DailyQuickCalculatorKeypad(
     onEvaluate: () -> Unit,
     onSaveAndContinue: () -> Unit,
     onSaveDone: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    amountPrefix: String = "NT$"
 ) {
     val haptic = LocalHapticFeedback.current
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
@@ -126,14 +127,14 @@ fun DailyQuickCalculatorKeypad(
                         )
                     } else {
                         Text(
-                            text = "NT$",
+                            text = amountPrefix,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 Text(
-                    text = "NT$${numFmt.format(state.evaluatedAmount)}",
+                    text = "$amountPrefix${numFmt.format(state.evaluatedAmount)}",
                     style = MaterialTheme.typography.headlineMediumEmphasized.tabular(),
                     color = amountColor,
                     maxLines = 1,

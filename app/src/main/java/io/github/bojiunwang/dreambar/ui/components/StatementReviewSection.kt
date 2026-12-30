@@ -313,7 +313,7 @@ fun StatementReviewContent(
                                 Text(
                                     text = stringResource(
                                         R.string.statement_review_selected_total_fmt,
-                                        "NT$${numFmt.format(activeTotalAmount)}"
+                                        DailyExpenseEngine.formatSignedTwd(activeTotalAmount)
                                     ),
                                     style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1102,6 +1102,18 @@ private fun StatementReviewItemCard(
                     verticalPadding = 3.dp
                 )
 
+                if (item.isRebateOrRefund) {
+                    ExpressiveBadge(
+                        text = stringResource(R.string.statement_badge_rebate_credit),
+                        containerColor = MaterialTheme.semanticColors.paidOffContainer,
+                        contentColor = MaterialTheme.semanticColors.onPaidOffContainer,
+                        textStyle = MaterialTheme.typography.labelSmall,
+                        horizontalPadding = 8.dp,
+                        verticalPadding = 3.dp,
+                        modifier = Modifier.testTag("statement_item_${item.id}_rebate_badge")
+                    )
+                }
+
                 val (statusText, statusBg, statusFg) = when {
                     !item.isDraftValidForCommit && !isSkipped -> Triple(
                         stringResource(R.string.statement_badge_needs_info),
@@ -1255,16 +1267,26 @@ private fun StatementReviewItemCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (item.notes.isNotBlank()) {
+                    Text(
+                        text = item.notes,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.semanticColors.paidOff,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = "NT$${numFmt.format(item.amount)}",
+                text = DailyExpenseEngine.formatSignedTwd(item.amount),
                 style = MaterialTheme.typography.titleMedium.tabular(),
                 fontWeight = FontWeight.Bold,
-                color = if (isSkipped) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.primary
+                color = when {
+                    isSkipped -> MaterialTheme.colorScheme.onSurfaceVariant
+                    item.isRebateOrRefund -> MaterialTheme.semanticColors.paidOff
+                    else -> MaterialTheme.colorScheme.primary
                 }
             )
         }
@@ -1542,14 +1564,22 @@ private fun StatementReviewItemCard(
             size = ExpressiveButtonSize.EXTRA_SMALL
         )
 
-        // 只要未略過，皆允許使用者於四種帳本歸屬間自由切換（日常小帳／圓夢分期／愛心公益／築巢房貸）
+        // 只要未略過，正數消費可於四種帳本歸屬間自由切換；負數折抵／回饋固定歸屬日常小帳並顯示說明
         if (item.decision != StatementItemDecision.SKIP) {
             Spacer(modifier = Modifier.height(12.dp))
-            StatementDestinationSelector(
-                itemId = item.id,
-                selectedDestination = item.targetDestination,
-                onSwitchDestination = onSwitchDestination
-            )
+            if (item.isRebateOrRefund) {
+                Text(
+                    text = stringResource(R.string.statement_rebate_daily_only_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.semanticColors.paidOff
+                )
+            } else {
+                StatementDestinationSelector(
+                    itemId = item.id,
+                    selectedDestination = item.targetDestination,
+                    onSwitchDestination = onSwitchDestination
+                )
+            }
         }
 
         // 展開行內微調表單
@@ -1589,13 +1619,22 @@ private fun StatementReviewItemCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val allowSignedDaily = item.targetDestination == StatementTargetDestination.DAILY_EXPENSE
                     ExpressiveTextField(
                         value = amountText,
                         onValueChange = { raw ->
-                            val digits = raw.filter { it.isDigit() }.take(9)
-                            amountText = digits
-                            val parsed = digits.toLongOrNull() ?: return@ExpressiveTextField
-                            if (parsed > 0L) {
+                            val normalizedRaw = raw.replace('−', '-').replace('－', '-')
+                            val hasLeadingMinus = allowSignedDaily && normalizedRaw.trimStart().startsWith("-")
+                            val digits = normalizedRaw.filter { it.isDigit() }.take(9)
+                            val sanitized = if (hasLeadingMinus) "-$digits" else digits
+                            amountText = sanitized
+                            val parsed = sanitized.toLongOrNull() ?: return@ExpressiveTextField
+                            val isValidAmount = if (allowSignedDaily) {
+                                parsed != 0L && kotlin.math.abs(parsed) <= DailyExpenseEngine.MAX_AMOUNT
+                            } else {
+                                parsed > 0L
+                            }
+                            if (isValidAmount) {
                                 onUpdateItem { cur ->
                                     val updatedTotal = if (cur.targetDestination == StatementTargetDestination.INSTALLMENT && cur.totalPeriods > 1) {
                                         parsed * cur.totalPeriods.toLong()
@@ -1607,7 +1646,9 @@ private fun StatementReviewItemCard(
                             }
                         },
                         label = stringResource(R.string.statement_edit_amount_label),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (allowSignedDaily) KeyboardType.Ascii else KeyboardType.Number
+                        ),
                         modifier = Modifier.weight(1f)
                     )
                     val isDateValid = DailyExpenseEngine.parseLocalDate(item.transactionDate) != null
@@ -1621,6 +1662,24 @@ private fun StatementReviewItemCard(
                             stringResource(R.string.statement_edit_date_invalid_hint)
                         } else null,
                         modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // 日常小帳支援一鍵切換「正數消費／負數折抵回饋」，避免部分行動鍵盤不顯示負號
+                if (item.targetDestination == StatementTargetDestination.DAILY_EXPENSE) {
+                    ExpressiveSelectChip(
+                        label = stringResource(R.string.daily_entry_rebate_toggle),
+                        selected = item.isRebateOrRefund,
+                        onClick = {
+                            if (item.amount != 0L) {
+                                val flipped = -item.amount
+                                amountText = flipped.toString()
+                                onUpdateItem { cur ->
+                                    cur.copy(amount = flipped, totalInstallmentAmount = flipped)
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("statement_item_${item.id}_rebate_toggle")
                     )
                 }
 
