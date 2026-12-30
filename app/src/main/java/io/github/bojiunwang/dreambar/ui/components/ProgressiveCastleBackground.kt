@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -357,6 +358,26 @@ fun ProgressiveCastleCanvas(
                 center = celestialCenter,
                 radius = celestialRadius * 2.4f
             )
+            // 使用 Path 差集預建真正的透明彎月輪廓，避免實色遮罩圓壓在光暈上產生黑圈
+            val crescentMoonPath = if (isDark) {
+                val fullMoon = Path().apply {
+                    addOval(Rect(center = celestialCenter, radius = celestialRadius * 0.52f))
+                }
+                val cutout = Path().apply {
+                    addOval(
+                        Rect(
+                            center = Offset(
+                                celestialCenter.x + celestialRadius * 0.22f,
+                                celestialCenter.y - celestialRadius * 0.12f
+                            ),
+                            radius = celestialRadius * 0.44f
+                        )
+                    )
+                }
+                Path.combine(PathOperation.Difference, fullMoon, cutout)
+            } else {
+                null
+            }
 
             val backHillPath = Path().apply {
                 moveTo(0f, size.height)
@@ -474,20 +495,10 @@ fun ProgressiveCastleCanvas(
                         center = celestialCenter
                     )
                     if (isDark) {
-                        // 彎月
-                        drawCircle(
-                            color = celestialColor,
-                            radius = celestialRadius * 0.52f,
-                            center = celestialCenter
-                        )
-                        drawCircle(
-                            color = lerp(Color(0xFF0C1528), colorScheme.primaryContainer, 0.35f),
-                            radius = celestialRadius * 0.44f,
-                            center = Offset(
-                                celestialCenter.x + celestialRadius * 0.22f,
-                                celestialCenter.y - celestialRadius * 0.12f
-                            )
-                        )
+                        // 真正透明差集彎月（不遮蔽後方柔光暈與星夜天幕）
+                        if (crescentMoonPath != null) {
+                            drawPath(path = crescentMoonPath, color = celestialColor)
+                        }
                         // 閃爍星群
                         nightStars.forEachIndexed { idx, (sx, sy, sr) ->
                             val twinkle = 0.45f + 0.55f * (0.5f + 0.5f * sin(wavePhase + idx * 0.9f))

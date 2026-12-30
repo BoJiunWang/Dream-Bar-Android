@@ -309,7 +309,7 @@
     <string name="mortgage_dashboard_toggle_desc">同步併入本月應繳、剩餘本金與圖表分析</string>
     <string name="mortgage_category_label">築巢進度</string>
     <string name="mortgage_hero_ownership">城堡已收編 %1$s%%</string>
-    <string name="mortgage_hero_ownership_sub">這棟夢想家已有 %1$s%% 寫著你的名字 ✨</string>
+    <string name="mortgage_hero_ownership_sub">這座夢想城堡已有 %1$s%% 寫著你的名字 ✨</string>
     <string name="mortgage_kpi_monthly">本月添磚金</string>
     <string name="mortgage_kpi_left_to_claim">離拿回權狀還差</string>
     <string name="mortgage_kpi_bank_slice">銀行暫管份額</string>
