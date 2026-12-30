@@ -634,6 +634,13 @@ fun DailyExpenseFormDialog(
                             invoiceNumber = initialExpense?.invoiceNumber.orEmpty(),
                             cardBillSettled = paymentMethod == DailyPaymentMethod.CREDIT_CARD && (initialExpense?.cardBillSettled ?: false),
                             billingCycle = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) billingCycle else null,
+                            transferFee = if (!isRebateCredit && paymentMethod.supportsExternalTransfer()) {
+                                initialExpense?.transferFee?.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT) ?: 0L
+                            } else {
+                                0L
+                            },
+                            counterpartyName = initialExpense?.counterpartyName.orEmpty(),
+                            counterpartyBank = initialExpense?.counterpartyBank.orEmpty(),
                             createdAt = initialExpense?.createdAt ?: System.currentTimeMillis(),
                             updatedAt = System.currentTimeMillis()
                         )

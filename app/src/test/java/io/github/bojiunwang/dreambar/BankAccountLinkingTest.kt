@@ -480,7 +480,7 @@ class BankAccountLinkingTest {
                     onScanInvoiceClick = {},
                     onAddCustomSubcategory = { _, _ -> },
                     onSaveExpense = { exp, _, _ -> savedExpense = exp },
-                    onSaveIncome = { _, _ -> },
+                    onSaveIncome = { _, _, _ -> },
                     onSaveTransfer = { _, _, _ -> },
                     onDismiss = {}
                 )
@@ -555,7 +555,7 @@ class BankAccountLinkingTest {
                     onScanInvoiceClick = {},
                     onAddCustomSubcategory = { _, _ -> },
                     onSaveExpense = { exp, _, _ -> savedExpense = exp },
-                    onSaveIncome = { _, _ -> },
+                    onSaveIncome = { _, _, _ -> },
                     onSaveTransfer = { _, _, _ -> },
                     onDismiss = {}
                 )
@@ -1004,7 +1004,7 @@ class BankAccountLinkingTest {
                     onScanInvoiceClick = {},
                     onAddCustomSubcategory = { _, _ -> },
                     onSaveExpense = { _, _, _ -> },
-                    onSaveIncome = { _, _ -> },
+                    onSaveIncome = { _, _, _ -> },
                     onSaveTransfer = { _, _, _ -> },
                     onDismiss = {}
                 )

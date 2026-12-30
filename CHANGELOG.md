@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- 記帳支援「對外轉帳（轉給他人／他人轉入）」：
+  - 新增 `TransferDirection` 三向意圖分流（自己帳戶／轉給他人／他人轉入），轉給他人導向 `DailyExpense`（計入本月支出與分類預算，扣除本金與選填手續費）、他人轉入導向 `IncomeRecord(ONE_TIME_BONUS)`（計入本月收入與帳戶餘額）。
+  - 在支出與收入模式選定銀行活存或行動支付帳戶時，可選填收款對象／匯款來源、對方銀行與跨行手續費（`$0/$15/$30` 快捷）。
+  - `DailyLedgerEntry` 新增 `IncomeEntry`，讓單筆收入／他人轉入完整顯示於明細與月曆並支援點擊編輯與左滑刪除復原。
+  - Room 升級至 `v14`（`MIGRATION_13_14`）、`firestore.rules` 擴充選填欄位（維持既有文件相容）、JSON v6 備份匯入與 CSV 匯出（含公式注入防護）。
+
+### Fixed
+- 修復 `BANK_TRANSFER`／`MOBILE_PAY` 的 `bankName` 在 Room／Firestore／排程／匯出匯入被清空的問題，以及編輯 `IncomeRecord` 時 `accountId` 遺失的問題。
+- 修正月曆格網轉帳圓點與支出膠囊互斥顯示的問題，改為與收入圓點並列呈現。
+
+### Added
 - **支援信用卡帳單單筆折抵自動合併、獨立現金折抵（負數扣減）與排除上期帳單自動扣繳**（`StatementImportModels.kt`、`StatementReconciliationEngine.kt`、`StatementLearningEngine.kt`、`StatementImportViewModel.kt`、`DailyExpenseModels.kt`、`DailyExpenseEngine.kt`、`FinancialSummaryCalculator.kt`、`AccountBalanceEngine.kt`、`LedgerEntities.kt`、`FirestoreModels.kt`、`ExportImportCodec.kt`、`firestore.rules`、`firestore.test.js`、`StatementReviewSection.kt`、`BankStatementDetailSheet.kt`、`DashboardScreen.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`DailyExpenseStatsView.kt`、`CreditCardAccountDetailSheet.kt`、`BookkeepingAccountsView.kt`、`FinancialCharts.kt`、`DailyQuickEntrySheet.kt`、`DailyExpenseModals.kt`、`DebtInsightTriggerEngine.kt`、`SpriteLedgerContextBuilder.kt`、`firebase-prompt-templates/`）：
   - **排除上期帳單繳款／自動扣繳**：於 AI Prompt 模板與 `StatementReconciliationEngine.isPreviousStatementPaymentLine` 雙重排除上期帳單自動轉帳扣繳卡款、繳款入帳等紀錄。
   - **單筆消費折抵 1 對 1 自動合併**：針對同日同商戶消費折抵（含全形字元 NFKC 正規化與 `信用卡消費折抵_` 前綴剝離），自動合併為淨額並於備註保留 `原額 NT$30 · 折抵 -NT$9`；全額折抵淨額為 `0` 時自動略過。

@@ -33,7 +33,13 @@ enum class DailyPaymentMethod {
     CASH,
     CREDIT_CARD,
     MOBILE_PAY,
-    BANK_TRANSFER
+    BANK_TRANSFER;
+
+    fun supportsBankAssociation(): Boolean =
+        this == CREDIT_CARD || this == MOBILE_PAY || this == BANK_TRANSFER
+
+    fun supportsExternalTransfer(): Boolean =
+        this == BANK_TRANSFER || this == MOBILE_PAY
 }
 
 /**
@@ -175,6 +181,12 @@ data class DailyExpense(
      * 或匯入 PDF 帳單時可顯式指定，確保各銀行本期帳單精準對應實際帳單歸屬。
      */
     val billingCycle: String? = null,
+    /** 對外轉帳跨行手續費（口徑 A：僅扣帳戶餘額與月淨結餘，不灌水分類預算；負數折抵或非轉帳類強制為 0）。 */
+    val transferFee: Long = 0L,
+    /** 對外轉帳收款對象名稱（選填，最多 60 字；嚴禁送入 AI Prompt 或 Crashlytics log）。 */
+    val counterpartyName: String = "",
+    /** 對外轉帳收款銀行名稱（選填，最多 60 字；嚴格與己方付款銀行 [bankName] 分離）。 */
+    val counterpartyBank: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {
@@ -187,6 +199,18 @@ data class DailyExpense(
     /** 是否為負數刷卡折抵／現金回饋／退貨刷退紀錄（同步扣減當期銀行帳單與日常支出淨額）。 */
     val isRebateOrRefund: Boolean
         get() = amount < 0L
+
+    /** 受保護的跨行手續費：非正數消費或非轉帳／行動支付方式強制歸零。 */
+    val safeTransferFee: Long
+        get() = if (amount > 0L && paymentMethod.supportsExternalTransfer()) {
+            transferFee.coerceIn(0L, io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine.MAX_AMOUNT)
+        } else {
+            0L
+        }
+
+    /** 是否包含對外轉出資訊（對象、對方銀行或跨行手續費）。 */
+    val hasExternalTransferInfo: Boolean
+        get() = safeTransferFee > 0L || counterpartyName.isNotBlank() || counterpartyBank.isNotBlank()
 }
 
 /**
@@ -298,6 +322,18 @@ enum class DailyQuickEntryMode {
 }
 
 /**
+ * 轉帳分頁的三態子方向（Transfer Intent Router）：
+ * - [INTERNAL]：本人自有帳戶互轉／繳卡費（寫入 `AccountTransfer`，不計入收支）
+ * - [EXTERNAL_OUT]：從活存／行動支付轉給他人（寫入 `DailyExpense`，計入支出與分類預算）
+ * - [EXTERNAL_IN]：他人轉帳入帳（寫入 `IncomeRecord` 單筆收入，計入收入與帳戶餘額）
+ */
+enum class TransferDirection {
+    INTERNAL,
+    EXTERNAL_OUT,
+    EXTERNAL_IN
+}
+
+/**
  * 常用消費快捷模板（由近期高頻紀錄與啟用中固定範本自動排行產生，支援一鍵帶入計算機面板）。
  */
 @Immutable
@@ -377,17 +413,25 @@ sealed interface DailyLedgerEntry {
         override val dateIso: String get() = transfer.transferDate.take(10)
         override val updatedAt: Long get() = transfer.updatedAt
     }
+
+    @Immutable
+    data class IncomeEntry(val income: IncomeRecord) : DailyLedgerEntry {
+        override val id: String get() = income.id
+        override val dateIso: String get() = income.receivedDate.take(10)
+        override val updatedAt: Long get() = income.updatedAt
+    }
 }
 
 /**
- * 統一按日分組的明細群組（同時含支出與轉帳，並分開計算當日消費小計與轉帳筆數）。
+ * 統一按日分組的明細群組（同時含支出、轉帳與單筆收入／對外轉入，並分開計算小計）。
  */
 @Immutable
 data class DailyLedgerDayGroup(
     val dateIso: String,
     val expenseTotal: Long,
     val transferTotal: Long,
-    val entries: List<DailyLedgerEntry>
+    val entries: List<DailyLedgerEntry>,
+    val incomeTotal: Long = 0L
 )
 
 /**

@@ -154,7 +154,7 @@ object DailyExpenseEngine {
                 amount = template.amount.coerceIn(1L, MAX_AMOUNT),
                 category = DailyExpenseCategory.normalizeForStorage(template.category),
                 paymentMethod = template.paymentMethod,
-                bankName = if (template.paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                bankName = if (template.paymentMethod.supportsBankAssociation()) {
                     template.bankName.trim().take(60)
                 } else {
                     ""
@@ -232,8 +232,9 @@ object DailyExpenseEngine {
             }
         }
 
-        val monthTransferFeeTotal = monthTransfers.sumOf { it.fee.coerceAtLeast(0L) }
-        // 允許負數消費折抵／現金回饋直接扣減本月日常淨支出
+        val monthTransferFeeTotal = monthTransfers.sumOf { it.fee.coerceAtLeast(0L) } +
+            monthExpenses.sumOf { it.safeTransferFee }
+        // 允許負數消費折抵／現金回饋直接扣減本月日常淨支出；對外轉帳手續費依口徑 A 計入 monthTransferFeeTotal
         val monthTotal = monthExpenses.sumOf { it.amount }
         val monthNetBalance = monthIncomeTotal - monthTotal - monthTransferFeeTotal
         val normalizedBudget = monthlyBudget?.takeIf { it > 0L }
@@ -298,12 +299,15 @@ object DailyExpenseEngine {
         val normalizedTagFilter = io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer.normalizeTag(tagFilter)
         val trimmedAccountFilter = accountFilter?.trim().orEmpty()
 
+        val accountNameMap = accounts.associate { it.id to it.name }
         val filteredExpenses = monthExpenses.filter { exp ->
             val matchQuery = trimmedQuery.isEmpty() ||
                 exp.title.contains(trimmedQuery, ignoreCase = true) ||
                 exp.subcategory.contains(trimmedQuery, ignoreCase = true) ||
                 exp.notes.contains(trimmedQuery, ignoreCase = true) ||
                 exp.bankName.contains(trimmedQuery, ignoreCase = true) ||
+                exp.counterpartyName.contains(trimmedQuery, ignoreCase = true) ||
+                exp.counterpartyBank.contains(trimmedQuery, ignoreCase = true) ||
                 exp.invoiceNumber.contains(trimmedQuery, ignoreCase = true) ||
                 exp.tags.any { it.contains(trimmedQuery, ignoreCase = true) }
             val matchCat = categoryFilter.isNullOrBlank() ||
@@ -316,13 +320,17 @@ object DailyExpenseEngine {
             matchQuery && matchCat && matchMethod && matchAccount && matchTag
         }
 
-        // 轉帳篩選（若使用者篩選了特定支出分類或付款方式，則隱藏轉帳避免干擾）
+        // 轉帳與單筆收入（含對外轉入）篩選（若篩選特定支出分類、付款方式或標籤則隱藏避免干擾）
         val filteredTransfers = if (!categoryFilter.isNullOrBlank() || paymentMethodFilter != null) {
             emptyList()
         } else {
             monthTransfers.filter { tr ->
+                val fromName = accountNameMap[tr.fromAccountId].orEmpty()
+                val toName = accountNameMap[tr.toAccountId].orEmpty()
                 val matchQuery = trimmedQuery.isEmpty() ||
                     tr.notes.contains(trimmedQuery, ignoreCase = true) ||
+                    fromName.contains(trimmedQuery, ignoreCase = true) ||
+                    toName.contains(trimmedQuery, ignoreCase = true) ||
                     tr.tags.any { it.contains(trimmedQuery, ignoreCase = true) }
                 val matchAccount = trimmedAccountFilter.isEmpty() ||
                     tr.fromAccountId == trimmedAccountFilter ||
@@ -330,6 +338,29 @@ object DailyExpenseEngine {
                 val matchTag = normalizedTagFilter.isEmpty() ||
                     tr.tags.any { it.equals(normalizedTagFilter, ignoreCase = true) }
                 matchQuery && matchAccount && matchTag
+            }
+        }
+
+        val filteredIncomes = if (!categoryFilter.isNullOrBlank() || paymentMethodFilter != null || normalizedTagFilter.isNotEmpty()) {
+            emptyList()
+        } else {
+            allIncomes.filter { inc ->
+                if (inc.kind != io.github.bojiunwang.dreambar.domain.model.IncomeKind.ONE_TIME_BONUS) {
+                    return@filter false
+                }
+                val date = parseLocalDate(inc.receivedDate)
+                if (date == null || YearMonth.from(date) != selectedMonth) {
+                    return@filter false
+                }
+                val accName = accountNameMap[inc.accountId].orEmpty()
+                val matchQuery = trimmedQuery.isEmpty() ||
+                    inc.title.contains(trimmedQuery, ignoreCase = true) ||
+                    inc.notes.contains(trimmedQuery, ignoreCase = true) ||
+                    inc.counterpartyName.contains(trimmedQuery, ignoreCase = true) ||
+                    inc.counterpartyBank.contains(trimmedQuery, ignoreCase = true) ||
+                    accName.contains(trimmedQuery, ignoreCase = true)
+                val matchAccount = trimmedAccountFilter.isEmpty() || inc.accountId == trimmedAccountFilter
+                matchQuery && matchAccount
             }
         }
 
@@ -349,7 +380,8 @@ object DailyExpenseEngine {
 
         val allEntries: List<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry> =
             filteredExpenses.map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.ExpenseEntry(it) } +
-                filteredTransfers.map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.TransferEntry(it) }
+                filteredTransfers.map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.TransferEntry(it) } +
+                filteredIncomes.map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.IncomeEntry(it) }
 
         val ledgerDayGroups = allEntries
             .groupBy { it.dateIso }
@@ -363,11 +395,15 @@ object DailyExpenseEngine {
                 val trSum = sortedEntries
                     .filterIsInstance<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.TransferEntry>()
                     .sumOf { it.transfer.amount.coerceAtLeast(0L) }
+                val incSum = sortedEntries
+                    .filterIsInstance<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.IncomeEntry>()
+                    .sumOf { it.income.amount.coerceAtLeast(0L) }
                 io.github.bojiunwang.dreambar.domain.model.DailyLedgerDayGroup(
                     dateIso = dateIso,
                     expenseTotal = expSum,
                     transferTotal = trSum,
-                    entries = sortedEntries
+                    entries = sortedEntries,
+                    incomeTotal = incSum
                 )
             }
 
