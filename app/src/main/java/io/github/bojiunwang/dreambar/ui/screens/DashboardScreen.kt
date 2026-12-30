@@ -137,6 +137,7 @@ fun DashboardScreen(
     onToggleIncludeDonations: (Boolean) -> Unit = {},
     onToggleIncludeDailyExpenses: (Boolean) -> Unit = {},
     onOpenCharityTab: () -> Unit = {},
+    onOpenMortgageTab: () -> Unit = {},
     onOpenDailyExpensesTab: () -> Unit = {},
     onQuickAddDailyExpense: () -> Unit = {},
     onScanInvoiceClick: () -> Unit = {},
@@ -253,11 +254,17 @@ fun DashboardScreen(
                             )
                         }
 
-                        // 併入築巢進度時，於主視覺卡右側展示同規格霜白子面板迷你城堡舞台
+                        // 併入築巢進度時，於主視覺卡右側展示同規格霜白子面板迷你城堡舞台（點擊直達築巢進度）
                         CompatCapturedAnimatedVisibility(
                             visible = uiState.mortgages.isNotEmpty() && uiState.includeMortgagesInDashboard,
-                            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
-                            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)
+                            enter = fadeIn(motion.fastEffectsSpec()) + expandHorizontally(
+                                expandFrom = Alignment.End,
+                                animationSpec = motion.defaultSpatialSpec()
+                            ),
+                            exit = fadeOut(motion.fastEffectsSpec()) + shrinkHorizontally(
+                                shrinkTowards = Alignment.End,
+                                animationSpec = motion.defaultSpatialSpec()
+                            )
                         ) {
                             val castlePct = String.format(
                                 Locale.US,
@@ -265,6 +272,7 @@ fun DashboardScreen(
                                 uiState.mortgagePortfolio.overallOwnershipProgress * 100f
                             )
                             Surface(
+                                onClick = onOpenMortgageTab,
                                 shape = MaterialTheme.shapes.large,
                                 color = expressiveHeroSubPanelColor(),
                                 modifier = Modifier.testTag("dashboard_mini_castle_card")
@@ -382,14 +390,15 @@ fun DashboardScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(12.dp))
-                            Text(
+                            ExpressiveAnimatedAmount(
                                 text = "${(animatedProgress * 100f).roundToInt()}%",
-                                style = MaterialTheme.typography.headlineSmallEmphasized.tabular(),
+                                style = MaterialTheme.typography.headlineSmallEmphasized,
                                 color = paidOffColor
                             )
                             Spacer(modifier = Modifier.height(10.dp))
+                            // 傳入原始 summary.overallProgress 避免與外層 animatedProgress 雙重延遲
                             ExpressiveLinearProgressBar(
-                                progress = animatedProgress,
+                                progress = summary.overallProgress,
                                 activeColor = paidOffColor,
                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                             )
@@ -1016,24 +1025,26 @@ private fun ExpressiveKpiCard(
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
-        Text(
+        val titleStyle = MaterialTheme.typography.titleLargeEmphasized.tabular()
+        ExpressiveAnimatedAmount(
             text = value,
-            style = MaterialTheme.typography.titleLargeEmphasized.tabular(),
+            style = titleStyle,
             color = contentColor,
             maxLines = 1,
             // 大字體時優先縮小字級；縮到下限仍放不下才以省略號標示被截斷
             overflow = TextOverflow.Ellipsis,
-            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 20.sp)
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = titleStyle.fontSize)
         )
         if (!subtitle.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(6.dp))
+            val subStyle = MaterialTheme.typography.bodySmall
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = subStyle,
                 color = contentColor.copy(alpha = 0.84f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp)
+                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = subStyle.fontSize)
             )
         }
     }

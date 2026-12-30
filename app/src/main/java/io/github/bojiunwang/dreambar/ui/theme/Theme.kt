@@ -1,5 +1,6 @@
 package io.github.bojiunwang.dreambar.ui.theme
 
+import android.animation.ValueAnimator
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -11,11 +12,20 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
@@ -58,10 +68,44 @@ private val DarkSemanticStatusColors = SemanticStatusColors(
 val LocalSemanticStatusColors = staticCompositionLocalOf { LightSemanticStatusColors }
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
+/**
+ * 全域減少動態（Reduced Motion）狀態：偵測系統無障礙／開發者選項是否關閉動畫縮放。
+ * 所有 Canvas 無限迴圈、波浪振幅與慶祝編排皆應讀取此權杖，在停用動畫時直接呈現最終靜態狀態。
+ */
+val LocalReducedMotion = staticCompositionLocalOf { false }
+
 val MaterialTheme.semanticColors: SemanticStatusColors
     @Composable
     @ReadOnlyComposable
     get() = LocalSemanticStatusColors.current
+
+val MaterialTheme.reducedMotion: Boolean
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalReducedMotion.current
+
+/**
+ * 觀察系統 `ValueAnimator.areAnimatorsEnabled()`，於畫面回到前景（`ON_RESUME`）時即時同步。
+ * 預覽模式（`LocalInspectionMode`）一律回傳 `false`，避免靜態渲染誤關預期動效樣式。
+ */
+@Composable
+fun rememberSystemReducedMotion(): Boolean {
+    if (LocalInspectionMode.current) return false
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var reduced by remember {
+        mutableStateOf(!ValueAnimator.areAnimatorsEnabled())
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                reduced = !ValueAnimator.areAnimatorsEnabled()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return reduced
+}
 
 /**
  * 動態與深淺色自適應之圖表色票：
@@ -205,6 +249,7 @@ fun InstallmentLedgerTheme(
     }
 
     val semanticColors = if (isDark) DarkSemanticStatusColors else LightSemanticStatusColors
+    val reducedMotion = rememberSystemReducedMotion()
     val activeFontFamily = resolveCompositeFontFamily(latinFont = latinFont, cjkFont = cjkFont)
     val activeTypography = resolveExpressiveTypography(
         latinFont = latinFont,
@@ -215,6 +260,7 @@ fun InstallmentLedgerTheme(
     CompositionLocalProvider(
         LocalSemanticStatusColors provides semanticColors,
         LocalIsDarkTheme provides isDark,
+        LocalReducedMotion provides reducedMotion,
         LocalAppFontFamily provides activeFontFamily
     ) {
         MaterialExpressiveTheme(

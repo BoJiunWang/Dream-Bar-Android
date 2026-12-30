@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -40,7 +39,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -112,14 +110,13 @@ fun DailyExpenseCalendarView(
         // 1. 七欄月曆格網卡片
         ExpressiveCard(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentPadding = PaddingValues(12.dp)
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 weekdayLabels.forEachIndexed { idx, label ->
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.labelSmallEmphasized,
                         color = if (idx == 0 || idx == 6) {
                             MaterialTheme.colorScheme.primary
                         } else {
@@ -156,19 +153,32 @@ fun DailyExpenseCalendarView(
                                 else -> null
                             }
 
+                            val spendLabel = if (cell.expenseTotal > 0L && cell.inSelectedMonth) {
+                                stringResource(R.string.cal_a11y_spend_fmt, numFmt.format(cell.expenseTotal))
+                            } else {
+                                null
+                            }
+                            val overPaceLabel = if (overDaily && cell.inSelectedMonth) {
+                                stringResource(R.string.cal_a11y_over_pace)
+                            } else {
+                                null
+                            }
+                            val rebateLabel = if (cell.expenseTotal < 0L && cell.inSelectedMonth) {
+                                stringResource(R.string.cal_a11y_rebate_fmt, numFmt.format(-cell.expenseTotal))
+                            } else {
+                                null
+                            }
                             val a11ySummary = buildString {
                                 append(cell.dateIso)
-                                if (cell.expenseTotal > 0L && cell.inSelectedMonth) {
+                                if (spendLabel != null) {
                                     append(" · ")
-                                    append(if (isEnglish) "Spend NT$" else "花費 NT$")
-                                    append(numFmt.format(cell.expenseTotal))
-                                    if (overDaily) {
-                                        append(if (isEnglish) ", above daily pace" else "，高於日均節奏")
+                                    append(spendLabel)
+                                    if (overPaceLabel != null) {
+                                        append(overPaceLabel)
                                     }
-                                } else if (cell.expenseTotal < 0L && cell.inSelectedMonth) {
+                                } else if (rebateLabel != null) {
                                     append(" · ")
-                                    append(if (isEnglish) "Rebate NT$" else "折抵 NT$")
-                                    append(numFmt.format(-cell.expenseTotal))
+                                    append(rebateLabel)
                                 }
                             }
 
@@ -178,7 +188,7 @@ fun DailyExpenseCalendarView(
                                 border = border,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 54.dp)
+                                    .heightIn(min = 58.dp)
                                     .clip(MaterialTheme.shapes.medium)
                                     .selectable(
                                         selected = isSelected,
@@ -190,10 +200,11 @@ fun DailyExpenseCalendarView(
                                     }
                                     .testTag("cal_cell_${cell.dateIso}")
                             ) {
+                                // 外框 12dp + 1.5dp 邊框，內層留 4dp 水平 / 4.5dp 底部間距並搭配 8dp 同心圓角膠囊，避免金額外框壓到選取邊框
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 2.dp, vertical = 5.dp),
+                                        .padding(start = 4.dp, end = 4.dp, top = 5.dp, bottom = 4.5.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -201,10 +212,14 @@ fun DailyExpenseCalendarView(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
+                                        val dayNumberStyle = if (cell.isToday || isSelected) {
+                                            MaterialTheme.typography.labelMediumEmphasized.tabular()
+                                        } else {
+                                            MaterialTheme.typography.labelMedium.tabular()
+                                        }
                                         Text(
                                             text = cell.dayOfMonth.toString(),
-                                            style = MaterialTheme.typography.labelMedium.tabular(),
-                                            fontWeight = if (cell.isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            style = dayNumberStyle,
                                             color = when {
                                                 !cell.inSelectedMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                                                 isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -235,26 +250,30 @@ fun DailyExpenseCalendarView(
                                             isSelected -> MaterialTheme.colorScheme.primary
                                             else -> MaterialTheme.colorScheme.onSecondaryContainer
                                         }
+                                        val pillBaseStyle = if (overDaily) {
+                                            MaterialTheme.typography.labelSmallEmphasized.tabular()
+                                        } else {
+                                            MaterialTheme.typography.labelSmall.tabular()
+                                        }
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .clip(MaterialTheme.shapes.small)
                                                 .background(pillContainer)
-                                                .padding(horizontal = 2.dp, vertical = 1.dp),
+                                                .padding(horizontal = 2.dp, vertical = 1.5.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = formatCompactCalendarAmount(cell.expenseTotal),
-                                                style = MaterialTheme.typography.labelSmall.tabular().copy(
-                                                    lineHeight = TextUnit.Unspecified,
-                                                    fontWeight = if (overDaily) FontWeight.Bold else FontWeight.SemiBold
+                                                style = pillBaseStyle.copy(
+                                                    lineHeight = TextUnit.Unspecified
                                                 ),
                                                 color = pillContent,
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 autoSize = TextAutoSize.StepBased(
-                                                    minFontSize = 7.5.sp,
-                                                    maxFontSize = 10.sp,
+                                                    minFontSize = 7.sp,
+                                                    maxFontSize = pillBaseStyle.fontSize,
                                                     stepSize = 0.5.sp
                                                 ),
                                                 textAlign = TextAlign.Center
@@ -297,14 +316,13 @@ fun DailyExpenseCalendarView(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(MaterialTheme.shapes.extraSmall)
                             .background(MaterialTheme.colorScheme.secondaryContainer)
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = "-$",
-                            style = MaterialTheme.typography.labelSmall.tabular(),
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelSmallEmphasized.tabular(),
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
@@ -321,14 +339,13 @@ fun DailyExpenseCalendarView(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(MaterialTheme.shapes.extraSmall)
                                 .background(MaterialTheme.colorScheme.errorContainer)
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = "-$",
-                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelSmallEmphasized.tabular(),
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
                         }
@@ -476,8 +493,7 @@ fun DailyExpenseCalendarView(
                                     ) {
                                         Text(
                                             text = exp.title.ifBlank { dailyCategoryDisplayLabel(exp.category, isEnglish) },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
+                                            style = MaterialTheme.typography.bodyMediumEmphasized,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -558,8 +574,7 @@ fun DailyExpenseCalendarView(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "$fromName → $toName",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
+                                        style = MaterialTheme.typography.bodyMediumEmphasized,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

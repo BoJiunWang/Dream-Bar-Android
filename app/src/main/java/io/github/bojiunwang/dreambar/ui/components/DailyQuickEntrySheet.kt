@@ -606,9 +606,9 @@ internal fun DailyQuickEntryContent(
                                                 val selectedContentColor = if (
                                                     (catColor.red * 0.299f + catColor.green * 0.587f + catColor.blue * 0.114f) > 0.55f
                                                 ) {
-                                                    androidx.compose.ui.graphics.Color.Black
+                                                    io.github.bojiunwang.dreambar.ui.theme.LightOnBackground
                                                 } else {
-                                                    androidx.compose.ui.graphics.Color.White
+                                                    io.github.bojiunwang.dreambar.ui.theme.DarkOnBackground
                                                 }
                                                 Column(
                                                     horizontalAlignment = Alignment.CenterHorizontally,

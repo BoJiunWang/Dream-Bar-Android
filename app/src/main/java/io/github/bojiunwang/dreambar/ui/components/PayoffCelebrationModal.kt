@@ -8,6 +8,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,13 +26,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditScore
+import androidx.compose.material.icons.filled.HomeWork
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,117 +49,175 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.CelebrationEvent
 import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
+import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.ui.theme.FireworkGold
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
+import io.github.bojiunwang.dreambar.ui.theme.LocalIsDarkTheme
 import io.github.bojiunwang.dreambar.ui.theme.expressiveChartPalette
-import io.github.bojiunwang.dreambar.ui.theme.tabular
+import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
+import io.github.bojiunwang.dreambar.ui.theme.tabular
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * 檔案層級：UI / Material Design 3 Expressive 分期慶祝彈窗動效（PayoffCelebrationModal）
- * 套用模式：State-Driven Choreographed M3 Expressive Spring Animation
- * 原生 API：Jetpack Compose Animatable + ExpressiveMotionScheme + Canvas 5 群煙火粒子系統
+ * 檔案層級：UI / Material Design 3 Expressive 分期／築巢慶祝彈窗動效（PayoffCelebrationModal）
+ * 套用模式：State-Driven Choreographed M3 Expressive Spring Animation + Split `*Content` Previewability
+ * 原生 API：Jetpack Compose Animatable + MotionScheme.expressive() + CircularWavyProgressIndicator + HapticFeedbackType
  *
  * 為什麼這樣設計（Why）：
- * 1. 全彈窗遵循 M3 Expressive 物理彈簧動效（defaultSpatial / fastSpatial / defaultEffects），
- *    包含彈窗彈簧進場、Squircle 圖示徽章微旋轉彈跳與 Shape-Morphing 確認按鈕。
- * 2. 進度跑格規則嚴格統一：
- *    - NEW_INSTALLMENT（新增分期）：若已繳期數為 0，進度格以中性軌道色（無填色）依序彈出就位，
- *      絕不誤亮已完成顏色；若建檔時已填寫部分已繳期數，才依統一規則跑到該格。
- *    - SINGLE_PERIOD（單期完成）與 PAID_OFF（全數繳清）：前期「進度格依序點亮」的節奏、顏色
- *      （Primary）與彈簧高度形變完全一致；唯有在 PAID_OFF 最後一格點亮瞬間，所有進度格同步
- *      轉為翡翠綠慶祝色並引爆 5 群彩色煙火。
+ * 1. **拆離無 Window 內層 `PayoffCelebrationModalContent`**：配合 `android preview render`（layoutlib
+ *    無法合成獨立 `Dialog` Window），由正式 `Dialog` 與多語系／深淺色 `@Preview` 共用同一份畫面。
+ * 2. **點擊任意處快轉 + 節奏式觸覺回饋 + 減少動態支援**：避免使用者連續記帳時被迫等滿 3 秒；
+ *    系統停用動畫時直接呈現最終靜態狀態。
+ * 3. **智慧混合進度視覺**：16 期以下保留物理彈跳跑格；超過 16 期（如 24/36 期分期或 360 期房貸）
+ *    自動切換為 M3E `CircularWavyProgressIndicator` + `ExpressiveLinearProgressBar`；築巢房貸事件
+ *    更內嵌 `ProgressiveCastleCanvas` 動態演出城堡生長。
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PayoffCelebrationModal(
     event: CelebrationEvent,
     onDismiss: () -> Unit
 ) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        PayoffCelebrationModalContent(
+            event = event,
+            onDismiss = onDismiss
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PayoffCelebrationModalContent(
+    event: CelebrationEvent,
+    onDismiss: () -> Unit,
+    startCompletedForPreview: Boolean = false
+) {
     val motion = MaterialTheme.motionScheme
+    val reducedMotion = MaterialTheme.reducedMotion
+    val haptic = LocalHapticFeedback.current
     val paidOffColor = MaterialTheme.semanticColors.paidOff
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
+    val useCompactHybrid = event.totalPeriods > 16
     val displayBlocks = event.totalPeriods.coerceIn(1, 16)
+    val rawRatio = (event.paidPeriods.toFloat() / event.totalPeriods.coerceAtLeast(1)).coerceIn(0f, 1f)
     val targetLit = when (event.mode) {
         CelebrationMode.PAID_OFF -> displayBlocks
-        CelebrationMode.SINGLE_PERIOD -> ((event.paidPeriods.toFloat() / event.totalPeriods.coerceAtLeast(1)) * displayBlocks)
-            .toInt()
-            .coerceIn(1, displayBlocks)
-        CelebrationMode.NEW_INSTALLMENT -> ((event.paidPeriods.toFloat() / event.totalPeriods.coerceAtLeast(1)) * displayBlocks)
-            .toInt()
-            .coerceIn(0, displayBlocks)
+        CelebrationMode.SINGLE_PERIOD -> (rawRatio * displayBlocks).toInt().coerceIn(1, displayBlocks)
+        CelebrationMode.NEW_INSTALLMENT -> (rawRatio * displayBlocks).toInt().coerceIn(0, displayBlocks)
+    }
+    val initialCastleProgress = (event.beforeProgress ?: 0f).coerceIn(0f, 1f)
+    val targetCastleProgress = (event.afterProgress ?: rawRatio).coerceIn(0f, 1f)
+
+    var skipRequested by remember(event) { mutableStateOf(startCompletedForPreview || reducedMotion) }
+    var revealedTrackCount by remember(event) { mutableIntStateOf(if (skipRequested) displayBlocks else 0) }
+    var currentLit by remember(event) { mutableIntStateOf(if (skipRequested) targetLit else 0) }
+    var paidOffFinaleActive by remember(event) { mutableStateOf(skipRequested && event.mode == CelebrationMode.PAID_OFF) }
+    var displayedCastleProgress by remember(event) {
+        mutableFloatStateOf(if (skipRequested) targetCastleProgress else initialCastleProgress)
     }
 
-    // 所有模式共用：步驟 1 中性軌道格依序進場（revealedTrackCount），步驟 2 有已繳期數時統一依序上色（currentLit）
-    var revealedTrackCount by remember(event) { mutableIntStateOf(0) }
-    var currentLit by remember(event) { mutableIntStateOf(0) }
-    var paidOffFinaleActive by remember(event) { mutableStateOf(false) }
-
-    val modalScale = remember(event) { Animatable(0.84f) }
-    val modalAlpha = remember(event) { Animatable(0f) }
-    val iconRotation = remember(event) { Animatable(-14f) }
+    val modalScale = remember(event) { Animatable(if (skipRequested) 1f else 0.84f) }
+    val modalAlpha = remember(event) { Animatable(if (skipRequested) 1f else 0f) }
+    val iconRotation = remember(event) { Animatable(if (skipRequested) 0f else -14f) }
     val fireworkProgress = remember(event) { Animatable(0f) }
+    val hybridRingProgress = remember(event) { Animatable(if (skipRequested) rawRatio else 0f) }
 
-    LaunchedEffect(event) {
+    LaunchedEffect(event, skipRequested) {
+        if (skipRequested) {
+            modalScale.snapTo(1f)
+            modalAlpha.snapTo(1f)
+            iconRotation.snapTo(0f)
+            revealedTrackCount = displayBlocks
+            currentLit = targetLit
+            displayedCastleProgress = targetCastleProgress
+            hybridRingProgress.snapTo(rawRatio)
+            if (event.mode == CelebrationMode.PAID_OFF) {
+                paidOffFinaleActive = true
+                if (!reducedMotion && !startCompletedForPreview) {
+                    fireworkProgress.snapTo(0.35f)
+                    fireworkProgress.animateTo(1f, tween(1100, easing = LinearEasing))
+                }
+            }
+            return@LaunchedEffect
+        }
+
         revealedTrackCount = 0
         currentLit = 0
         paidOffFinaleActive = false
+        displayedCastleProgress = initialCastleProgress
         fireworkProgress.snapTo(0f)
+        hybridRingProgress.snapTo(0f)
 
-        // M3 Expressive 彈窗彈簧進場 + 圖示徽章物理回彈（先等視窗完整跳出就位）
         val alphaJob = launch {
-            modalAlpha.snapTo(0f)
             modalAlpha.animateTo(1f, animationSpec = motion.fastEffectsSpec())
         }
         launch {
-            modalScale.snapTo(0.84f)
             modalScale.animateTo(1f, animationSpec = motion.defaultSpatialSpec())
         }
         launch {
-            iconRotation.snapTo(-14f)
             iconRotation.animateTo(0f, animationSpec = motion.fastSpatialSpec())
         }
 
-        // 等視窗淡入並彈跳穩定後，再開始分期格數動畫
         alphaJob.join()
-        delay(320L)
+        delay(220L)
 
-        // 階段一：中性進度格由左至右依序彈入（讓新增分期 0/N 也有 M3 Expressive 節奏感，但保持無色）
-        val trackRevealDelay = (320L / displayBlocks.coerceAtLeast(1)).coerceIn(28L, 55L)
-        for (i in 1..displayBlocks) {
-            revealedTrackCount = i
-            delay(trackRevealDelay)
+        // 築巢城堡事件同步演出城堡升高
+        if (event.isCastleTheme) {
+            displayedCastleProgress = targetCastleProgress
         }
 
-        // 階段二：SINGLE_PERIOD 與 PAID_OFF（及已有已繳期數之項目）執行「完全相同」的逐格上色跑進度動畫
-        if (targetLit > 0) {
-            delay(180L)
-            val fillStepDelay = (760L / displayBlocks.coerceAtLeast(1)).coerceIn(60L, 120L)
-            for (i in 1..targetLit) {
-                currentLit = i
-                delay(fillStepDelay)
+        if (useCompactHybrid) {
+            revealedTrackCount = displayBlocks
+            currentLit = targetLit
+            hybridRingProgress.animateTo(rawRatio, animationSpec = motion.slowSpatialSpec())
+        } else {
+            val trackRevealDelay = (280L / displayBlocks.coerceAtLeast(1)).coerceIn(24L, 50L)
+            for (i in 1..displayBlocks) {
+                revealedTrackCount = i
+                delay(trackRevealDelay)
+            }
+            if (targetLit > 0) {
+                delay(140L)
+                val fillStepDelay = (640L / displayBlocks.coerceAtLeast(1)).coerceIn(55L, 110L)
+                for (i in 1..targetLit) {
+                    currentLit = i
+                    if (i == targetLit || i % 2 == 1) {
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                    }
+                    delay(fillStepDelay)
+                }
             }
         }
 
-        // 階段三：僅在 PAID_OFF 最後一格跑完後，觸發翡翠綠轉色與 5 群彩色煙火大慶祝
         if (event.mode == CelebrationMode.PAID_OFF) {
-            delay(140L)
+            delay(120L)
             paidOffFinaleActive = true
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
             fireworkProgress.animateTo(1f, tween(2100, easing = LinearEasing))
+        } else if (targetLit > 0) {
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         }
     }
 
@@ -167,7 +231,6 @@ fun PayoffCelebrationModal(
         animationSpec = motion.defaultSpatialSpec(),
         label = "celebration_badge_morph"
     )
-
     val badgeContainerColor by animateColorAsState(
         targetValue = when {
             paidOffFinaleActive -> MaterialTheme.semanticColors.paidOffContainer
@@ -187,39 +250,56 @@ fun PayoffCelebrationModal(
         label = "celebration_badge_tint"
     )
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { if (!skipRequested) skipRequested = true }
+            )
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            // PAID_OFF 終場：5 群彩色煙火爆炸 Canvas 層
-            if (event.mode == CelebrationMode.PAID_OFF && fireworkProgress.value > 0f) {
-                FiveBurstFireworksCanvas(
-                    progress = fireworkProgress.value,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+        // PAID_OFF 終場：主題自適應 5 群煙火＋彩帶粒子層
+        if (event.mode == CelebrationMode.PAID_OFF && fireworkProgress.value > 0f) {
+            FiveBurstFireworksCanvas(
+                progress = fireworkProgress.value,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
-            ExpressiveDialogSurface(
-                shadowElevation = 12.dp,
-                contentPadding = PaddingValues(24.dp),
-                modifier = Modifier
-                    .graphicsLayer {
-                        scaleX = modalScale.value
-                        scaleY = modalScale.value
-                        alpha = modalAlpha.value
-                    }
-                    .testTag("celebration_modal")
+        ExpressiveDialogSurface(
+            shadowElevation = 12.dp,
+            contentPadding = PaddingValues(24.dp),
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = modalScale.value
+                    scaleY = modalScale.value
+                    alpha = modalAlpha.value
+                }
+                .testTag("celebration_modal")
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+                if (event.isCastleTheme) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(116.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                    ) {
+                        ProgressiveCastleCanvas(
+                            progress = displayedCastleProgress,
+                            style = CastleBackdropStyle.HERO_SCENIC,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                } else {
                     val icon = when (event.mode) {
                         CelebrationMode.NEW_INSTALLMENT -> Icons.Default.CreditScore
                         CelebrationMode.SINGLE_PERIOD -> Icons.Default.CheckCircle
@@ -246,49 +326,80 @@ fun PayoffCelebrationModal(
                             modifier = Modifier.size(40.dp)
                         )
                     }
-
                     Spacer(modifier = Modifier.height(18.dp))
+                }
 
-                    Text(
-                        text = when (event.mode) {
-                            CelebrationMode.NEW_INSTALLMENT -> stringResource(R.string.celebrate_new_title)
-                            CelebrationMode.SINGLE_PERIOD -> stringResource(R.string.celebrate_single_title)
-                            CelebrationMode.PAID_OFF -> stringResource(R.string.celebrate_paidoff_title)
-                        },
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center
+                Text(
+                    text = when (event.mode) {
+                        CelebrationMode.NEW_INSTALLMENT -> stringResource(R.string.celebrate_new_title)
+                        CelebrationMode.SINGLE_PERIOD -> stringResource(R.string.celebrate_single_title)
+                        CelebrationMode.PAID_OFF -> stringResource(R.string.celebrate_paidoff_title)
+                    },
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = when (event.mode) {
+                        CelebrationMode.NEW_INSTALLMENT -> stringResource(
+                            R.string.celebrate_new_sub,
+                            event.itemName,
+                            event.bankName
+                        )
+                        CelebrationMode.SINGLE_PERIOD -> stringResource(
+                            R.string.celebrate_single_sub,
+                            event.itemName,
+                            event.paidPeriods,
+                            event.totalPeriods
+                        )
+                        CelebrationMode.PAID_OFF -> stringResource(
+                            R.string.celebrate_paidoff_sub,
+                            event.itemName,
+                            numFmt.format(event.totalAmount)
+                        )
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // 智慧混合進度顯示：≤16 期用物理彈跳跑格；>16 期改用 M3E 波浪進度環＋長條保留粒度
+                if (useCompactHybrid) {
+                    val ringColor = if (paidOffFinaleActive) paidOffColor else MaterialTheme.colorScheme.primary
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(72.dp)
+                    ) {
+                        CircularWavyProgressIndicator(
+                            progress = { hybridRingProgress.value },
+                            color = ringColor,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            amplitude = { p ->
+                                if (reducedMotion || p <= 0.001f || p >= 0.999f) 0f
+                                else WavyProgressIndicatorDefaults.indicatorAmplitude(p)
+                            },
+                            waveSpeed = if (reducedMotion) 0.dp else WavyProgressIndicatorDefaults.CircularWavelength,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Text(
+                            text = "${(hybridRingProgress.value * 100f).roundToInt()}%",
+                            style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
+                            color = ringColor
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ExpressiveLinearProgressBar(
+                        progress = hybridRingProgress.value,
+                        activeColor = ringColor,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        animate = false
                     )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = when (event.mode) {
-                            CelebrationMode.NEW_INSTALLMENT -> stringResource(
-                                R.string.celebrate_new_sub,
-                                event.itemName,
-                                event.bankName
-                            )
-                            CelebrationMode.SINGLE_PERIOD -> stringResource(
-                                R.string.celebrate_single_sub,
-                                event.itemName,
-                                event.paidPeriods,
-                                event.totalPeriods
-                            )
-                            CelebrationMode.PAID_OFF -> stringResource(
-                                R.string.celebrate_paidoff_sub,
-                                event.itemName,
-                                numFmt.format(event.totalAmount)
-                            )
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // M3 Expressive 統一進度格動效
+                } else {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -347,46 +458,47 @@ fun PayoffCelebrationModal(
                             )
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                    ExpressiveBadge(
-                        text = "${event.paidPeriods} / ${event.totalPeriods}  •  NT$${numFmt.format(event.amountPerPeriod)}",
-                        containerColor = if (paidOffFinaleActive) {
-                            MaterialTheme.semanticColors.paidOffContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        },
-                        contentColor = if (paidOffFinaleActive) {
-                            MaterialTheme.semanticColors.onPaidOffContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        textStyle = MaterialTheme.typography.labelLargeEmphasized.tabular(),
-                        horizontalPadding = 14.dp,
-                        verticalPadding = 6.dp
-                    )
+                ExpressiveBadge(
+                    text = "${event.paidPeriods} / ${event.totalPeriods}  •  NT$${numFmt.format(event.amountPerPeriod)}",
+                    leadingIcon = if (event.isCastleTheme) Icons.Default.HomeWork else null,
+                    containerColor = if (paidOffFinaleActive) {
+                        MaterialTheme.semanticColors.paidOffContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                    contentColor = if (paidOffFinaleActive) {
+                        MaterialTheme.semanticColors.onPaidOffContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    textStyle = MaterialTheme.typography.labelLargeEmphasized.tabular(),
+                    horizontalPadding = 14.dp,
+                    verticalPadding = 6.dp
+                )
 
-                    Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(22.dp))
 
-                    ExpressiveButton(
-                        onClick = onDismiss,
-                        variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.SMALL,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("celebration_dismiss_button")
-                    ) {
-                        Text(
-                            stringResource(
-                                if (event.mode == CelebrationMode.NEW_INSTALLMENT) {
-                                    R.string.celebrate_btn_new
-                                } else {
-                                    R.string.celebrate_btn
-                                }
-                            )
+                ExpressiveButton(
+                    onClick = onDismiss,
+                    variant = ExpressiveButtonVariant.FILLED,
+                    size = ExpressiveButtonSize.SMALL,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("celebration_dismiss_button")
+                ) {
+                    Text(
+                        stringResource(
+                            if (event.mode == CelebrationMode.NEW_INSTALLMENT) {
+                                R.string.celebrate_btn_new
+                            } else {
+                                R.string.celebrate_btn
+                            }
                         )
-                    }
+                    )
                 }
             }
         }
@@ -394,7 +506,7 @@ fun PayoffCelebrationModal(
 }
 
 /**
- * 5 群錯開時間的彩色煙火爆炸動畫（含雙環星芒、動態尾跡與重力下墜）。
+ * 5 群錯開時間的彩色煙火爆炸動畫（深淺色自適應對比，淺色避免純白粒子泛白消失）。
  */
 @Composable
 private fun FiveBurstFireworksCanvas(
@@ -409,8 +521,10 @@ private fun FiveBurstFireworksCanvas(
         val secondaryColor: Color
     )
 
+    val isDark = LocalIsDarkTheme.current
     val palette = expressiveChartPalette()
     val semantic = MaterialTheme.semanticColors
+    val sparkHighlight = if (isDark) Color(0xFFFFF8E1) else FireworkGold
     val bursts = remember(palette, semantic) {
         listOf(
             BurstSpec(0.18f, 0.20f, 0.00f, palette[1], semantic.almostDone),
@@ -434,14 +548,13 @@ private fun FiveBurstFireworksCanvas(
             val tailT = (localT - 0.12f).coerceAtLeast(0f)
             val tailEased = 1f - (1f - tailT) * (1f - tailT) * (1f - tailT)
 
-            // 中心爆炸閃光光暈
             if (localT < 0.35f) {
-                val flashAlpha = (1f - localT / 0.35f) * 0.45f
+                val flashAlpha = (1f - localT / 0.35f) * (if (isDark) 0.45f else 0.30f)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = flashAlpha),
-                            burst.primaryColor.copy(alpha = flashAlpha * 0.5f),
+                            sparkHighlight.copy(alpha = flashAlpha),
+                            burst.primaryColor.copy(alpha = flashAlpha * 0.55f),
                             Color.Transparent
                         ),
                         center = origin,
@@ -452,7 +565,6 @@ private fun FiveBurstFireworksCanvas(
                 )
             }
 
-            // 放射粒子與拖曳尾跡
             for (i in 0 until particlesPerBurst) {
                 val angle = (2.0 * PI * i / particlesPerBurst) + (burst.startOffset * 2.5)
                 val ringFactor = if (i % 2 == 0) 1f else 0.64f
@@ -472,13 +584,13 @@ private fun FiveBurstFireworksCanvas(
                 )
 
                 val particleColor = when (i % 3) {
-                    0 -> Color.White
+                    0 -> sparkHighlight
                     1 -> burst.primaryColor
                     else -> burst.secondaryColor
                 }
 
                 drawLine(
-                    color = particleColor.copy(alpha = alpha * 0.65f),
+                    color = particleColor.copy(alpha = alpha * 0.68f),
                     start = tail,
                     end = head,
                     strokeWidth = (3.2f * (1f - localT * 0.4f)).dp.toPx(),
@@ -492,5 +604,68 @@ private fun FiveBurstFireworksCanvas(
                 )
             }
         }
+    }
+}
+
+@Preview(name = "Celebration Paid Off ZH", locale = "zh-rTW", showBackground = true, widthDp = 412, heightDp = 720)
+@Composable
+private fun PayoffCelebrationPreviewPaidOffZh() {
+    InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT) {
+        PayoffCelebrationModalContent(
+            event = CelebrationEvent(
+                mode = CelebrationMode.PAID_OFF,
+                itemName = "MacBook Air",
+                bankName = "玉山銀行",
+                totalPeriods = 12,
+                paidPeriods = 12,
+                amountPerPeriod = 3_000L,
+                totalAmount = 36_000L
+            ),
+            onDismiss = {},
+            startCompletedForPreview = true
+        )
+    }
+}
+
+@Preview(name = "Celebration Castle Dark ZH", locale = "zh-rTW", showBackground = true, widthDp = 412, heightDp = 720)
+@Composable
+private fun PayoffCelebrationPreviewCastleDarkZh() {
+    InstallmentLedgerTheme(themeMode = ThemeMode.DARK) {
+        PayoffCelebrationModalContent(
+            event = CelebrationEvent(
+                mode = CelebrationMode.SINGLE_PERIOD,
+                itemName = "陽光小窩房貸",
+                bankName = "國泰世華",
+                totalPeriods = 360,
+                paidPeriods = 148,
+                amountPerPeriod = 50_000L,
+                totalAmount = 10_000_000L,
+                isCastleTheme = true,
+                beforeProgress = 0.42f,
+                afterProgress = 0.68f
+            ),
+            onDismiss = {},
+            startCompletedForPreview = true
+        )
+    }
+}
+
+@Preview(name = "Celebration 24p Hybrid EN", locale = "en", showBackground = true, widthDp = 412, heightDp = 720)
+@Composable
+private fun PayoffCelebrationPreviewHybridEn() {
+    InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT) {
+        PayoffCelebrationModalContent(
+            event = CelebrationEvent(
+                mode = CelebrationMode.SINGLE_PERIOD,
+                itemName = "Camera Lens",
+                bankName = "ESUN Bank",
+                totalPeriods = 24,
+                paidPeriods = 15,
+                amountPerPeriod = 1_500L,
+                totalAmount = 36_000L
+            ),
+            onDismiss = {},
+            startCompletedForPreview = true
+        )
     }
 }

@@ -7,7 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-30
+
 ### Added
+- **夢想城堡 2.0 真正 6 階段建築動畫與日夜天色系統**（`ProgressiveCastleBackground.kt`、`DashboardScreen.kt`、`MainActivity.kt`）：
+  - 捨棄舊版水平 `clipRect` 硬切「水塔式」裁切，改為地基石台＆迎賓步道 → 外城牆／交錯砌磚紋與鐵閘拱門 → 左右立體圓柱雙衛塔 → 中央主堡／玫瑰窗與受光尖塔 → 暖琥珀光暈窗戶 → 飄揚旗幟與金色星芒的 6 階段彈簧生長。
+  - 新增 `LocalIsDarkTheme` 日夜天色（淺色晨曦柔光雲層／深色星夜彎月與暖金發光窗火），徹底修復深色模式黑窗與烏雲 Bug；進度上升時觸發 1.1 秒金色築磚閃光回饋。
+  - 全面改用 `drawWithCache` 零配置渲染與條件式無限迴圈；總覽迷你城堡新增點擊直達「築巢進度」分頁，並補齊淺／深色階段預覽。
+- **新增全域減少動態權杖 `LocalReducedMotion` 與數字滾動元件 `ExpressiveAnimatedAmount`**（`Theme.kt`、`ExpressiveComponents.kt`、`ExpressiveSurfaces.kt`）：
+  - 觀察系統 `ValueAnimator.areAnimatorsEnabled()`，統一控制波浪進度條振幅、慶祝編排、城堡無限迴圈與圖表進場動畫。
+  - `ExpressiveLinearProgressBar` 於 `0%`／`100%` 或減少動態時自動收平波浪振幅，並新增 `animate` 參數消除雙重動畫延遲。
+- **升級慶祝彈窗 `PayoffCelebrationModal` 與分期／圖表微互動**（`PayoffCelebrationModal.kt`、`Models.kt`、`LedgerViewModel.kt`、`LedgerScreen.kt`、`FinancialCharts.kt`、`MortgageDetailSheet.kt`）：
+  - `PayoffCelebrationModal` 拆出無 Window 內層 `PayoffCelebrationModalContent`（補齊中／英／深／淺 `@Preview`），支援點擊任意處快轉、節奏式觸覺回饋（`SegmentFrequentTick`／`Confirm`）、大於 16 期自動切換 M3E `CircularWavyProgressIndicator`＋波浪進度條、築巢房貸專屬城堡生長慶祝標頭，以及深淺色高對比煙火粒子。
+  - 分期卡 `-1`／`+1` 打卡加入 `motionScheme` 色彩過渡、`ExpressiveAnimatedAmount` 金額與期數滾動、`AnimatedContent` 按鈕→「已圓夢」徽章形變與高亮邊框圓角對齊 `ExpressiveCardShape`。
+  - 修復 `RemainingBalanceAreaChartCard` 逐點跳動揭露（改平滑 `clipRect` 掃繪且僅於有里程碑時啟動呼吸動畫）；為 `MortgageAmortizationChart` 補上 `drawWithCache`＋`clipRect` 進場動畫。
 - **支援信用卡帳單單筆折抵自動合併、獨立現金折抵（負數扣減）與排除上期帳單自動扣繳**（`StatementImportModels.kt`、`StatementReconciliationEngine.kt`、`StatementLearningEngine.kt`、`StatementImportViewModel.kt`、`DailyExpenseModels.kt`、`DailyExpenseEngine.kt`、`FinancialSummaryCalculator.kt`、`AccountBalanceEngine.kt`、`LedgerEntities.kt`、`FirestoreModels.kt`、`ExportImportCodec.kt`、`firestore.rules`、`firestore.test.js`、`StatementReviewSection.kt`、`BankStatementDetailSheet.kt`、`DashboardScreen.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`DailyExpenseStatsView.kt`、`CreditCardAccountDetailSheet.kt`、`BookkeepingAccountsView.kt`、`FinancialCharts.kt`、`DailyQuickEntrySheet.kt`、`DailyExpenseModals.kt`、`DebtInsightTriggerEngine.kt`、`SpriteLedgerContextBuilder.kt`、`firebase-prompt-templates/`）：
   - **排除上期帳單繳款／自動扣繳**：於 AI Prompt 模板與 `StatementReconciliationEngine.isPreviousStatementPaymentLine` 雙重排除上期帳單自動轉帳扣繳卡款、繳款入帳等紀錄。
   - **單筆消費折抵 1 對 1 自動合併**：針對同日同商戶消費折抵（含全形字元 NFKC 正規化與 `信用卡消費折抵_` 前綴剝離），自動合併為淨額並於備註保留 `原額 NT$30 · 折抵 -NT$9`；全額折抵淨額為 `0` 時自動略過。

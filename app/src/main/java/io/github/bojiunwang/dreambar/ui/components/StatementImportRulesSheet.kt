@@ -384,6 +384,7 @@ internal fun StatementImportRulesSheetContent(
 
     if (showClearAllConfirm) {
         AlertDialog(
+            properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = true),
             onDismissRequest = { showClearAllConfirm = false },
             title = { Text(stringResource(R.string.statement_rules_clear_confirm_title)) },
             text = {

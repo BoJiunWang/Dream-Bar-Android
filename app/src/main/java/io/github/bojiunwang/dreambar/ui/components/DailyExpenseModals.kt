@@ -148,7 +148,7 @@ fun DailyExpenseFormDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         ExpressiveDialogSurface(
             modifier = Modifier
@@ -709,7 +709,10 @@ fun DailyBudgetDialog(
     }
     val parsed = budgetText.filter { it.isDigit() }.toLongOrNull()
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = true)
+    ) {
         ExpressiveDialogSurface(
             modifier = Modifier.testTag("daily_budget_dialog"),
             contentPadding = PaddingValues(20.dp)
@@ -842,7 +845,7 @@ fun RecurringExpensesDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         ExpressiveDialogSurface(
             modifier = Modifier
@@ -1121,7 +1124,7 @@ private fun RecurringExpenseFormDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         ExpressiveDialogSurface(
             modifier = Modifier
@@ -1317,7 +1320,7 @@ fun CustomExpenseCategoriesDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         ExpressiveDialogSurface(
             modifier = Modifier

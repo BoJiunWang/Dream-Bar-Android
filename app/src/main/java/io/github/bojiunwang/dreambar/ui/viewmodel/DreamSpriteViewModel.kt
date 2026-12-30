@@ -1058,7 +1058,11 @@ class DreamSpriteViewModel(
             if (displayText.isEmpty()) {
                 CrashReporter.log("[DreamSprite] Empty Gemini response for lens=${chosenLens.name}")
                 handleFailure(
-                    errorMsg = "小精靈剛剛分神沒說完話，再點一次試試看！",
+                    errorMsg = if (effectiveSnapshot.language == AppLanguage.EN) {
+                        "Dream Sprite got distracted mid-sentence — tap again to hear the rest!"
+                    } else {
+                        "小精靈剛剛分神沒說完話，再點一次試試看！"
+                    },
                     offlineFallback = DebtInsightTriggerEngine.buildOfflineFallbackInsight(effectiveSnapshot, analysisBundle),
                     analysisBundle = analysisBundle
                 )
@@ -1168,13 +1172,13 @@ class DreamSpriteViewModel(
             }
             val message = when {
                 e.cooldownSeconds > 0L && snapshot.language == AppLanguage.EN ->
-                    "reCAPTCHA security verification was rate-limited (${e.detailMessage}). Please wait ~${e.cooldownSeconds}s before retrying."
+                    "Security check was triggered too quickly (${e.detailMessage}). Please wait ~${e.cooldownSeconds}s and try again!"
                 e.cooldownSeconds > 0L ->
-                    "呼叫 AI 前的 reCAPTCHA 安全驗證請求過於頻繁（${e.detailMessage}），請稍候約 ${e.cooldownSeconds} 秒後再重試。"
+                    "安全小檢查剛才太頻繁啦（${e.detailMessage}），稍候約 ${e.cooldownSeconds} 秒再試一次喔！"
                 snapshot.language == AppLanguage.EN ->
-                    "reCAPTCHA security verification failed before calling AI (${e.detailMessage}). Please try again."
+                    "Security check hit a snag (${e.detailMessage}) — check your connection and try again!"
                 else ->
-                    "呼叫 AI 前的 reCAPTCHA 安全驗證未通過（${e.detailMessage}），請確認網路連線後重試。"
+                    "安全小檢查暫時沒過關（${e.detailMessage}），確認網路後再試一次吧！"
             }
             handleFailure(errorMsg = message, offlineFallback = null, analysisBundle = analysisBundle)
         } catch (e: AiFeaturePausedException) {
@@ -1202,7 +1206,11 @@ class DreamSpriteViewModel(
             } catch (_: Throwable) {
             }
             handleFailure(
-                errorMsg = "連線逾時了，小精靈剛剛飛得有點喘，請再試一次！",
+                errorMsg = if (snapshot.language == AppLanguage.EN) {
+                    "Dream Sprite took a quick breather while connecting — please try again!"
+                } else {
+                    "連線逾時了，小精靈剛剛飛得有點喘，請再試一次！"
+                },
                 offlineFallback = DebtInsightTriggerEngine.buildOfflineFallbackInsight(snapshot, analysisBundle),
                 analysisBundle = analysisBundle
             )
@@ -1223,7 +1231,11 @@ class DreamSpriteViewModel(
             } catch (_: Throwable) {
             }
             handleFailure(
-                errorMsg = e.localizedMessage ?: "AI 連線發生錯誤，請稍後再試。",
+                errorMsg = e.localizedMessage ?: if (snapshot.language == AppLanguage.EN) {
+                    "Dream Sprite's cloud signal blinked — tap again in a moment!"
+                } else {
+                    "小精靈雲端訊號暫時斷線了，稍後再點我一次吧！"
+                },
                 offlineFallback = DebtInsightTriggerEngine.buildOfflineFallbackInsight(snapshot, analysisBundle),
                 analysisBundle = analysisBundle
             )

@@ -319,7 +319,10 @@ data class CelebrationEvent(
     val totalPeriods: Int,
     val paidPeriods: Int,
     val amountPerPeriod: Long,
-    val totalAmount: Long
+    val totalAmount: Long,
+    val isCastleTheme: Boolean = false,
+    val beforeProgress: Float? = null,
+    val afterProgress: Float? = null
 )
 
 @Immutable

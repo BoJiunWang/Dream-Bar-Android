@@ -193,7 +193,7 @@ fun ExpressiveTimeScrollPickerDialog(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         ExpressiveTimeScrollPickerContent(
             initialHour = initialHour,
@@ -402,7 +402,7 @@ fun ExpressiveDayOfMonthScrollPickerDialog(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
         ExpressiveDayOfMonthScrollPickerContent(
             initialDay = initialDay,

@@ -1404,7 +1404,10 @@ class LedgerViewModel(
                             paidPeriods = schedule.paidPeriods,
                             // 尚未撥款之計畫於慶祝卡仍顯示預計首期月付金，避免誤顯示 $0
                             amountPerPeriod = schedule.upcomingPeriodPayment,
-                            totalAmount = normalized.principalAmount
+                            totalAmount = normalized.principalAmount,
+                            isCastleTheme = true,
+                            beforeProgress = 0f,
+                            afterProgress = schedule.ownershipProgress
                         )
                     )
                 )
@@ -1433,6 +1436,7 @@ class LedgerViewModel(
         val nextPrepayment = prepayment.copy(
             id = prepayment.id.ifBlank { "pre_${UUID.randomUUID().toString().replace("-", "").take(10)}" }
         )
+        val beforeProgress = MortgageAmortizationEngine.calculateSchedule(loan).ownershipProgress
         val updated = loan.copy(prepayments = (loan.prepayments + nextPrepayment).sortedBy { it.targetPeriod })
         saveMortgage(updated, isNew = false) {
             val schedule = MortgageAmortizationEngine.calculateSchedule(updated)
@@ -1445,7 +1449,10 @@ class LedgerViewModel(
                         totalPeriods = schedule.actualPayoffPeriods,
                         paidPeriods = schedule.paidPeriods.coerceAtLeast(1),
                         amountPerPeriod = nextPrepayment.amount,
-                        totalAmount = updated.principalAmount
+                        totalAmount = updated.principalAmount,
+                        isCastleTheme = true,
+                        beforeProgress = beforeProgress,
+                        afterProgress = schedule.ownershipProgress
                     )
                 )
             )

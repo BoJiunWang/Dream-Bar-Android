@@ -55,6 +55,7 @@ fun CoachLearningDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = true),
         icon = {
             Icon(
                 imageVector = Icons.Default.Psychology,
@@ -82,13 +83,12 @@ fun CoachLearningDialog(
                 )
 
                 // 學習次數摘要
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth()
+                ExpressiveSurfacePanel(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.medium,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(

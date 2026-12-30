@@ -128,6 +128,7 @@ fun IncomeManagementSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) },
         modifier = Modifier.testTag("income_management_sheet")
     ) {
         IncomeManagementSheetContent(
@@ -604,6 +605,7 @@ internal fun IncomeManagementSheetContent(
             IncomeCategory.isSameCategory(it.category, targetDelete)
         }
         AlertDialog(
+            properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = true),
             onDismissRequest = { deletingCategory = null },
             title = { Text(stringResource(R.string.income_cat_delete_title)) },
             text = {
@@ -893,6 +895,7 @@ fun IncomeRecordFormDialog(
     }
 
     AlertDialog(
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = true),
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -1229,6 +1232,7 @@ private fun RenameIncomeCategoryDialog(
     var errorState by remember { mutableStateOf<IncomeCategoryValidationResult?>(null) }
 
     AlertDialog(
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = true),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.income_cat_rename_title)) },
         text = {

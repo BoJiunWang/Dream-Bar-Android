@@ -428,31 +428,45 @@ private fun InstallmentItemCard(
     var hasNotesOverflow by remember(item.id, item.notes) { mutableStateOf(false) }
 
     val semanticColors = MaterialTheme.semanticColors
-    val accentColor = when {
-        item.isPaidOff -> semanticColors.paidOff
-        item.isAlmostDone -> semanticColors.almostDone
-        else -> MaterialTheme.colorScheme.primary
-    }
-    val badgeContainerColor = when {
-        item.isPaidOff -> semanticColors.paidOffContainer
-        item.isAlmostDone -> semanticColors.almostDoneContainer
-        else -> MaterialTheme.colorScheme.primaryContainer
-    }
-    val badgeContentColor = when {
-        item.isPaidOff -> semanticColors.onPaidOffContainer
-        item.isAlmostDone -> semanticColors.onAlmostDoneContainer
-        else -> MaterialTheme.colorScheme.onPrimaryContainer
-    }
+    val motion = MaterialTheme.motionScheme
+    val accentColor by animateColorAsState(
+        targetValue = when {
+            item.isPaidOff -> semanticColors.paidOff
+            item.isAlmostDone -> semanticColors.almostDone
+            else -> MaterialTheme.colorScheme.primary
+        },
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "installment_accent_color"
+    )
+    val badgeContainerColor by animateColorAsState(
+        targetValue = when {
+            item.isPaidOff -> semanticColors.paidOffContainer
+            item.isAlmostDone -> semanticColors.almostDoneContainer
+            else -> MaterialTheme.colorScheme.primaryContainer
+        },
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "installment_badge_bg"
+    )
+    val badgeContentColor by animateColorAsState(
+        targetValue = when {
+            item.isPaidOff -> semanticColors.onPaidOffContainer
+            item.isAlmostDone -> semanticColors.onAlmostDoneContainer
+            else -> MaterialTheme.colorScheme.onPrimaryContainer
+        },
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "installment_badge_fg"
+    )
     val cardContainerColor by animateColorAsState(
         targetValue = if (isHighlighted) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
+        animationSpec = motion.fastEffectsSpec(),
         label = "installment_highlight_bg"
     )
     val highlightModifier = if (isHighlighted) {
-        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.extraLarge)
+        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, ExpressiveCardShape)
     } else {
         Modifier
     }
@@ -590,14 +604,14 @@ private fun InstallmentItemCard(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
+                ExpressiveAnimatedAmount(
                     text = stringResource(R.string.ledger_per_month, numFmt.format(item.currentPeriodAmount)),
-                    style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = accentColor
                 )
-                Text(
+                ExpressiveAnimatedAmount(
                     text = stringResource(R.string.ledger_remaining_amount, numFmt.format(item.remainingAmount)),
-                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 // 於「還差 NT$xx」正下方補齊該筆圓夢項目總額，字級與色彩對齊上一行方便一眼對照
@@ -688,31 +702,48 @@ private fun InstallmentItemCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (item.isPaidOff) {
-                    ExpressiveBadge(
-                        text = stringResource(R.string.ledger_filter_paid),
-                        containerColor = semanticColors.paidOffContainer,
-                        contentColor = semanticColors.onPaidOffContainer,
-                        leadingIcon = Icons.Default.Check,
-                        horizontalPadding = 10.dp,
-                        verticalPadding = 6.dp
-                    )
-                } else {
-                    ExpressiveIconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onAdjustPeriod(-1)
-                        },
-                        icon = Icons.Default.Remove,
-                        contentDescription = stringResource(R.string.ledger_minus_one),
-                        style = ExpressiveIconButtonStyle.TONAL,
-                        iconSize = 18.dp,
-                        modifier = Modifier.testTag("minus_period_${item.id}")
-                    )
+                androidx.compose.animation.AnimatedContent(
+                    targetState = item.isPaidOff,
+                    transitionSpec = {
+                        (androidx.compose.animation.fadeIn(motion.fastEffectsSpec()) +
+                            androidx.compose.animation.scaleIn(
+                                initialScale = 0.84f,
+                                animationSpec = motion.fastSpatialSpec()
+                            )) togetherWith
+                            (androidx.compose.animation.fadeOut(motion.fastEffectsSpec()) +
+                                androidx.compose.animation.scaleOut(
+                                    targetScale = 0.84f,
+                                    animationSpec = motion.fastSpatialSpec()
+                                ))
+                    },
+                    label = "minus_to_paid_badge"
+                ) { paidOff ->
+                    if (paidOff) {
+                        ExpressiveBadge(
+                            text = stringResource(R.string.ledger_filter_paid),
+                            containerColor = semanticColors.paidOffContainer,
+                            contentColor = semanticColors.onPaidOffContainer,
+                            leadingIcon = Icons.Default.Check,
+                            horizontalPadding = 10.dp,
+                            verticalPadding = 6.dp
+                        )
+                    } else {
+                        ExpressiveIconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                onAdjustPeriod(-1)
+                            },
+                            icon = Icons.Default.Remove,
+                            contentDescription = stringResource(R.string.ledger_minus_one),
+                            style = ExpressiveIconButtonStyle.TONAL,
+                            iconSize = 18.dp,
+                            modifier = Modifier.testTag("minus_period_${item.id}")
+                        )
+                    }
                 }
                 ExpressiveIconButton(
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         onAdjustPeriod(+1)
                     },
                     icon = Icons.Default.Add,
