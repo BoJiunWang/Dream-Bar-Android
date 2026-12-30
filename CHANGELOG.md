@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **獨立現金折抵負數入帳**：無同日正數消費可配對之獨立折抵／現金回饋／刷退自動保留為負數日常刷卡支出，同步扣減總覽本期銀行帳單應繳、日常月支出、分類淨支出與信用卡未繳餘額；內建 PDF 原生文字負數補撈機制並修正同行外幣欄位時優先擷取最右側新台幣金額。
   - **全介面負數安全顯示與編輯**：統一使用 `DailyExpenseEngine.formatSignedTwd` 與綠色「折抵／回饋」徽章（涵蓋總覽 KPI、銀行明細抽屜、AI 審核合計、統計排行／標籤／預算、信用卡明細、帳戶總覽、月曆明細與 AI 上下文，並於智慧洞察排除負數回饋進入前 5 大消費），並保留 PR #95 的智慧 `cycleBadge` 判斷與中／英雙語拆分預覽。
 
+### Changed
+- **統一總覽、愛心公益與築巢進度 M3 Expressive 卡片視覺語言**（`ExpressiveSurfaces.kt`、`DashboardScreen.kt`、`CharityScreen.kt`、`MortgageScreen.kt`、`values*/strings.xml`）：
+  - 新增共用 `ExpressiveHeroCard`、`ExpressiveHeroBadge`、`ExpressiveCardShape`（`20.dp`）、`expressiveHeroSubPanelColor()` 與 `expressiveHeroBadgeColor()`，消除三頁各自手寫 Hero 容器、徽章透明度與子面板圓角的分歧。
+  - 建立同心圓角層級：Hero `28.dp` → 子面板 `16.dp`；主內容卡 `20.dp` → 內層 `ExpressiveSurfacePanel`／`ExpressiveListRow`／`ExpressiveSwitchRow` `12.dp` → 徽章 `8.dp`，並修正 `MortgageLoanCard` 高亮邊框圓角與 `ExpressiveCardShape` 對齊。
+  - 將總覽 Hero 內的「把築巢進度也算進來 🏡」由 `ExpressiveSelectChip` 收斂為統一霜白／暗霜 `ExpressiveSwitchRow`，與愛心、日常併入開關互動語彙一致。
+  - 補齊 `MortgagePortfolioHeroCard` 與 `MortgageLoanCard` 的 `Emphasized` 數值字級，並統一愛心與築巢清單卡之標題列 Squircle 圖示、內嵌資訊面板、分隔線與底部操作列結構；補齊總覽與築巢雙語 `@Preview`。
+
 ## [1.1.5.1] - 2026-12-29
 
 ### Added

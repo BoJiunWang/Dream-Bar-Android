@@ -2,7 +2,9 @@ package io.github.bojiunwang.dreambar.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +52,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -57,6 +60,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -68,6 +73,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.bojiunwang.dreambar.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.flow.collectLatest
 
 /**
@@ -77,7 +83,115 @@ import kotlinx.coroutines.flow.collectLatest
  */
 
 /**
- * 官方 Material 3 Card（繼承 MaterialExpressiveTheme 預設圓角與色階；支援可選點擊互動）。
+ * 主內容卡片統一圓角權杖（20.dp）：搭配內層 `MaterialTheme.shapes.medium`（12.dp）面板形成同心圓角。
+ */
+val ExpressiveCardShape: Shape = RoundedCornerShape(20.dp)
+
+/**
+ * Hero 卡片內嵌子面板的霜白／暗霜半透明底色（淺色 80% / 深色 72%），統一三頁對比度與層次。
+ */
+@Composable
+@ReadOnlyComposable
+fun expressiveHeroSubPanelColor(): Color {
+    val alpha = if (LocalIsDarkTheme.current) 0.72f else 0.80f
+    return MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = alpha)
+}
+
+/**
+ * Hero 卡片內狀態徽章的霜白／暗霜半透明底色（淺色 86% / 深色 82%），避免各頁各自寫死不同透明度。
+ */
+@Composable
+@ReadOnlyComposable
+fun expressiveHeroBadgeColor(): Color {
+    val alpha = if (LocalIsDarkTheme.current) 0.82f else 0.86f
+    return MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = alpha)
+}
+
+/**
+ * 共用 Material 3 Expressive 主視覺 Hero 容器（外框 `extraLarge` 28.dp、預設內距 20.dp、雙層徑向柔光）。
+ *
+ * 為什麼這樣設計（Why）：
+ * 總覽、愛心公益與築巢進度原本各自手寫 `Surface` + `Canvas`，導致圓角、內距與柔光強度分歧。
+ * 統一抽出後，三頁皆能維持相同的 Expressive 主視覺比例與深淺色適配，只需傳入對應語意色角色。
+ */
+@Composable
+fun ExpressiveHeroCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    glowPrimaryColor: Color = MaterialTheme.colorScheme.primary,
+    glowSecondaryColor: Color = MaterialTheme.colorScheme.tertiary,
+    showRadialGlow: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(20.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (showRadialGlow) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glowPrimaryColor.copy(alpha = 0.22f), Color.Transparent),
+                            center = Offset(size.width * 0.88f, size.height * 0.14f),
+                            radius = size.width * 0.55f
+                        ),
+                        radius = size.width * 0.55f,
+                        center = Offset(size.width * 0.88f, size.height * 0.14f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glowSecondaryColor.copy(alpha = 0.14f), Color.Transparent),
+                            center = Offset(size.width * 0.10f, size.height * 0.92f),
+                            radius = size.width * 0.42f
+                        ),
+                        radius = size.width * 0.42f,
+                        center = Offset(size.width * 0.10f, size.height * 0.92f)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                content = content
+            )
+        }
+    }
+}
+
+/**
+ * Hero 卡片專用狀態徽章（統一使用 [expressiveHeroBadgeColor]、`labelMedium` 與 `10×5dp` 內距）。
+ */
+@Composable
+fun ExpressiveHeroBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    leadingIcon: ImageVector? = null,
+    leadingIconTint: Color = contentColor,
+    onClick: (() -> Unit)? = null
+) {
+    ExpressiveBadge(
+        text = text,
+        modifier = modifier,
+        containerColor = expressiveHeroBadgeColor(),
+        contentColor = contentColor,
+        textStyle = MaterialTheme.typography.labelMedium,
+        leadingIcon = leadingIcon,
+        leadingIconTint = leadingIconTint,
+        horizontalPadding = 10.dp,
+        verticalPadding = 5.dp,
+        onClick = onClick
+    )
+}
+
+/**
+ * 官方 Material 3 Card（預設採 20.dp [ExpressiveCardShape] 與五階色階；支援可選點擊互動）。
  */
 @Composable
 fun ExpressiveCard(
@@ -90,7 +204,7 @@ fun ExpressiveCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val resolvedShape = shape ?: CardDefaults.shape
+    val resolvedShape = shape ?: ExpressiveCardShape
     val colors = CardDefaults.cardColors(
         containerColor = containerColor,
         contentColor = contentColor
@@ -426,7 +540,7 @@ fun ExpressiveListRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
-    shape: Shape = MaterialTheme.shapes.large
+    shape: Shape = MaterialTheme.shapes.medium
 ) {
     M3CompatListItem(
         headline = headline,
@@ -565,7 +679,7 @@ fun ExpressiveSwitchRow(
     subtitle: String? = null,
     switchModifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
-    shape: Shape = MaterialTheme.shapes.large
+    shape: Shape = MaterialTheme.shapes.medium
 ) {
     ExpressiveSurfacePanel(
         // 整列可點：標題 + 狀態合併成單一 Switch 語意節點

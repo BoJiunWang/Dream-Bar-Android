@@ -5,7 +5,6 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,25 +51,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.engine.CharityDonationEngine
 import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
+import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
+import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
+import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
+import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DailyBudgetStatus
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
 import io.github.bojiunwang.dreambar.ui.components.BankStatementDetailSheet
 import io.github.bojiunwang.dreambar.ui.components.CastleBackdropStyle
@@ -80,24 +88,28 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveHeroBadge
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveHeroCard
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButtonStyle
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveLinearProgressBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
-import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChip
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
 import io.github.bojiunwang.dreambar.ui.components.IncomeSheetTab
 import io.github.bojiunwang.dreambar.ui.components.InteractiveDonutChartCard
 import io.github.bojiunwang.dreambar.ui.components.ProgressiveCastleCanvas
 import io.github.bojiunwang.dreambar.ui.components.RemainingBalanceAreaChartCard
+import io.github.bojiunwang.dreambar.ui.components.expressiveHeroSubPanelColor
 import io.github.bojiunwang.dreambar.ui.components.iconSize
 import io.github.bojiunwang.dreambar.ui.components.iconSpacing
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -209,121 +221,87 @@ fun DashboardScreen(
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 64.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. M3 Expressive 主視覺卡（有機光暈背景 + 狀態徽章；標題在 TopAppBar，卡內無需 Emphasized 字級）
+            // 1. M3 Expressive 統一主視覺卡（與愛心、築巢進度共用 ExpressiveHeroCard 與霜白徽章／子面板）
             item(key = "hero_header") {
-                val primaryColor = MaterialTheme.colorScheme.primary
-                val tertiaryColor = MaterialTheme.colorScheme.tertiary
-                Surface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth()
+                ExpressiveHeroCard(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    glowPrimaryColor = MaterialTheme.colorScheme.primary,
+                    glowSecondaryColor = MaterialTheme.colorScheme.tertiary
                 ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        // Expressive 有機幾何柔光背景
-                        Canvas(modifier = Modifier.matchParentSize()) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        primaryColor.copy(alpha = 0.24f),
-                                        Color.Transparent
-                                    ),
-                                    center = Offset(size.width * 0.88f, size.height * 0.15f),
-                                    radius = size.width * 0.55f
-                                ),
-                                radius = size.width * 0.55f,
-                                center = Offset(size.width * 0.88f, size.height * 0.15f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.dashboard_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.84f)
                             )
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        tertiaryColor.copy(alpha = 0.14f),
-                                        Color.Transparent
-                                    ),
-                                    center = Offset(size.width * 0.10f, size.height * 0.95f),
-                                    radius = size.width * 0.42f
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            ExpressiveHeroBadge(
+                                text = stringResource(
+                                    R.string.kpi_active_count,
+                                    summary.activeCount,
+                                    summary.paidOffCount
                                 ),
-                                radius = size.width * 0.42f,
-                                center = Offset(size.width * 0.10f, size.height * 0.95f)
+                                contentColor = MaterialTheme.colorScheme.primary
                             )
                         }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        // 併入築巢進度時，於主視覺卡右側展示同規格霜白子面板迷你城堡舞台
+                        CompatCapturedAnimatedVisibility(
+                            visible = uiState.mortgages.isNotEmpty() && uiState.includeMortgagesInDashboard,
+                            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
+                            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.dashboard_subtitle),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
-                                )
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                ExpressiveBadge(
-                                    text = stringResource(
-                                        R.string.kpi_active_count,
-                                        summary.activeCount,
-                                        summary.paidOffCount
-                                    ),
-                                    containerColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.08f),
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    textStyle = MaterialTheme.typography.labelLarge,
-                                    horizontalPadding = 12.dp,
-                                    verticalPadding = 7.dp
-                                )
-
-                                if (uiState.mortgages.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    ExpressiveSelectChip(
-                                        label = stringResource(R.string.mortgage_dashboard_toggle),
-                                        selected = uiState.includeMortgagesInDashboard,
-                                        onClick = { onToggleIncludeMortgages(!uiState.includeMortgagesInDashboard) },
-                                        modifier = Modifier.testTag("dashboard_include_mortgages_toggle")
+                            val castlePct = String.format(
+                                Locale.US,
+                                "%.1f%%",
+                                uiState.mortgagePortfolio.overallOwnershipProgress * 100f
+                            )
+                            Surface(
+                                shape = MaterialTheme.shapes.large,
+                                color = expressiveHeroSubPanelColor(),
+                                modifier = Modifier.testTag("dashboard_mini_castle_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    ProgressiveCastleCanvas(
+                                        progress = uiState.mortgagePortfolio.overallOwnershipProgress,
+                                        style = CastleBackdropStyle.DASHBOARD_MINI,
+                                        modifier = Modifier.size(width = 86.dp, height = 64.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "🏰 $castlePct",
+                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
-
-                            // 併入築巢進度時，於主視覺卡右側精巧展示迷你城堡建築進度舞台
-                            CompatCapturedAnimatedVisibility(
-                                visible = uiState.mortgages.isNotEmpty() && uiState.includeMortgagesInDashboard,
-                                enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
-                                exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)
-                            ) {
-                                val castlePct = String.format(
-                                    Locale.US,
-                                    "%.1f%%",
-                                    uiState.mortgagePortfolio.overallOwnershipProgress * 100f
-                                )
-                                Surface(
-                                    shape = MaterialTheme.shapes.large,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.52f),
-                                    modifier = Modifier.testTag("dashboard_mini_castle_card")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        ProgressiveCastleCanvas(
-                                            progress = uiState.mortgagePortfolio.overallOwnershipProgress,
-                                            style = CastleBackdropStyle.DASHBOARD_MINI,
-                                            modifier = Modifier.size(width = 86.dp, height = 68.dp)
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = "🏰 $castlePct",
-                                            style = MaterialTheme.typography.labelSmall.tabular(),
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-                            }
                         }
+                    }
+
+                    if (uiState.mortgages.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.mortgage_dashboard_toggle),
+                            subtitle = stringResource(R.string.mortgage_dashboard_toggle_desc),
+                            checked = uiState.includeMortgagesInDashboard,
+                            onCheckedChange = onToggleIncludeMortgages,
+                            containerColor = expressiveHeroSubPanelColor(),
+                            shape = MaterialTheme.shapes.large,
+                            switchModifier = Modifier.testTag("dashboard_include_mortgages_toggle")
+                        )
                     }
                 }
             }
@@ -1058,5 +1036,100 @@ private fun ExpressiveKpiCard(
                 autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp)
             )
         }
+    }
+}
+
+private fun sampleDashboardUiState(): LedgerUiState {
+    val sampleInstallment = InstallmentItem(
+        id = "inst_preview_1",
+        itemName = "MacBook Air",
+        bankName = "玉山銀行",
+        totalAmount = 36_000L,
+        totalPeriods = 12,
+        remainingPeriods = 6,
+        amountPerPeriod = 3_000L,
+        billingDay = 15,
+        purchaseDate = "2026-06-15",
+        category = InstallmentCategory.ELECTRONICS.name
+    )
+    val sampleMortgage = MortgageLoan(
+        id = "mtg_preview_1",
+        loanName = "夢想小窩主貸",
+        bankName = "土地銀行",
+        principalAmount = 10_000_000L,
+        totalMonths = 360,
+        gracePeriodMonths = 0,
+        repaymentMethod = MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT,
+        startDate = "2023-01-15",
+        paymentDay = 15,
+        initialAnnualRate = 2.18
+    )
+    val sampleCharity = CharityDonation(
+        id = "chr_preview_1",
+        organizationName = "家扶基金會",
+        kind = CharityDonationKind.RECURRING,
+        amount = 1_000L,
+        frequency = CharityDonationFrequency.MONTHLY,
+        deductionDay = 18,
+        startDate = "2025-07-18",
+        status = CharityDonationStatus.ACTIVE,
+        paymentMethod = CharityPaymentMethod.CREDIT_CARD,
+        bankName = "玉山銀行"
+    )
+    val mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(
+        loans = listOf(sampleMortgage),
+        referenceDate = LocalDate.of(2026, 12, 30)
+    )
+    val charityPortfolio = CharityDonationEngine.calculatePortfolio(
+        donations = listOf(sampleCharity),
+        referenceDate = LocalDate.of(2026, 12, 30),
+        selectedYear = 2026
+    )
+    return LedgerUiState(
+        installments = listOf(sampleInstallment),
+        mortgages = listOf(sampleMortgage),
+        includeMortgagesInDashboard = true,
+        mortgagePortfolio = mortgagePortfolio,
+        charityDonations = listOf(sampleCharity),
+        charityPortfolio = charityPortfolio,
+        includeDonationsInDashboard = true,
+        summary = FinancialSummaryCalculator.calculateSummary(
+            items = listOf(sampleInstallment),
+            bankSettings = emptyList(),
+            mortgagePortfolio = mortgagePortfolio,
+            includeMortgages = true,
+            charityPortfolio = charityPortfolio,
+            includeDonations = true
+        )
+    )
+}
+
+@Preview(showBackground = true, locale = "zh-rTW")
+@Composable
+private fun DashboardScreenPreviewZh() {
+    InstallmentLedgerTheme(language = AppLanguage.ZH_TW) {
+        DashboardScreen(
+            uiState = sampleDashboardUiState(),
+            isEnglish = false,
+            onManageBanksClick = {},
+            onDeleteBankSetting = { _, _ -> },
+            onDonutDimensionChange = {},
+            onTimelineRangeChange = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, locale = "en")
+@Composable
+private fun DashboardScreenPreviewEn() {
+    InstallmentLedgerTheme(language = AppLanguage.EN) {
+        DashboardScreen(
+            uiState = sampleDashboardUiState(),
+            isEnglish = true,
+            onManageBanksClick = {},
+            onDeleteBankSetting = { _, _ -> },
+            onDonutDimensionChange = {},
+            onTimelineRangeChange = {}
+        )
     }
 }
