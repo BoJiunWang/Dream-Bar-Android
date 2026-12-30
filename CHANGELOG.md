@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 建立同心圓角層級：Hero `28.dp` → 子面板 `16.dp`；主內容卡 `20.dp` → 內層 `ExpressiveSurfacePanel`／`ExpressiveListRow`／`ExpressiveSwitchRow` `12.dp` → 徽章 `8.dp`，並修正 `MortgageLoanCard` 高亮邊框圓角與 `ExpressiveCardShape` 對齊。
   - 將總覽 Hero 內的「把築巢進度也算進來 🏡」由 `ExpressiveSelectChip` 收斂為統一霜白／暗霜 `ExpressiveSwitchRow`，與愛心、日常併入開關互動語彙一致。
   - 補齊 `MortgagePortfolioHeroCard` 與 `MortgageLoanCard` 的 `Emphasized` 數值字級，並統一愛心與築巢清單卡之標題列 Squircle 圖示、內嵌資訊面板、分隔線與底部操作列結構；補齊總覽與築巢雙語 `@Preview`。
+- **快速記帳內建計算機改為預設收合雙態停駐列**（`DailyQuickCalculatorKeypad.kt`、`DailyQuickEntrySheet.kt`、`values*/strings.xml`、`BankAccountLinkingTest.kt`）：
+  - 預設收合僅顯示可點擊金額輸入條（`quick_calc_amount_bar`）與常駐「再記一筆／完成儲存」按鈕，將 70% 以上高度留給分類、帳戶、銀行、日期與品項表單。
+  - 點擊金額條以 `MotionScheme.expressive()` 彈簧動畫展開 4×4 四則鍵盤，並與系統軟鍵盤互斥自動收合；編輯舊紀錄、掃發票回填或一鍵繳卡費時無需展開即可直接儲存。
 
 ## [1.1.5.1] - 2026-12-29
 
