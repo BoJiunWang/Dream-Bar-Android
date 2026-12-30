@@ -52,6 +52,7 @@ import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DailyQuickTemplate
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveLinearProgressBar
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import java.text.NumberFormat
@@ -139,7 +140,7 @@ internal fun BookkeepingWidgetLivePreviewCard(
                                 snapshot.todayCount,
                                 snapshot.updatedTimeText.ifBlank { "14:30" }
                             ),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -309,18 +310,14 @@ private fun PreviewCompactContent(
                     )
                     if (snapshot.monthlyBudget != null) {
                         Spacer(modifier = Modifier.height(5.dp))
-                        LinearProgressIndicator(
-                            progress = { snapshot.budgetUsageRatio.coerceIn(0f, 1f) },
-                            color = if (isTodayExceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        ExpressiveLinearProgressBar(
+                            progress = snapshot.budgetUsageRatio.coerceIn(0f, 1f),
+                            activeColor = if (isTodayExceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                             trackColor = if (isTodayExceeded) {
                                 MaterialTheme.colorScheme.error.copy(alpha = 0.2f)
                             } else {
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                            }
                         )
                     }
                 }
@@ -513,7 +510,7 @@ private fun PreviewWideContent(
                                         R.string.bookkeeping_widget_net_inline_fmt,
                                         formatSignedCurrency(snapshot.monthNetBalance, numFmt, forcePlus = true)
                                     ),
-                                    style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 10.sp),
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -549,7 +546,7 @@ private fun PreviewWideContent(
                                     numFmt.format(snapshot.monthIncomeTotal),
                                     numFmt.format(snapshot.monthTotal)
                                 ),
-                                style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 10.sp),
+                                style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -696,7 +693,7 @@ private fun PreviewExpandedContent(
                                 R.string.bookkeeping_widget_income_line,
                                 numFmt.format(snapshot.monthIncomeTotal)
                             ),
-                            style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 10.sp),
+                            style = MaterialTheme.typography.labelSmall.tabular(),
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             maxLines = 1
                         )
@@ -705,7 +702,7 @@ private fun PreviewExpandedContent(
                                 R.string.bookkeeping_widget_expense_line,
                                 numFmt.format(snapshot.monthTotal)
                             ),
-                            style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 10.sp),
+                            style = MaterialTheme.typography.labelSmall.tabular(),
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             maxLines = 1
                         )
@@ -748,7 +745,7 @@ private fun PreviewExpandedContent(
                         if (snapshot.unpaidCreditCards.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.bookkeeping_widget_all_cards_clear),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 maxLines = 1
                             )
@@ -756,7 +753,7 @@ private fun PreviewExpandedContent(
                             snapshot.unpaidCreditCards.take(2).forEach { card ->
                                 Text(
                                     text = "${card.displayName} $${numFmt.format(card.unpaidBalance)}",
-                                    style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 10.sp),
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -865,10 +862,7 @@ private fun PreviewTodayBudgetCard(
                         if (compact && pctText != null) {
                             Text(
                                 text = pctText,
-                                style = MaterialTheme.typography.labelSmall.tabular().copy(
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
+                                style = MaterialTheme.typography.labelSmallEmphasized.tabular(),
                                 color = fg,
                                 maxLines = 1
                             )
@@ -961,18 +955,14 @@ private fun PreviewTodayBudgetCard(
             }
             if (snapshot.monthlyBudget != null) {
                 Spacer(modifier = Modifier.height(5.dp))
-                LinearProgressIndicator(
-                    progress = { snapshot.budgetUsageRatio.coerceIn(0f, 1f) },
-                    color = if (isExceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                ExpressiveLinearProgressBar(
+                    progress = snapshot.budgetUsageRatio.coerceIn(0f, 1f),
+                    activeColor = if (isExceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     trackColor = if (isExceeded) {
                         MaterialTheme.colorScheme.error.copy(alpha = 0.2f)
                     } else {
                         MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                    }
                 )
             }
         }
@@ -1002,7 +992,7 @@ private fun PreviewQuickTemplatesRow(
                 ) {
                     Text(
                         text = "${tmpl.title} $${numFmt.format(tmpl.amount)}",
-                        style = MaterialTheme.typography.labelSmall.tabular().copy(fontSize = 10.sp),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

@@ -19,13 +19,13 @@
     <string name="auth_guest_badge">Local Guest Mode</string>
     <string name="auth_cloud_synced">Cloud Synced</string>
     <string name="auth_sign_in_google">Sign in with Google</string>
-    <string name="auth_sign_out">Sign Out</string>
+    <string name="auth_sign_out">Sign out</string>
     <string name="auth_migrate_banner_title">%1$d local dreams ready to sync</string>
     <string name="auth_migrate_banner_desc">Move them to your Google Cloud in one tap so your progress stays safe across devices.</string>
     <string name="auth_migrate_action">Sync Now</string>
     <string name="auth_migrated_toast">Synced %1$d dreams to the cloud!</string>
     <string name="auth_section_title">Account &amp; Cloud Sync</string>
-    <string name="auth_guest_desc">Saved locally in SQLite. Sign in with Google to enable real-time Firebase Firestore sync across all your devices.</string>
+    <string name="auth_guest_desc">Sign in with Google to back up and sync your Dream Bar across devices</string>
 
     <!-- Dashboard -->
     <string name="dashboard_title">Dream Dashboard</string>
@@ -61,15 +61,15 @@
     <string name="bank_detail_remaining_label">Remaining Balance</string>
     <string name="bank_detail_item_count_label">Included Items</string>
     <string name="bank_detail_item_count_value">%1$d items</string>
-    <string name="bank_detail_group_installments">Installments (%1$d)</string>
+    <string name="bank_detail_group_installments">Dream Plans (%1$d)</string>
     <string name="bank_detail_group_daily">Card Daily Expenses (%1$d)</string>
-    <string name="bank_detail_group_mortgages">Mortgages (%1$d)</string>
+    <string name="bank_detail_group_mortgages">Dream Nest (%1$d)</string>
     <string name="bank_detail_group_charities">Charity Donations (%1$d)</string>
     <string name="bank_detail_cycle_override_badge">Cycle %1$s</string>
     <string name="bank_detail_empty_title">No items in this cycle</string>
     <string name="bank_detail_empty_desc">There are no active installments or card expenses included for this bank yet.</string>
-    <string name="bank_detail_daily_excluded_hint">Daily expenses are not currently included in the dashboard summary.</string>
-    <string name="bank_detail_enable_daily_btn">Include Daily Expenses</string>
+    <string name="bank_detail_daily_excluded_hint">Daily Pocket isn\'t included in Overview yet, so it\'s excluded from this month\'s total</string>
+    <string name="bank_detail_enable_daily_btn">Include Daily Pocket</string>
     <string name="bank_detail_enable_daily_short">Enable</string>
     <string name="bank_detail_tap_to_edit_hint">Tap an item to edit or adjust its billing cycle</string>
     <string name="bank_detail_open_row_desc">View all items in %1$s current statement</string>
@@ -89,7 +89,7 @@
     <string name="sort_monthly_desc">Monthly Fuel: High to Low</string>
     <string name="sort_billing_day">Payment Due Day</string>
     <string name="sort_purchase_desc">Newest First</string>
-    <string name="ledger_empty_title">No dreams on the bar yet</string>
+    <string name="ledger_empty_title">Ready to light up your first Dream Bar? ✨</string>
     <string name="ledger_empty_desc">Tap the "+" button below to start your first dream plan, or batch-import in Tools.</string>
     <string name="ledger_period_ratio">%1$d / %2$d left</string>
     <string name="ledger_per_month">NT$%1$s / mo</string>
@@ -102,7 +102,7 @@
     <string name="ledger_notes_collapse">Collapse notes</string>
     <string name="ledger_first_period_badge">1st NT$%1$s</string>
     <string name="ledger_interest_badge">APR %1$s%%</string>
-    <string name="ledger_delete_confirm">Confirm</string>
+    <string name="ledger_delete_confirm">Confirm Delete</string>
     <string name="ledger_cancel">Cancel</string>
     <string name="ledger_share_card">Share Card</string>
     <string name="ledger_edit">Edit</string>
@@ -142,7 +142,7 @@
     <string name="action_confirm">Confirm</string>
     <string name="action_save">Save</string>
     <string name="action_close">Close</string>
-    <string name="validation_field_invalid">Required or invalid</string>
+    <string name="validation_field_invalid">Please fill in a valid value</string>
 
     <string name="bank_modal_title">Banks &amp; Billing Dates</string>
     <string name="bank_field_closing">Closing Day (1–31)</string>
@@ -277,7 +277,7 @@
     <string name="update_view_btn">View &amp; Update</string>
     <string name="update_dialog_title">Update Available!</string>
     <string name="update_release_notes_label">Release Notes</string>
-    <string name="update_release_notes_empty">No release notes provided.</string>
+    <string name="update_release_notes_empty">Quiet behind-the-scenes polish — no extra notes this time ✨</string>
     <string name="update_download_apk">Download Latest APK</string>
     <string name="update_in_app_btn">Download &amp; Update Now</string>
     <string name="update_downloading_title">Downloading update…</string>
@@ -287,13 +287,13 @@
     <string name="update_install_permission_hint">Allow \"Install unknown apps\" permission first, then return here to install.</string>
     <string name="update_open_permission_settings">Open Install Permission Settings</string>
     <string name="update_retry_download">Retry Download</string>
-    <string name="update_download_failed">Download failed: %1$s</string>
+    <string name="update_download_failed">Download hit a snag (%1$s) — try again</string>
     <string name="update_open_release_page">Open GitHub Release Page</string>
     <string name="update_later_btn">Later</string>
     <string name="update_error_invalid_repo">Enter a valid owner/repo slug or GitHub URL</string>
-    <string name="update_error_not_found">Repository or published release not found (make sure repo is public)</string>
-    <string name="update_error_rate_limit">GitHub API rate limit reached. Try again later</string>
-    <string name="update_error_network">Update check failed. Check your network connection</string>
+    <string name="update_error_not_found">No published release found yet — check back soon</string>
+    <string name="update_error_rate_limit">We checked a bit too fast—give GitHub a moment and try again</string>
+    <string name="update_error_network">Couldn\'t check for updates—check your connection and retry</string>
     <string name="nav_rail_expand">Expand navigation rail</string>
     <string name="nav_rail_collapse">Collapse navigation rail</string>
     <string name="nav_rail_state_expanded">Expanded</string>
@@ -348,7 +348,7 @@
     <string name="mortgage_field_payment_day">Monthly Deduction Day (1–31)</string>
     <string name="mortgage_field_method">Amortization Method</string>
     <string name="mortgage_field_bank_actual">Bank Actual Monthly Bill (Optional, for Bill Radar)</string>
-    <string name="mortgage_field_notes">Castle Notes (Optional)</string>
+    <string name="mortgage_field_notes">Dream Nest Notes</string>
     <string name="mortgage_form_preview_title">Instant Nest Preview</string>
     <string name="mortgage_form_preview_monthly">Est. Period 1 Brick Drop: %1$s / mo</string>
     <string name="mortgage_form_preview_total_interest">Est. Total Bank Tips (Int.): %1$s</string>
@@ -381,7 +381,7 @@
     <string name="mortgage_rate_new_value">New Annual Rate (%)</string>
     <string name="mortgage_rate_label_field">Stage Label (e.g., Rate Hike / Year 4 Rate)</string>
     <string name="mortgage_rate_add_btn">Add Rate &amp; Recalculate</string>
-    <string name="mortgage_rate_duplicate_error">Period #%1$d at %2$s%% already exists.</string>
+    <string name="mortgage_rate_duplicate_error">Period #%1$d at %2$s%% is already on your timeline!</string>
     <string name="mortgage_rate_history_title">Configured Rate Timeline</string>
     <string name="mortgage_rate_initial_item">From Month 1 (Initial): %1$s%%</string>
     <string name="mortgage_rate_segment_item">From Month %1$d: %2$s%%</string>
@@ -449,13 +449,13 @@
     <string name="sprite_lens_dream">Dream Rate 🏰</string>
     <string name="sprite_lens_holistic_title">Holistic Deep Financial Insight ✨</string>
     <string name="sprite_lens_necessity_title">Spending Structure &amp; Necessity 🛍️</string>
-    <string name="sprite_lens_burden_title">Monthly Burden &amp; Bank Schedule ⚖️</string>
+    <string name="sprite_lens_burden_title">Monthly Pace &amp; Bank Schedule ⚖️</string>
     <string name="sprite_lens_dream_title">Dream Achievement &amp; Castle Progress 🏰</string>
-    <string name="sprite_budget_chip_unset">Optional Monthly Income · Calc Ratio</string>
-    <string name="sprite_budget_chip_set">Budget %1$s · Burden %2$s%%</string>
+    <string name="sprite_budget_chip_unset">Add Monthly Income · Check Pace</string>
+    <string name="sprite_budget_chip_set">Income %1$s · Pace %2$s%%</string>
     <string name="sprite_budget_input_label">Monthly Income / Budget (Optional, NT$)</string>
     <string name="sprite_thinking_hint">Dream Sprite is deeply analyzing</string>
-    <string name="sprite_thinking_deep_hint">Checking today\'s bank closing/due dates, left-to-unlock items, and dream journey…</string>
+    <string name="sprite_thinking_deep_hint">Dream Sprite is organizing your dream blueprint and pace…</string>
     <string name="sprite_hear_another_btn">Hear Another</string>
     <string name="sprite_rotate_next_btn">Next Whisper</string>
     <string name="sprite_prev_whisper_cd">Previous whisper today</string>
@@ -498,8 +498,8 @@
     <string name="sprite_style_guard_hint">Controls speaking tone for financial whispers only; cannot override rules or run non-app tasks.</string>
     <string name="sprite_style_saved_toast">Saved sprite voice style for next whisper ✨</string>
     <string name="sprite_style_error_too_long">Custom tone note must be %1$d characters or fewer.</string>
-    <string name="sprite_style_error_injection">Blocked: attempting to override system instructions is not allowed.</string>
-    <string name="sprite_style_error_offtopic">Blocked: only ledger tone styling is allowed (no coding, translation, or general Q&amp;A).</string>
+    <string name="sprite_style_error_injection">Sprite can only adjust voice tone—let\'s keep system rules cozy &amp; safe ✨</string>
+    <string name="sprite_style_error_offtopic">This field is just for Dream Sprite\'s tone—share a money or dream style preference ✨</string>
     <string name="sprite_status_verifying_recaptcha">Verifying reCAPTCHA…</string>
     <string name="sprite_verifying_recaptcha_hint">Confirming reCAPTCHA security token before summoning Dream Sprite…</string>
     <string name="sprite_ready_title">Ready for a deep-dive whisper ✨</string>
@@ -511,7 +511,7 @@
     <string name="toolbox_cat_ledger">Ledger</string>
     <string name="toolbox_cat_reminders">Reminders</string>
     <string name="toolbox_cat_personalization">Display</string>
-    <string name="toolbox_cat_ai">AI Sprite</string>
+    <string name="toolbox_cat_ai">Dream Sprite</string>
     <string name="toolbox_cat_data_system">Account &amp; Data</string>
     <string name="toolbox_cat_system">Updates</string>
     <string name="toolbox_group_ledger">Core Ledger Settings</string>
@@ -525,7 +525,7 @@
     <string name="sprite_style_sharp_realist">Tough Love</string>
     <string name="sprite_highlight_mortgage_tag">Dream Nest Focus</string>
     <string name="sprite_highlight_installment_tag">Dream Plan Focus</string>
-    <string name="sprite_highlight_daily_expense_tag">Daily Expenses Focus</string>
+    <string name="sprite_highlight_daily_expense_tag">Daily Pocket Focus</string>
     <string name="sprite_highlight_jump_cta">View</string>
     <string name="sprite_micro_decision_title">Quick Financial Micro-Decision</string>
     <string name="sprite_decision_learned_hint">Sprite saved your preference to personalize future guidance ✨</string>
@@ -533,7 +533,7 @@
     <string name="sprite_gap_saved_toast">Saved to your ledger! Future analyses will factor this in ✨</string>
     <string name="sprite_offline_local_badge">Offline Deterministic Mode</string>
     <string name="sprite_learning_memory_cd">View or reset AI learning history</string>
-    <string name="sprite_learning_dialog_title">AI Coach Learning Memory</string>
+    <string name="sprite_learning_dialog_title">Dream Sprite Memory</string>
     <string name="sprite_learning_dialog_desc">Dream Sprite learns from your micro-decisions, What-If preferences, and favorite coaching persona over time.</string>
     <string name="sprite_learning_count_badge">%1$d learned interactions</string>
     <string name="sprite_learning_pref_persona">Favorite Persona: %1$s</string>
@@ -546,10 +546,10 @@
     <string name="sprite_learning_empty_hint">No learning history yet. Tap any micro-decision or What-If sandbox in Dream Sprite to build your coaching profile.</string>
     <string name="sprite_learning_recent_title">Recent Decision Memory</string>
     <string name="sprite_learning_reset_btn">Reset Learning</string>
-    <string name="sprite_learning_reset_confirm_msg">Clear all local and cloud AI interaction logs and your learned coaching profile? This cannot be undone.</string>
+    <string name="sprite_learning_reset_confirm_msg">Ready for Dream Sprite to start fresh and relearn your rhythm? (Your ledger stays untouched; past AI logs will be cleared.)</string>
     <string name="sprite_learning_reset_confirm_btn">Confirm Reset</string>
     <string name="sprite_learning_reset_toast">AI learning history reset. Dream Sprite is starting fresh ✨</string>
-    <string name="sprite_learning_section_title">AI Coach Learning Memory</string>
+    <string name="sprite_learning_section_title">Dream Sprite Memory</string>
     <string name="sprite_learning_section_desc">Review what Dream Sprite has learned from your financial decisions, or reset local and cloud memory anytime.</string>
     <string name="sprite_learning_manage_btn">View &amp; Reset</string>
     <string name="sprite_whatif_prepay_title">Dream Nest Power-Up Sandbox: %1$s</string>
@@ -564,7 +564,7 @@
     <string name="sprite_whatif_freed_monthly">Freed Monthly Budget</string>
     <string name="sprite_whatif_payoff_cost">Left to Unlock</string>
     <string name="sprite_whatif_outflow_compare">Total Monthly Outflow: %1$s → %2$s</string>
-    <string name="sprite_whatif_burden_compare">Monthly Burden Ratio: %1$s → %2$s</string>
+    <string name="sprite_whatif_burden_compare">Monthly Pace Ratio: %1$s → %2$s</string>
     <string name="sprite_whatif_new_amount_label">Simulated Dream Total</string>
     <string name="sprite_whatif_periods_chip">%1$d mo</string>
     <string name="sprite_whatif_monthly_delta">Added Monthly Fuel</string>
@@ -577,7 +577,7 @@
     <string name="widget_header_active_summary">%1$d in progress · %2$s</string>
     <string name="widget_action_refresh">Refresh widget</string>
     <string name="widget_action_quick_add">Add Dream</string>
-    <string name="widget_empty_title">No dreams on the bar yet</string>
+    <string name="widget_empty_title">Light up your first Dream Bar ✨</string>
     <string name="widget_empty_cta">Tap + to start your first dream bar</string>
     <string name="widget_label_remaining_short">To Unlock</string>
     <string name="widget_progress_label_fmt">Overall Progress %1$d%%</string>
@@ -585,7 +585,7 @@
     <string name="widget_upcoming_banks_title">Bank Statements</string>
     <string name="widget_upcoming_banks_empty">No bank dreams due this month ✨</string>
     <string name="widget_bank_due_day_fmt">Due Day %1$d</string>
-    <string name="widget_bank_due_day_unset">Due day unset</string>
+    <string name="widget_bank_due_day_unset">Due day open</string>
     <string name="widget_config_title">Customize Widget</string>
     <string name="widget_config_template_title">Default Widget Layout</string>
     <string name="widget_config_preview_title">Live Preview</string>
@@ -626,7 +626,7 @@
     <string name="widget_sprite_bubble_castle_patrol">Dream castle patrol done!</string>
     <string name="widget_sprite_bubble_startled">Eek! You startled me! 💦</string>
     <string name="widget_sprite_bubble_all_clear">All dreams unlocked! Time to celebrate 🎉</string>
-    <string name="widget_sprite_bubble_empty">Tap + to build your first dream ✨</string>
+    <string name="widget_sprite_bubble_empty">Tap to start your first Dream Plan ✨</string>
     <string name="widget_sprite_tap_hint">Tap me ✦</string>
     <string name="widget_sprite_playground_cd">Dream Sprite playground, tap to make the sprite run and perform a new playful action</string>
 
@@ -663,7 +663,7 @@
     <string name="charity_empty_desc">Log recurring sponsorships or one-time gifts to track due reminders, lifetime totals, and giving streaks.</string>
     <string name="charity_empty_add_recurring">Add Recurring</string>
     <string name="charity_empty_add_one_time">Log One-Time</string>
-    <string name="charity_filter_empty">No donations match this filter</string>
+    <string name="charity_filter_empty">This filter is open—log a warm act of giving anytime 💛</string>
     <string name="charity_kind_recurring">Recurring</string>
     <string name="charity_kind_one_time">One-Time</string>
     <string name="charity_freq_monthly">Monthly</string>
@@ -709,7 +709,7 @@
     <string name="charity_form_org_placeholder">e.g., World Vision, Red Cross, UNICEF</string>
     <string name="charity_form_kind_label">Donation Type</string>
     <string name="charity_form_amount_label">Donation Amount (NT$)</string>
-    <string name="charity_form_freq_label">Billing Cycle</string>
+    <string name="charity_form_freq_label">Frequency</string>
     <string name="charity_form_start_date_label">Start Date</string>
     <string name="charity_form_donation_date_label">Donation Date</string>
     <string name="charity_form_deduction_day_label">Deduction Day (1–31)</string>
@@ -758,20 +758,20 @@
     <string name="income_kind_bonus">One-Time Income</string>
     <string name="income_filter_all">All</string>
 
-    <string name="income_dashboard_card_title">Income &amp; Monthly Burden</string>
+    <string name="income_dashboard_card_title">Income &amp; Monthly Pace</string>
     <string name="income_dashboard_empty_hint">Add your fixed pay, side gigs, and one-time income to see your dream load &amp; monthly surplus ✨</string>
     <string name="income_dashboard_active_summary">%1$d active fixed source(s) · Effective %2$s/mo</string>
     <string name="income_dashboard_fixed_badge">Fixed %1$s</string>
     <string name="income_dashboard_bonus_badge">One-time +%1$s</string>
-    <string name="income_dashboard_burden_badge">Burden %1$d%%</string>
+    <string name="income_dashboard_burden_badge">Pace %1$d%%</string>
     <string name="income_dashboard_surplus_label">Est. monthly surplus %1$s</string>
     <string name="income_dashboard_deficit_label">Monthly fuel is %1$s above income — pace gently</string>
     <string name="income_dashboard_manage_btn">Manage</string>
     <string name="income_dashboard_add_btn">Set Income</string>
 
-    <string name="income_include_bonus_toggle">Include This Month\'s One-Time Income in Burden Ratio</string>
+    <string name="income_include_bonus_toggle">Include One-Time Income in Pace Ratio</string>
     <string name="income_include_bonus_toggle_desc">Off: fixed monthly income only. On: adds this month\'s one-time income</string>
-    <string name="income_effective_monthly_hint">Current burden baseline: %1$s/mo</string>
+    <string name="income_effective_monthly_hint">Current pace baseline: %1$s/mo</string>
 
     <string name="income_sheet_title">Income &amp; Custom Categories</string>
     <string name="income_sheet_subtitle">Track fixed monthly pay, side gigs, and one-time income</string>
@@ -781,7 +781,7 @@
     <string name="income_metric_month_bonus">Month One-Time</string>
     <string name="income_metric_year_bonus">YTD One-Time</string>
     <string name="income_add_record_btn">Add Income Record</string>
-    <string name="income_empty_list_title">No Income Sources Yet</string>
+    <string name="income_empty_list_title">No income streams logged yet ✨</string>
     <string name="income_empty_list_desc">Add your salary, side gigs, or one-time income above, and create custom income categories anytime.</string>
     <string name="income_paused_badge">Paused</string>
     <string name="income_active_switch_cd">Toggle whether this fixed income counts toward monthly total</string>
@@ -817,11 +817,11 @@
     <string name="income_cat_delete_confirm_with_records">\"%1$s\" is used by %2$d income record(s). Deleting it keeps all amounts intact and reassigns those records to \"Other Income\". Continue?</string>
     <string name="income_cat_delete_confirm_empty">Delete custom category \"%1$s\"?</string>
 
-    <string name="income_cat_err_empty">Please enter a category name</string>
-    <string name="income_cat_err_too_long">Category name must be 40 characters or fewer</string>
-    <string name="income_cat_err_builtin">This matches a built-in income category</string>
-    <string name="income_cat_err_duplicate">A custom category with this name already exists</string>
-    <string name="income_cat_err_limit">Custom category limit reached (30 max)</string>
+    <string name="income_cat_err_empty">Give your new income category a name first</string>
+    <string name="income_cat_err_too_long">Keep category names within 40 characters</string>
+    <string name="income_cat_err_builtin">That one\'s already built in and ready to use!</string>
+    <string name="income_cat_err_duplicate">That custom category is already in your list!</string>
+    <string name="income_cat_err_limit">All 30 custom income categories are full—tidy an older one to add a new one!</string>
 
     <string name="income_saved_toast">Saved income \"%1$s\"</string>
     <string name="income_deleted_toast">Deleted income \"%1$s\"</string>
@@ -831,8 +831,8 @@
 
     <string name="tools_income_card_title">Multi-Source Income &amp; Categories</string>
     <string name="tools_income_card_desc">Manage fixed salaries, part-time gigs, one-time income, and custom income categories</string>
-    <string name="sprite_budget_chip_with_bonus">Income %1$s (incl. one-time) · Burden %2$s%%</string>
-    <string name="sprite_budget_chip_fixed_plus_bonus">Fixed %1$s (+one-time) · Burden %2$s%%</string>
+    <string name="sprite_budget_chip_with_bonus">Income %1$s (incl. one-time) · Pace %2$s%%</string>
+    <string name="sprite_budget_chip_fixed_plus_bonus">Fixed %1$s (+one-time) · Pace %2$s%%</string>
     <string name="action_delete">Delete</string>
 
     <!-- Bank-Grouped Reminder Notifications & Checklist Dialog -->
@@ -891,20 +891,20 @@
     <string name="daily_prev_month_cd">Previous month</string>
     <string name="daily_next_month_cd">Next month</string>
     <string name="daily_back_to_this_month">This Month</string>
-    <string name="daily_budget_set_btn">Set Budget</string>
+    <string name="daily_budget_set_btn">Set Cozy Target</string>
     <string name="daily_budget_unset_short">Free pace</string>
 
     <!-- Daily Pocket: Quick Actions & Dashboard Toggle -->
     <string name="daily_action_recurring_fmt">Fixed (%1$d)</string>
     <string name="daily_dashboard_toggle">Include in Dream Dashboard</string>
-    <string name="daily_dashboard_toggle_desc">Roll this month\'s daily spend into Dashboard monthly pace &amp; credit-card bank bills (never affects your Dream Plans or payoff progress)</string>
+    <string name="daily_dashboard_toggle_desc">Include daily card &amp; cash pocket entries in overview totals alongside Dream Plans</string>
 
     <!-- Daily Pocket: Search, Filters, Empty State & Day Grouping -->
     <string name="daily_empty_title">No daily moments logged yet</string>
 
     <!-- Daily Pocket: Expense Form -->
     <string name="daily_form_title_new">Log Daily Expense</string>
-    <string name="daily_form_title_edit">Edit Daily Expense</string>
+    <string name="daily_form_title_edit">Edit Daily Pocket</string>
     <string name="daily_form_amount_label">Amount</string>
     <string name="daily_form_amount_placeholder">e.g. 150</string>
     <string name="daily_form_item_label">Item Name</string>
@@ -927,8 +927,8 @@
     <string name="daily_form_notes_placeholder">Mood, shop name, or little reminder…</string>
 
     <!-- Daily Pocket: Budget Dialog -->
-    <string name="daily_budget_dialog_title">Monthly Daily Budget</string>
-    <string name="daily_budget_dialog_desc">Pick a cozy monthly limit—we\'ll track your pace and show your comfy daily allowance!</string>
+    <string name="daily_budget_dialog_title">Monthly Cozy Target</string>
+    <string name="daily_budget_dialog_desc">Pick a cozy monthly target—we\'ll track your pace and show your comfy daily allowance!</string>
     <string name="daily_budget_input_hint">e.g. 15000</string>
     <string name="daily_budget_clear_btn">Free Pace</string>
 
@@ -995,7 +995,7 @@
     <!-- AI PDF Credit Card Statement Import -->
     <string name="ledger_ai_import_pdf_btn">AI PDF</string>
     <string name="ledger_ai_import_pdf_cd">AI Scan PDF Credit Card Statement</string>
-    <string name="statement_import_title">AI Statement Helper</string>
+    <string name="statement_import_title">AI Smart Statement Reader</string>
     <string name="statement_step_unlock_title">Unlock Protected PDF</string>
     <string name="statement_step_pages_title">Pick Pages to Scan</string>
     <string name="statement_step_analyzing_title">AI Reading Statement</string>
@@ -1016,7 +1016,7 @@
     <string name="statement_action_unlock">Unlock &amp; Preview Pages</string>
     <string name="statement_pages_selected_count_fmt">%1$d of %2$d page(s) selected</string>
     <string name="statement_pages_limit_hint">Pick just the transaction &amp; installment pages for faster, sharper scans (up to %1$d pages)</string>
-    <string name="statement_pages_limit_reached_hint">Limit of %1$d pages reached—uncheck any page to pick another</string>
+    <string name="statement_pages_limit_reached_hint">Up to %1$d pages per scan—uncheck any page to swap another in</string>
     <string name="statement_action_select_all_pages">Select All</string>
     <string name="statement_action_clear_pages">Clear</string>
     <string name="statement_action_analyze_pages_fmt">Scan %1$d Selected Page(s) with AI</string>
@@ -1101,7 +1101,7 @@
     <string name="statement_err_file_too_large">This PDF is over 40 MB—try a smaller file so AI can scan it smoothly.</string>
     <string name="statement_err_cache_expired">The temporary copy was cleared for privacy—please pick your PDF again.</string>
     <string name="statement_err_empty_pdf">This PDF doesn\'t have any readable pages—try picking another file.</string>
-    <string name="statement_err_corrupted_pdf">This PDF looks damaged or unsupported—please check the file and try again.</string>
+    <string name="statement_err_corrupted_pdf">Couldn\'t read this PDF format—please double-check the file and try again.</string>
     <string name="statement_err_render_failed">Couldn\'t render those pages clearly—head back and repick your pages.</string>
     <string name="statement_err_ai_format_invalid">AI hit a tiny formatting hiccup—try again or scan fewer pages at once.</string>
     <string name="statement_err_ai_timeout">Scanning took a bit too long—try fewer pages or retry in a moment.</string>
@@ -1147,7 +1147,7 @@
     <string name="bookkeeping_clear_filters">Reset Filters</string>
     <string name="bookkeeping_filter_account_all">All Accounts</string>
     <string name="bookkeeping_filter_tag_all">All Tags</string>
-    <string name="bookkeeping_menu_recurring">Recurring Expenses</string>
+    <string name="bookkeeping_menu_recurring">Fixed Expenses</string>
     <string name="bookkeeping_menu_cat_budgets">Category Budgets</string>
     <string name="bookkeeping_menu_categories">Custom Categories</string>
     <string name="bookkeeping_menu_subcategories">Manage Subcategories</string>
@@ -1184,13 +1184,13 @@
     <string name="quick_entry_suggestions_label">Recent</string>
     <string name="quick_entry_save_continue">Save &amp; Next</string>
     <string name="quick_entry_save_done">Save</string>
-    <string name="quick_entry_calc_div_zero">Cannot divide by 0</string>
+    <string name="quick_entry_calc_div_zero">Can\'t divide by 0!</string>
     <string name="quick_entry_calc_backspace_cd">Backspace</string>
     <string name="quick_entry_saved_next_toast">Saved — ready for the next entry ✨</string>
     <string name="quick_entry_invoice_applied">Loaded invoice %1$s ✨</string>
     <string name="quick_entry_invoice_right_qr">That is the right-side QR. Please scan the left QR code on the receipt.</string>
     <string name="quick_entry_invoice_invalid">Not a valid Taiwan e-invoice QR code. Scan the left receipt barcode.</string>
-    <string name="quick_entry_invoice_unavailable">System QR scanner unavailable on this device. Please log manually.</string>
+    <string name="quick_entry_invoice_unavailable">QR scanner isn\'t ready on this device—log it manually in 3 seconds!</string>
     <string name="calendar_weekday_sun">Sun</string>
     <string name="calendar_weekday_mon">Mon</string>
     <string name="calendar_weekday_tue">Tue</string>
@@ -1279,7 +1279,7 @@
     <string name="card_detail_action_pay_bill">Log Card Payment</string>
     <string name="account_type_cash">Cash Wallet</string>
     <string name="account_type_bank">Bank Account</string>
-    <string name="account_type_ewallet">E-Wallet</string>
+    <string name="account_type_ewallet">Mobile Pay</string>
     <string name="account_type_credit_card">Credit Card</string>
     <string name="account_type_investment">Investment</string>
     <string name="quick_entry_calc_clear_cd">Clear amount</string>
@@ -1313,12 +1313,12 @@
     <string name="bookkeeping_widget_daily_allowance_fmt">NT$%1$s/day left</string>
     <string name="bookkeeping_widget_budget_over_fmt">Slightly over NT$%1$s</string>
     <string name="bookkeeping_widget_budget_reached">Monthly pace 100% reached</string>
-    <string name="bookkeeping_widget_budget_unset">Free-pace mode</string>
+    <string name="bookkeeping_widget_budget_unset">Free Pace</string>
     <string name="bookkeeping_widget_net_assets_label">Net Worth</string>
     <string name="bookkeeping_widget_unpaid_cards_fmt">Unpaid cards NT$%1$s</string>
     <string name="bookkeeping_widget_single_card_fmt">%1$s due $%2$s</string>
     <string name="bookkeeping_widget_top_card_fmt">%1$s+ $%2$s</string>
-    <string name="bookkeeping_widget_all_cards_clear">All cards clear</string>
+    <string name="bookkeeping_widget_all_cards_clear">All cards paid</string>
     <string name="bookkeeping_widget_net_cashflow_label">Monthly Cashflow</string>
     <string name="bookkeeping_widget_net_inline_fmt">Net %1$s</string>
     <string name="bookkeeping_widget_income_expense_compact">In $%1$s · Out $%2$s</string>
@@ -1328,8 +1328,8 @@
     <string name="bookkeeping_widget_empty_recent">Tap to log your first daily expense</string>
     <string name="bookkeeping_widget_logged_banner">Logged: %1$s $%2$s</string>
     <string name="bookkeeping_widget_undo_btn">Undo</string>
-    <string name="bookkeeping_widget_cat_over_fmt">⚠ %1$s %2$d%% (Slightly over $%3$s)</string>
-    <string name="bookkeeping_widget_cat_warn_fmt">⚠ %1$s pace at %2$d%%</string>
+    <string name="bookkeeping_widget_cat_over_fmt">💡 %1$s %2$d%% (Slightly over $%3$s)</string>
+    <string name="bookkeeping_widget_cat_warn_fmt">✨ %1$s cozy target at %2$d%%</string>
     <string name="bookkeeping_widget_action_add">Quick Add Expense</string>
     <string name="bookkeeping_widget_action_add_short">Add</string>
     <string name="bookkeeping_widget_action_scan">Scan Invoice QR Code</string>
@@ -1343,11 +1343,11 @@
     <string name="bookkeeping_widget_toggle_today_desc">Show today total, monthly budget progress bar, and remaining daily allowance</string>
     <string name="bookkeeping_widget_toggle_cashflow_title">Monthly Income, Expense &amp; Net Cashflow</string>
     <string name="bookkeeping_widget_toggle_cashflow_desc">Track monthly income, expense total, and net cashflow balance</string>
-    <string name="bookkeeping_widget_toggle_assets_title">Net Worth &amp; Unpaid Credit Cards</string>
+    <string name="bookkeeping_widget_toggle_assets_title">Net Worth &amp; Cards</string>
     <string name="bookkeeping_widget_toggle_assets_desc">Display multi-account net worth and unpaid card balances (settled bills excluded)</string>
     <string name="bookkeeping_widget_toggle_templates_title">1-Tap Quick Templates</string>
     <string name="bookkeeping_widget_toggle_templates_desc">Log frequent items directly from the home screen with instant Undo</string>
-    <string name="bookkeeping_widget_toggle_alerts_title">Category Budget Alerts</string>
+    <string name="bookkeeping_widget_toggle_alerts_title">Category Pace Nudges</string>
     <string name="bookkeeping_widget_toggle_alerts_desc">Gentle heads-up when a category reaches 80% or goes slightly over pace</string>
     <string name="bookkeeping_widget_toggle_recent_title">Recent Expenses</string>
     <string name="bookkeeping_widget_toggle_recent_desc">List your latest daily entries on 4×4 or compact configurations</string>
@@ -1358,7 +1358,7 @@
     <string name="global_ai_import_pdf_cd">AI read statement or mortgage notice PDF</string>
     <string name="statement_dest_selector_label">Target ledger</string>
     <string name="statement_dest_charity">Charity</string>
-    <string name="statement_dest_mortgage">Mortgage</string>
+    <string name="statement_dest_mortgage">Dream Nest</string>
     <string name="statement_badge_needs_info">Info needed</string>
     <string name="statement_mortgage_incomplete_banner_fmt">%1$d new mortgage item(s) still need loan principal or rate before importing</string>
     <string name="statement_charity_kind_label">Donation type</string>
@@ -1421,7 +1421,7 @@
     <string name="statement_rules_filter_skipped">Skipped</string>
     <string name="statement_rules_empty_title">No statement memories yet</string>
     <string name="statement_rules_empty_desc">Once you review and confirm an AI PDF statement import, your choices and installment links are learned automatically for future periods.</string>
-    <string name="statement_rules_no_match">No memory rules match your filter</string>
+    <string name="statement_rules_no_match">No matching memory rules—try another keyword!</string>
     <string name="statement_rules_clear_all_btn">Clear All Memory Rules</string>
     <string name="statement_rules_clear_confirm_title">Clear all statement memories?</string>
     <string name="statement_rules_clear_confirm_desc">This removes all %1$d learned statement rules (your saved ledger records will not be affected). Continue?</string>
@@ -1432,13 +1432,13 @@
     <string name="statement_rule_deleted_toast">Statement memory rule deleted</string>
     <string name="statement_rules_cleared_toast">All AI statement memory rules cleared</string>
     <string name="auth_rules_only_synced">Rules Synced Only</string>
-    <string name="auth_sync_paused_local">Local Only (Sync Off)</string>
+    <string name="auth_sync_paused_local">Local Only</string>
     <string name="cloud_sync_ledger_switch_title">Ledger Cloud Sync</string>
-    <string name="cloud_sync_ledger_switch_on_desc">On: Expenses, installments, charity, mortgages, and bank settings sync to cloud</string>
+    <string name="cloud_sync_ledger_switch_on_desc">Daily Pocket, Dream Plans, Charity, and Dream Nest sync automatically to the cloud</string>
     <string name="cloud_sync_ledger_switch_off_desc">Off: All ledger and statement records stay strictly on this device</string>
     <string name="cloud_sync_now_btn">Sync Local Data to Cloud Now</string>
     <string name="cloud_sync_now_success_toast">Sync complete (%1$d records checked and uploaded)</string>
-    <string name="cloud_sync_now_error_toast">Cloud sync failed. Please try again later.</string>
+    <string name="cloud_sync_now_error_toast">Cloud sync hit a brief snag—please try again in a moment!</string>
     <string name="statement_intro_title">AI Smart Statement Reader</string>
     <string name="statement_intro_subtitle">Select a bank PDF statement—AI extracts line items and matches your ledgers for you to review before saving.</string>
     <string name="statement_intro_feature_ledgers_title">Credit Card &amp; Mortgage Notice PDFs</string>
@@ -1470,16 +1470,28 @@
     <string name="statement_bank_card_binding_title">Bank &amp; Credit Card Link</string>
     <string name="statement_multi_card_hint_fmt">%1$s has %2$d linked credit cards. Pick a primary card here or override per transaction below.</string>
     <string name="statement_badge_rebate_credit">Rebate / Refund</string>
-    <string name="statement_rebate_daily_only_hint">Negative rebates &amp; refunds are recorded in Daily Expenses and reduce this bank statement.</string>
+    <string name="statement_rebate_daily_only_hint">Standalone rebates are logged to Daily Pocket to offset this month\'s spending</string>
     <string name="daily_rebate_badge">Rebate</string>
     <string name="daily_entry_rebate_toggle">Rebate / Refund (-)</string>
     <string name="daily_entry_rebate_amount_prefix">-NT$</string>
     <string name="calendar_day_rebate_summary_fmt">%1$s · Net Rebate NT$%2$s</string>
+    <string name="cal_a11y_spend_fmt">Spend NT$%1$s</string>
+    <string name="cal_a11y_over_pace">, above daily pace</string>
+    <string name="cal_a11y_rebate_fmt">Rebate NT$%1$s</string>
+    <string name="sprite_err_incomplete">Dream Sprite got distracted mid-sentence — tap again to hear the rest!</string>
+    <string name="sprite_err_timeout">Dream Sprite took a quick breather while connecting — please try again!</string>
+    <string name="sprite_err_connection">Dream Sprite\'s cloud signal blinked — tap again in a moment!</string>
+    <string name="sprite_err_recaptcha_limit">Security check was triggered too quickly — please wait a moment and try again!</string>
+    <string name="sprite_err_recaptcha_failed">Security check hit a snag — check your connection and try again!</string>
+    <string name="sync_err_cloud_generic">Cloud sync hit a brief snag — please try again in a moment!</string>
+    <string name="sync_err_migration_generic">Local migration hit a snag — please try again in a moment!</string>
+    <string name="update_err_launch_installer">Couldn\'t launch the installer right now — please try again!</string>
+    <string name="celebrate_preview_default_bank">ESUN Bank</string>
     <string name="transfer_dir_internal">Internal</string>
     <string name="transfer_dir_external_out">Send Out</string>
     <string name="transfer_dir_external_in">Receive In</string>
     <string name="transfer_dir_internal_hint">Moves funds between your own accounts (incl. card payoff); excluded from monthly P&amp;L</string>
-    <string name="transfer_dir_external_out_hint">Counted as monthly expense &amp; category budget; deducts principal + fee from account</string>
+    <string name="transfer_dir_external_out_hint">Counted as monthly expense &amp; category cozy target; deducts principal + fee from account</string>
     <string name="transfer_dir_external_in_hint">Counted as one-time monthly income and added to the receiving account balance</string>
     <string name="external_transfer_toggle">Recipient / Fee details (optional)</string>
     <string name="external_transfer_in_toggle">Sender details (optional)</string>
@@ -1496,6 +1508,7 @@
     <string name="external_transfer_in_auto_title_fmt">From %1$s</string>
     <string name="bookkeeping_external_out_badge">Sent Out</string>
     <string name="bookkeeping_external_in_badge">Received</string>
-    <string name="bookkeeping_income_badge">One-time Income</string>
+    <string name="bookkeeping_income_badge">One-Time Income</string>
     <string name="bookkeeping_deleted_income_msg">Deleted income "%1$s"</string>
+    <string name="quick_entry_category_label">Category</string>
 </resources>

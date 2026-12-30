@@ -1,5 +1,6 @@
 package io.github.bojiunwang.dreambar.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -8,10 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,12 +30,18 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TableRows
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,20 +49,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.MortgagePeriodRow
 import io.github.bojiunwang.dreambar.domain.model.MortgageScheduleSummary
 import io.github.bojiunwang.dreambar.domain.model.PrepaymentStrategy
+import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import kotlinx.coroutines.launch
@@ -96,40 +107,40 @@ fun MortgageDetailDialog(
         ((summary.schedule.size + 11) / 12).coerceAtLeast(1)
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // 頂部標題列
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    ),
+                    title = {
+                        Column {
                             Text(
                                 text = loan.loanName,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleLargeEmphasized,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${loan.bankName} · ${stringResource(R.string.mortgage_rate_badge, formatRateString(summary.currentAnnualRate))} · ${stringResource(R.string.mortgage_term_badge, loan.totalYears, loan.totalMonths)}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                    },
+                    actions = {
                         ExpressiveIconButton(
                             onClick = onEditLoan,
                             icon = Icons.Default.Edit,
@@ -143,14 +154,17 @@ fun MortgageDetailDialog(
                             style = ExpressiveIconButtonStyle.STANDARD
                         )
                     }
-                }
-
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                )
+            }
+        ) { innerPadding ->
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                     // 1. 快捷操作列
                     item(key = "quick_actions") {
                         Row(
@@ -433,7 +447,6 @@ fun MortgageDetailDialog(
                         )
                     }
                 }
-            }
         }
     }
 }
@@ -525,8 +538,10 @@ private fun MortgagePeriodRowCard(
 
 /**
  * 城堡收編曲線 Canvas 圖表：
- * 虛線顯示「無大招加速」原路線，實線顯示「目前實際」剩餘本金軌跡。
+ * 虛線顯示「無大招加速」原路線，實線顯示「目前實際」剩餘本金軌跡；
+ * 透過 `drawWithCache` 預建路徑與 `clipRect` 配合 `motionScheme.slowSpatialSpec()` 絲滑掃繪進場。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MortgageAmortizationChart(
     baselineAnnual: List<Long>,
@@ -538,53 +553,63 @@ private fun MortgageAmortizationChart(
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     val maxVal = (baselineAnnual.maxOrNull() ?: 1L).coerceAtLeast(1L).toFloat()
     val maxSteps = maxOf(baselineAnnual.size, actualAnnual.size, 2)
+    val reducedMotion = MaterialTheme.reducedMotion
+    val reveal = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    val motion = MaterialTheme.motionScheme
 
-    Canvas(modifier = modifier) {
-        val padH = 12.dp.toPx()
-        val padV = 12.dp.toPx()
-        val chartW = (size.width - padH * 2).coerceAtLeast(1f)
-        val chartH = (size.height - padV * 2).coerceAtLeast(1f)
-
-        // 背景水平格線
-        for (i in 0..3) {
-            val y = padV + chartH * (i / 3f)
-            drawLine(
-                color = gridColor,
-                start = Offset(padH, y),
-                end = Offset(padH + chartW, y),
-                strokeWidth = 1.dp.toPx()
-            )
-        }
-
-        fun buildCurvePath(values: List<Long>): Path = Path().apply {
-            values.forEachIndexed { idx, v ->
-                val x = padH + chartW * (idx.toFloat() / (maxSteps - 1).toFloat())
-                val y = padV + chartH * (1f - (v.toFloat() / maxVal).coerceIn(0f, 1f))
-                if (idx == 0) moveTo(x, y) else lineTo(x, y)
-            }
-        }
-
-        if (baselineAnnual.size >= 2) {
-            drawPath(
-                path = buildCurvePath(baselineAnnual),
-                color = baselineColor,
-                style = Stroke(
-                    width = 2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
-                )
-            )
-        }
-
-        if (actualAnnual.size >= 2) {
-            drawPath(
-                path = buildCurvePath(actualAnnual),
-                color = primaryColor,
-                style = Stroke(
-                    width = 3.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            )
+    LaunchedEffect(baselineAnnual, actualAnnual, reducedMotion) {
+        if (reducedMotion) {
+            reveal.snapTo(1f)
+        } else {
+            reveal.snapTo(0f)
+            reveal.animateTo(1f, motion.slowSpatialSpec())
         }
     }
+
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier.drawWithCache {
+            val padH = 12.dp.toPx()
+            val padV = 12.dp.toPx()
+            val chartW = (size.width - padH * 2).coerceAtLeast(1f)
+            val chartH = (size.height - padV * 2).coerceAtLeast(1f)
+            val gridStroke = 1.dp.toPx()
+            val baselineStroke = Stroke(
+                width = 2.dp.toPx(),
+                cap = StrokeCap.Round,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
+            )
+            val actualStroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+
+            fun buildCurvePath(values: List<Long>): Path = Path().apply {
+                values.forEachIndexed { idx, v ->
+                    val x = padH + chartW * (idx.toFloat() / (maxSteps - 1).toFloat())
+                    val y = padV + chartH * (1f - (v.toFloat() / maxVal).coerceIn(0f, 1f))
+                    if (idx == 0) moveTo(x, y) else lineTo(x, y)
+                }
+            }
+            val baselinePath = if (baselineAnnual.size >= 2) buildCurvePath(baselineAnnual) else null
+            val actualPath = if (actualAnnual.size >= 2) buildCurvePath(actualAnnual) else null
+
+            onDrawBehind {
+                for (i in 0..3) {
+                    val y = padV + chartH * (i / 3f)
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(padH, y),
+                        end = Offset(padH + chartW, y),
+                        strokeWidth = gridStroke
+                    )
+                }
+                val clipRight = padH + chartW * reveal.value.coerceIn(0f, 1f) + 4.dp.toPx()
+                clipRect(right = clipRight) {
+                    if (baselinePath != null) {
+                        drawPath(path = baselinePath, color = baselineColor, style = baselineStroke)
+                    }
+                    if (actualPath != null) {
+                        drawPath(path = actualPath, color = primaryColor, style = actualStroke)
+                    }
+                }
+            }
+        }
+    )
 }

@@ -159,8 +159,3 @@ val ChartSupplementalDark = listOf(
     Color(0xFF95BCE0), // Luminous Coastal Steel
     Color(0xFFE59BB7)  // Luminous Dusty Berry
 )
-
-val ChartPalette = listOf(
-    LightPrimary,
-    LightTertiary
-) + ChartSupplementalLight

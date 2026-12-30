@@ -64,7 +64,10 @@ fun ShareCardDialog(
         )
     }
 
-    BasicAlertDialog(onDismissRequest = onDismiss) {
+    BasicAlertDialog(
+        onDismissRequest = onDismiss,
+        properties = rememberExpressiveDialogProperties()
+    ) {
         ExpressiveDialogSurface {
             Text(
                 text = stringResource(R.string.share_card_title),

@@ -2,15 +2,9 @@ package io.github.bojiunwang.dreambar.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -53,8 +47,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,10 +80,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
 import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.FollowUpActionType
@@ -201,11 +197,14 @@ fun DreamSpriteOverlay(
             }
         }
 
+        val motion = MaterialTheme.motionScheme
+        val reducedMotion = MaterialTheme.reducedMotion
+
         // 展開時的柔焦背景遮罩（輕觸空白處即收合面板）
         CompatCapturedAnimatedVisibility(
             visible = uiState.isExpanded,
-            enter = fadeIn(animationSpec = tween(180)),
-            exit = fadeOut(animationSpec = tween(150))
+            enter = fadeIn(animationSpec = motion.fastEffectsSpec()),
+            exit = fadeOut(animationSpec = motion.fastEffectsSpec())
         ) {
             Box(
                 modifier = Modifier
@@ -222,14 +221,14 @@ fun DreamSpriteOverlay(
         // 展開的小精靈 2.0 互動財務陪跑面板
         CompatCapturedAnimatedVisibility(
             visible = uiState.isExpanded,
-            enter = fadeIn(tween(180)) + scaleIn(
+            enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(
                 initialScale = 0.86f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                )
+                animationSpec = motion.defaultSpatialSpec()
             ),
-            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.90f, animationSpec = tween(140)),
+            exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(
+                targetScale = 0.90f,
+                animationSpec = motion.fastEffectsSpec()
+            ),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -267,8 +266,8 @@ fun DreamSpriteOverlay(
         // 可自由拖曳並貼齊邊緣的童話城堡小精靈
         CompatCapturedAnimatedVisibility(
             visible = !uiState.isExpanded,
-            enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.82f),
-            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.82f)
+            enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(initialScale = 0.82f, animationSpec = motion.fastSpatialSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(targetScale = 0.82f, animationSpec = motion.fastSpatialSpec())
         ) {
             val spriteCd = stringResource(R.string.sprite_fab_cd)
             Box(
@@ -307,13 +306,14 @@ fun DreamSpriteOverlay(
                                     maxX
                                 }
                                 scope.launch {
-                                    offsetX.animateTo(
-                                        targetValue = targetX,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMediumLow
+                                    if (reducedMotion) {
+                                        offsetX.snapTo(targetX)
+                                    } else {
+                                        offsetX.animateTo(
+                                            targetValue = targetX,
+                                            animationSpec = motion.defaultSpatialSpec()
                                         )
-                                    )
+                                    }
                                 }
                             }
                         )
@@ -445,28 +445,20 @@ private fun DreamSpriteWhisperBubble(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // 頂部小精靈頭像：剛被點開或再次戳它時都會彈跳驚嚇一下！
+                val motion = MaterialTheme.motionScheme
                 val startleJumpY by animateFloatAsState(
                     targetValue = if (isStartled) -8f else 0f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioHighBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
+                    animationSpec = motion.fastSpatialSpec(),
                     label = "header_sprite_startle_jump"
                 )
                 val startleTilt by animateFloatAsState(
                     targetValue = if (isStartled) -12f else 0f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioHighBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
+                    animationSpec = motion.fastSpatialSpec(),
                     label = "header_sprite_startle_tilt"
                 )
                 val startleScale by animateFloatAsState(
                     targetValue = if (isStartled) 1.12f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioHighBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
+                    animationSpec = motion.fastSpatialSpec(),
                     label = "header_sprite_startle_scale"
                 )
                 Box(
@@ -572,7 +564,7 @@ private fun DreamSpriteWhisperBubble(
 
             // 2. 互動內容核心區：結構化金句＋鼓勵＋聯動卡片＋追問 Chips＋微決策＋缺口反問＋What-If 試算沙盒
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = ExpressiveCardShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -668,7 +660,7 @@ private fun DreamSpriteWhisperBubble(
                                     )
                                     Text(
                                         text = stringResource(R.string.sprite_ready_desc),
-                                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.testTag("sprite_ready_hint")
                                     )
@@ -858,21 +850,20 @@ private fun StructuredInsightBody(
         if (insight != null && insight.headline.isNotBlank()) {
             Text(
                 text = insight.headline,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.testTag("sprite_headline_text")
             )
             Text(
                 text = insight.body,
-                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.testTag("sprite_whisper_text")
             )
         } else {
             Text(
                 text = fallbackPlainText,
-                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.testTag("sprite_whisper_text")
             )
@@ -934,37 +925,17 @@ private fun lensTitleRes(lens: SpriteInsightLens): Int = when (lens) {
     SpriteInsightLens.DREAM_PROGRESS -> R.string.sprite_lens_dream_title
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SpriteThinkingDots() {
-    val infinite = rememberInfiniteTransition(label = "sprite_thinking_dots")
-    val phase by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "thinking_dot_phase"
-    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        repeat(3) { idx ->
-            val distance = kotlin.math.abs(phase - idx).coerceIn(0f, 1.5f)
-            val alpha = (1f - distance * 0.52f).coerceIn(0.28f, 1f)
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .alpha(alpha)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
+        LoadingIndicator(modifier = Modifier.size(28.dp))
         Text(
             text = stringResource(R.string.sprite_thinking_hint),
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLargeEmphasized,
             color = MaterialTheme.colorScheme.primary
         )
     }

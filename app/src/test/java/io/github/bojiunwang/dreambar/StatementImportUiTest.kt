@@ -699,7 +699,7 @@ class StatementImportUiTest {
         composeRule.onNodeWithText("AI 智慧讀帳單").assertIsDisplayed()
         composeRule.onNodeWithTag("statement_intro_ledger_badges").assertIsDisplayed()
         composeRule.onNodeWithText("日常小帳").assertIsDisplayed()
-        composeRule.onNodeWithText("圓夢分期").assertIsDisplayed()
+        composeRule.onNodeWithText("夢想計畫").assertIsDisplayed()
         composeRule.onNodeWithText("愛心公益").assertIsDisplayed()
         composeRule.onNodeWithText("築巢房貸").assertIsDisplayed()
 

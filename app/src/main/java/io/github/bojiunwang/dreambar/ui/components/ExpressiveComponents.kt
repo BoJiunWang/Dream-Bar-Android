@@ -3,7 +3,10 @@ package io.github.bojiunwang.dreambar.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,6 +47,7 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -51,10 +55,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
+import io.github.bojiunwang.dreambar.ui.theme.tabular
 
 /**
  * 檔案層級：UI / 官方 Material Design 3 Expressive 互動元件封裝層
@@ -656,5 +663,59 @@ fun ExpressiveInlineDeleteAction(
                 }
             }
         }
+    }
+}
+
+/**
+ * 數字／金額平滑滾動過渡元件（`ExpressiveAnimatedAmount`）：
+ * 統一使用 M3 Expressive `motionScheme.fastSpatialSpec()` 與 `fastEffectsSpec()` 執行輕巧垂直滑動淡入，
+ * 自動啟用等寬數字（`tabular()`），並在系統啟用減少動態（`MaterialTheme.reducedMotion`）時直接靜態更新。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveAnimatedAmount(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    softWrap: Boolean = true,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    autoSize: TextAutoSize? = null
+) {
+    if (MaterialTheme.reducedMotion) {
+        Text(
+            text = text,
+            style = style.tabular(),
+            color = color,
+            maxLines = maxLines,
+            softWrap = softWrap,
+            overflow = overflow,
+            autoSize = autoSize,
+            modifier = modifier
+        )
+        return
+    }
+    val motion = MaterialTheme.motionScheme
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = {
+            (slideInVertically(animationSpec = motion.fastSpatialSpec()) { h -> h / 3 } +
+                fadeIn(animationSpec = motion.fastEffectsSpec())) togetherWith
+                (slideOutVertically(animationSpec = motion.fastSpatialSpec()) { h -> -h / 3 } +
+                    fadeOut(animationSpec = motion.fastEffectsSpec()))
+        },
+        label = "expressive_animated_amount",
+        modifier = modifier
+    ) { displayText ->
+        Text(
+            text = displayText,
+            style = style.tabular(),
+            color = color,
+            maxLines = maxLines,
+            softWrap = softWrap,
+            overflow = overflow,
+            autoSize = autoSize
+        )
     }
 }

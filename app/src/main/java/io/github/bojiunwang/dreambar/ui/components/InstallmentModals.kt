@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -120,6 +123,8 @@ private fun AdaptiveFormContainer(
         val dirtyState = rememberUpdatedState(isDirty)
         ModalBottomSheet(
             onDismissRequest = onDismiss,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentWindowInsets = { WindowInsets(0) },
             sheetState = rememberCompatModalBottomSheetState(
                 skipPartiallyExpanded = true,
                 confirmValueChange = { it != SheetValue.Hidden || !dirtyState.value }
@@ -130,6 +135,8 @@ private fun AdaptiveFormContainer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.88f)
+                    .navigationBarsPadding()
+                    .imePadding()
                     .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
                 content = content
             )

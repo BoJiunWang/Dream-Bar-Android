@@ -102,9 +102,11 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveConnectedButtonGroup
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButtonStyle
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveLinearProgressBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
+import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -837,12 +839,10 @@ internal fun DreamWidgetLivePreviewCard(
                                 }
                             }
                             Spacer(modifier = Modifier.height(5.dp))
-                            LinearProgressIndicator(
-                                progress = { snapshot.overallProgress },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(4.dp))
+                            ExpressiveLinearProgressBar(
+                                progress = snapshot.overallProgress,
+                                activeColor = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerLowest
                             )
                         }
                         if (config.showEstimatedPayoff && (!config.showProgressBar || !isWide)) {
@@ -1010,6 +1010,7 @@ internal fun DreamWidgetLivePreviewCard(
  * 預覽卡中的互動式小精靈舞台：以 M3 Expressive 物理彈簧（Spring）讓小精靈在跑道上自由跑動、
  * 自主換姿勢，點擊時立刻跳往新位置並切換可愛台詞與小動作，所見即所得體驗桌面互動樂趣。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PreviewSpritePlayground(
     sizeBucket: DreamWidgetSizeBucket,
@@ -1058,12 +1059,11 @@ private fun PreviewSpritePlayground(
         }
     }
 
+    val reducedMotion = MaterialTheme.reducedMotion
+    val motion = MaterialTheme.motionScheme
     val laneFraction by animateFloatAsState(
         targetValue = spriteState.laneIndex.toFloat() / (DreamWidgetSpriteState.LANE_COUNT - 1).toFloat(),
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
+        animationSpec = motion.slowSpatialSpec(),
         label = "preview_sprite_lane"
     )
     val isStartled = spriteState.action == WidgetSpriteAction.STARTLED
@@ -1074,10 +1074,7 @@ private fun PreviewSpritePlayground(
             WidgetSpriteAction.NAP_CLOUD -> 2f
             else -> 0f
         },
-        animationSpec = spring(
-            dampingRatio = if (isStartled) Spring.DampingRatioHighBouncy else Spring.DampingRatioMediumBouncy,
-            stiffness = if (isStartled) Spring.StiffnessMedium else Spring.StiffnessMediumLow
-        ),
+        animationSpec = if (isStartled) motion.fastSpatialSpec() else motion.defaultSpatialSpec(),
         label = "preview_sprite_hop"
     )
     val tiltDegrees by animateFloatAsState(
@@ -1088,18 +1085,12 @@ private fun PreviewSpritePlayground(
             WidgetSpriteAction.CASTLE_PATROL -> if (spriteState.facingRight) -3f else 3f
             else -> 0f
         },
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioHighBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
+        animationSpec = motion.defaultSpatialSpec(),
         label = "preview_sprite_tilt"
     )
     val popScale by animateFloatAsState(
         targetValue = if (isStartled) 1.09f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioHighBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = motion.fastSpatialSpec(),
         label = "preview_sprite_scale"
     )
 

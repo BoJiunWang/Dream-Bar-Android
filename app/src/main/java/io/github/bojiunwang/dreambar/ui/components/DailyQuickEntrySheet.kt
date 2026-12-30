@@ -757,9 +757,9 @@ internal fun DailyQuickEntryContent(
                                                 val selectedContentColor = if (
                                                     (catColor.red * 0.299f + catColor.green * 0.587f + catColor.blue * 0.114f) > 0.55f
                                                 ) {
-                                                    androidx.compose.ui.graphics.Color.Black
+                                                    io.github.bojiunwang.dreambar.ui.theme.LightOnBackground
                                                 } else {
-                                                    androidx.compose.ui.graphics.Color.White
+                                                    io.github.bojiunwang.dreambar.ui.theme.DarkOnBackground
                                                 }
                                                 Column(
                                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -875,11 +875,18 @@ internal fun DailyQuickEntryContent(
                     }
 
                     DailyQuickEntryMode.INCOME -> {
-                        FlowRow(
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Text(
+                                text = stringResource(R.string.quick_entry_category_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             allIncomeCategories.forEach { catKey ->
                                 ExpressiveSelectChip(
                                     label = IncomeCategory.displayLabel(catKey, isEnglish),
@@ -1050,34 +1057,36 @@ internal fun DailyQuickEntryContent(
                                     }
                                 }
 
-                                if (isExternalTransferOut) {
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
+                                // 單列橫向捲動分類列（搭配前置「分類」標籤），比照上方帳戶列，避免 9 個分類佔據 3 行篇幅
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.quick_entry_category_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (isExternalTransferOut) {
                                         allExpenseCategories.forEach { catKey ->
                                             ExpressiveSelectChip(
                                                 label = dailyCategoryDisplayLabel(catKey, isEnglish),
                                                 selected = DailyExpenseCategory.isSameCategory(selectedCategory, catKey),
                                                 onClick = { selectedCategory = catKey },
-                                                showCheckmark = false,
+                                                showCheckmark = true,
                                                 modifier = Modifier.testTag("ext_exp_cat_$catKey")
                                             )
                                         }
-                                    }
-                                } else {
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
+                                    } else {
                                         allIncomeCategories.forEach { catKey ->
                                             ExpressiveSelectChip(
                                                 label = IncomeCategory.displayLabel(catKey, isEnglish),
                                                 selected = IncomeCategory.isSameCategory(selectedIncomeCategory, catKey),
                                                 onClick = { selectedIncomeCategory = catKey },
-                                                showCheckmark = false,
+                                                showCheckmark = true,
                                                 modifier = Modifier.testTag("ext_inc_cat_$catKey")
                                             )
                                         }

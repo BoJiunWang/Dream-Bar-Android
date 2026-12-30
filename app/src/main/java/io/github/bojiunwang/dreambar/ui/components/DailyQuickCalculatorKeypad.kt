@@ -107,7 +107,7 @@ fun DailyQuickCalculatorKeypad(
     val toggleCd = stringResource(
         if (expanded) R.string.quick_entry_collapse_keypad_cd else R.string.quick_entry_expand_keypad_cd
     )
-    val amountBarShape = RoundedCornerShape(16.dp)
+    val amountBarShape = MaterialTheme.shapes.large
     val motion = MaterialTheme.motionScheme
 
     Surface(
@@ -159,7 +159,7 @@ fun DailyQuickCalculatorKeypad(
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(MaterialTheme.shapes.medium)
                                 .background(MaterialTheme.colorScheme.secondaryContainer),
                             contentAlignment = Alignment.Center
                         ) {

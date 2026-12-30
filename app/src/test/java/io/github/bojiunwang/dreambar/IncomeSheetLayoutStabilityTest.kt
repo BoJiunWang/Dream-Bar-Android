@@ -269,7 +269,7 @@ class IncomeSheetLayoutStabilityTest {
         assertEquals("單筆收入", context.getString(R.string.income_kind_bonus))
         assertEquals("本月單筆", context.getString(R.string.income_metric_month_bonus))
         assertEquals("今年單筆", context.getString(R.string.income_metric_year_bonus))
-        assertEquals("單筆收入併入本月負擔比", context.getString(R.string.income_include_bonus_toggle))
+        assertEquals("單筆收入併入本月投入佔比", context.getString(R.string.income_include_bonus_toggle))
         assertTrue(context.getString(R.string.income_dashboard_bonus_badge, "NT$1,000").contains("本月單筆"))
 
         // 2. 切換至「自訂類別」分頁，驗證輸入框與右側「新增」按鈕中心線水平齊平（誤差 <= 1.5dp）

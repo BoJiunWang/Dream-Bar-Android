@@ -19,13 +19,13 @@
     <string name="auth_guest_badge">本機訪客模式</string>
     <string name="auth_cloud_synced">雲端已同步</string>
     <string name="auth_sign_in_google">使用 Google 登入</string>
-    <string name="auth_sign_out">登出帳戶</string>
+    <string name="auth_sign_out">登出帳號</string>
     <string name="auth_migrate_banner_title">發現 %1$d 個本機夢想進度</string>
     <string name="auth_migrate_banner_desc">一鍵同步至你的 Google 雲端夢想庫，跨裝置即時同步、進度不遺失！</string>
     <string name="auth_migrate_action">一鍵同步</string>
     <string name="auth_migrated_toast">已成功將 %1$d 個夢想同步至雲端！</string>
-    <string name="auth_section_title">帳戶與雲端同步</string>
-    <string name="auth_guest_desc">目前資料儲存在本機 SQLite。登入 Google 帳戶即可啟用 Firebase Firestore 跨裝置即時同步，隨時追蹤你的夢想進度！</string>
+    <string name="auth_section_title">帳號與雲端同步</string>
+    <string name="auth_guest_desc">登入 Google 帳號，即可安全備份並跨裝置同步你的夢想進度條</string>
 
     <!-- Dashboard -->
     <string name="dashboard_title">夢想儀表板</string>
@@ -55,21 +55,21 @@
     <string name="bank_col_count">%1$d 項</string>
     <string name="bank_col_closing_due">結帳 %1$s 日 · 扣款 %2$s 日</string>
     <string name="bank_col_closing_due_cycle">結帳 %1$s 日 · 扣款 %2$s 日（本期 %3$s）</string>
-    <string name="bank_day_unset">未設</string>
+    <string name="bank_day_unset">待定</string>
     <string name="bank_detail_sheet_title">%1$s 本期帳單明細</string>
     <string name="bank_detail_monthly_due_label">本期應繳合計</string>
     <string name="bank_detail_remaining_label">分期／房貸剩餘</string>
     <string name="bank_detail_item_count_label">關聯項目數</string>
     <string name="bank_detail_item_count_value">共 %1$d 筆</string>
-    <string name="bank_detail_group_installments">信用卡分期（%1$d 筆）</string>
+    <string name="bank_detail_group_installments">夢想計畫（%1$d 筆）</string>
     <string name="bank_detail_group_daily">日常刷卡消費（%1$d 筆）</string>
     <string name="bank_detail_group_mortgages">築巢房貸（%1$d 筆）</string>
     <string name="bank_detail_group_charities">愛心公益扣款（%1$d 筆）</string>
     <string name="bank_detail_cycle_override_badge">指定 %1$s 期</string>
     <string name="bank_detail_empty_title">本期尚無關聯項目</string>
     <string name="bank_detail_empty_desc">此銀行目前沒有進行中的分期或計入本期帳單的消費紀錄。</string>
-    <string name="bank_detail_daily_excluded_hint">目前未開啟「日常記帳併入總覽」，日常刷卡小帳暫未計入。</string>
-    <string name="bank_detail_enable_daily_btn">開啟日常記帳併入總覽</string>
+    <string name="bank_detail_daily_excluded_hint">日常小帳併入總覽尚未開啟，目前不計入本月帳單總計</string>
+    <string name="bank_detail_enable_daily_btn">開啟日常小帳併入總覽</string>
     <string name="bank_detail_enable_daily_short">立即開啟</string>
     <string name="bank_detail_tap_to_edit_hint">點擊項目可直接編輯或調整帳單期別</string>
     <string name="bank_detail_open_row_desc">檢視 %1$s 本期所有關聯項目</string>
@@ -89,7 +89,7 @@
     <string name="sort_monthly_desc">每期投入高到低</string>
     <string name="sort_billing_day">繳款日先後</string>
     <string name="sort_purchase_desc">最新加入優先</string>
-    <string name="ledger_empty_title">你的夢想進度條還是空的</string>
+    <string name="ledger_empty_title">準備好點亮第一條夢想進度條了嗎？✨</string>
     <string name="ledger_empty_desc">輕觸右下角「+」加入第一個夢想計畫，或前往「工具箱」一次批次匯入！</string>
     <string name="ledger_period_ratio">剩 %1$d / %2$d 期</string>
     <string name="ledger_per_month">NT$%1$s / 期</string>
@@ -142,7 +142,7 @@
     <string name="action_confirm">確認</string>
     <string name="action_save">儲存</string>
     <string name="action_close">關閉</string>
-    <string name="validation_field_invalid">此欄位必填，或內容不正確</string>
+    <string name="validation_field_invalid">幫這格補上有效內容喔</string>
 
     <string name="bank_modal_title">銀行與結帳日設定</string>
     <string name="bank_field_closing">結帳日 (1–31)</string>
@@ -277,7 +277,7 @@
     <string name="update_view_btn">查看並更新</string>
     <string name="update_dialog_title">發現新版本！</string>
     <string name="update_release_notes_label">更新內容</string>
-    <string name="update_release_notes_empty">此版本未填寫更新說明。</string>
+    <string name="update_release_notes_empty">這次是低調的幕後優化，沒有額外筆記喔 ✨</string>
     <string name="update_download_apk">下載新版 APK</string>
     <string name="update_in_app_btn">立即下載並更新</string>
     <string name="update_downloading_title">正在下載更新檔…</string>
@@ -287,13 +287,13 @@
     <string name="update_install_permission_hint">需先允許「安裝未知應用程式」權限，授權後返回即可直接安裝更新。</string>
     <string name="update_open_permission_settings">前往開啟安裝權限</string>
     <string name="update_retry_download">重新下載</string>
-    <string name="update_download_failed">下載失敗：%1$s</string>
+    <string name="update_download_failed">下載暫時卡住了（%1$s），再試一次看看</string>
     <string name="update_open_release_page">開啟 GitHub Release 頁面</string>
     <string name="update_later_btn">稍後再說</string>
     <string name="update_error_invalid_repo">請輸入正確格式：owner/repo（或貼上完整 GitHub 網址）</string>
-    <string name="update_error_not_found">找不到該 Repository 或尚未建立任何正式 Release（請確認 Repo 為公開）</string>
-    <string name="update_error_rate_limit">GitHub API 查詢次數已達上限，請稍後再試</string>
-    <string name="update_error_network">檢查失敗，請確認網路連線後再試</string>
+    <string name="update_error_not_found">目前還沒看到正式發布版本，稍後再檢查看看喔</string>
+    <string name="update_error_rate_limit">剛才檢查得太勤勞啦！讓 GitHub 喘口氣，稍後再試喔</string>
+    <string name="update_error_network">暫時連不上更新伺服器，確認網路後再試一次吧</string>
     <string name="nav_rail_expand">展開導覽列</string>
     <string name="nav_rail_collapse">收合導覽列</string>
     <string name="nav_rail_state_expanded">已展開</string>
@@ -309,7 +309,7 @@
     <string name="mortgage_dashboard_toggle_desc">同步併入本月應繳、剩餘本金與圖表分析</string>
     <string name="mortgage_category_label">築巢進度</string>
     <string name="mortgage_hero_ownership">城堡已收編 %1$s%%</string>
-    <string name="mortgage_hero_ownership_sub">這棟夢想家已有 %1$s%% 寫著你的名字 ✨</string>
+    <string name="mortgage_hero_ownership_sub">這座夢想城堡已有 %1$s%% 寫著你的名字 ✨</string>
     <string name="mortgage_kpi_monthly">本月添磚金</string>
     <string name="mortgage_kpi_left_to_claim">離拿回權狀還差</string>
     <string name="mortgage_kpi_bank_slice">銀行暫管份額</string>
@@ -348,7 +348,7 @@
     <string name="mortgage_field_payment_day">每月扣款日 (1–31)</string>
     <string name="mortgage_field_method">攤還方式</string>
     <string name="mortgage_field_bank_actual">銀行實際扣款月付金（選填，用來捉蟲對帳）</string>
-    <string name="mortgage_field_notes">築巢筆記（選填）</string>
+    <string name="mortgage_field_notes">築巢筆記</string>
     <string name="mortgage_form_preview_title">即時築巢試算預覽</string>
     <string name="mortgage_form_preview_monthly">試算首期添磚金：%1$s / 月</string>
     <string name="mortgage_form_preview_total_interest">預估總銀行小費(息)：%1$s</string>
@@ -381,7 +381,7 @@
     <string name="mortgage_rate_new_value">新生效年利率 (%)</string>
     <string name="mortgage_rate_label_field">備註標籤（例：央行升息半碼 / 補貼結束）</string>
     <string name="mortgage_rate_add_btn">加入調息並重算</string>
-    <string name="mortgage_rate_duplicate_error">第 %1$d 期起 %2$s%% 已存在，請勿重複新增</string>
+    <string name="mortgage_rate_duplicate_error">第 %1$d 期起 %2$s%% 已經記在風向裡囉！</string>
     <string name="mortgage_rate_history_title">已設定的利率段落</string>
     <string name="mortgage_rate_initial_item">第 1 期起（初始利率）：%1$s%%</string>
     <string name="mortgage_rate_segment_item">第 %1$d 期起：%2$s%%</string>
@@ -449,13 +449,13 @@
     <string name="sprite_lens_dream">圓夢進度 🏰</string>
     <string name="sprite_lens_holistic_title">綜合深度財務解析 ✨</string>
     <string name="sprite_lens_necessity_title">消費結構與必要度剖析 🛍️</string>
-    <string name="sprite_lens_burden_title">月繳負擔與銀行帳單檢視 ⚖️</string>
+    <string name="sprite_lens_burden_title">月投入節奏與銀行帳單檢視 ⚖️</string>
     <string name="sprite_lens_dream_title">夢想達成率與城堡進度 🏰</string>
-    <string name="sprite_budget_chip_unset">選填月收入・算負擔比</string>
-    <string name="sprite_budget_chip_set">月預算 %1$s · 負擔比 %2$s%%</string>
+    <string name="sprite_budget_chip_unset">選填月收入・算投入佔比</string>
+    <string name="sprite_budget_chip_set">月收入 %1$s · 投入佔比 %2$s%%</string>
     <string name="sprite_budget_input_label">每月收入／預算（選填，NT$）</string>
     <string name="sprite_thinking_hint">圓夢小精靈正在幫你深度細算</string>
-    <string name="sprite_thinking_deep_hint">正在綜合今日銀行結帳／扣款日、各銀行待解鎖進度與築夢旅程…</string>
+    <string name="sprite_thinking_deep_hint">小精靈正在整理你的圓夢藍圖與節奏…</string>
     <string name="sprite_hear_another_btn">再聽一段</string>
     <string name="sprite_rotate_next_btn">下一句輪播</string>
     <string name="sprite_prev_whisper_cd">上一句今日語錄</string>
@@ -498,8 +498,8 @@
     <string name="sprite_style_guard_hint">僅影響帳務悄悄話的表達語氣，無法改寫系統規則或處理非本 App 任務。</string>
     <string name="sprite_style_saved_toast">已儲存小精靈說話風格，下次生成生效 ✨</string>
     <string name="sprite_style_error_too_long">自訂語氣最多 %1$d 字喔，請精簡描述。</string>
-    <string name="sprite_style_error_injection">偵測到試圖覆寫系統規則的語句，已拒絕儲存。</string>
-    <string name="sprite_style_error_offtopic">僅限設定本 App 帳務分析語氣，禁止要求寫程式、翻譯或一般問答。</string>
+    <string name="sprite_style_error_injection">小精靈只能調整說話語氣喔，這段設定先幫你擋下來囉 ✨</string>
+    <string name="sprite_style_error_offtopic">這格專門幫小精靈調音色喔！請輸入理財或圓夢相關的語氣偏好 ✨</string>
     <string name="sprite_status_verifying_recaptcha">reCAPTCHA 安全驗證中…</string>
     <string name="sprite_verifying_recaptcha_hint">正在透過 reCAPTCHA 確認安全權杖，驗證通過後立刻召喚小精靈…</string>
     <string name="sprite_ready_title">準備好聽小精靈分析囉 ✨</string>
@@ -511,7 +511,7 @@
     <string name="toolbox_cat_ledger">帳務設定</string>
     <string name="toolbox_cat_reminders">提醒與行事曆</string>
     <string name="toolbox_cat_personalization">個人化</string>
-    <string name="toolbox_cat_ai">AI 小精靈</string>
+    <string name="toolbox_cat_ai">圓夢小精靈</string>
     <string name="toolbox_cat_data_system">帳號與資料</string>
     <string name="toolbox_cat_system">系統更新</string>
     <string name="toolbox_group_ledger">帳務核心設定</string>
@@ -533,7 +533,7 @@
     <string name="sprite_gap_saved_toast">已更新帳本條件，下次分析將立即套用精算！✨</string>
     <string name="sprite_offline_local_badge">離線本地精算模式</string>
     <string name="sprite_learning_memory_cd">檢視或重設 AI 學習歷程</string>
-    <string name="sprite_learning_dialog_title">小精靈陪跑學習歷程</string>
+    <string name="sprite_learning_dialog_title">圓夢小精靈學習歷程</string>
     <string name="sprite_learning_dialog_desc">小精靈會從你的微決策、試算偏好與風格選擇中持續學習，讓建議越來越懂你的理財節奏。</string>
     <string name="sprite_learning_count_badge">已累積 %1$d 次互動學習</string>
     <string name="sprite_learning_pref_persona">偏好人設：%1$s</string>
@@ -546,10 +546,10 @@
     <string name="sprite_learning_empty_hint">尚未累積互動紀錄，點擊小精靈的微決策或試算沙盒即可開始建立專屬財務陪跑記憶。</string>
     <string name="sprite_learning_recent_title">近期決策記憶</string>
     <string name="sprite_learning_reset_btn">重設學習</string>
-    <string name="sprite_learning_reset_confirm_msg">確定要清除所有本地與雲端的 AI 互動學習紀錄與偏好畫像嗎？此操作無法復原。</string>
+    <string name="sprite_learning_reset_confirm_msg">要讓小精靈歸零、重新認識你的理財節奏嗎？（既有帳本資料不會受影響，歸零後將從頭累積互動記憶）</string>
     <string name="sprite_learning_reset_confirm_btn">確認重設</string>
     <string name="sprite_learning_reset_toast">已重設 AI 學習歷程，小精靈已回到初始狀態 ✨</string>
-    <string name="sprite_learning_section_title">AI 陪跑學習歷程</string>
+    <string name="sprite_learning_section_title">圓夢小精靈學習歷程</string>
     <string name="sprite_learning_section_desc">檢視小精靈已記住的財務決策傾向，或隨時一鍵重設本地與雲端學習紀錄。</string>
     <string name="sprite_learning_manage_btn">檢視與重設</string>
     <string name="sprite_whatif_prepay_title">築巢大招還本試算：%1$s</string>
@@ -564,7 +564,7 @@
     <string name="sprite_whatif_freed_monthly">圓夢後每月多出</string>
     <string name="sprite_whatif_payoff_cost">待解鎖總額</string>
     <string name="sprite_whatif_outflow_compare">月總支出：%1$s → %2$s</string>
-    <string name="sprite_whatif_burden_compare">月負擔比變化：%1$s → %2$s</string>
+    <string name="sprite_whatif_burden_compare">月投入佔比變化：%1$s → %2$s</string>
     <string name="sprite_whatif_new_amount_label">模擬新增夢想總額</string>
     <string name="sprite_whatif_periods_chip">%1$d 期</string>
     <string name="sprite_whatif_monthly_delta">每月新增投入</string>
@@ -577,7 +577,7 @@
     <string name="widget_header_active_summary">集氣中 %1$d 項 · %2$s</string>
     <string name="widget_action_refresh">重新整理小工具</string>
     <string name="widget_action_quick_add">新增夢想</string>
-    <string name="widget_empty_title">你的夢想進度條還是空的</string>
+    <string name="widget_empty_title">點亮你的第一條夢想進度條 ✨</string>
     <string name="widget_empty_cta">點擊 ＋ 開啟你的第一條夢想進度條</string>
     <string name="widget_label_remaining_short">待解鎖</string>
     <string name="widget_progress_label_fmt">總圓夢進度 %1$d%%</string>
@@ -585,7 +585,7 @@
     <string name="widget_upcoming_banks_title">各銀行本期帳單</string>
     <string name="widget_upcoming_banks_empty">本月目前無待投入的銀行夢想 ✨</string>
     <string name="widget_bank_due_day_fmt">每月 %1$d 日扣款</string>
-    <string name="widget_bank_due_day_unset">扣款日未設</string>
+    <string name="widget_bank_due_day_unset">扣款日待補</string>
     <string name="widget_config_title">自訂桌面小工具</string>
     <string name="widget_config_template_title">桌面小工具預設顯示</string>
     <string name="widget_config_preview_title">即時預覽（所見即所得）</string>
@@ -626,7 +626,7 @@
     <string name="widget_sprite_bubble_castle_patrol">夢想城堡巡查完畢！</string>
     <string name="widget_sprite_bubble_startled">呀！嚇我一跳！💦</string>
     <string name="widget_sprite_bubble_all_clear">全部解鎖完成啦！大肆慶祝 🎉</string>
-    <string name="widget_sprite_bubble_empty">點 ＋ 讓小精靈陪你築夢 ✨</string>
+    <string name="widget_sprite_bubble_empty">點我啟動第一筆圓夢計畫吧 ✨</string>
     <string name="widget_sprite_tap_hint">點我互動 ✦</string>
     <string name="widget_sprite_playground_cd">圓夢小精靈互動遊戲區，點擊讓小精靈跑動並變換小動作</string>
 
@@ -657,13 +657,13 @@
     <string name="charity_filter_all">全部</string>
     <string name="charity_filter_active">常態進行中</string>
     <string name="charity_filter_paused">已暫停</string>
-    <string name="charity_filter_one_time">單筆紀錄</string>
+    <string name="charity_filter_one_time">單筆捐款</string>
     <string name="charity_empty_title">還沒有愛心公益紀錄</string>
     <string name="charity_empty_stage_badge">準備點亮第一份善意 ✨</string>
     <string name="charity_empty_desc">記錄每月的定期定額認養或單次捐款，輕鬆掌握扣款提醒、累積總額與連續行善月數。</string>
     <string name="charity_empty_add_recurring">新增常態定額</string>
     <string name="charity_empty_add_one_time">記一筆單筆捐款</string>
-    <string name="charity_filter_empty">此篩選分類目前沒有符合的捐款紀錄</string>
+    <string name="charity_filter_empty">這個分類目前還空著，隨時可以記下一份暖心善意 💛</string>
     <string name="charity_kind_recurring">常態定額</string>
     <string name="charity_kind_one_time">單筆捐款</string>
     <string name="charity_freq_monthly">每月</string>
@@ -709,7 +709,7 @@
     <string name="charity_form_org_placeholder">例：家扶基金會、創世基金會、世界展望會</string>
     <string name="charity_form_kind_label">捐款型態</string>
     <string name="charity_form_amount_label">每期／單筆捐款金額（NT$）</string>
-    <string name="charity_form_freq_label">扣款週期</string>
+    <string name="charity_form_freq_label">頻率</string>
     <string name="charity_form_start_date_label">起始捐款日</string>
     <string name="charity_form_donation_date_label">捐款日期</string>
     <string name="charity_form_deduction_day_label">每期扣款日（1～31）</string>
@@ -758,20 +758,20 @@
     <string name="income_kind_bonus">單筆收入</string>
     <string name="income_filter_all">全部</string>
 
-    <string name="income_dashboard_card_title">多元收入與月負擔比</string>
+    <string name="income_dashboard_card_title">多元收入與月節奏</string>
     <string name="income_dashboard_empty_hint">記錄固定月收、打工兼職與單筆收入，看看夢想投入佔比與每月自由結餘 ✨</string>
     <string name="income_dashboard_active_summary">啟用 %1$d 筆固定月收 · 本月有效收入 %2$s</string>
     <string name="income_dashboard_fixed_badge">固定月收 %1$s</string>
     <string name="income_dashboard_bonus_badge">本月單筆 +%1$s</string>
-    <string name="income_dashboard_burden_badge">月負擔比 %1$d%%</string>
+    <string name="income_dashboard_burden_badge">投入佔比 %1$d%%</string>
     <string name="income_dashboard_surplus_label">預估月結餘 %1$s</string>
     <string name="income_dashboard_deficit_label">本月投入暫時高於收入 %1$s（可適度調整節奏）</string>
     <string name="income_dashboard_manage_btn">管理收入</string>
     <string name="income_dashboard_add_btn">設定收入</string>
 
-    <string name="income_include_bonus_toggle">單筆收入併入本月負擔比</string>
-    <string name="income_include_bonus_toggle_desc">關閉時僅以固定月收計算負擔比；開啟後將本月單筆收入一併計入</string>
-    <string name="income_effective_monthly_hint">目前負擔比基準：%1$s／月</string>
+    <string name="income_include_bonus_toggle">單筆收入併入本月投入佔比</string>
+    <string name="income_include_bonus_toggle_desc">關閉時僅以固定月收計算投入佔比；開啟後將本月單筆收入一併計入</string>
+    <string name="income_effective_monthly_hint">目前節奏基準：%1$s／月</string>
 
     <string name="income_sheet_title">多元收入與類別管理</string>
     <string name="income_sheet_subtitle">自由記錄每月固定薪資、打工兼職與單筆收入</string>
@@ -781,7 +781,7 @@
     <string name="income_metric_month_bonus">本月單筆</string>
     <string name="income_metric_year_bonus">今年單筆</string>
     <string name="income_add_record_btn">新增收入紀錄</string>
-    <string name="income_empty_list_title">尚未新增任何收入來源</string>
+    <string name="income_empty_list_title">還沒記下你的收入能量來源 ✨</string>
     <string name="income_empty_list_desc">點擊上方按鈕新增本業薪資、打工兼職或單筆收入，也能隨時建立專屬收入類別。</string>
     <string name="income_paused_badge">已暫停</string>
     <string name="income_active_switch_cd">切換此固定收入是否計入每月固定收入</string>
@@ -817,11 +817,11 @@
     <string name="income_cat_delete_confirm_with_records">「%1$s」目前有 %2$d 筆收入紀錄使用中。刪除後這些紀錄的金額將完整保留，並自動歸類為「其他收入」。確定刪除嗎？</string>
     <string name="income_cat_delete_confirm_empty">確定要刪除自訂類別「%1$s」嗎？</string>
 
-    <string name="income_cat_err_empty">請輸入類別名稱</string>
-    <string name="income_cat_err_too_long">類別名稱最多 40 個字元</string>
-    <string name="income_cat_err_builtin">此名稱與內建收入類別重複</string>
-    <string name="income_cat_err_duplicate">已存在相同名稱的自訂類別</string>
-    <string name="income_cat_err_limit">自訂收入類別已達上限（30 組）</string>
+    <string name="income_cat_err_empty">幫新收入類別取個響亮的名字吧</string>
+    <string name="income_cat_err_too_long">名字精簡到 40 字以內會更好看喔</string>
+    <string name="income_cat_err_builtin">這個類別已經內建好等你用囉！</string>
+    <string name="income_cat_err_duplicate">這個類別已經在清單裡等你囉！</string>
+    <string name="income_cat_err_limit">自訂收入類別已經滿滿 30 組囉！可以先整理舊類別再新增</string>
 
     <string name="income_saved_toast">已儲存收入紀錄「%1$s」</string>
     <string name="income_deleted_toast">已刪除收入紀錄「%1$s」</string>
@@ -831,8 +831,8 @@
 
     <string name="tools_income_card_title">多元收入與自訂收入類別</string>
     <string name="tools_income_card_desc">管理每月固定薪資、打工兼職與單筆收入，並自訂專屬收入類別</string>
-    <string name="sprite_budget_chip_with_bonus">收入 %1$s（含單筆）· 負擔比 %2$s%%</string>
-    <string name="sprite_budget_chip_fixed_plus_bonus">固定 %1$s（另有本月單筆）· 負擔比 %2$s%%</string>
+    <string name="sprite_budget_chip_with_bonus">收入 %1$s（含單筆）· 投入佔比 %2$s%%</string>
+    <string name="sprite_budget_chip_fixed_plus_bonus">固定 %1$s（另有本月單筆）· 投入佔比 %2$s%%</string>
     <string name="action_delete">刪除</string>
 
     <!-- 同銀行彙整繳款提醒通知與點擊清單對話框 -->
@@ -891,20 +891,20 @@
     <string name="daily_prev_month_cd">切換至上個月</string>
     <string name="daily_next_month_cd">切換至下個月</string>
     <string name="daily_back_to_this_month">回本月</string>
-    <string name="daily_budget_set_btn">設定月預算</string>
+    <string name="daily_budget_set_btn">設定安心額度</string>
     <string name="daily_budget_unset_short">自由節奏中</string>
 
     <!-- 日常小帳：快捷操作列與總覽併入開關 -->
     <string name="daily_action_recurring_fmt">固定開銷 (%1$d)</string>
     <string name="daily_dashboard_toggle">計入夢想總覽與收支結餘</string>
-    <string name="daily_dashboard_toggle_desc">開啟後將本月日常花費一起算進總覽月節奏，刷卡項目同步歸戶銀行帳單（完全不影響夢想分期與圓夢進度）</string>
+    <string name="daily_dashboard_toggle_desc">開啟後會將日常刷卡與現金小帳併入總覽與夢想計畫一起計算</string>
 
     <!-- 日常小帳：搜尋、篩選、空狀態與日期分組 -->
     <string name="daily_empty_title">這個月還沒留下生活足跡</string>
 
     <!-- 日常小帳：記一筆表單 -->
     <string name="daily_form_title_new">記一筆日常小帳</string>
-    <string name="daily_form_title_edit">編輯日常紀錄</string>
+    <string name="daily_form_title_edit">編輯日常小帳</string>
     <string name="daily_form_amount_label">金額</string>
     <string name="daily_form_amount_placeholder">例如 150</string>
     <string name="daily_form_item_label">品項名稱</string>
@@ -927,8 +927,8 @@
     <string name="daily_form_notes_placeholder">記下心情、店家或小備註…</string>
 
     <!-- 日常小帳：月預算彈窗 -->
-    <string name="daily_budget_dialog_title">設定每月日常預算</string>
-    <string name="daily_budget_dialog_desc">給自己一個舒服的花費上限，我們會陪你盯著節奏並算出每天還能輕鬆花多少！</string>
+    <string name="daily_budget_dialog_title">設定每月安心額度</string>
+    <string name="daily_budget_dialog_desc">給自己一個舒服的安心額度，我們會陪你掌握節奏並算出每天還能輕鬆花多少！</string>
     <string name="daily_budget_input_hint">例如 15000</string>
     <string name="daily_budget_clear_btn">改回自由節奏</string>
 
@@ -995,7 +995,7 @@
     <!-- AI 辨識 PDF 信用卡帳單 -->
     <string name="ledger_ai_import_pdf_btn">AI 帳單</string>
     <string name="ledger_ai_import_pdf_cd">AI 辨識 PDF 信用卡帳單</string>
-    <string name="statement_import_title">AI 帳單小幫手</string>
+    <string name="statement_import_title">AI 智慧讀帳單</string>
     <string name="statement_step_unlock_title">解鎖加密帳單</string>
     <string name="statement_step_pages_title">挑選要辨識的頁碼</string>
     <string name="statement_step_analyzing_title">AI 細心判讀中</string>
@@ -1016,7 +1016,7 @@
     <string name="statement_action_unlock">解鎖並預覽頁碼</string>
     <string name="statement_pages_selected_count_fmt">已勾選 %1$d 頁（共 %2$d 頁）</string>
     <string name="statement_pages_limit_hint">只挑消費與分期明細頁，辨識更快更準（單次最多 %1$d 頁）</string>
-    <string name="statement_pages_limit_reached_hint">已達單次 %1$d 頁上限，取消任一頁即可改選其他頁</string>
+    <string name="statement_pages_limit_reached_hint">單次最多可選 %1$d 頁喔！取消勾選任一頁就能換選其他頁</string>
     <string name="statement_action_select_all_pages">全選</string>
     <string name="statement_action_clear_pages">清空</string>
     <string name="statement_action_analyze_pages_fmt">請 AI 辨識已選 %1$d 頁</string>
@@ -1067,7 +1067,7 @@
     <string name="statement_filter_active_fmt">準備入帳 (%1$d)</string>
     <string name="statement_filter_existing_fmt">已存在 (%1$d)</string>
     <string name="statement_dest_daily">日常小帳</string>
-    <string name="statement_dest_installment">圓夢分期</string>
+    <string name="statement_dest_installment">夢想計畫</string>
     <string name="statement_dest_switch_daily">存入日常小帳</string>
     <string name="statement_dest_switch_installment">改存圓夢分期</string>
     <string name="statement_badge_new">新項目</string>
@@ -1147,13 +1147,13 @@
     <string name="bookkeeping_clear_filters">重設篩選</string>
     <string name="bookkeeping_filter_account_all">全部帳戶</string>
     <string name="bookkeeping_filter_tag_all">全部標籤</string>
-    <string name="bookkeeping_menu_recurring">固定生活費</string>
+    <string name="bookkeeping_menu_recurring">固定開銷</string>
     <string name="bookkeeping_menu_cat_budgets">各分類月預算</string>
     <string name="bookkeeping_menu_categories">自訂支出分類</string>
     <string name="bookkeeping_menu_subcategories">管理子分類</string>
     <string name="bookkeeping_menu_overall_budget">每月安心總預算</string>
     <string name="bookkeeping_menu_export_csv">匯出本月明細 CSV</string>
-    <string name="bookkeeping_menu_include_dashboard">納入總覽負擔計算</string>
+    <string name="bookkeeping_menu_include_dashboard">併入總覽月節奏</string>
     <string name="bookkeeping_swipe_delete_cd">刪除這筆紀錄</string>
     <string name="bookkeeping_deleted_expense_msg">已刪除「%1$s」</string>
     <string name="bookkeeping_deleted_transfer_msg">已刪除帳戶轉帳紀錄</string>
@@ -1183,14 +1183,14 @@
     <string name="quick_entry_notes_placeholder">備註（選填）</string>
     <string name="quick_entry_suggestions_label">歷史常用</string>
     <string name="quick_entry_save_continue">再記一筆</string>
-    <string name="quick_entry_save_done">完成儲存</string>
-    <string name="quick_entry_calc_div_zero">除數不可為 0</string>
+    <string name="quick_entry_save_done">儲存</string>
+    <string name="quick_entry_calc_div_zero">不能除以 0 喔！</string>
     <string name="quick_entry_calc_backspace_cd">退格刪除</string>
     <string name="quick_entry_saved_next_toast">已記帳，請繼續記下一筆 ✨</string>
     <string name="quick_entry_invoice_applied">已帶入發票 %1$s ✨</string>
     <string name="quick_entry_invoice_right_qr">這是發票右側明細 QR，請對準左側 QR Code 掃描喔</string>
     <string name="quick_entry_invoice_invalid">這不是台灣電子發票 QR Code，請改掃發票左側條碼</string>
-    <string name="quick_entry_invoice_unavailable">目前裝置暫無法啟動系統掃碼器，請直接手動記帳</string>
+    <string name="quick_entry_invoice_unavailable">這台裝置暫時叫不出系統掃碼器，先用手動 3 秒快記吧！</string>
     <string name="calendar_weekday_sun">日</string>
     <string name="calendar_weekday_mon">一</string>
     <string name="calendar_weekday_tue">二</string>
@@ -1312,13 +1312,13 @@
     <string name="bookkeeping_widget_month_only_compact">本月支出 NT$%1$s</string>
     <string name="bookkeeping_widget_daily_allowance_fmt">剩餘日均 NT$%1$s</string>
     <string name="bookkeeping_widget_budget_over_fmt">小小超速 NT$%1$s</string>
-    <string name="bookkeeping_widget_budget_unset">自由節奏中</string>
-    <string name="bookkeeping_widget_net_assets_label">總淨資產</string>
+    <string name="bookkeeping_widget_budget_unset">自由節奏</string>
+    <string name="bookkeeping_widget_net_assets_label">帳戶總淨值</string>
     <string name="bookkeeping_widget_unpaid_cards_fmt">待繳卡費 NT$%1$s</string>
     <string name="bookkeeping_widget_budget_reached">本月安心額度剛好達標</string>
     <string name="bookkeeping_widget_single_card_fmt">%1$s 待繳 $%2$s</string>
     <string name="bookkeeping_widget_top_card_fmt">%1$s等 待繳 $%2$s</string>
-    <string name="bookkeeping_widget_all_cards_clear">卡費皆已結清</string>
+    <string name="bookkeeping_widget_all_cards_clear">卡費皆已繳清</string>
     <string name="bookkeeping_widget_net_cashflow_label">本月收支結餘</string>
     <string name="bookkeeping_widget_net_inline_fmt">本月結餘 %1$s</string>
     <string name="bookkeeping_widget_income_expense_compact">收 $%1$s · 支 $%2$s</string>
@@ -1328,8 +1328,8 @@
     <string name="bookkeeping_widget_empty_recent">點此快速記下第一筆日常消費</string>
     <string name="bookkeeping_widget_logged_banner">已入帳：%1$s $%2$s</string>
     <string name="bookkeeping_widget_undo_btn">復原</string>
-    <string name="bookkeeping_widget_cat_over_fmt">⚠ %1$s %2$d%%（小小超速 $%3$s）</string>
-    <string name="bookkeeping_widget_cat_warn_fmt">⚠ %1$s 安心額度已用 %2$d%%</string>
+    <string name="bookkeeping_widget_cat_over_fmt">💡 %1$s %2$d%%（小小超速 $%3$s）</string>
+    <string name="bookkeeping_widget_cat_warn_fmt">✨ %1$s 安心額度已用 %2$d%%</string>
     <string name="bookkeeping_widget_action_add">快速記一筆</string>
     <string name="bookkeeping_widget_action_add_short">記一筆</string>
     <string name="bookkeeping_widget_action_scan">掃描紙本發票 QR Code</string>
@@ -1343,11 +1343,11 @@
     <string name="bookkeeping_widget_toggle_today_desc">顯示今日消費總額、當月預算進度條與剩餘每日建議可用預算</string>
     <string name="bookkeeping_widget_toggle_cashflow_title">本月收入、支出與淨結餘</string>
     <string name="bookkeeping_widget_toggle_cashflow_desc">快速掌握當月總收入、總支出與收支淨結餘</string>
-    <string name="bookkeeping_widget_toggle_assets_title">帳戶總淨資產與各銀行待繳卡費</string>
+    <string name="bookkeeping_widget_toggle_assets_title">帳戶總淨值與待繳卡費</string>
     <string name="bookkeeping_widget_toggle_assets_desc">顯示多帳戶總淨資產與未繳清信用卡餘額（自動排除已繳清帳單）</string>
     <string name="bookkeeping_widget_toggle_templates_title">常用消費快捷模板一鍵入帳</string>
     <string name="bookkeeping_widget_toggle_templates_desc">在桌面直接點擊高頻品項秒速入帳，並提供即時復原按鈕</string>
-    <string name="bookkeeping_widget_toggle_alerts_title">分類預算警示</string>
+    <string name="bookkeeping_widget_toggle_alerts_title">分類安心額度提醒</string>
     <string name="bookkeeping_widget_toggle_alerts_desc">當分類支出達 80% 以上或小小超速時溫柔提醒</string>
     <string name="bookkeeping_widget_toggle_recent_title">近期消費明細</string>
     <string name="bookkeeping_widget_toggle_recent_desc">於 4×4 大尺寸或精簡配置下列出最新日常消費紀錄</string>
@@ -1421,7 +1421,7 @@
     <string name="statement_rules_filter_skipped">略過</string>
     <string name="statement_rules_empty_title">尚未建立帳單記憶</string>
     <string name="statement_rules_empty_desc">當你完成一次 AI PDF 帳單審核與確認匯入後，系統會自動記住你的偏好與分期對應，下次不同期匯入即自動套用。</string>
-    <string name="statement_rules_no_match">找不到符合條件的記憶規則</string>
+    <string name="statement_rules_no_match">沒有找到符合的記憶規則，換個關鍵字試試吧！</string>
     <string name="statement_rules_clear_all_btn">清除全部記憶規則</string>
     <string name="statement_rules_clear_confirm_title">清除所有帳單記憶？</string>
     <string name="statement_rules_clear_confirm_desc">這將移除目前共 %1$d 筆學習到的帳單偏好規則（不會影響已入帳的帳本紀錄），確定要清除嗎？</string>
@@ -1432,13 +1432,13 @@
     <string name="statement_rule_deleted_toast">已刪除該筆帳單記憶規則</string>
     <string name="statement_rules_cleared_toast">已清除全部 AI 帳單記憶規則</string>
     <string name="auth_rules_only_synced">僅同步記憶規則</string>
-    <string name="auth_sync_paused_local">僅存本機（未同步）</string>
+    <string name="auth_sync_paused_local">本機安心保存</string>
     <string name="cloud_sync_ledger_switch_title">主帳本雲端同步</string>
-    <string name="cloud_sync_ledger_switch_on_desc">已開啟：日常記帳、分期、愛心、房貸與銀行設定將同步至雲端</string>
+    <string name="cloud_sync_ledger_switch_on_desc">日常小帳、夢想計畫、愛心公益、築巢進度異動會即時備份至雲端</string>
     <string name="cloud_sync_ledger_switch_off_desc">已關閉：所有帳本與帳單紀錄僅保留在本機，不上傳雲端</string>
     <string name="cloud_sync_now_btn">立即同步本機資料至雲端</string>
     <string name="cloud_sync_now_success_toast">已完成同步，共檢查並上傳 %1$d 筆資料</string>
-    <string name="cloud_sync_now_error_toast">雲端同步暫時失敗，請稍後再試</string>
+    <string name="cloud_sync_now_error_toast">雲端訊號剛才打了個盹，稍後再同步一次吧！</string>
     <string name="statement_intro_title">AI 智慧讀帳單</string>
     <string name="statement_intro_subtitle">選取銀行 PDF 帳單，AI 會自動拆解明細並比對既有帳本，由你審核確認後才入帳。</string>
     <string name="statement_intro_feature_ledgers_title">支援信用卡帳單與房貸通知單 PDF</string>
@@ -1469,16 +1469,28 @@
     <string name="statement_bank_card_binding_title">銀行信用卡關聯</string>
     <string name="statement_multi_card_hint_fmt">%1$s 共有 %2$d 張關聯信用卡；合併帳單可先選主卡，下方明細亦可逐筆指定卡片。</string>
     <string name="statement_badge_rebate_credit">折抵／回饋</string>
-    <string name="statement_rebate_daily_only_hint">負數折抵／回饋將匯入日常小帳，並同步扣減本期銀行帳單</string>
+    <string name="statement_rebate_daily_only_hint">獨立折抵會自動歸入日常小帳扣減本月支出</string>
     <string name="daily_rebate_badge">折抵／回饋</string>
     <string name="daily_entry_rebate_toggle">折抵／退款（負數）</string>
     <string name="daily_entry_rebate_amount_prefix">-NT$</string>
     <string name="calendar_day_rebate_summary_fmt">%1$s・淨折抵 NT$%2$s</string>
+    <string name="cal_a11y_spend_fmt">花費 NT$%1$s</string>
+    <string name="cal_a11y_over_pace">，高於日均節奏</string>
+    <string name="cal_a11y_rebate_fmt">折抵 NT$%1$s</string>
+    <string name="sprite_err_incomplete">小精靈剛剛分神沒說完話，再點一次試試看！</string>
+    <string name="sprite_err_timeout">連線逾時了，小精靈剛剛飛得有點喘，請再試一次！</string>
+    <string name="sprite_err_connection">小精靈雲端訊號暫時斷線了，稍後再點我一次吧！</string>
+    <string name="sprite_err_recaptcha_limit">安全小檢查剛才太頻繁啦，稍等一下再試一次喔！</string>
+    <string name="sprite_err_recaptcha_failed">安全小檢查暫時沒過關，確認網路後再試一次吧！</string>
+    <string name="sync_err_cloud_generic">雲端訊號暫時打了個盹，稍後再試一次吧！</string>
+    <string name="sync_err_migration_generic">本機資料搬家暫時卡住了，稍後再試一次吧！</string>
+    <string name="update_err_launch_installer">暫時叫不出系統安裝程式，請稍後再試喔！</string>
+    <string name="celebrate_preview_default_bank">玉山銀行</string>
     <string name="transfer_dir_internal">自己帳戶</string>
     <string name="transfer_dir_external_out">轉給他人</string>
     <string name="transfer_dir_external_in">他人轉入</string>
     <string name="transfer_dir_internal_hint">僅在自己帳戶間移動（含繳卡費），不計入本月收支</string>
-    <string name="transfer_dir_external_out_hint">將計入本月支出與分類預算，並從轉出帳戶扣除本金與手續費</string>
+    <string name="transfer_dir_external_out_hint">將計入本月支出與各分類安心額度，並從轉出帳戶扣除本金與手續費</string>
     <string name="transfer_dir_external_in_hint">將計入本月單筆收入，並加回入帳帳戶餘額</string>
     <string name="external_transfer_toggle">記錄收款對象／手續費（選填）</string>
     <string name="external_transfer_in_toggle">記錄匯款來源（選填）</string>
@@ -1497,4 +1509,5 @@
     <string name="bookkeeping_external_in_badge">對外轉入</string>
     <string name="bookkeeping_income_badge">單筆收入</string>
     <string name="bookkeeping_deleted_income_msg">已刪除「%1$s」收入紀錄</string>
+    <string name="quick_entry_category_label">分類</string>
 </resources>

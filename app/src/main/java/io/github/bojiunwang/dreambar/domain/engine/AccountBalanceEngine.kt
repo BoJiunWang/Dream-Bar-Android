@@ -55,7 +55,7 @@ object AccountBalanceEngine {
         ),
         BookkeepingAccount(
             id = DEFAULT_EWALLET_ID,
-            name = if (isEnglish) "Mobile Wallet" else "行動支付",
+            name = if (isEnglish) "Mobile Pay" else "行動支付",
             type = BookkeepingAccountType.E_WALLET,
             initialBalance = 0L,
             sortOrder = 2,

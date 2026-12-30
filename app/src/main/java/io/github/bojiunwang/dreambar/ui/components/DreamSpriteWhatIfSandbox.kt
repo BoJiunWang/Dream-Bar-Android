@@ -58,7 +58,7 @@ fun DreamSpriteWhatIfSandbox(
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
         modifier = modifier

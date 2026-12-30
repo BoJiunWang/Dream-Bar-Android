@@ -41,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.BankReminderGroup
 import io.github.bojiunwang.dreambar.domain.model.ReminderEntryType
@@ -75,21 +74,16 @@ fun BankReminderChecklistDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
+        ExpressiveDialogSurface(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
             modifier = Modifier
-                .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .testTag("bank_reminder_checklist_dialog")
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 // 1. 頂部標題列：銀行圖示 + 銀行名稱 + 提醒時機／繳款日徽章 + 關閉鈕
                 Row(

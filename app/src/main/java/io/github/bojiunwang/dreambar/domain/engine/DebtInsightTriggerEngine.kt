@@ -612,26 +612,26 @@ object DebtInsightTriggerEngine {
 
         val headline = when (top?.type) {
             DebtTriggerType.DAILY_BUDGET_EXCEEDED -> if (isEn) {
-                "Daily Budget Exceeded by NT$${fmt.format(top.numericFacts["overBudgetAmount"] ?: 0L)}"
+                "Cozy Target Slightly Over by NT$${fmt.format(top.numericFacts["overBudgetAmount"] ?: 0L)}"
             } else {
-                "本月日常預算已超支 NT$${fmt.format(top.numericFacts["overBudgetAmount"] ?: 0L)}"
+                "本月安心額度小小超速 NT$${fmt.format(top.numericFacts["overBudgetAmount"] ?: 0L)}"
             }
             DebtTriggerType.TOTAL_CASHFLOW_DEFICIT -> {
                 val surplus = top.numericFacts["netSurplus"] ?: 0L
                 if (surplus < 0L) {
-                    if (isEn) "Total Spend Exceeds Monthly Income" else "含日常全支出已超過本月收入"
+                    if (isEn) "Monthly Pace Slightly Above Income" else "本月全帳步調略高於收入，一起微調一下"
                 } else {
                     if (isEn) {
-                        "Total Outflow at ${top.numericFacts["totalBurdenPercent"] ?: 85}% of Income"
+                        "Total Pace at ${top.numericFacts["totalBurdenPercent"] ?: 85}% of Income"
                     } else {
                         "含日常全支出已達月收入 ${top.numericFacts["totalBurdenPercent"] ?: 85}%"
                     }
                 }
             }
             DebtTriggerType.DAILY_BUDGET_WARNING -> if (isEn) {
-                "Daily Budget at ${top.numericFacts["usagePercent"] ?: 80}%"
+                "Cozy Target at ${top.numericFacts["usagePercent"] ?: 80}%"
             } else {
-                "日常預算已用 ${top.numericFacts["usagePercent"] ?: 80}%，放慢步調"
+                "安心額度已用 ${top.numericFacts["usagePercent"] ?: 80}%，放慢步調"
             }
             DebtTriggerType.DAILY_SPEND_SURGE -> if (isEn) {
                 "Daily Spend Up ${top.numericFacts["deltaPercent"] ?: 25}% vs Last Mo"
@@ -644,19 +644,19 @@ object DebtInsightTriggerEngine {
                 "${top.dateFact ?: "近期"}即將解放月現金流！"
             }
             DebtTriggerType.MORTGAGE_GRACE_CLIFF_WARNING -> if (isEn) {
-                "Grace Period Ends in ${top.numericFacts["monthsLeft"] ?: 0} Mo"
+                "Grace Warm-Up Wraps in ${top.numericFacts["monthsLeft"] ?: 0} Mo"
             } else {
-                "房貸寬限期倒數 ${top.numericFacts["monthsLeft"] ?: 0} 期預警"
+                "暖身寬限期倒數 ${top.numericFacts["monthsLeft"] ?: 0} 期，準備起跑！"
             }
             DebtTriggerType.INSTALLMENT_OVERLAP_PEAK -> if (isEn) {
-                "Monthly Burden at ${top.numericFacts["burdenPercent"] ?: 50}%"
+                "Fixed Monthly Pace at ${top.numericFacts["burdenPercent"] ?: 50}%"
             } else {
-                "本月固定負擔比達 ${top.numericFacts["burdenPercent"] ?: 50}%，留意節奏"
+                "本月固定投入佔比 ${top.numericFacts["burdenPercent"] ?: 50}%，穩穩抓好節奏"
             }
             DebtTriggerType.MORTGAGE_PRINCIPAL_MILESTONE -> if (isEn) {
-                "Castle Progress Reached ${top.numericFacts["ownedPercent"] ?: 0}%!"
+                "Dream Castle Progress Reached ${top.numericFacts["ownedPercent"] ?: 0}%!"
             } else {
-                "築巢城堡權狀已達 ${top.numericFacts["ownedPercent"] ?: 0}%！"
+                "夢想城堡權狀已達 ${top.numericFacts["ownedPercent"] ?: 0}%！"
             }
             else -> if (isEn) {
                 "Local Ledger Quick Check"
@@ -701,16 +701,16 @@ object DebtInsightTriggerEngine {
                     append("。")
                 }
                 if (dp.suggestedDailyAllowance != null && dp.remainingDaysInMonth > 0) {
-                    append("\n\n本月日常預算尚餘 NT$${fmt.format(dp.remainingBudget)}，剩餘 ${dp.remainingDaysInMonth} 天建議日均 NT$${fmt.format(dp.suggestedDailyAllowance)} 以內。")
+                    append("\n\n本月安心額度尚餘 NT$${fmt.format(dp.remainingBudget)}，剩餘 ${dp.remainingDaysInMonth} 天建議日均 NT$${fmt.format(dp.suggestedDailyAllowance)} 以內。")
                 } else if (netSurplus != null) {
                     val surplusText = if (netSurplus >= 0L) {
                         "預估本月全帳淨結餘約 NT$${fmt.format(netSurplus)}，點選下方晶片即可檢視細節或模擬試算！"
                     } else {
-                        "含日常消費已超出本月有效收入 NT$${fmt.format(-netSurplus)}，建議先點選日常小帳檢視主要支出項目。"
+                        "本月全帳支出暫時高於有效收入 NT$${fmt.format(-netSurplus)}，可先點選日常小帳調整步調。"
                     }
                     append("\n\n$surplusText")
                 } else if (bundle.nextCashflowReleaseAmount > 0L) {
-                    append("\n\n預計於 ${bundle.nextCashflowReleaseMonth} 畢業釋放 NT$${fmt.format(bundle.nextCashflowReleaseAmount)}／月現金流，點選下方晶片即可原地精算或跳轉檢視！")
+                    append("\n\n預計於 ${bundle.nextCashflowReleaseMonth} 圓夢解鎖並釋放 NT$${fmt.format(bundle.nextCashflowReleaseAmount)}／月現金流，點選下方晶片即可原地精算或跳轉檢視！")
                 } else {
                     append("\n\n目前為本地即時精算模式，你仍可直接點擊下方互動晶片檢視帳本或拖拉 What-If 滑桿試算。")
                 }
@@ -769,7 +769,7 @@ object DebtInsightTriggerEngine {
             add(
                 SpriteFollowUpChip(
                     chipId = "local_whatif_new",
-                    label = if (isEn) "Test New Installment" else "模擬新增分期壓力",
+                    label = if (isEn) "Check New Dream Pace" else "模擬新夢想節奏",
                     actionType = FollowUpActionType.OPEN_WHAT_IF_NEW_ITEM
                 )
             )

@@ -32,7 +32,7 @@ import androidx.compose.ui.window.DialogProperties
  * 套用模式：Facade / Adapter Pattern（集中封裝 Compose 1.13 與 Material 3 1.6 實驗性 API）
  *
  * 為什麼這樣設計（Why）：
- * 全專案統一採用 Android SDK 37.2 + Compose BOM `2026.12.00` + Material 3 `1.6.0-alpha02`，
+ * 全專案統一採用 Android SDK 37.2 + Compose BOM `2026.12.00` + Material 3 `1.6.0-alpha03`，
  * 集中啟用 Compose 1.13 跨視窗模糊（`blurBehindRadius`）、`CapturedAnimatedVisibility`、
  * M3 1.6 `FadeThroughNavigationTransitions` 以及無棄用警告的 `ListItem(..., content = ...)`、
  * `rememberBottomSheetState` 與 `rememberSliderState`，讓各畫面呼叫端保持簡潔一致的介面。

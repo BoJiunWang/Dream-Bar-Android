@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -81,6 +82,7 @@ import io.github.bojiunwang.dreambar.domain.model.DonutDimension
 import io.github.bojiunwang.dreambar.domain.model.DonutSlice
 import io.github.bojiunwang.dreambar.domain.model.TimelineRange
 import io.github.bojiunwang.dreambar.ui.theme.expressiveChartPalette
+import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import java.text.NumberFormat
@@ -329,7 +331,10 @@ fun ExpressiveDonutChartContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         // 限制在圓環內側空洞寬度內，大字體時縮小字級避免壓到圓環
-                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 16.sp),
+                        autoSize = TextAutoSize.StepBased(
+                        minFontSize = 9.sp,
+                        maxFontSize = MaterialTheme.typography.titleMediumEmphasized.fontSize
+                    ),
                         modifier = Modifier.widthIn(max = 100.dp)
                     )
                     if (current != null) {
@@ -662,11 +667,18 @@ fun RemainingBalanceAreaChartCard(
     val safeSelectedIdx = selectedIdx.coerceIn(0, (points.size - 1).coerceAtLeast(0))
     val activePoint = points.getOrNull(safeSelectedIdx)
 
+    val reducedMotion = MaterialTheme.reducedMotion
+    val hasAnyMilestone = remember(points) { points.any { it.milestoneItems.isNotEmpty() } }
+
     // M3 Expressive 物理彈簧：曲線進場與指示點平滑滑動跟隨
-    val revealAnim = remember(points, range) { Animatable(0f) }
-    LaunchedEffect(points, range) {
-        revealAnim.snapTo(0f)
-        revealAnim.animateTo(1f, animationSpec = motion.slowSpatialSpec())
+    val revealAnim = remember(points, range, reducedMotion) { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(points, range, reducedMotion) {
+        if (reducedMotion) {
+            revealAnim.snapTo(1f)
+        } else {
+            revealAnim.snapTo(0f)
+            revealAnim.animateTo(1f, animationSpec = motion.slowSpatialSpec())
+        }
     }
 
     val animatedSelectedPos by animateFloatAsState(
@@ -675,16 +687,22 @@ fun RemainingBalanceAreaChartCard(
         label = "timeline_selected_pos"
     )
 
-    val pulseTransition = rememberInfiniteTransition(label = "milestone_pulse")
-    val milestonePulse by pulseTransition.animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1.28f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
+    // 僅在圖表上確有里程碑節點且未開啟減少動態時才啟動呼吸動畫，避免空轉 120fps 重繪
+    val milestonePulse = if (hasAnyMilestone && !reducedMotion) {
+        val pulseTransition = rememberInfiniteTransition(label = "milestone_pulse")
+        val pulse by pulseTransition.animateFloat(
+            initialValue = 0.72f,
+            targetValue = 1.28f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulse_scale"
+        )
+        pulse
+    } else {
+        1f
+    }
 
     val lineColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
@@ -864,40 +882,42 @@ fun RemainingBalanceAreaChartCard(
                     Offset(x, y)
                 }
 
-                val revealCount = (coords.size * revealProgress).toInt().coerceIn(2, coords.size)
-                val visibleCoords = coords.take(revealCount)
-
-                val areaPath = Path().apply {
-                    moveTo(visibleCoords.first().x, padTop + chartH)
-                    visibleCoords.forEach { lineTo(it.x, it.y) }
-                    lineTo(visibleCoords.last().x, padTop + chartH)
+                val fullAreaPath = Path().apply {
+                    moveTo(coords.first().x, padTop + chartH)
+                    coords.forEach { lineTo(it.x, it.y) }
+                    lineTo(coords.last().x, padTop + chartH)
                     close()
                 }
-                drawPath(
-                    path = areaPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            lineColor.copy(alpha = 0.30f * revealProgress),
-                            lineColor.copy(alpha = 0.02f)
-                        ),
-                        startY = padTop,
-                        endY = padTop + chartH
-                    )
-                )
-
-                val linePath = Path().apply {
-                    moveTo(visibleCoords.first().x, visibleCoords.first().y)
-                    visibleCoords.drop(1).forEach { lineTo(it.x, it.y) }
+                val fullLinePath = Path().apply {
+                    moveTo(coords.first().x, coords.first().y)
+                    coords.drop(1).forEach { lineTo(it.x, it.y) }
                 }
-                drawPath(
-                    path = linePath,
-                    color = lineColor,
-                    style = Stroke(
-                        width = 3.2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
+                val revealClipRight = padH + chartW * revealProgress + 4.dp.toPx()
+                val revealCount = (coords.size * revealProgress).toInt().coerceIn(1, coords.size)
+
+                // 使用平滑 clipRect 掃繪取代逐點離散跳動，確保折線與面積進場絲滑流暢
+                clipRect(right = revealClipRight) {
+                    drawPath(
+                        path = fullAreaPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                lineColor.copy(alpha = 0.30f * revealProgress.coerceAtLeast(0.25f)),
+                                lineColor.copy(alpha = 0.02f)
+                            ),
+                            startY = padTop,
+                            endY = padTop + chartH
+                        )
                     )
-                )
+                    drawPath(
+                        path = fullLinePath,
+                        color = lineColor,
+                        style = Stroke(
+                            width = 3.2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                }
 
                 val todayIdx = points.indexOfFirst { it.monthIndex == 0 }
                 if (todayIdx > 0 && todayIdx < coords.size) {

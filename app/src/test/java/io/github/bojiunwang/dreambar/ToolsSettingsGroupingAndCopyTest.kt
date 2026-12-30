@@ -151,8 +151,8 @@ class ToolsSettingsGroupingAndCopyTest {
 
     @Test
     fun versionAndPositiveDreamBarStringsStayUnified() {
-        assertEquals("1.1.5.1", BuildConfig.VERSION_NAME)
-        assertEquals(18, BuildConfig.VERSION_CODE)
+        assertEquals("1.1.6", BuildConfig.VERSION_NAME)
+        assertEquals(19, BuildConfig.VERSION_CODE)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val enConfig = android.content.res.Configuration(context.resources.configuration).apply {
@@ -567,8 +567,8 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("tools_settings_list")
             .performScrollToNode(hasTestTag("settings_cloud_sync_switch"))
 
-        // 預設登入後兩組同步開關皆關閉，狀態徽章顯示「僅存本機（未同步）」，且不顯示立即同步按鈕
-        composeRule.onNodeWithText("僅存本機（未同步）").assertIsDisplayed()
+        // 預設登入後兩組同步開關皆關閉，狀態徽章顯示「本機安心保存」，且不顯示立即同步按鈕
+        composeRule.onNodeWithText("本機安心保存").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("settings_sync_now_btn").fetchSemanticsNodes().isEmpty())
 
         // 開啟「主帳本雲端同步」後，狀態切換為「雲端已同步」並顯示立即同步按鈕

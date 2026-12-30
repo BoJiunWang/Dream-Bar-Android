@@ -2,7 +2,6 @@ package io.github.bojiunwang.dreambar.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextFieldLabelPosition
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -60,6 +60,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.ui.theme.LocalIsDarkTheme
+import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
 import kotlinx.coroutines.flow.collectLatest
 
 /**
@@ -133,26 +135,31 @@ fun ExpressiveHeroCard(
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (showRadialGlow) {
-                Canvas(modifier = Modifier.matchParentSize()) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(glowPrimaryColor.copy(alpha = 0.22f), Color.Transparent),
-                            center = Offset(size.width * 0.88f, size.height * 0.14f),
-                            radius = size.width * 0.55f
-                        ),
-                        radius = size.width * 0.55f,
-                        center = Offset(size.width * 0.88f, size.height * 0.14f)
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(glowSecondaryColor.copy(alpha = 0.14f), Color.Transparent),
-                            center = Offset(size.width * 0.10f, size.height * 0.92f),
-                            radius = size.width * 0.42f
-                        ),
-                        radius = size.width * 0.42f,
-                        center = Offset(size.width * 0.10f, size.height * 0.92f)
-                    )
-                }
+                // 使用 drawWithCache 預建徑向漸層筆刷，避免每次重繪重複配置 Brush 物件
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithCache {
+                            val primaryCenter = Offset(size.width * 0.88f, size.height * 0.14f)
+                            val primaryRadius = size.width * 0.55f
+                            val primaryBrush = Brush.radialGradient(
+                                colors = listOf(glowPrimaryColor.copy(alpha = 0.22f), Color.Transparent),
+                                center = primaryCenter,
+                                radius = primaryRadius
+                            )
+                            val secondaryCenter = Offset(size.width * 0.10f, size.height * 0.92f)
+                            val secondaryRadius = size.width * 0.42f
+                            val secondaryBrush = Brush.radialGradient(
+                                colors = listOf(glowSecondaryColor.copy(alpha = 0.14f), Color.Transparent),
+                                center = secondaryCenter,
+                                radius = secondaryRadius
+                            )
+                            onDrawBehind {
+                                drawCircle(brush = primaryBrush, radius = primaryRadius, center = primaryCenter)
+                                drawCircle(brush = secondaryBrush, radius = secondaryRadius, center = secondaryCenter)
+                            }
+                        }
+                )
             }
             Column(
                 modifier = Modifier
@@ -724,6 +731,8 @@ fun ExpressiveSwitchRow(
 
 /**
  * 官方 Material 3 Expressive LinearWavyProgressIndicator（內建動態波浪進度、末端停駐點與自動平滑過渡）。
+ * 在 0%／100% 或系統啟用減少動態（`MaterialTheme.reducedMotion`）時自動收平波浪振幅，兼顧省電與視覺俐落度；
+ * 若呼叫端已自行以 `animateFloatAsState` 平滑數值，可傳入 `animate = false` 避免雙層動畫延遲。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -731,18 +740,28 @@ fun ExpressiveLinearProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
     activeColor: Color = MaterialTheme.colorScheme.primary,
-    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    animate: Boolean = true
 ) {
+    val clamped = progress.coerceIn(0f, 1f)
+    val reducedMotion = MaterialTheme.reducedMotion
+    // 維持 animateFloatAsState 無條件呼叫以確保 Compose Slot Table 穩定，減少動態或呼叫端自管動畫時直接取值
     val animatedProgress by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
+        targetValue = clamped,
         animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
         label = "linear_wavy_progress"
     )
+    val effectiveProgress = if (animate && !reducedMotion) animatedProgress else clamped
 
     LinearWavyProgressIndicator(
-        progress = { animatedProgress },
+        progress = { effectiveProgress },
         modifier = modifier.fillMaxWidth(),
         color = activeColor,
-        trackColor = trackColor
+        trackColor = trackColor,
+        amplitude = { p ->
+            if (reducedMotion || p <= 0.001f || p >= 0.999f) 0f
+            else WavyProgressIndicatorDefaults.indicatorAmplitude(p)
+        },
+        waveSpeed = if (reducedMotion) 0.dp else WavyProgressIndicatorDefaults.LinearDeterminateWavelength
     )
 }
