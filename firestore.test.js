@@ -1026,6 +1026,35 @@ test("Owner can CRUD bookkeepingAccounts, accountTransfers, and extended dailyEx
       })
     )
   );
+  await assertSucceeds(
+    dailyCol.doc("dexp_v14_ext").set(
+      validDailyExpensePayload(ALICE_UID, {
+        paymentMethod: "BANK_TRANSFER",
+        bankName: "玉山銀行",
+        accountId: "acc_bank_1",
+        transferFee: 15,
+        counterpartyName: "房東",
+        counterpartyBank: "台新銀行",
+      })
+    )
+  );
+  await assertFails(
+    dailyCol.doc("dexp_v14_bad_fee_pm").set(
+      validDailyExpensePayload(ALICE_UID, {
+        paymentMethod: "CASH",
+        transferFee: 15,
+      })
+    )
+  );
+  await assertFails(
+    dailyCol.doc("dexp_v14_bad_fee_neg").set(
+      validDailyExpensePayload(ALICE_UID, {
+        paymentMethod: "BANK_TRANSFER",
+        amount: -500,
+        transferFee: 15,
+      })
+    )
+  );
   await assertFails(
     dailyCol.doc("dexp_v10_bad_settled").set(
       validDailyExpensePayload(ALICE_UID, {
@@ -1037,6 +1066,8 @@ test("Owner can CRUD bookkeepingAccounts, accountTransfers, and extended dailyEx
     incomeCol.doc("inc_v9").set(
       validIncomeRecordPayload(ALICE_UID, {
         accountId: "acc_bank_1",
+        counterpartyName: "王小明",
+        counterpartyBank: "國泰世華",
       })
     )
   );

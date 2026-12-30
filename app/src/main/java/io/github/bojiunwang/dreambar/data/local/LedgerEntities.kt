@@ -168,6 +168,8 @@ data class IncomeRecordEntity(
     val active: Boolean,
     val notes: String,
     val accountId: String = "",
+    val counterpartyName: String = "",
+    val counterpartyBank: String = "",
     val createdAt: Long,
     val updatedAt: Long,
     val ownerScope: String
@@ -191,6 +193,9 @@ data class DailyExpenseEntity(
     val invoiceNumber: String = "",
     val cardBillSettled: Boolean = false,
     val billingCycle: String? = null,
+    val transferFee: Long = 0L,
+    val counterpartyName: String = "",
+    val counterpartyBank: String = "",
     val createdAt: Long,
     val updatedAt: Long,
     val ownerScope: String
@@ -591,6 +596,8 @@ fun IncomeRecordEntity.toDomain(): IncomeRecord {
         active = active,
         notes = notes,
         accountId = accountId,
+        counterpartyName = counterpartyName.trim().take(60),
+        counterpartyBank = counterpartyBank.trim().take(60),
         createdAt = createdAt,
         updatedAt = updatedAt
     )
@@ -606,6 +613,8 @@ fun IncomeRecord.toEntity(ownerScope: String): IncomeRecordEntity = IncomeRecord
     active = active,
     notes = notes.trim().take(500),
     accountId = accountId.trim().take(128),
+    counterpartyName = counterpartyName.trim().take(60),
+    counterpartyBank = counterpartyBank.trim().take(60),
     createdAt = createdAt,
     updatedAt = updatedAt,
     ownerScope = ownerScope
@@ -614,13 +623,19 @@ fun IncomeRecord.toEntity(ownerScope: String): IncomeRecordEntity = IncomeRecord
 fun DailyExpenseEntity.toDomain(): DailyExpense {
     val parsedMethod = DailyPaymentMethod.entries.firstOrNull { it.name == paymentMethod }
         ?: DailyPaymentMethod.CASH
+    val safeAmount = DailyExpenseEngine.sanitizeSignedAmount(amount)
+    val safeFee = if (safeAmount > 0L && parsedMethod.supportsExternalTransfer()) {
+        transferFee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT)
+    } else {
+        0L
+    }
     return DailyExpense(
         id = id,
         title = title,
-        amount = DailyExpenseEngine.sanitizeSignedAmount(amount),
+        amount = safeAmount,
         category = DailyExpenseCategory.normalizeForStorage(category),
         paymentMethod = parsedMethod,
-        bankName = if (parsedMethod == DailyPaymentMethod.CREDIT_CARD) bankName else "",
+        bankName = if (parsedMethod.supportsBankAssociation()) bankName else "",
         expenseDate = expenseDate.ifBlank { DailyExpenseEngine.todayIsoString() },
         notes = notes,
         recurringTemplateId = recurringTemplateId?.takeIf { it.isNotBlank() },
@@ -635,6 +650,9 @@ fun DailyExpenseEntity.toDomain(): DailyExpense {
         } else {
             null
         },
+        transferFee = safeFee,
+        counterpartyName = counterpartyName.trim().take(60),
+        counterpartyBank = counterpartyBank.trim().take(60),
         createdAt = createdAt,
         updatedAt = updatedAt
     )
@@ -642,13 +660,19 @@ fun DailyExpenseEntity.toDomain(): DailyExpense {
 
 fun DailyExpense.toEntity(ownerScope: String): DailyExpenseEntity {
     val normalizedCategory = DailyExpenseCategory.normalizeForStorage(category)
+    val safeAmount = DailyExpenseEngine.sanitizeSignedAmount(amount).takeIf { it != 0L } ?: 1L
+    val safeFee = if (safeAmount > 0L && paymentMethod.supportsExternalTransfer()) {
+        transferFee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT)
+    } else {
+        0L
+    }
     return DailyExpenseEntity(
         id = id,
         title = title.trim().take(120).ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) },
-        amount = DailyExpenseEngine.sanitizeSignedAmount(amount).takeIf { it != 0L } ?: 1L,
+        amount = safeAmount,
         category = normalizedCategory,
         paymentMethod = paymentMethod.name,
-        bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim().take(60) else "",
+        bankName = if (paymentMethod.supportsBankAssociation()) bankName.trim().take(60) else "",
         expenseDate = expenseDate.trim().take(20).ifEmpty { DailyExpenseEngine.todayIsoString() },
         notes = notes.trim().take(500),
         recurringTemplateId = recurringTemplateId?.trim()?.take(128)?.ifEmpty { null },
@@ -663,6 +687,9 @@ fun DailyExpense.toEntity(ownerScope: String): DailyExpenseEntity {
         } else {
             null
         },
+        transferFee = safeFee,
+        counterpartyName = counterpartyName.trim().take(60),
+        counterpartyBank = counterpartyBank.trim().take(60),
         createdAt = createdAt,
         updatedAt = updatedAt,
         ownerScope = ownerScope
@@ -746,7 +773,7 @@ fun RecurringExpenseEntity.toDomain(): RecurringExpenseTemplate {
         amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
         category = DailyExpenseCategory.normalizeForStorage(category),
         paymentMethod = parsedMethod,
-        bankName = if (parsedMethod == DailyPaymentMethod.CREDIT_CARD) bankName else "",
+        bankName = if (parsedMethod.supportsBankAssociation()) bankName else "",
         dayOfMonth = dayOfMonth.coerceIn(1, 31),
         startDate = startDate.ifBlank { DailyExpenseEngine.todayIsoString() },
         active = active,
@@ -765,7 +792,7 @@ fun RecurringExpenseTemplate.toEntity(ownerScope: String): RecurringExpenseEntit
         amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
         category = normalizedCategory,
         paymentMethod = paymentMethod.name,
-        bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim().take(60) else "",
+        bankName = if (paymentMethod.supportsBankAssociation()) bankName.trim().take(60) else "",
         dayOfMonth = dayOfMonth.coerceIn(1, 31),
         startDate = startDate.trim().take(20).ifEmpty { DailyExpenseEngine.todayIsoString() },
         active = active,

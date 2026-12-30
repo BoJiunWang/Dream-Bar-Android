@@ -1749,6 +1749,8 @@ class LedgerViewModel(
                     ?: IncomeEngine.todayIsoString(),
                 active = if (record.kind == IncomeKind.FIXED_MONTHLY) record.active else true,
                 accountId = record.accountId.trim().take(128),
+                counterpartyName = record.counterpartyName.trim().take(60),
+                counterpartyBank = record.counterpartyBank.trim().take(60),
                 notes = record.notes.trim().take(500),
                 createdAt = if (isNew) now else record.createdAt,
                 updatedAt = now
@@ -1777,6 +1779,16 @@ class LedgerViewModel(
         viewModelScope.launch {
             val res = repository.deleteIncomeRecord(currentUid, recordId)
             res.onFailure { _syncError.value = it.localizedMessage }
+        }
+    }
+
+    fun restoreIncomeRecord(record: IncomeRecord) {
+        viewModelScope.launch {
+            val res = repository.upsertIncomeRecord(currentUid, record, isNew = true)
+            res.onFailure {
+                CrashReporter.recordNonFatal("RestoreIncomeRecord", it)
+                _syncError.value = it.localizedMessage
+            }
         }
     }
 
@@ -1899,6 +1911,11 @@ class LedgerViewModel(
             }
             val sanitizedAmount = DailyExpenseEngine.sanitizeSignedAmount(expense.amount)
             if (sanitizedAmount == 0L) return@launch
+            val safeTransferFee = if (sanitizedAmount > 0L && resolvedMethod.supportsExternalTransfer()) {
+                expense.transferFee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT)
+            } else {
+                0L
+            }
             val normalized = expense.copy(
                 id = expense.id.ifBlank { "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}" },
                 title = expense.title.trim().take(120),
@@ -1912,6 +1929,9 @@ class LedgerViewModel(
                 invoiceNumber = safeInvoice,
                 cardBillSettled = resolvedMethod == DailyPaymentMethod.CREDIT_CARD && expense.cardBillSettled,
                 billingCycle = safeBillingCycle,
+                transferFee = safeTransferFee,
+                counterpartyName = expense.counterpartyName.trim().take(60),
+                counterpartyBank = expense.counterpartyBank.trim().take(60),
                 expenseDate = safeDate,
                 notes = expense.notes.trim().take(500),
                 createdAt = if (isNew) now else expense.createdAt,

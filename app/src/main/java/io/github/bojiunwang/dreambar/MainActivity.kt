@@ -127,6 +127,7 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyQuickEntryMode
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.ReminderEntryType
@@ -817,6 +818,7 @@ private fun MainAppScaffold(
     var quickEntryDateIso by remember { mutableStateOf(LocalDate.now().toString()) }
     var editingDailyExpense by remember { mutableStateOf<DailyExpense?>(null) }
     var editingAccountTransfer by remember { mutableStateOf<AccountTransfer?>(null) }
+    var editingIncomeRecord by remember { mutableStateOf<IncomeRecord?>(null) }
     var scannedInvoiceData by remember { mutableStateOf<TaiwanInvoiceData?>(null) }
     var quickEntryPrefilledTransferToId by remember { mutableStateOf<String?>(null) }
     var quickEntryPrefilledTransferAmount by remember { mutableStateOf<Long?>(null) }
@@ -847,6 +849,7 @@ private fun MainAppScaffold(
         quickEntryDateIso = dateIso
         editingDailyExpense = expense
         editingAccountTransfer = transfer
+        editingIncomeRecord = null
         scannedInvoiceData = invoice
         quickEntryPrefilledTransferToId = null
         quickEntryPrefilledTransferAmount = null
@@ -1709,6 +1712,7 @@ private fun MainAppScaffold(
                                         quickEntryDateIso = LocalDate.now().toString()
                                         editingDailyExpense = null
                                         editingAccountTransfer = null
+                                        editingIncomeRecord = null
                                         scannedInvoiceData = null
                                         quickEntryPrefilledTransferToId = cardSummary.account.id
                                         quickEntryPrefilledTransferAmount = cardSummary.currentBalance.coerceAtLeast(0L).takeIf { it > 0L }
@@ -1768,6 +1772,35 @@ private fun MainAppScaffold(
                                             )
                                             if (result == SnackbarResult.ActionPerformed) {
                                                 ledgerViewModel.restoreAccountTransfer(transfer)
+                                            }
+                                        }
+                                    },
+                                    onEditIncome = { record ->
+                                        quickEntryMode = DailyQuickEntryMode.INCOME
+                                        quickEntryDateIso = record.receivedDate
+                                        editingDailyExpense = null
+                                        editingAccountTransfer = null
+                                        editingIncomeRecord = record
+                                        scannedInvoiceData = null
+                                        quickEntryPrefilledTransferToId = null
+                                        quickEntryPrefilledTransferAmount = null
+                                        quickEntryPrefilledNotes = null
+                                        showQuickEntrySheet = true
+                                    },
+                                    onDeleteIncomeWithUndo = { record ->
+                                        ledgerViewModel.deleteIncomeRecord(record.id)
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            val result = snackbarHostState.showSnackbar(
+                                                message = context.getString(
+                                                    R.string.bookkeeping_deleted_income_msg,
+                                                    record.title
+                                                ),
+                                                actionLabel = context.getString(R.string.bookkeeping_action_undo),
+                                                duration = SnackbarDuration.Short
+                                            )
+                                            if (result == SnackbarResult.ActionPerformed) {
+                                                ledgerViewModel.restoreIncomeRecord(record)
                                             }
                                         }
                                     },
@@ -2195,6 +2228,7 @@ private fun MainAppScaffold(
             initialDateIso = quickEntryDateIso,
             editingExpense = editingDailyExpense,
             editingTransfer = editingAccountTransfer,
+            editingIncome = editingIncomeRecord,
             prefilledInvoice = scannedInvoiceData,
             prefilledTransferToAccountId = quickEntryPrefilledTransferToId,
             prefilledTransferAmount = quickEntryPrefilledTransferAmount,
@@ -2237,9 +2271,10 @@ private fun MainAppScaffold(
                     }
                 }
             },
-            onSaveIncome = { record, continueAdding ->
-                ledgerViewModel.saveIncomeRecord(record, isNew = true) {
+            onSaveIncome = { record, isNew, continueAdding ->
+                ledgerViewModel.saveIncomeRecord(record, isNew = isNew) {
                     if (continueAdding) {
+                        editingIncomeRecord = null
                         scope.launch {
                             snackbarHostState.showSnackbar(
                                 context.getString(R.string.quick_entry_saved_next_toast)
@@ -2247,6 +2282,7 @@ private fun MainAppScaffold(
                         }
                     } else {
                         showQuickEntrySheet = false
+                        editingIncomeRecord = null
                         scope.launch {
                             snackbarHostState.showSnackbar(
                                 context.getString(R.string.income_saved_toast, record.title)
@@ -2312,10 +2348,27 @@ private fun MainAppScaffold(
                     }
                 }
             },
+            onDeleteIncome = { record ->
+                showQuickEntrySheet = false
+                editingIncomeRecord = null
+                ledgerViewModel.deleteIncomeRecord(record.id)
+                scope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val result = snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.bookkeeping_deleted_income_msg, record.title),
+                        actionLabel = context.getString(R.string.bookkeeping_action_undo),
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        ledgerViewModel.restoreIncomeRecord(record)
+                    }
+                }
+            },
             onDismiss = {
                 showQuickEntrySheet = false
                 editingDailyExpense = null
                 editingAccountTransfer = null
+                editingIncomeRecord = null
                 scannedInvoiceData = null
                 quickEntryPrefilledTransferToId = null
                 quickEntryPrefilledTransferAmount = null

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +53,8 @@ import io.github.bojiunwang.dreambar.domain.model.DailyCalendarCell
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyLedgerDayGroup
 import io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry
+import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
@@ -80,6 +83,7 @@ fun DailyExpenseCalendarView(
     onAddForDate: (String) -> Unit,
     onEditExpense: (DailyExpense) -> Unit,
     onEditTransfer: (AccountTransfer) -> Unit,
+    onEditIncome: (IncomeRecord) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
@@ -234,6 +238,14 @@ fun DailyExpenseCalendarView(
                                                     .background(semanticColors.paidOff)
                                             )
                                         }
+                                        if (cell.transferCount > 0 && cell.inSelectedMonth) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.tertiary)
+                                            )
+                                        }
                                     }
 
                                     if (cell.expenseTotal != 0L && cell.inSelectedMonth) {
@@ -277,19 +289,6 @@ fun DailyExpenseCalendarView(
                                                     stepSize = 0.5.sp
                                                 ),
                                                 textAlign = TextAlign.Center
-                                            )
-                                        }
-                                    } else if (cell.transferCount > 0 && cell.inSelectedMonth) {
-                                        Box(
-                                            modifier = Modifier
-                                                .height(16.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.tertiary)
                                             )
                                         }
                                     } else {
@@ -499,6 +498,16 @@ fun DailyExpenseCalendarView(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
+                                        if (exp.hasExternalTransferInfo) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.bookkeeping_external_out_badge),
+                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
                                         if (exp.isRebateOrRefund) {
                                             ExpressiveBadge(
                                                 text = stringResource(R.string.daily_rebate_badge),
@@ -511,6 +520,19 @@ fun DailyExpenseCalendarView(
                                         }
                                     }
                                     val subMeta = listOfNotNull(
+                                        if (exp.hasExternalTransferInfo) {
+                                            listOfNotNull(
+                                                exp.counterpartyName.trim().takeIf { it.isNotEmpty() },
+                                                exp.counterpartyBank.trim().takeIf { it.isNotEmpty() }
+                                            ).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { "→ $it" }
+                                        } else {
+                                            null
+                                        },
+                                        if (exp.safeTransferFee > 0L) {
+                                            stringResource(R.string.bookkeeping_transfer_fee_fmt, numFmt.format(exp.safeTransferFee))
+                                        } else {
+                                            null
+                                        },
                                         exp.subcategory.takeIf { it.isNotBlank() },
                                         dailyExpensePaymentSourceLabel(
                                             expense = exp,
@@ -591,6 +613,88 @@ fun DailyExpenseCalendarView(
                                     text = "NT$${numFmt.format(tr.amount)}",
                                     style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
                                     color = MaterialTheme.colorScheme.tertiary
+                                )
+                            }
+                        }
+                        is DailyLedgerEntry.IncomeEntry -> {
+                            val inc = entry.income
+                            val acctName = accountMap[inc.accountId]?.name.orEmpty()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable(role = Role.Button) { onEditIncome(inc) }
+                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(semanticColors.paidOffContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Savings,
+                                        contentDescription = null,
+                                        tint = semanticColors.onPaidOffContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = inc.title.ifBlank { IncomeCategory.displayLabel(inc.category, isEnglish) },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (inc.hasExternalTransferInfo) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.bookkeeping_external_in_badge),
+                                                containerColor = semanticColors.paidOffContainer,
+                                                contentColor = semanticColors.onPaidOffContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                    }
+                                    val subMeta = listOfNotNull(
+                                        if (inc.hasExternalTransferInfo) {
+                                            listOfNotNull(
+                                                inc.counterpartyName.trim().takeIf { it.isNotEmpty() },
+                                                inc.counterpartyBank.trim().takeIf { it.isNotEmpty() }
+                                            ).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { "← $it" }
+                                        } else {
+                                            null
+                                        },
+                                        IncomeCategory.displayLabel(inc.category, isEnglish),
+                                        acctName.takeIf { it.isNotBlank() },
+                                        inc.notes.takeIf { it.isNotBlank() }
+                                    ).joinToString(" · ")
+                                    if (subMeta.isNotBlank()) {
+                                        Text(
+                                            text = subMeta,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "+NT$${numFmt.format(inc.amount)}",
+                                    style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
+                                    color = semanticColors.paidOff
                                 )
                             }
                         }

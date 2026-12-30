@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `PayoffCelebrationModal` 拆出無 Window 內層 `PayoffCelebrationModalContent`（補齊中／英／深／淺 `@Preview`），支援點擊任意處快轉、節奏式觸覺回饋（`SegmentFrequentTick`／`Confirm`）、大於 16 期自動切換 M3E `CircularWavyProgressIndicator`＋波浪進度條、築巢房貸專屬城堡生長慶祝標頭，以及深淺色高對比煙火粒子。
   - 分期卡 `-1`／`+1` 打卡加入 `motionScheme` 色彩過渡、`ExpressiveAnimatedAmount` 金額與期數滾動、`AnimatedContent` 按鈕→「已圓夢」徽章形變與高亮邊框圓角對齊 `ExpressiveCardShape`。
   - 修復 `RemainingBalanceAreaChartCard` 逐點跳動揭露（改平滑 `clipRect` 掃繪且僅於有里程碑時啟動呼吸動畫）；為 `MortgageAmortizationChart` 補上 `drawWithCache`＋`clipRect` 進場動畫。
+- 記帳支援「對外轉帳（轉給他人／他人轉入）」：
+  - 新增 `TransferDirection` 三向意圖分流（自己帳戶／轉給他人／他人轉入），轉給他人導向 `DailyExpense`（計入本月支出與各分類安心額度，扣除本金與選填手續費）、他人轉入導向 `IncomeRecord(ONE_TIME_BONUS)`（計入本月收入與帳戶餘額）。
+  - 在支出與收入模式選定銀行活存或行動支付帳戶時，可選填收款對象／匯款來源、對方銀行與跨行手續費（`$0/$15/$30` 快捷）；快速記一筆的對外轉帳／收入分類晶片收斂為單列橫向捲動並加上前置「分類」標籤，節省表單篇幅。
+  - `DailyLedgerEntry` 新增 `IncomeEntry`，讓單筆收入／他人轉入完整顯示於明細與月曆並支援點擊編輯與左滑刪除復原。
+  - Room 升級至 `v14`（`MIGRATION_13_14`）、`firestore.rules` 擴充選填欄位（維持既有文件相容）、JSON v6 備份匯入與 CSV 匯出（含公式注入防護）。
+- **統一全專案（含小工具）正向有趣語氣與術語一致性**（`values*/strings.xml`、`DebtInsightTriggerEngine.kt`、`DreamSpriteViewModel.kt`、`AccountBalanceEngine.kt`、`DailyQuickEntrySheet.kt`）：統一 `投入佔比`、`每月安心額度`、`自由節奏`、`夢想計畫`、`日常小帳`、`圓夢小精靈`、`AI 智慧讀帳單`、`帳戶總淨值`、`已繳清`、`Mobile Pay` 與 Google `帳號`／記帳 `帳戶` 用語，並升級版號至 `1.1.6`（`versionCode = 19`）。
 - **支援信用卡帳單單筆折抵自動合併、獨立現金折抵（負數扣減）與排除上期帳單自動扣繳**（`StatementImportModels.kt`、`StatementReconciliationEngine.kt`、`StatementLearningEngine.kt`、`StatementImportViewModel.kt`、`DailyExpenseModels.kt`、`DailyExpenseEngine.kt`、`FinancialSummaryCalculator.kt`、`AccountBalanceEngine.kt`、`LedgerEntities.kt`、`FirestoreModels.kt`、`ExportImportCodec.kt`、`firestore.rules`、`firestore.test.js`、`StatementReviewSection.kt`、`BankStatementDetailSheet.kt`、`DashboardScreen.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`DailyExpenseStatsView.kt`、`CreditCardAccountDetailSheet.kt`、`BookkeepingAccountsView.kt`、`FinancialCharts.kt`、`DailyQuickEntrySheet.kt`、`DailyExpenseModals.kt`、`DebtInsightTriggerEngine.kt`、`SpriteLedgerContextBuilder.kt`、`firebase-prompt-templates/`）：
   - **排除上期帳單繳款／自動扣繳**：於 AI Prompt 模板與 `StatementReconciliationEngine.isPreviousStatementPaymentLine` 雙重排除上期帳單自動轉帳扣繳卡款、繳款入帳等紀錄。
   - **單筆消費折抵 1 對 1 自動合併**：針對同日同商戶消費折抵（含全形字元 NFKC 正規化與 `信用卡消費折抵_` 前綴剝離），自動合併為淨額並於備註保留 `原額 NT$30 · 折抵 -NT$9`；全額折抵淨額為 `0` 時自動略過。
