@@ -619,6 +619,8 @@ data class FirestoreIncomeRecord(
     val active: Boolean = true,
     val notes: String = "",
     val accountId: String = "",
+    val counterpartyName: String = "",
+    val counterpartyBank: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -634,6 +636,8 @@ data class FirestoreIncomeRecord(
             active = active,
             notes = notes,
             accountId = accountId,
+            counterpartyName = counterpartyName.trim().take(60),
+            counterpartyBank = counterpartyBank.trim().take(60),
             createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
             updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
         )
@@ -652,6 +656,8 @@ fun IncomeRecord.toFirestoreCreateMap(userId: String): Map<String, Any> {
         "active" to active,
         "notes" to notes.trim().take(500),
         "accountId" to accountId.trim().take(128),
+        "counterpartyName" to counterpartyName.trim().take(60),
+        "counterpartyBank" to counterpartyBank.trim().take(60),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
@@ -668,6 +674,8 @@ fun IncomeRecord.toFirestoreUpdateMap(): Map<String, Any> {
         "active" to active,
         "notes" to notes.trim().take(500),
         "accountId" to accountId.trim().take(128),
+        "counterpartyName" to counterpartyName.trim().take(60),
+        "counterpartyBank" to counterpartyBank.trim().take(60),
         "updatedAt" to FieldValue.serverTimestamp()
     )
 }
@@ -692,19 +700,28 @@ data class FirestoreDailyExpense(
     val invoiceNumber: String = "",
     val cardBillSettled: Boolean = false,
     val billingCycle: String? = null,
+    val transferFee: Long = 0L,
+    val counterpartyName: String = "",
+    val counterpartyBank: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun toDomain(): DailyExpense {
         val parsedMethod = DailyPaymentMethod.entries.firstOrNull { it.name == paymentMethod }
             ?: DailyPaymentMethod.CASH
+        val safeAmount = DailyExpenseEngine.sanitizeSignedAmount(amount)
+        val safeFee = if (safeAmount > 0L && parsedMethod.supportsExternalTransfer()) {
+            transferFee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT)
+        } else {
+            0L
+        }
         return DailyExpense(
             id = id,
             title = title,
-            amount = DailyExpenseEngine.sanitizeSignedAmount(amount),
+            amount = safeAmount,
             category = DailyExpenseCategory.normalizeForStorage(category),
             paymentMethod = parsedMethod,
-            bankName = if (parsedMethod == DailyPaymentMethod.CREDIT_CARD) bankName else "",
+            bankName = if (parsedMethod.supportsBankAssociation()) bankName else "",
             expenseDate = expenseDate.ifBlank { DailyExpenseEngine.todayIsoString() },
             notes = notes,
             recurringTemplateId = recurringTemplateId?.takeIf { it.isNotBlank() },
@@ -719,6 +736,9 @@ data class FirestoreDailyExpense(
             } else {
                 null
             },
+            transferFee = safeFee,
+            counterpartyName = counterpartyName.trim().take(60),
+            counterpartyBank = counterpartyBank.trim().take(60),
             createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis(),
             updatedAt = updatedAt?.toDate()?.time ?: System.currentTimeMillis()
         )
@@ -727,6 +747,12 @@ data class FirestoreDailyExpense(
 
 fun DailyExpense.toFirestoreCreateMap(userId: String): Map<String, Any> {
     val normalizedCategory = DailyExpenseCategory.normalizeForStorage(category)
+    val safeAmount = DailyExpenseEngine.sanitizeSignedAmount(amount).takeIf { it != 0L } ?: 1L
+    val safeFee = if (safeAmount > 0L && paymentMethod.supportsExternalTransfer()) {
+        transferFee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT)
+    } else {
+        0L
+    }
     val safeBillingCycle = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
         io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator.normalizeBillingCycle(billingCycle)
     } else {
@@ -735,10 +761,10 @@ fun DailyExpense.toFirestoreCreateMap(userId: String): Map<String, Any> {
     return mapOf<String, Any?>(
         "userId" to userId,
         "title" to title.trim().take(120).ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) },
-        "amount" to (DailyExpenseEngine.sanitizeSignedAmount(amount).takeIf { it != 0L } ?: 1L),
+        "amount" to safeAmount,
         "category" to normalizedCategory,
         "paymentMethod" to paymentMethod.name,
-        "bankName" to if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim().take(60) else "",
+        "bankName" to if (paymentMethod.supportsBankAssociation()) bankName.trim().take(60) else "",
         "expenseDate" to expenseDate.trim().take(20).ifEmpty { DailyExpenseEngine.todayIsoString() },
         "notes" to notes.trim().take(500),
         "recurringTemplateId" to recurringTemplateId?.trim()?.take(128)?.ifEmpty { null },
@@ -749,6 +775,9 @@ fun DailyExpense.toFirestoreCreateMap(userId: String): Map<String, Any> {
         "invoiceNumber" to invoiceNumber.trim().uppercase().take(16),
         "cardBillSettled" to (paymentMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled),
         "billingCycle" to safeBillingCycle,
+        "transferFee" to safeFee,
+        "counterpartyName" to counterpartyName.trim().take(60),
+        "counterpartyBank" to counterpartyBank.trim().take(60),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     ).filterValues { it != null }.mapValues { it.value!! }
@@ -756,6 +785,12 @@ fun DailyExpense.toFirestoreCreateMap(userId: String): Map<String, Any> {
 
 fun DailyExpense.toFirestoreUpdateMap(): Map<String, Any> {
     val normalizedCategory = DailyExpenseCategory.normalizeForStorage(category)
+    val safeAmount = DailyExpenseEngine.sanitizeSignedAmount(amount).takeIf { it != 0L } ?: 1L
+    val safeFee = if (safeAmount > 0L && paymentMethod.supportsExternalTransfer()) {
+        transferFee.coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT)
+    } else {
+        0L
+    }
     val safeBillingCycle = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
         io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator.normalizeBillingCycle(billingCycle).orEmpty()
     } else {
@@ -763,10 +798,10 @@ fun DailyExpense.toFirestoreUpdateMap(): Map<String, Any> {
     }
     return mapOf<String, Any?>(
         "title" to title.trim().take(120).ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) },
-        "amount" to (DailyExpenseEngine.sanitizeSignedAmount(amount).takeIf { it != 0L } ?: 1L),
+        "amount" to safeAmount,
         "category" to normalizedCategory,
         "paymentMethod" to paymentMethod.name,
-        "bankName" to if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim().take(60) else "",
+        "bankName" to if (paymentMethod.supportsBankAssociation()) bankName.trim().take(60) else "",
         "expenseDate" to expenseDate.trim().take(20).ifEmpty { DailyExpenseEngine.todayIsoString() },
         "notes" to notes.trim().take(500),
         "recurringTemplateId" to recurringTemplateId?.trim()?.take(128)?.ifEmpty { null },
@@ -777,6 +812,9 @@ fun DailyExpense.toFirestoreUpdateMap(): Map<String, Any> {
         "invoiceNumber" to invoiceNumber.trim().uppercase().take(16),
         "cardBillSettled" to (paymentMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled),
         "billingCycle" to safeBillingCycle,
+        "transferFee" to safeFee,
+        "counterpartyName" to counterpartyName.trim().take(60),
+        "counterpartyBank" to counterpartyBank.trim().take(60),
         "updatedAt" to FieldValue.serverTimestamp()
     ).filterValues { it != null }.mapValues { it.value!! }
 }
@@ -808,7 +846,7 @@ data class FirestoreRecurringExpenseTemplate(
             amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
             category = DailyExpenseCategory.normalizeForStorage(category),
             paymentMethod = parsedMethod,
-            bankName = if (parsedMethod == DailyPaymentMethod.CREDIT_CARD) bankName else "",
+            bankName = if (parsedMethod.supportsBankAssociation()) bankName else "",
             dayOfMonth = dayOfMonth.coerceIn(1, 31),
             startDate = startDate.ifBlank { DailyExpenseEngine.todayIsoString() },
             active = active,
@@ -828,7 +866,7 @@ fun RecurringExpenseTemplate.toFirestoreCreateMap(userId: String): Map<String, A
         "amount" to amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
         "category" to normalizedCategory,
         "paymentMethod" to paymentMethod.name,
-        "bankName" to if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim().take(60) else "",
+        "bankName" to if (paymentMethod.supportsBankAssociation()) bankName.trim().take(60) else "",
         "dayOfMonth" to dayOfMonth.coerceIn(1, 31),
         "startDate" to startDate.trim().take(20).ifEmpty { DailyExpenseEngine.todayIsoString() },
         "active" to active,
@@ -846,7 +884,7 @@ fun RecurringExpenseTemplate.toFirestoreUpdateMap(): Map<String, Any> {
         "amount" to amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
         "category" to normalizedCategory,
         "paymentMethod" to paymentMethod.name,
-        "bankName" to if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim().take(60) else "",
+        "bankName" to if (paymentMethod.supportsBankAssociation()) bankName.trim().take(60) else "",
         "dayOfMonth" to dayOfMonth.coerceIn(1, 31),
         "startDate" to startDate.trim().take(20).ifEmpty { DailyExpenseEngine.todayIsoString() },
         "active" to active,

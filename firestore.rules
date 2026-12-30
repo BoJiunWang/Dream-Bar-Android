@@ -294,6 +294,8 @@ service cloud.firestore {
              data.notes is string &&
              data.notes.size() <= 500 &&
              (!('accountId' in data) || (data.accountId is string && data.accountId.size() <= 128)) &&
+             (!('counterpartyName' in data) || (data.counterpartyName is string && data.counterpartyName.size() <= 60)) &&
+             (!('counterpartyBank' in data) || (data.counterpartyBank is string && data.counterpartyBank.size() <= 60)) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -331,6 +333,14 @@ service cloud.firestore {
              (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 16)) &&
              (!('cardBillSettled' in data) || data.cardBillSettled is bool) &&
              (!('billingCycle' in data) || (data.billingCycle is string && data.billingCycle.size() <= 10)) &&
+             (!('transferFee' in data) || (
+               data.transferFee is int &&
+               data.transferFee >= 0 &&
+               data.transferFee <= 100000000 &&
+               (data.transferFee == 0 || (data.amount > 0 && data.paymentMethod in ['BANK_TRANSFER', 'MOBILE_PAY']))
+             )) &&
+             (!('counterpartyName' in data) || (data.counterpartyName is string && data.counterpartyName.size() <= 60)) &&
+             (!('counterpartyBank' in data) || (data.counterpartyBank is string && data.counterpartyBank.size() <= 60)) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -902,6 +912,8 @@ service cloud.firestore {
                            'active',
                            'notes',
                            'accountId',
+                           'counterpartyName',
+                           'counterpartyBank',
                            'createdAt',
                            'updatedAt'
                          ]) &&
@@ -921,6 +933,8 @@ service cloud.firestore {
                            'active',
                            'notes',
                            'accountId',
+                           'counterpartyName',
+                           'counterpartyBank',
                            'updatedAt'
                          ]);
 
@@ -962,6 +976,9 @@ service cloud.firestore {
                            'invoiceNumber',
                            'cardBillSettled',
                            'billingCycle',
+                           'transferFee',
+                           'counterpartyName',
+                           'counterpartyBank',
                            'createdAt',
                            'updatedAt'
                          ]) &&
@@ -988,6 +1005,9 @@ service cloud.firestore {
                            'invoiceNumber',
                            'cardBillSettled',
                            'billingCycle',
+                           'transferFee',
+                           'counterpartyName',
+                           'counterpartyBank',
                            'updatedAt'
                          ]);
 

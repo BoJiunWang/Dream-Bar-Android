@@ -1153,6 +1153,9 @@ fun IncomeRecordFormDialog(
                         receivedDate = safeDate,
                         active = if (kind == IncomeKind.ONE_TIME_BONUS) true else (initialRecord?.active ?: true),
                         notes = notesInput.trim(),
+                        accountId = initialRecord?.accountId.orEmpty(),
+                        counterpartyName = initialRecord?.counterpartyName.orEmpty(),
+                        counterpartyBank = initialRecord?.counterpartyBank.orEmpty(),
                         createdAt = initialRecord?.createdAt ?: now,
                         updatedAt = now
                     )

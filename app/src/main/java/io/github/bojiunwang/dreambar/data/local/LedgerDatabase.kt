@@ -35,7 +35,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AccountTransferEntity::class,
         StatementImportRuleEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class LedgerDatabase : RoomDatabase() {
@@ -237,6 +237,21 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 顯式非破壞性遷移（v13 -> v14）：
+         * - `daily_expenses` 新增對外轉帳欄位：`transferFee`、`counterpartyName`、`counterpartyBank`。
+         * - `income_records` 新增對外轉入欄位：`counterpartyName`、`counterpartyBank`。
+         */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE daily_expenses ADD COLUMN transferFee INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE daily_expenses ADD COLUMN counterpartyName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE daily_expenses ADD COLUMN counterpartyBank TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE income_records ADD COLUMN counterpartyName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE income_records ADD COLUMN counterpartyBank TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile
         private var INSTANCE: LedgerDatabase? = null
 
@@ -247,8 +262,15 @@ abstract class LedgerDatabase : RoomDatabase() {
                     LedgerDatabase::class.java,
                     "installment_ledger.db"
                 )
-                    .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
-                    // 僅在遇無法相容之極舊版本時安全重建，v8->v9->v10->v11->v12->v13 永遠走顯式非破壞性遷移
+                    .addMigrations(
+                        MIGRATION_8_9,
+                        MIGRATION_9_10,
+                        MIGRATION_10_11,
+                        MIGRATION_11_12,
+                        MIGRATION_12_13,
+                        MIGRATION_13_14
+                    )
+                    // 僅在遇無法相容之極舊版本時安全重建，v8->v9->v10->v11->v12->v13->v14 永遠走顯式非破壞性遷移
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

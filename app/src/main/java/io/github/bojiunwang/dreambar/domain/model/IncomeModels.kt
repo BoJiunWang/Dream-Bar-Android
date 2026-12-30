@@ -156,11 +156,17 @@ data class IncomeRecord(
     val active: Boolean = true,
     val notes: String = "",
     val accountId: String = "",
+    /** 對外轉入匯款對象名稱（選填，最多 60 字；嚴禁送入 AI Prompt 或 Crashlytics log）。 */
+    val counterpartyName: String = "",
+    /** 對外轉入匯款銀行名稱（選填，最多 60 字）。 */
+    val counterpartyBank: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {
     val isFixedMonthly: Boolean get() = kind == IncomeKind.FIXED_MONTHLY
     val isOneTimeBonus: Boolean get() = kind == IncomeKind.ONE_TIME_BONUS
+    val hasExternalTransferInfo: Boolean
+        get() = counterpartyName.isNotBlank() || counterpartyBank.isNotBlank()
 }
 
 /**

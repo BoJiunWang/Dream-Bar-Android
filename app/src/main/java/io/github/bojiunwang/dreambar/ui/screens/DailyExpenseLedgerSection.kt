@@ -87,6 +87,8 @@ import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry
 import io.github.bojiunwang.dreambar.domain.model.DailyLedgerViewMode
+import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.ui.components.BookkeepingAccountsView
 import io.github.bojiunwang.dreambar.ui.components.CreditCardAccountDetailSheet
 import io.github.bojiunwang.dreambar.ui.components.DailyExpenseCalendarView
@@ -156,6 +158,8 @@ fun DailyExpenseLedgerSection(
     onDeleteExpenseWithUndo: (DailyExpense) -> Unit,
     onEditTransfer: (AccountTransfer) -> Unit,
     onDeleteTransferWithUndo: (AccountTransfer) -> Unit,
+    onEditIncome: (IncomeRecord) -> Unit = {},
+    onDeleteIncomeWithUndo: (IncomeRecord) -> Unit = {},
     onOpenAddAccount: () -> Unit,
     onEditAccount: (BookkeepingAccount) -> Unit,
     onOpenBudgetDialog: () -> Unit,
@@ -655,6 +659,7 @@ fun DailyExpenseLedgerSection(
                             CompactDayGroupCard(
                                 dateIso = group.dateIso,
                                 expenseTotal = group.expenseTotal,
+                                incomeTotal = group.incomeTotal,
                                 entries = group.entries,
                                 accountMap = accountMap,
                                 isEnglish = isEnglish,
@@ -662,7 +667,9 @@ fun DailyExpenseLedgerSection(
                                 onEditExpense = onEditExpense,
                                 onDeleteExpense = onDeleteExpenseWithUndo,
                                 onEditTransfer = onEditTransfer,
-                                onDeleteTransfer = onDeleteTransferWithUndo
+                                onDeleteTransfer = onDeleteTransferWithUndo,
+                                onEditIncome = onEditIncome,
+                                onDeleteIncome = onDeleteIncomeWithUndo
                             )
                         }
                     }
@@ -680,7 +687,8 @@ fun DailyExpenseLedgerSection(
                             onSelectDate = onSelectCalendarDate,
                             onAddForDate = onOpenQuickEntryForDate,
                             onEditExpense = onEditExpense,
-                            onEditTransfer = onEditTransfer
+                            onEditTransfer = onEditTransfer,
+                            onEditIncome = onEditIncome
                         )
                     }
                 }
@@ -817,6 +825,7 @@ private fun CompactMetricColumn(
 private fun CompactDayGroupCard(
     dateIso: String,
     expenseTotal: Long,
+    incomeTotal: Long,
     entries: List<DailyLedgerEntry>,
     accountMap: Map<String, BookkeepingAccount>,
     isEnglish: Boolean,
@@ -824,7 +833,9 @@ private fun CompactDayGroupCard(
     onEditExpense: (DailyExpense) -> Unit,
     onDeleteExpense: (DailyExpense) -> Unit,
     onEditTransfer: (AccountTransfer) -> Unit,
-    onDeleteTransfer: (AccountTransfer) -> Unit
+    onDeleteTransfer: (AccountTransfer) -> Unit,
+    onEditIncome: (IncomeRecord) -> Unit,
+    onDeleteIncome: (IncomeRecord) -> Unit
 ) {
     val parsedDate = remember(dateIso) { DailyExpenseEngine.parseLocalDate(dateIso) }
     val weekdayText = remember(parsedDate, isEnglish) {
@@ -852,21 +863,36 @@ private fun CompactDayGroupCard(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (expenseTotal != 0L) {
-                Text(
-                    text = if (expenseTotal < 0L) {
-                        "+$${numFmt.format(-expenseTotal)}"
-                    } else {
-                        "-$${numFmt.format(expenseTotal)}"
-                    },
-                    style = MaterialTheme.typography.labelMedium.tabular(),
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (expenseTotal < 0L) {
-                        MaterialTheme.semanticColors.paidOff
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+            if (expenseTotal != 0L || incomeTotal > 0L) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (incomeTotal > 0L) {
+                        Text(
+                            text = "+$${numFmt.format(incomeTotal)}",
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.semanticColors.paidOff
+                        )
                     }
-                )
+                    if (expenseTotal != 0L) {
+                        Text(
+                            text = if (expenseTotal < 0L) {
+                                "+$${numFmt.format(-expenseTotal)}"
+                            } else {
+                                "-$${numFmt.format(expenseTotal)}"
+                            },
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (expenseTotal < 0L) {
+                                MaterialTheme.semanticColors.paidOff
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -887,6 +913,7 @@ private fun CompactDayGroupCard(
                             when (entry) {
                                 is DailyLedgerEntry.ExpenseEntry -> onDeleteExpense(entry.expense)
                                 is DailyLedgerEntry.TransferEntry -> onDeleteTransfer(entry.transfer)
+                                is DailyLedgerEntry.IncomeEntry -> onDeleteIncome(entry.income)
                             }
                         }
                     },
@@ -917,6 +944,7 @@ private fun CompactDayGroupCard(
                                     when (entry) {
                                         is DailyLedgerEntry.ExpenseEntry -> onDeleteExpense(entry.expense)
                                         is DailyLedgerEntry.TransferEntry -> onDeleteTransfer(entry.transfer)
+                                        is DailyLedgerEntry.IncomeEntry -> onDeleteIncome(entry.income)
                                     }
                                     true
                                 }
@@ -932,6 +960,16 @@ private fun CompactDayGroupCard(
                                 account = accountMap[exp.accountId]
                             )
                             val metaParts = buildList {
+                                if (exp.hasExternalTransferInfo) {
+                                    val target = listOfNotNull(
+                                        exp.counterpartyName.trim().takeIf { it.isNotEmpty() },
+                                        exp.counterpartyBank.trim().takeIf { it.isNotEmpty() }
+                                    ).joinToString(" · ")
+                                    if (target.isNotEmpty()) add("→ $target")
+                                }
+                                if (exp.safeTransferFee > 0L) {
+                                    add(stringResource(R.string.bookkeeping_transfer_fee_fmt, numFmt.format(exp.safeTransferFee)))
+                                }
                                 if (exp.subcategory.isNotBlank()) add(exp.subcategory)
                                 if (paymentSourceLabel.isNotBlank()) add(paymentSourceLabel)
                                 exp.tags.take(2).forEach { add("#$it") }
@@ -976,6 +1014,16 @@ private fun CompactDayGroupCard(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
+                                        if (exp.hasExternalTransferInfo) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.bookkeeping_external_out_badge),
+                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
                                         if (exp.isRebateOrRefund) {
                                             ExpressiveBadge(
                                                 text = stringResource(R.string.daily_rebate_badge),
@@ -1083,12 +1131,102 @@ private fun CompactDayGroupCard(
                                 color = MaterialTheme.colorScheme.tertiary
                             )
                         }
+                        }
+
+                        is DailyLedgerEntry.IncomeEntry -> {
+                            val inc = entry.income
+                            val acctName = accountMap[inc.accountId]?.name.orEmpty()
+                            val metaParts = buildList {
+                                add(
+                                    stringResource(
+                                        if (inc.hasExternalTransferInfo) {
+                                            R.string.bookkeeping_external_in_badge
+                                        } else {
+                                            R.string.bookkeeping_income_badge
+                                        }
+                                    )
+                                )
+                                if (inc.hasExternalTransferInfo) {
+                                    val source = listOfNotNull(
+                                        inc.counterpartyName.trim().takeIf { it.isNotEmpty() },
+                                        inc.counterpartyBank.trim().takeIf { it.isNotEmpty() }
+                                    ).joinToString(" · ")
+                                    if (source.isNotEmpty()) add("← $source")
+                                }
+                                add(IncomeCategory.displayLabel(inc.category, isEnglish))
+                                if (acctName.isNotBlank()) add(acctName)
+                                if (inc.notes.isNotBlank()) add(inc.notes)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { onEditIncome(inc) }
+                                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.semanticColors.paidOffContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Savings,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.semanticColors.onPaidOffContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = inc.title.ifBlank { IncomeCategory.displayLabel(inc.category, isEnglish) },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (inc.hasExternalTransferInfo) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.bookkeeping_external_in_badge),
+                                                containerColor = MaterialTheme.semanticColors.paidOffContainer,
+                                                contentColor = MaterialTheme.semanticColors.onPaidOffContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = metaParts.joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "+NT$${numFmt.format(inc.amount)}",
+                                    style = MaterialTheme.typography.titleSmall.tabular(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.semanticColors.paidOff
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
-}
 }
 
 @Preview(name = "Bookkeeping EN", locale = "en", showBackground = true)

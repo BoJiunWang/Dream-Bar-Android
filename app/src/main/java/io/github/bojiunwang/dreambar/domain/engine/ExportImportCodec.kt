@@ -152,9 +152,9 @@ object ExportImportCodec {
     ): String {
         val sb = StringBuilder("\uFEFF")
         if (isEnglish) {
-            sb.appendLine("Date,Title,Category,Subcategory,Amount,Payment Method,Bank,Tags,Invoice,Source,Notes")
+            sb.appendLine("Date,Title,Category,Subcategory,Amount,Payment Method,Bank,Transfer Fee,Counterparty,Counterparty Bank,Tags,Invoice,Source,Notes")
         } else {
-            sb.appendLine("消費日期,品項名稱,生活分類,次分類,金額,付款方式,信用卡銀行,標籤,發票號碼,來源,備註")
+            sb.appendLine("消費日期,品項名稱,生活分類,次分類,金額,付款方式,付款銀行,轉帳手續費,收款對象,收款銀行,標籤,發票號碼,來源,備註")
         }
         val sorted = expenses.sortedWith(
             compareByDescending<DailyExpense> { it.expenseDate }
@@ -179,7 +179,10 @@ object ExportImportCodec {
                 escapeCsv(expense.subcategory),
                 expense.amount.toString(),
                 escapeCsv(methodLabel),
-                escapeCsv(if (expense.paymentMethod == DailyPaymentMethod.CREDIT_CARD) expense.bankName else ""),
+                escapeCsv(if (expense.paymentMethod.supportsBankAssociation()) expense.bankName else ""),
+                expense.safeTransferFee.toString(),
+                escapeCsv(expense.counterpartyName),
+                escapeCsv(expense.counterpartyBank),
                 escapeCsv(expense.tags.joinToString(" ") { "#$it" }),
                 escapeCsv(expense.invoiceNumber),
                 escapeCsv(sourceLabel),
@@ -327,6 +330,8 @@ object ExportImportCodec {
                     put("active", income.active)
                     put("notes", income.notes)
                     if (income.accountId.isNotBlank()) put("accountId", income.accountId)
+                    if (income.counterpartyName.isNotBlank()) put("counterpartyName", income.counterpartyName.trim().take(60))
+                    if (income.counterpartyBank.isNotBlank()) put("counterpartyBank", income.counterpartyBank.trim().take(60))
                 }
             )
         }
@@ -349,7 +354,7 @@ object ExportImportCodec {
                     put("amount", exp.amount)
                     put("category", DailyExpenseCategory.normalizeForStorage(exp.category))
                     put("paymentMethod", exp.paymentMethod.name)
-                    put("bankName", if (exp.paymentMethod == DailyPaymentMethod.CREDIT_CARD) exp.bankName else "")
+                    put("bankName", if (exp.paymentMethod.supportsBankAssociation()) exp.bankName else "")
                     put("expenseDate", exp.expenseDate)
                     put("notes", exp.notes)
                     if (exp.accountId.isNotBlank()) put("accountId", exp.accountId)
@@ -366,6 +371,9 @@ object ExportImportCodec {
                             put("billingCycle", it)
                         }
                     }
+                    if (exp.safeTransferFee > 0L) put("transferFee", exp.safeTransferFee)
+                    if (exp.counterpartyName.isNotBlank()) put("counterpartyName", exp.counterpartyName.trim().take(60))
+                    if (exp.counterpartyBank.isNotBlank()) put("counterpartyBank", exp.counterpartyBank.trim().take(60))
                     if (!exp.recurringTemplateId.isNullOrBlank()) {
                         put("recurringTemplateId", exp.recurringTemplateId)
                     }
@@ -740,6 +748,8 @@ object ExportImportCodec {
                             active = obj.optBoolean("active", true),
                             notes = obj.optString("notes", "").take(500),
                             accountId = obj.optString("accountId", "").trim().take(128),
+                            counterpartyName = obj.safeOptString("counterpartyName").trim().take(60),
+                            counterpartyBank = obj.safeOptString("counterpartyBank").trim().take(60),
                             createdAt = now,
                             updatedAt = now
                         )
@@ -769,14 +779,20 @@ object ExportImportCodec {
                     } ?: DailyPaymentMethod.CASH
                     val id = obj.optString("id", "").takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) }
                         ?: "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                    val safeAmount = DailyExpenseEngine.sanitizeSignedAmount(amount)
+                    val safeFee = if (safeAmount > 0L && paymentMethod.supportsExternalTransfer()) {
+                        obj.optLong("transferFee", 0L).coerceIn(0L, DailyExpenseEngine.MAX_AMOUNT)
+                    } else {
+                        0L
+                    }
                     dailyExpenses.add(
                         DailyExpense(
                             id = id,
                             title = title,
-                            amount = DailyExpenseEngine.sanitizeSignedAmount(amount),
+                            amount = safeAmount,
                             category = normalizedCategory,
                             paymentMethod = paymentMethod,
-                            bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                            bankName = if (paymentMethod.supportsBankAssociation()) {
                                 obj.optString("bankName", "").trim().take(60)
                             } else {
                                 ""
@@ -797,6 +813,9 @@ object ExportImportCodec {
                             } else {
                                 null
                             },
+                            transferFee = safeFee,
+                            counterpartyName = obj.safeOptString("counterpartyName").trim().take(60),
+                            counterpartyBank = obj.safeOptString("counterpartyBank").trim().take(60),
                             createdAt = now,
                             updatedAt = now
                         )
@@ -825,7 +844,7 @@ object ExportImportCodec {
                             amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
                             category = normalizedCategory,
                             paymentMethod = paymentMethod,
-                            bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                            bankName = if (paymentMethod.supportsBankAssociation()) {
                                 obj.optString("bankName", "").trim().take(60)
                             } else {
                                 ""
@@ -1231,7 +1250,17 @@ object ExportImportCodec {
         if (isNull(key)) fallback else optString(key, fallback)
 
     private fun escapeCsv(value: String): String {
-        val cleaned = value.replace("\"", "\"\"")
+        val isNegativeNumber = value.startsWith("-") && (value.toLongOrNull() != null || value.toDoubleOrNull() != null)
+        val sanitized = if (
+            value.isNotEmpty() &&
+            !isNegativeNumber &&
+            (value.startsWith("=") || value.startsWith("+") || value.startsWith("@") || value.startsWith("-"))
+        ) {
+            "'$value"
+        } else {
+            value
+        }
+        val cleaned = sanitized.replace("\"", "\"\"")
         return if (cleaned.contains(",") || cleaned.contains("\n") || cleaned.contains("\"")) {
             "\"$cleaned\""
         } else {

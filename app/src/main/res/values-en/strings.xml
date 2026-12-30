@@ -1475,4 +1475,27 @@
     <string name="daily_entry_rebate_toggle">Rebate / Refund (-)</string>
     <string name="daily_entry_rebate_amount_prefix">-NT$</string>
     <string name="calendar_day_rebate_summary_fmt">%1$s · Net Rebate NT$%2$s</string>
+    <string name="transfer_dir_internal">Internal</string>
+    <string name="transfer_dir_external_out">Send Out</string>
+    <string name="transfer_dir_external_in">Receive In</string>
+    <string name="transfer_dir_internal_hint">Moves funds between your own accounts (incl. card payoff); excluded from monthly P&amp;L</string>
+    <string name="transfer_dir_external_out_hint">Counted as monthly expense &amp; category budget; deducts principal + fee from account</string>
+    <string name="transfer_dir_external_in_hint">Counted as one-time monthly income and added to the receiving account balance</string>
+    <string name="external_transfer_toggle">Recipient / Fee details (optional)</string>
+    <string name="external_transfer_in_toggle">Sender details (optional)</string>
+    <string name="external_transfer_recipient_name">Recipient</string>
+    <string name="external_transfer_recipient_name_placeholder">e.g., Landlord, Alex, Store</string>
+    <string name="external_transfer_recipient_bank">Recipient Bank</string>
+    <string name="external_transfer_recipient_bank_placeholder">e.g., Taishin, Post Office</string>
+    <string name="external_transfer_sender_name">Sender</string>
+    <string name="external_transfer_sender_name_placeholder">e.g., Family, Friend, Client</string>
+    <string name="external_transfer_sender_bank">Sender Bank</string>
+    <string name="external_transfer_sender_bank_placeholder">e.g., Cathay United, BOT</string>
+    <string name="external_transfer_no_eligible_account">No bank or mobile pay account available yet. Add one in Accounts first.</string>
+    <string name="external_transfer_out_auto_title_fmt">Transfer to %1$s</string>
+    <string name="external_transfer_in_auto_title_fmt">From %1$s</string>
+    <string name="bookkeeping_external_out_badge">Sent Out</string>
+    <string name="bookkeeping_external_in_badge">Received</string>
+    <string name="bookkeeping_income_badge">One-time Income</string>
+    <string name="bookkeeping_deleted_income_msg">Deleted income "%1$s"</string>
 </resources>

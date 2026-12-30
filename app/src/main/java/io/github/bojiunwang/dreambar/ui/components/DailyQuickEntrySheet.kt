@@ -85,6 +85,7 @@ import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
+import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DailyQuickEntryMode
 import io.github.bojiunwang.dreambar.domain.model.DailyQuickTemplate
 import io.github.bojiunwang.dreambar.domain.model.DailySubcategoryPresets
@@ -92,6 +93,7 @@ import io.github.bojiunwang.dreambar.domain.model.DailyTagNormalizer
 import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
 import io.github.bojiunwang.dreambar.domain.model.IncomeKind
 import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
+import io.github.bojiunwang.dreambar.domain.model.TransferDirection
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
@@ -124,6 +126,8 @@ fun DailyQuickEntrySheet(
     initialDateIso: String,
     editingExpense: DailyExpense?,
     editingTransfer: AccountTransfer?,
+    editingIncome: IncomeRecord? = null,
+    initialTransferDirection: TransferDirection = TransferDirection.INTERNAL,
     prefilledInvoice: TaiwanInvoiceData?,
     prefilledTransferToAccountId: String? = null,
     prefilledTransferAmount: Long? = null,
@@ -144,10 +148,11 @@ fun DailyQuickEntrySheet(
     onScanInvoiceClick: () -> Unit,
     onAddCustomSubcategory: (String, String) -> Unit,
     onSaveExpense: (expense: DailyExpense, isNew: Boolean, continueAdding: Boolean) -> Unit,
-    onSaveIncome: (record: IncomeRecord, continueAdding: Boolean) -> Unit,
+    onSaveIncome: (record: IncomeRecord, isNew: Boolean, continueAdding: Boolean) -> Unit,
     onSaveTransfer: (transfer: AccountTransfer, isNew: Boolean, continueAdding: Boolean) -> Unit,
     onDeleteExpense: ((DailyExpense) -> Unit)? = null,
     onDeleteTransfer: ((AccountTransfer) -> Unit)? = null,
+    onDeleteIncome: ((IncomeRecord) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberCompatModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { true })
@@ -170,6 +175,7 @@ fun DailyQuickEntrySheet(
             initialDateIso = initialDateIso,
             editingExpense = editingExpense,
             editingTransfer = editingTransfer,
+            editingIncome = editingIncome,
             prefilledInvoice = prefilledInvoice,
             prefilledTransferToAccountId = prefilledTransferToAccountId,
             prefilledTransferAmount = prefilledTransferAmount,
@@ -193,6 +199,7 @@ fun DailyQuickEntrySheet(
             onSaveTransfer = onSaveTransfer,
             onDeleteExpense = onDeleteExpense,
             onDeleteTransfer = onDeleteTransfer,
+            onDeleteIncome = onDeleteIncome,
             onDismiss = onDismiss
         )
     }
@@ -209,6 +216,8 @@ internal fun DailyQuickEntryContent(
     initialDateIso: String,
     editingExpense: DailyExpense?,
     editingTransfer: AccountTransfer?,
+    editingIncome: IncomeRecord? = null,
+    initialTransferDirection: TransferDirection = TransferDirection.INTERNAL,
     prefilledInvoice: TaiwanInvoiceData?,
     prefilledTransferToAccountId: String? = null,
     prefilledTransferAmount: Long? = null,
@@ -229,10 +238,11 @@ internal fun DailyQuickEntryContent(
     onScanInvoiceClick: () -> Unit,
     onAddCustomSubcategory: (String, String) -> Unit,
     onSaveExpense: (expense: DailyExpense, isNew: Boolean, continueAdding: Boolean) -> Unit,
-    onSaveIncome: (record: IncomeRecord, continueAdding: Boolean) -> Unit,
+    onSaveIncome: (record: IncomeRecord, isNew: Boolean, continueAdding: Boolean) -> Unit,
     onSaveTransfer: (transfer: AccountTransfer, isNew: Boolean, continueAdding: Boolean) -> Unit,
     onDeleteExpense: ((DailyExpense) -> Unit)? = null,
     onDeleteTransfer: ((AccountTransfer) -> Unit)? = null,
+    onDeleteIncome: ((IncomeRecord) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -249,35 +259,48 @@ internal fun DailyQuickEntryContent(
 
     val isEditingExpense = editingExpense != null
     val isEditingTransfer = editingTransfer != null
-    val isEditing = isEditingExpense || isEditingTransfer
+    val isEditingIncome = editingIncome != null
+    val isEditing = isEditingExpense || isEditingTransfer || isEditingIncome
 
-    var mode by remember(editingExpense, editingTransfer, initialMode) {
+    val externalEligibleAccounts = remember(activeAccounts) {
+        activeAccounts.filter {
+            it.type == BookkeepingAccountType.BANK || it.type == BookkeepingAccountType.E_WALLET
+        }
+    }
+
+    var mode by remember(editingExpense, editingTransfer, editingIncome, initialMode) {
         mutableStateOf(
             when {
                 editingExpense != null -> DailyQuickEntryMode.EXPENSE
                 editingTransfer != null -> DailyQuickEntryMode.TRANSFER
+                editingIncome != null -> DailyQuickEntryMode.INCOME
                 else -> initialMode
             }
         )
     }
+    var transferDirection by remember(editingTransfer, initialMode, initialTransferDirection, prefilledTransferToAccountId) {
+        mutableStateOf(initialTransferDirection)
+    }
     var isRebateCredit by remember(editingExpense) {
         mutableStateOf(editingExpense?.isRebateOrRefund == true)
     }
-    var calcState by remember(editingExpense, editingTransfer, prefilledTransferAmount) {
+    var calcState by remember(editingExpense, editingTransfer, editingIncome, prefilledTransferAmount) {
         mutableStateOf(
             when {
                 editingExpense != null -> QuickCalculatorEngine.fromAmount(kotlin.math.abs(editingExpense.amount))
                 editingTransfer != null -> QuickCalculatorEngine.fromAmount(editingTransfer.amount)
+                editingIncome != null -> QuickCalculatorEngine.fromAmount(editingIncome.amount)
                 prefilledTransferAmount != null && prefilledTransferAmount > 0L ->
                     QuickCalculatorEngine.fromAmount(prefilledTransferAmount)
                 else -> QuickCalculatorEngine.clear()
             }
         )
     }
-    var entryDate by remember(editingExpense, editingTransfer, initialDateIso) {
+    var entryDate by remember(editingExpense, editingTransfer, editingIncome, initialDateIso) {
         mutableStateOf(
             editingExpense?.expenseDate
                 ?: editingTransfer?.transferDate
+                ?: editingIncome?.receivedDate
                 ?: initialDateIso.ifBlank { todayStr }
         )
     }
@@ -287,9 +310,10 @@ internal fun DailyQuickEntryContent(
     var selectedSubcategory by remember(editingExpense) {
         mutableStateOf(editingExpense?.subcategory.orEmpty())
     }
-    var selectedAccountId by remember(editingExpense, defaultAccountId) {
+    var selectedAccountId by remember(editingExpense, editingIncome, defaultAccountId) {
         mutableStateOf(
             editingExpense?.accountId?.takeIf { id -> activeAccounts.any { it.id == id } }
+                ?: editingIncome?.accountId?.takeIf { id -> activeAccounts.any { it.id == id } }
                 ?: defaultAccountId
         )
     }
@@ -308,7 +332,9 @@ internal fun DailyQuickEntryContent(
     var selectedBillingCycle by remember(editingExpense) {
         mutableStateOf(editingExpense?.billingCycle)
     }
-    var selectedIncomeCategory by remember { mutableStateOf(IncomeCategory.BONUS.name) }
+    var selectedIncomeCategory by remember(editingIncome) {
+        mutableStateOf(editingIncome?.category ?: IncomeCategory.BONUS.name)
+    }
     val validPrefilledToId = prefilledTransferToAccountId?.takeIf { id -> activeAccounts.any { it.id == id } }
     var fromAccountId by remember(editingTransfer, activeAccounts, validPrefilledToId) {
         mutableStateOf(
@@ -327,12 +353,35 @@ internal fun DailyQuickEntryContent(
                 ?: activeAccounts.first().id
         )
     }
-    var transferFeeText by remember(editingTransfer) {
-        mutableStateOf(editingTransfer?.fee?.takeIf { it > 0L }?.toString().orEmpty())
+    var transferFeeText by remember(editingTransfer, editingExpense) {
+        mutableStateOf(
+            editingTransfer?.fee?.takeIf { it > 0L }?.toString()
+                ?: editingExpense?.safeTransferFee?.takeIf { it > 0L }?.toString()
+                ?: ""
+        )
     }
-    var title by remember(editingExpense) { mutableStateOf(editingExpense?.title.orEmpty()) }
-    var notes by remember(editingExpense, editingTransfer, prefilledNotes) {
-        mutableStateOf(editingExpense?.notes ?: editingTransfer?.notes ?: prefilledNotes.orEmpty())
+    var counterpartyName by remember(editingExpense, editingIncome) {
+        mutableStateOf(editingExpense?.counterpartyName ?: editingIncome?.counterpartyName.orEmpty())
+    }
+    var counterpartyBank by remember(editingExpense, editingIncome) {
+        mutableStateOf(editingExpense?.counterpartyBank ?: editingIncome?.counterpartyBank.orEmpty())
+    }
+    var showExternalDetails by remember(editingExpense, editingIncome) {
+        mutableStateOf(
+            editingExpense?.hasExternalTransferInfo == true ||
+                editingIncome?.hasExternalTransferInfo == true
+        )
+    }
+    var title by remember(editingExpense, editingIncome) {
+        mutableStateOf(editingExpense?.title ?: editingIncome?.title.orEmpty())
+    }
+    var notes by remember(editingExpense, editingTransfer, editingIncome, prefilledNotes) {
+        mutableStateOf(
+            editingExpense?.notes
+                ?: editingTransfer?.notes
+                ?: editingIncome?.notes
+                ?: prefilledNotes.orEmpty()
+        )
     }
     var selectedTags by remember(editingExpense, editingTransfer) {
         mutableStateOf(editingExpense?.tags ?: editingTransfer?.tags ?: emptyList())
@@ -381,10 +430,22 @@ internal fun DailyQuickEntryContent(
         recentItemSuggestionsByCategory[DailyExpenseCategory.normalizeForStorage(selectedCategory)].orEmpty()
     }
 
+    val autoOutTitleTemplate = stringResource(R.string.external_transfer_out_auto_title_fmt, "%s")
+    val autoInTitleTemplate = stringResource(R.string.external_transfer_in_auto_title_fmt, "%s")
     val fallbackExpenseTitle = dailyCategoryDisplayLabel(selectedCategory, isEnglish)
     val fallbackIncomeTitle = IncomeCategory.displayLabel(selectedIncomeCategory, isEnglish)
-    val transferSameAccount = mode == DailyQuickEntryMode.TRANSFER && fromAccountId == toAccountId
-    val canSave = calcState.isReadyToSave && !transferSameAccount
+    val isExternalTransferOut = mode == DailyQuickEntryMode.TRANSFER &&
+        !isEditing &&
+        transferDirection == TransferDirection.EXTERNAL_OUT
+    val isExternalTransferIn = mode == DailyQuickEntryMode.TRANSFER &&
+        !isEditing &&
+        transferDirection == TransferDirection.EXTERNAL_IN
+    val transferSameAccount = mode == DailyQuickEntryMode.TRANSFER &&
+        (isEditingTransfer || transferDirection == TransferDirection.INTERNAL) &&
+        fromAccountId == toAccountId
+    val missingEligibleExternalAccount = (isExternalTransferOut || isExternalTransferIn) &&
+        externalEligibleAccounts.isEmpty()
+    val canSave = calcState.isReadyToSave && !transferSameAccount && !missingEligibleExternalAccount
 
     val accentColor = when (mode) {
         DailyQuickEntryMode.EXPENSE -> if (isRebateCredit) {
@@ -393,7 +454,116 @@ internal fun DailyQuickEntryContent(
             MaterialTheme.colorScheme.primary
         }
         DailyQuickEntryMode.INCOME -> MaterialTheme.semanticColors.paidOff
-        DailyQuickEntryMode.TRANSFER -> MaterialTheme.colorScheme.tertiary
+        DailyQuickEntryMode.TRANSFER -> when {
+            isExternalTransferOut -> MaterialTheme.colorScheme.primary
+            isExternalTransferIn -> MaterialTheme.semanticColors.paidOff
+            else -> MaterialTheme.colorScheme.tertiary
+        }
+    }
+
+    fun buildExpenseFromForm(
+        useAccountPool: List<BookkeepingAccount>,
+        overridePaymentMethod: DailyPaymentMethod? = null,
+        signedPositiveOnly: Boolean = false
+    ): DailyExpense? {
+        val acct = useAccountPool.firstOrNull { it.id == selectedAccountId }
+            ?: useAccountPool.firstOrNull()
+            ?: return null
+        val paymentMethod = overridePaymentMethod
+            ?: acct.type.toDefaultPaymentMethod()
+        val bankName = if (paymentMethod.supportsBankAssociation()) {
+            selectedBankName.trim().ifBlank { acct.linkedBankName.trim() }
+        } else {
+            ""
+        }
+        val cleanCounterparty = if (paymentMethod.supportsExternalTransfer()) {
+            counterpartyName.trim().take(60)
+        } else {
+            ""
+        }
+        val cleanCounterpartyBank = if (paymentMethod.supportsExternalTransfer()) {
+            counterpartyBank.trim().take(60)
+        } else {
+            ""
+        }
+        val autoCounterpartyTitle = cleanCounterparty.takeIf { it.isNotEmpty() }
+            ?.let { autoOutTitleTemplate.replace("%s", it) }
+        val finalTitle = title.trim().ifBlank {
+            autoCounterpartyTitle ?: selectedSubcategory.ifBlank { fallbackExpenseTitle }
+        }
+        val committed = QuickCalculatorEngine.evaluateAndCommit(calcState)
+        val rawAmount = committed.evaluatedAmount
+        val signedAmount = if (!signedPositiveOnly && isRebateCredit) -rawAmount else rawAmount
+        val parsedFee = transferFeeText.filter { it.isDigit() }.toLongOrNull() ?: 0L
+        val safeFee = if (signedAmount > 0L && paymentMethod.supportsExternalTransfer()) {
+            parsedFee.coerceIn(0L, 1_000_000L)
+        } else {
+            0L
+        }
+        return DailyExpense(
+            id = editingExpense?.id ?: "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+            title = finalTitle,
+            amount = signedAmount,
+            category = selectedCategory,
+            subcategory = selectedSubcategory,
+            paymentMethod = paymentMethod,
+            bankName = bankName,
+            accountId = acct.id,
+            tags = selectedTags,
+            invoiceNumber = invoiceNumber,
+            expenseDate = entryDate,
+            notes = notes.trim(),
+            cardBillSettled = paymentMethod == DailyPaymentMethod.CREDIT_CARD && cardBillSettled,
+            billingCycle = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+                selectedBillingCycle
+            } else {
+                null
+            },
+            transferFee = safeFee,
+            counterpartyName = cleanCounterparty,
+            counterpartyBank = cleanCounterpartyBank,
+            recurringTemplateId = editingExpense?.recurringTemplateId,
+            generatedCycle = editingExpense?.generatedCycle,
+            createdAt = editingExpense?.createdAt ?: System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+    }
+
+    fun buildIncomeFromForm(useAccountPool: List<BookkeepingAccount>): IncomeRecord? {
+        val acct = useAccountPool.firstOrNull { it.id == selectedAccountId }
+            ?: useAccountPool.firstOrNull()
+        val supportsExternal = acct == null ||
+            acct.type == BookkeepingAccountType.BANK ||
+            acct.type == BookkeepingAccountType.E_WALLET
+        val cleanCounterparty = if (supportsExternal || editingIncome?.hasExternalTransferInfo == true) {
+            counterpartyName.trim().take(60)
+        } else {
+            ""
+        }
+        val cleanCounterpartyBank = if (supportsExternal || editingIncome?.hasExternalTransferInfo == true) {
+            counterpartyBank.trim().take(60)
+        } else {
+            ""
+        }
+        val autoCounterpartyTitle = cleanCounterparty.takeIf { it.isNotEmpty() }
+            ?.let { autoInTitleTemplate.replace("%s", it) }
+        val finalTitle = title.trim().ifBlank { autoCounterpartyTitle ?: fallbackIncomeTitle }
+        val committed = QuickCalculatorEngine.evaluateAndCommit(calcState)
+        return IncomeRecord(
+            id = editingIncome?.id ?: "inc_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+            title = finalTitle,
+            category = selectedIncomeCategory,
+            kind = editingIncome?.kind ?: IncomeKind.ONE_TIME_BONUS,
+            amount = committed.evaluatedAmount,
+            receivedDate = entryDate,
+            active = editingIncome?.active ?: true,
+            accountId = acct?.id ?: selectedAccountId,
+            notes = notes.trim(),
+            counterpartyName = cleanCounterparty,
+            counterpartyBank = cleanCounterpartyBank,
+            createdAt = editingIncome?.createdAt ?: System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
     }
 
     fun submit(continueAdding: Boolean) {
@@ -405,82 +575,54 @@ internal fun DailyQuickEntryContent(
         val finalAmount = committed.evaluatedAmount
         when (mode) {
             DailyQuickEntryMode.EXPENSE -> {
-                val acct = activeAccounts.firstOrNull { it.id == selectedAccountId }
-                val paymentMethod = acct?.type?.toDefaultPaymentMethod()
-                    ?: editingExpense?.paymentMethod
-                    ?: io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CASH
-                val bankName = when (paymentMethod) {
-                    io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CREDIT_CARD,
-                    io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.MOBILE_PAY,
-                    io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.BANK_TRANSFER -> {
-                        selectedBankName.trim()
-                            .ifBlank { acct?.linkedBankName.orEmpty().trim() }
-                    }
-                    else -> ""
-                }
-                val finalTitle = title.trim().ifBlank {
-                    selectedSubcategory.ifBlank { fallbackExpenseTitle }
-                }
-                val signedAmount = if (isRebateCredit) -finalAmount else finalAmount
-                val expense = DailyExpense(
-                    id = editingExpense?.id ?: "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}",
-                    title = finalTitle,
-                    amount = signedAmount,
-                    category = selectedCategory,
-                    subcategory = selectedSubcategory,
-                    paymentMethod = paymentMethod,
-                    bankName = bankName,
-                    accountId = selectedAccountId,
-                    tags = selectedTags,
-                    invoiceNumber = invoiceNumber,
-                    expenseDate = entryDate,
-                    notes = notes.trim(),
-                    cardBillSettled = paymentMethod == io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CREDIT_CARD && cardBillSettled,
-                    billingCycle = if (paymentMethod == io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod.CREDIT_CARD) {
-                        selectedBillingCycle
-                    } else {
-                        null
-                    },
-                    recurringTemplateId = editingExpense?.recurringTemplateId,
-                    generatedCycle = editingExpense?.generatedCycle,
-                    createdAt = editingExpense?.createdAt ?: System.currentTimeMillis(),
-                    updatedAt = System.currentTimeMillis()
-                )
+                val expense = buildExpenseFromForm(useAccountPool = activeAccounts) ?: return
                 onSaveExpense(expense, !isEditingExpense, continueAdding)
             }
             DailyQuickEntryMode.INCOME -> {
-                val finalTitle = title.trim().ifBlank { fallbackIncomeTitle }
-                val record = IncomeRecord(
-                    id = "inc_${UUID.randomUUID().toString().replace("-", "").take(12)}",
-                    title = finalTitle,
-                    category = selectedIncomeCategory,
-                    kind = IncomeKind.ONE_TIME_BONUS,
-                    amount = finalAmount,
-                    receivedDate = entryDate,
-                    active = true,
-                    accountId = selectedAccountId,
-                    notes = notes.trim(),
-                    createdAt = System.currentTimeMillis(),
-                    updatedAt = System.currentTimeMillis()
-                )
-                onSaveIncome(record, continueAdding)
+                val record = buildIncomeFromForm(useAccountPool = activeAccounts) ?: return
+                onSaveIncome(record, !isEditingIncome, continueAdding)
             }
             DailyQuickEntryMode.TRANSFER -> {
-                if (fromAccountId == toAccountId) return
-                val parsedFee = transferFeeText.filter { it.isDigit() }.toLongOrNull() ?: 0L
-                val transfer = AccountTransfer(
-                    id = editingTransfer?.id ?: "xfer_${UUID.randomUUID().toString().replace("-", "").take(12)}",
-                    fromAccountId = fromAccountId,
-                    toAccountId = toAccountId,
-                    amount = finalAmount,
-                    fee = parsedFee,
-                    transferDate = entryDate,
-                    tags = selectedTags,
-                    notes = notes.trim(),
-                    createdAt = editingTransfer?.createdAt ?: System.currentTimeMillis(),
-                    updatedAt = System.currentTimeMillis()
-                )
-                onSaveTransfer(transfer, !isEditingTransfer, continueAdding)
+                when {
+                    isExternalTransferOut -> {
+                        if (externalEligibleAccounts.isEmpty()) return
+                        val acct = externalEligibleAccounts.firstOrNull { it.id == selectedAccountId }
+                            ?: externalEligibleAccounts.first()
+                        val paymentMethod = if (acct.type == BookkeepingAccountType.E_WALLET) {
+                            DailyPaymentMethod.MOBILE_PAY
+                        } else {
+                            DailyPaymentMethod.BANK_TRANSFER
+                        }
+                        val expense = buildExpenseFromForm(
+                            useAccountPool = externalEligibleAccounts,
+                            overridePaymentMethod = paymentMethod,
+                            signedPositiveOnly = true
+                        ) ?: return
+                        onSaveExpense(expense, true, continueAdding)
+                    }
+                    isExternalTransferIn -> {
+                        if (externalEligibleAccounts.isEmpty()) return
+                        val record = buildIncomeFromForm(useAccountPool = externalEligibleAccounts) ?: return
+                        onSaveIncome(record, true, continueAdding)
+                    }
+                    else -> {
+                        if (fromAccountId == toAccountId) return
+                        val parsedFee = transferFeeText.filter { it.isDigit() }.toLongOrNull() ?: 0L
+                        val transfer = AccountTransfer(
+                            id = editingTransfer?.id ?: "xfer_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+                            fromAccountId = fromAccountId,
+                            toAccountId = toAccountId,
+                            amount = finalAmount,
+                            fee = parsedFee,
+                            transferDate = entryDate,
+                            tags = selectedTags,
+                            notes = notes.trim(),
+                            createdAt = editingTransfer?.createdAt ?: System.currentTimeMillis(),
+                            updatedAt = System.currentTimeMillis()
+                        )
+                        onSaveTransfer(transfer, !isEditingTransfer, continueAdding)
+                    }
+                }
             }
         }
         if (continueAdding) {
@@ -490,6 +632,9 @@ internal fun DailyQuickEntryContent(
             notes = ""
             invoiceNumber = ""
             transferFeeText = ""
+            counterpartyName = ""
+            counterpartyBank = ""
+            showExternalDetails = false
             cardBillSettled = false
         }
     }
@@ -521,12 +666,18 @@ internal fun DailyQuickEntryContent(
                         modifier = Modifier.testTag("quick_entry_scan_invoice_btn")
                     )
                 }
-                if (isEditing && ((editingExpense != null && onDeleteExpense != null) || (editingTransfer != null && onDeleteTransfer != null))) {
+                if (isEditing && (
+                        (editingExpense != null && onDeleteExpense != null) ||
+                            (editingTransfer != null && onDeleteTransfer != null) ||
+                            (editingIncome != null && onDeleteIncome != null)
+                        )
+                ) {
                     ExpressiveIconButton(
                         onClick = {
                             when {
                                 editingExpense != null -> onDeleteExpense?.invoke(editingExpense)
                                 editingTransfer != null -> onDeleteTransfer?.invoke(editingTransfer)
+                                editingIncome != null -> onDeleteIncome?.invoke(editingIncome)
                             }
                         },
                         icon = Icons.Default.Delete,
@@ -742,73 +893,215 @@ internal fun DailyQuickEntryContent(
 
                     DailyQuickEntryMode.TRANSFER -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                TransferAccountBox(
-                                    label = stringResource(R.string.quick_entry_from_account),
-                                    accounts = activeAccounts,
-                                    selectedId = fromAccountId,
-                                    balances = accountBalances,
-                                    numFmt = numFmt,
-                                    onSelect = { fromAccountId = it },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                ExpressiveIconButton(
-                                    onClick = {
-                                        val tmp = fromAccountId
-                                        fromAccountId = toAccountId
-                                        toAccountId = tmp
+                            if (!isEditingTransfer) {
+                                ExpressiveConnectedButtonGroup(
+                                    items = TransferDirection.entries,
+                                    selectedItem = transferDirection,
+                                    onItemSelected = { dir ->
+                                        transferDirection = dir
+                                        if (dir != TransferDirection.INTERNAL &&
+                                            externalEligibleAccounts.none { it.id == selectedAccountId }
+                                        ) {
+                                            externalEligibleAccounts.firstOrNull()?.let { first ->
+                                                selectedAccountId = first.id
+                                                selectedBankName = first.linkedBankName.trim()
+                                            }
+                                        }
                                     },
-                                    icon = Icons.Default.SwapHoriz,
-                                    contentDescription = stringResource(R.string.quick_entry_swap_accounts_cd),
-                                    style = ExpressiveIconButtonStyle.TONAL,
-                                    modifier = Modifier.testTag("quick_transfer_swap_btn")
+                                    labelProvider = { dir ->
+                                        when (dir) {
+                                            TransferDirection.INTERNAL -> stringResource(R.string.transfer_dir_internal)
+                                            TransferDirection.EXTERNAL_OUT -> stringResource(R.string.transfer_dir_external_out)
+                                            TransferDirection.EXTERNAL_IN -> stringResource(R.string.transfer_dir_external_in)
+                                        }
+                                    },
+                                    tagProvider = { "transfer_dir_${it.name.lowercase()}" },
+                                    size = ExpressiveButtonSize.EXTRA_SMALL,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                                TransferAccountBox(
-                                    label = stringResource(R.string.quick_entry_to_account),
-                                    accounts = activeAccounts,
-                                    selectedId = toAccountId,
-                                    balances = accountBalances,
-                                    numFmt = numFmt,
-                                    onSelect = { toAccountId = it },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (transferSameAccount) {
                                 Text(
-                                    text = stringResource(R.string.quick_entry_transfer_same_error),
+                                    text = stringResource(
+                                        when (transferDirection) {
+                                            TransferDirection.INTERNAL -> R.string.transfer_dir_internal_hint
+                                            TransferDirection.EXTERNAL_OUT -> R.string.transfer_dir_external_out_hint
+                                            TransferDirection.EXTERNAL_IN -> R.string.transfer_dir_external_in_hint
+                                        }
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-                            // 手續費快捷列
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.quick_entry_transfer_fee),
-                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                listOf("0", "15", "30").forEach { presetFee ->
-                                    val isSel = (transferFeeText.ifBlank { "0" }) == presetFee
-                                    ExpressiveSelectChip(
-                                        label = "$$presetFee",
-                                        selected = isSel,
-                                        onClick = { transferFeeText = if (presetFee == "0") "" else presetFee },
-                                        showCheckmark = false
+                            }
+
+                            if (isEditingTransfer || transferDirection == TransferDirection.INTERNAL) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    TransferAccountBox(
+                                        label = stringResource(R.string.quick_entry_from_account),
+                                        accounts = activeAccounts,
+                                        selectedId = fromAccountId,
+                                        balances = accountBalances,
+                                        numFmt = numFmt,
+                                        onSelect = { fromAccountId = it },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ExpressiveIconButton(
+                                        onClick = {
+                                            val tmp = fromAccountId
+                                            fromAccountId = toAccountId
+                                            toAccountId = tmp
+                                        },
+                                        icon = Icons.Default.SwapHoriz,
+                                        contentDescription = stringResource(R.string.quick_entry_swap_accounts_cd),
+                                        style = ExpressiveIconButtonStyle.TONAL,
+                                        modifier = Modifier.testTag("quick_transfer_swap_btn")
+                                    )
+                                    TransferAccountBox(
+                                        label = stringResource(R.string.quick_entry_to_account),
+                                        accounts = activeAccounts,
+                                        selectedId = toAccountId,
+                                        balances = accountBalances,
+                                        numFmt = numFmt,
+                                        onSelect = { toAccountId = it },
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
+                                if (transferSameAccount) {
+                                    Text(
+                                        text = stringResource(R.string.quick_entry_transfer_same_error),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                // 內部轉帳手續費快捷列
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.quick_entry_transfer_fee),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    listOf("0", "15", "30").forEach { presetFee ->
+                                        val isSel = (transferFeeText.ifBlank { "0" }) == presetFee
+                                        ExpressiveSelectChip(
+                                            label = "$$presetFee",
+                                            selected = isSel,
+                                            onClick = { transferFeeText = if (presetFee == "0") "" else presetFee },
+                                            showCheckmark = false
+                                        )
+                                    }
+                                    ExpressiveTextField(
+                                        value = transferFeeText,
+                                        onValueChange = { transferFeeText = it.filter { c -> c.isDigit() }.take(6) },
+                                        placeholder = "0",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            } else {
+                                // 對外轉出／他人轉入：僅允許 BANK / E_WALLET 帳戶
+                                if (externalEligibleAccounts.isEmpty()) {
+                                    ExpressiveSurfacePanel(
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        shape = MaterialTheme.shapes.medium,
+                                        contentPadding = PaddingValues(10.dp),
+                                        modifier = Modifier.testTag("external_transfer_no_eligible_warning")
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.external_transfer_no_eligible_account),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                if (isExternalTransferIn) {
+                                                    R.string.quick_entry_deposit_account_label
+                                                } else {
+                                                    R.string.quick_entry_from_account
+                                                }
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        externalEligibleAccounts.forEach { acct ->
+                                            ExpressiveSelectChip(
+                                                label = acct.name,
+                                                selected = selectedAccountId == acct.id,
+                                                onClick = {
+                                                    selectedAccountId = acct.id
+                                                    selectedBankName = acct.linkedBankName.trim()
+                                                },
+                                                modifier = Modifier.testTag("ext_acct_${acct.id}")
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (isExternalTransferOut) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        allExpenseCategories.forEach { catKey ->
+                                            ExpressiveSelectChip(
+                                                label = dailyCategoryDisplayLabel(catKey, isEnglish),
+                                                selected = DailyExpenseCategory.isSameCategory(selectedCategory, catKey),
+                                                onClick = { selectedCategory = catKey },
+                                                showCheckmark = false,
+                                                modifier = Modifier.testTag("ext_exp_cat_$catKey")
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        allIncomeCategories.forEach { catKey ->
+                                            ExpressiveSelectChip(
+                                                label = IncomeCategory.displayLabel(catKey, isEnglish),
+                                                selected = IncomeCategory.isSameCategory(selectedIncomeCategory, catKey),
+                                                onClick = { selectedIncomeCategory = catKey },
+                                                showCheckmark = false,
+                                                modifier = Modifier.testTag("ext_inc_cat_$catKey")
+                                            )
+                                        }
+                                    }
+                                }
+
                                 ExpressiveTextField(
-                                    value = transferFeeText,
-                                    onValueChange = { transferFeeText = it.filter { c -> c.isDigit() }.take(6) },
-                                    placeholder = "0",
-                                    modifier = Modifier.weight(1f)
+                                    value = title,
+                                    onValueChange = { title = it.take(120) },
+                                    placeholder = stringResource(R.string.quick_entry_title_placeholder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("external_transfer_title_input")
+                                )
+
+                                ExternalTransferDetailsSection(
+                                    isInbound = isExternalTransferIn,
+                                    counterpartyName = counterpartyName,
+                                    onCounterpartyNameChange = { counterpartyName = it.take(60) },
+                                    counterpartyBank = counterpartyBank,
+                                    onCounterpartyBankChange = { counterpartyBank = it.take(60) },
+                                    transferFeeText = transferFeeText,
+                                    onTransferFeeChange = { transferFeeText = it.filter { c -> c.isDigit() }.take(6) },
+                                    showFee = isExternalTransferOut
                                 )
                             }
                         }
@@ -1017,6 +1310,37 @@ internal fun DailyQuickEntryContent(
                                 switchModifier = Modifier.testTag("quick_entry_card_bill_settled_switch"),
                                 modifier = Modifier.testTag("quick_entry_card_bill_settled_row")
                             )
+                        }
+
+                        // 在支出／收入模式且選定活存或行動支付時，提供可折疊的對外轉帳對象／手續費區塊
+                        val supportsExternalToggle = selectedAccount?.type == BookkeepingAccountType.BANK ||
+                            selectedAccount?.type == BookkeepingAccountType.E_WALLET
+                        if (supportsExternalToggle) {
+                            ExpressiveSelectChip(
+                                label = stringResource(
+                                    if (mode == DailyQuickEntryMode.INCOME) {
+                                        R.string.external_transfer_in_toggle
+                                    } else {
+                                        R.string.external_transfer_toggle
+                                    }
+                                ),
+                                selected = showExternalDetails,
+                                onClick = { showExternalDetails = !showExternalDetails },
+                                showCheckmark = true,
+                                modifier = Modifier.testTag("quick_entry_external_toggle")
+                            )
+                            AnimatedVisibility(visible = showExternalDetails) {
+                                ExternalTransferDetailsSection(
+                                    isInbound = mode == DailyQuickEntryMode.INCOME,
+                                    counterpartyName = counterpartyName,
+                                    onCounterpartyNameChange = { counterpartyName = it.take(60) },
+                                    counterpartyBank = counterpartyBank,
+                                    onCounterpartyBankChange = { counterpartyBank = it.take(60) },
+                                    transferFeeText = transferFeeText,
+                                    onTransferFeeChange = { transferFeeText = it.filter { c -> c.isDigit() }.take(6) },
+                                    showFee = mode == DailyQuickEntryMode.EXPENSE && !isRebateCredit
+                                )
+                            }
                         }
                     }
 
@@ -1279,6 +1603,115 @@ internal fun DailyQuickEntryContent(
     }
 }
 
+/**
+ * 可複用的對外轉帳對象、對方銀行與跨行手續費填寫區塊（全部選填）。
+ * 支出／轉出模式顯示「收款對象／對方銀行／手續費」；收入／轉入模式顯示「匯款來源／來源銀行」。
+ */
+@Composable
+private fun ExternalTransferDetailsSection(
+    isInbound: Boolean,
+    counterpartyName: String,
+    onCounterpartyNameChange: (String) -> Unit,
+    counterpartyBank: String,
+    onCounterpartyBankChange: (String) -> Unit,
+    transferFeeText: String,
+    onTransferFeeChange: (String) -> Unit,
+    showFee: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("external_transfer_details_section"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ExpressiveTextField(
+            value = counterpartyName,
+            onValueChange = onCounterpartyNameChange,
+            label = stringResource(
+                if (isInbound) R.string.external_transfer_sender_name else R.string.external_transfer_recipient_name
+            ),
+            placeholder = stringResource(
+                if (isInbound) {
+                    R.string.external_transfer_sender_name_placeholder
+                } else {
+                    R.string.external_transfer_recipient_name_placeholder
+                }
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("external_counterparty_name_input")
+        )
+        ExpressiveTextField(
+            value = counterpartyBank,
+            onValueChange = onCounterpartyBankChange,
+            label = stringResource(
+                if (isInbound) R.string.external_transfer_sender_bank else R.string.external_transfer_recipient_bank
+            ),
+            placeholder = stringResource(
+                if (isInbound) {
+                    R.string.external_transfer_sender_bank_placeholder
+                } else {
+                    R.string.external_transfer_recipient_bank_placeholder
+                }
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("external_counterparty_bank_input")
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AccountBalanceEngine.DEFAULT_TW_BANKS.take(8).forEach { bank ->
+                ExpressiveSelectChip(
+                    label = bank,
+                    selected = counterpartyBank.trim().equals(bank, ignoreCase = true),
+                    onClick = {
+                        onCounterpartyBankChange(
+                            if (counterpartyBank.trim().equals(bank, ignoreCase = true)) "" else bank
+                        )
+                    },
+                    showCheckmark = false
+                )
+            }
+        }
+        if (showFee) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.quick_entry_transfer_fee),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                listOf("0", "15", "30").forEach { presetFee ->
+                    val isSel = (transferFeeText.ifBlank { "0" }) == presetFee
+                    ExpressiveSelectChip(
+                        label = "$$presetFee",
+                        selected = isSel,
+                        onClick = { onTransferFeeChange(if (presetFee == "0") "" else presetFee) },
+                        showCheckmark = false
+                    )
+                }
+                ExpressiveTextField(
+                    value = transferFeeText,
+                    onValueChange = onTransferFeeChange,
+                    placeholder = "0",
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("external_transfer_fee_input")
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun TransferAccountBox(
     label: String,
@@ -1374,7 +1807,7 @@ private fun DailyQuickEntryPreviewEn() {
             onScanInvoiceClick = {},
             onAddCustomSubcategory = { _, _ -> },
             onSaveExpense = { _, _, _ -> },
-            onSaveIncome = { _, _ -> },
+            onSaveIncome = { _, _, _ -> },
             onSaveTransfer = { _, _, _ -> },
             onDismiss = {}
         )
@@ -1425,7 +1858,97 @@ private fun DailyQuickEntryPreviewZh() {
             onScanInvoiceClick = {},
             onAddCustomSubcategory = { _, _ -> },
             onSaveExpense = { _, _, _ -> },
-            onSaveIncome = { _, _ -> },
+            onSaveIncome = { _, _, _ -> },
+            onSaveTransfer = { _, _, _ -> },
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "ExternalTransfer ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 360)
+@Composable
+private fun DailyQuickEntryExternalTransferPreviewZh() {
+    InstallmentLedgerTheme {
+        val sampleAccounts = listOf(
+            BookkeepingAccount(
+                id = "acct-bank",
+                name = "玉山活存",
+                type = BookkeepingAccountType.BANK,
+                linkedBankName = "玉山銀行"
+            ),
+            BookkeepingAccount(
+                id = "acct-wallet",
+                name = "LINE Pay",
+                type = BookkeepingAccountType.E_WALLET,
+                linkedBankName = "台新銀行"
+            )
+        )
+        DailyQuickEntryContent(
+            initialMode = DailyQuickEntryMode.TRANSFER,
+            initialDateIso = "2026-12-30",
+            editingExpense = null,
+            editingTransfer = null,
+            initialTransferDirection = TransferDirection.EXTERNAL_OUT,
+            prefilledInvoice = null,
+            accounts = sampleAccounts,
+            accountBalances = mapOf("acct-bank" to 52_000L, "acct-wallet" to 1_200L),
+            lastAccountId = "acct-bank",
+            customExpenseCategories = emptyList(),
+            customSubcategories = emptyMap(),
+            customIncomeCategories = emptyList(),
+            recentItemSuggestionsByCategory = emptyMap(),
+            allUsedTags = emptyList(),
+            existingBanks = listOf("國泰世華", "玉山銀行", "台新銀行"),
+            isEnglish = false,
+            onScanInvoiceClick = {},
+            onAddCustomSubcategory = { _, _ -> },
+            onSaveExpense = { _, _, _ -> },
+            onSaveIncome = { _, _, _ -> },
+            onSaveTransfer = { _, _, _ -> },
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "ExternalTransfer EN", locale = "en", showBackground = true, widthDp = 360)
+@Composable
+private fun DailyQuickEntryExternalTransferPreviewEn() {
+    InstallmentLedgerTheme {
+        val sampleAccounts = listOf(
+            BookkeepingAccount(
+                id = "acct-bank",
+                name = "E.SUN Bank",
+                type = BookkeepingAccountType.BANK,
+                linkedBankName = "E.SUN Bank"
+            ),
+            BookkeepingAccount(
+                id = "acct-wallet",
+                name = "LINE Pay",
+                type = BookkeepingAccountType.E_WALLET,
+                linkedBankName = "Taishin Bank"
+            )
+        )
+        DailyQuickEntryContent(
+            initialMode = DailyQuickEntryMode.TRANSFER,
+            initialDateIso = "2026-12-30",
+            editingExpense = null,
+            editingTransfer = null,
+            initialTransferDirection = TransferDirection.EXTERNAL_OUT,
+            prefilledInvoice = null,
+            accounts = sampleAccounts,
+            accountBalances = mapOf("acct-bank" to 52_000L, "acct-wallet" to 1_200L),
+            lastAccountId = "acct-bank",
+            customExpenseCategories = emptyList(),
+            customSubcategories = emptyMap(),
+            customIncomeCategories = emptyList(),
+            recentItemSuggestionsByCategory = emptyMap(),
+            allUsedTags = emptyList(),
+            existingBanks = listOf("Cathay United", "E.SUN Bank", "Taishin Bank"),
+            isEnglish = true,
+            onScanInvoiceClick = {},
+            onAddCustomSubcategory = { _, _ -> },
+            onSaveExpense = { _, _, _ -> },
+            onSaveIncome = { _, _, _ -> },
             onSaveTransfer = { _, _, _ -> },
             onDismiss = {}
         )

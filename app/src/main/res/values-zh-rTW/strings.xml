@@ -1474,4 +1474,27 @@
     <string name="daily_entry_rebate_toggle">折抵／退款（負數）</string>
     <string name="daily_entry_rebate_amount_prefix">-NT$</string>
     <string name="calendar_day_rebate_summary_fmt">%1$s・淨折抵 NT$%2$s</string>
+    <string name="transfer_dir_internal">自己帳戶</string>
+    <string name="transfer_dir_external_out">轉給他人</string>
+    <string name="transfer_dir_external_in">他人轉入</string>
+    <string name="transfer_dir_internal_hint">僅在自己帳戶間移動（含繳卡費），不計入本月收支</string>
+    <string name="transfer_dir_external_out_hint">將計入本月支出與分類預算，並從轉出帳戶扣除本金與手續費</string>
+    <string name="transfer_dir_external_in_hint">將計入本月單筆收入，並加回入帳帳戶餘額</string>
+    <string name="external_transfer_toggle">記錄收款對象／手續費（選填）</string>
+    <string name="external_transfer_in_toggle">記錄匯款來源（選填）</string>
+    <string name="external_transfer_recipient_name">收款對象</string>
+    <string name="external_transfer_recipient_name_placeholder">例：房東、小明、店家名稱</string>
+    <string name="external_transfer_recipient_bank">對方銀行</string>
+    <string name="external_transfer_recipient_bank_placeholder">例：台新銀行、郵局</string>
+    <string name="external_transfer_sender_name">匯款來源</string>
+    <string name="external_transfer_sender_name_placeholder">例：家人、朋友、接案客戶</string>
+    <string name="external_transfer_sender_bank">來源銀行</string>
+    <string name="external_transfer_sender_bank_placeholder">例：國泰世華、臺灣銀行</string>
+    <string name="external_transfer_no_eligible_account">目前沒有可用的銀行活存或行動支付帳戶，請先至「帳戶」新增。</string>
+    <string name="external_transfer_out_auto_title_fmt">轉給 %1$s</string>
+    <string name="external_transfer_in_auto_title_fmt">%1$s 轉入</string>
+    <string name="bookkeeping_external_out_badge">對外轉出</string>
+    <string name="bookkeeping_external_in_badge">對外轉入</string>
+    <string name="bookkeeping_income_badge">單筆收入</string>
+    <string name="bookkeeping_deleted_income_msg">已刪除「%1$s」收入紀錄</string>
 </resources>

@@ -264,13 +264,23 @@ object AccountBalanceEngine {
         val monthSettledExpenseByAcc = mutableMapOf<String, Long>()
         val monthUnsettledExpenseByAcc = mutableMapOf<String, Long>()
         val txCountByAcc = mutableMapOf<String, Int>()
+        val allTransferInByAcc = mutableMapOf<String, Long>()
+        val allTransferOutByAcc = mutableMapOf<String, Long>()
+        val allFeeByAcc = mutableMapOf<String, Long>()
+        val monthTransferInByAcc = mutableMapOf<String, Long>()
+        val monthTransferOutByAcc = mutableMapOf<String, Long>()
+        val monthFeeByAcc = mutableMapOf<String, Long>()
 
         allExpenses.forEach { exp ->
             val accId = resolveAccountIdForExpense(exp, sortedAccounts)
             if (accId.isBlank()) return@forEach
             // 保留負數折抵／刷退：信用卡待繳餘額自動扣減、資產類帳戶自動回沖餘額
             val amt = exp.amount
+            val expFee = exp.safeTransferFee
             allExpenseByAcc[accId] = (allExpenseByAcc[accId] ?: 0L) + amt
+            if (expFee > 0L) {
+                allFeeByAcc[accId] = (allFeeByAcc[accId] ?: 0L) + expFee
+            }
             if (!exp.cardBillSettled) {
                 allUnsettledExpenseByAcc[accId] = (allUnsettledExpenseByAcc[accId] ?: 0L) + amt
             }
@@ -278,6 +288,9 @@ object AccountBalanceEngine {
             val parsed = DailyExpenseEngine.parseLocalDate(exp.expenseDate)
             if (parsed != null && YearMonth.from(parsed) == selectedMonth) {
                 monthExpenseByAcc[accId] = (monthExpenseByAcc[accId] ?: 0L) + amt
+                if (expFee > 0L) {
+                    monthFeeByAcc[accId] = (monthFeeByAcc[accId] ?: 0L) + expFee
+                }
                 if (exp.cardBillSettled) {
                     monthSettledExpenseByAcc[accId] = (monthSettledExpenseByAcc[accId] ?: 0L) + amt
                 } else {
@@ -301,13 +314,6 @@ object AccountBalanceEngine {
                 monthIncomeByAcc[accId] = (monthIncomeByAcc[accId] ?: 0L) + amt
             }
         }
-
-        val allTransferInByAcc = mutableMapOf<String, Long>()
-        val allTransferOutByAcc = mutableMapOf<String, Long>()
-        val allFeeByAcc = mutableMapOf<String, Long>()
-        val monthTransferInByAcc = mutableMapOf<String, Long>()
-        val monthTransferOutByAcc = mutableMapOf<String, Long>()
-        val monthFeeByAcc = mutableMapOf<String, Long>()
 
         allTransfers.forEach { tr ->
             if (tr.fromAccountId.isNotBlank() && tr.fromAccountId == tr.toAccountId) return@forEach
