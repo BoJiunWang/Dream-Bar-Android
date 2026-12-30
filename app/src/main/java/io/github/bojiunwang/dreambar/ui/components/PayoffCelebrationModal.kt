@@ -10,11 +10,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,13 +80,14 @@ import kotlin.math.sin
  * 原生 API：Jetpack Compose Animatable + MotionScheme.expressive() + CircularWavyProgressIndicator + HapticFeedbackType
  *
  * 為什麼這樣設計（Why）：
- * 1. **拆離無 Window 內層 `PayoffCelebrationModalContent`**：配合 `android preview render`（layoutlib
+ * 1. **全模式／全期數統一進度視覺**：不論 `NEW_INSTALLMENT`、`SINGLE_PERIOD` 或 `PAID_OFF`，也不論
+ *    是 3 期、12 期、24 期或 360 期房貸，一律使用同一套 M3 Expressive `CircularWavyProgressIndicator`
+ *    ＋ `ExpressiveLinearProgressBar` 波浪進度組合，確保單期推進與 100% 圓夢解鎖動畫樣式完全一致。
+ *    唯有在 `PAID_OFF` 抵達 100% 瞬間，進度環與長條同步由 `primary` 過渡至翡翠綠慶祝色並引爆 5 群煙火。
+ * 2. **拆離無 Window 內層 `PayoffCelebrationModalContent`**：配合 `android preview render`（layoutlib
  *    無法合成獨立 `Dialog` Window），由正式 `Dialog` 與多語系／深淺色 `@Preview` 共用同一份畫面。
- * 2. **點擊任意處快轉 + 節奏式觸覺回饋 + 減少動態支援**：避免使用者連續記帳時被迫等滿 3 秒；
+ * 3. **點擊任意處快轉 + 節奏式觸覺回饋 + 減少動態支援**：避免使用者連續記帳時被迫等待動畫結束；
  *    系統停用動畫時直接呈現最終靜態狀態。
- * 3. **智慧混合進度視覺**：16 期以下保留物理彈跳跑格；超過 16 期（如 24/36 期分期或 360 期房貸）
- *    自動切換為 M3E `CircularWavyProgressIndicator` + `ExpressiveLinearProgressBar`；築巢房貸事件
- *    更內嵌 `ProgressiveCastleCanvas` 動態演出城堡生長。
  */
 @Composable
 fun PayoffCelebrationModal(
@@ -119,20 +117,17 @@ internal fun PayoffCelebrationModalContent(
     val haptic = LocalHapticFeedback.current
     val paidOffColor = MaterialTheme.semanticColors.paidOff
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
-    val useCompactHybrid = event.totalPeriods > 16
-    val displayBlocks = event.totalPeriods.coerceIn(1, 16)
     val rawRatio = (event.paidPeriods.toFloat() / event.totalPeriods.coerceAtLeast(1)).coerceIn(0f, 1f)
-    val targetLit = when (event.mode) {
-        CelebrationMode.PAID_OFF -> displayBlocks
-        CelebrationMode.SINGLE_PERIOD -> (rawRatio * displayBlocks).toInt().coerceIn(1, displayBlocks)
-        CelebrationMode.NEW_INSTALLMENT -> (rawRatio * displayBlocks).toInt().coerceIn(0, displayBlocks)
+    val targetRatio = when (event.mode) {
+        CelebrationMode.PAID_OFF -> 1f
+        CelebrationMode.SINGLE_PERIOD -> rawRatio.coerceAtLeast(0.01f)
+        CelebrationMode.NEW_INSTALLMENT -> rawRatio
     }
     val initialCastleProgress = (event.beforeProgress ?: 0f).coerceIn(0f, 1f)
-    val targetCastleProgress = (event.afterProgress ?: rawRatio).coerceIn(0f, 1f)
+    val targetCastleProgress = (event.afterProgress ?: targetRatio).coerceIn(0f, 1f)
 
     var skipRequested by remember(event) { mutableStateOf(startCompletedForPreview || reducedMotion) }
-    var revealedTrackCount by remember(event) { mutableIntStateOf(if (skipRequested) displayBlocks else 0) }
-    var currentLit by remember(event) { mutableIntStateOf(if (skipRequested) targetLit else 0) }
+    var entered by remember(event) { mutableStateOf(skipRequested) }
     var paidOffFinaleActive by remember(event) { mutableStateOf(skipRequested && event.mode == CelebrationMode.PAID_OFF) }
     var displayedCastleProgress by remember(event) {
         mutableFloatStateOf(if (skipRequested) targetCastleProgress else initialCastleProgress)
@@ -142,17 +137,16 @@ internal fun PayoffCelebrationModalContent(
     val modalAlpha = remember(event) { Animatable(if (skipRequested) 1f else 0f) }
     val iconRotation = remember(event) { Animatable(if (skipRequested) 0f else -14f) }
     val fireworkProgress = remember(event) { Animatable(0f) }
-    val hybridRingProgress = remember(event) { Animatable(if (skipRequested) rawRatio else 0f) }
+    val progressAnim = remember(event) { Animatable(if (skipRequested) targetRatio else 0f) }
 
     LaunchedEffect(event, skipRequested) {
         if (skipRequested) {
             modalScale.snapTo(1f)
             modalAlpha.snapTo(1f)
             iconRotation.snapTo(0f)
-            revealedTrackCount = displayBlocks
-            currentLit = targetLit
+            entered = true
             displayedCastleProgress = targetCastleProgress
-            hybridRingProgress.snapTo(rawRatio)
+            progressAnim.snapTo(targetRatio)
             if (event.mode == CelebrationMode.PAID_OFF) {
                 paidOffFinaleActive = true
                 if (!reducedMotion && !startCompletedForPreview) {
@@ -163,12 +157,11 @@ internal fun PayoffCelebrationModalContent(
             return@LaunchedEffect
         }
 
-        revealedTrackCount = 0
-        currentLit = 0
+        entered = false
         paidOffFinaleActive = false
         displayedCastleProgress = initialCastleProgress
         fireworkProgress.snapTo(0f)
-        hybridRingProgress.snapTo(0f)
+        progressAnim.snapTo(0f)
 
         val alphaJob = launch {
             modalAlpha.animateTo(1f, animationSpec = motion.fastEffectsSpec())
@@ -181,6 +174,7 @@ internal fun PayoffCelebrationModalContent(
         }
 
         alphaJob.join()
+        entered = true
         delay(220L)
 
         // 築巢城堡事件同步演出城堡升高
@@ -188,27 +182,10 @@ internal fun PayoffCelebrationModalContent(
             displayedCastleProgress = targetCastleProgress
         }
 
-        if (useCompactHybrid) {
-            revealedTrackCount = displayBlocks
-            currentLit = targetLit
-            hybridRingProgress.animateTo(rawRatio, animationSpec = motion.slowSpatialSpec())
-        } else {
-            val trackRevealDelay = (280L / displayBlocks.coerceAtLeast(1)).coerceIn(24L, 50L)
-            for (i in 1..displayBlocks) {
-                revealedTrackCount = i
-                delay(trackRevealDelay)
-            }
-            if (targetLit > 0) {
-                delay(140L)
-                val fillStepDelay = (640L / displayBlocks.coerceAtLeast(1)).coerceIn(55L, 110L)
-                for (i in 1..targetLit) {
-                    currentLit = i
-                    if (i == targetLit || i % 2 == 1) {
-                        haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                    }
-                    delay(fillStepDelay)
-                }
-            }
+        // 所有模式與期數皆使用同一套 M3 Expressive 波浪進度環＋進度條推進節奏
+        if (targetRatio > 0f) {
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            progressAnim.animateTo(targetRatio, animationSpec = motion.slowSpatialSpec())
         }
 
         if (event.mode == CelebrationMode.PAID_OFF) {
@@ -216,13 +193,13 @@ internal fun PayoffCelebrationModalContent(
             paidOffFinaleActive = true
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
             fireworkProgress.animateTo(1f, tween(2100, easing = LinearEasing))
-        } else if (targetLit > 0) {
+        } else if (targetRatio > 0f) {
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         }
     }
 
     val iconScale by animateFloatAsState(
-        targetValue = if (paidOffFinaleActive) 1.12f else if (revealedTrackCount > 0) 1f else 0.72f,
+        targetValue = if (paidOffFinaleActive) 1.12f else if (entered) 1f else 0.72f,
         animationSpec = motion.fastSpatialSpec(),
         label = "celebration_icon_scale"
     )
@@ -248,6 +225,11 @@ internal fun PayoffCelebrationModalContent(
         },
         animationSpec = motion.defaultEffectsSpec(),
         label = "celebration_badge_tint"
+    )
+    val progressColor by animateColorAsState(
+        targetValue = if (paidOffFinaleActive) paidOffColor else MaterialTheme.colorScheme.primary,
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "celebration_progress_color"
     )
 
     Box(
@@ -368,97 +350,36 @@ internal fun PayoffCelebrationModalContent(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // 智慧混合進度顯示：≤16 期用物理彈跳跑格；>16 期改用 M3E 波浪進度環＋長條保留粒度
-                if (useCompactHybrid) {
-                    val ringColor = if (paidOffFinaleActive) paidOffColor else MaterialTheme.colorScheme.primary
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(72.dp)
-                    ) {
-                        CircularWavyProgressIndicator(
-                            progress = { hybridRingProgress.value },
-                            color = ringColor,
-                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            amplitude = { p ->
-                                if (reducedMotion || p <= 0.001f || p >= 0.999f) 0f
-                                else WavyProgressIndicatorDefaults.indicatorAmplitude(p)
-                            },
-                            waveSpeed = if (reducedMotion) 0.dp else WavyProgressIndicatorDefaults.CircularWavelength,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Text(
-                            text = "${(hybridRingProgress.value * 100f).roundToInt()}%",
-                            style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
-                            color = ringColor
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    ExpressiveLinearProgressBar(
-                        progress = hybridRingProgress.value,
-                        activeColor = ringColor,
+                // 全模式／全期數統一 M3 Expressive 波浪進度環＋波浪進度條
+                val shownProgress = progressAnim.value.coerceIn(0f, 1f)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(80.dp)
+                ) {
+                    CircularWavyProgressIndicator(
+                        progress = { shownProgress },
+                        color = progressColor,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        animate = false
+                        amplitude = { p ->
+                            if (reducedMotion || p <= 0.001f || p >= 0.999f) 0f
+                            else WavyProgressIndicatorDefaults.indicatorAmplitude(p)
+                        },
+                        waveSpeed = if (reducedMotion) 0.dp else WavyProgressIndicatorDefaults.CircularWavelength,
+                        modifier = Modifier.fillMaxSize()
                     )
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        for (index in 1..displayBlocks) {
-                            val isRevealed = index <= revealedTrackCount
-                            val isLit = index <= currentLit
-                            val isNewestPop = isLit && index == currentLit
-
-                            val blockHeight by animateDpAsState(
-                                targetValue = when {
-                                    !isRevealed -> 4.dp
-                                    paidOffFinaleActive -> 18.dp
-                                    isNewestPop -> 22.dp
-                                    isLit -> 17.dp
-                                    else -> 11.dp
-                                },
-                                animationSpec = motion.fastSpatialSpec(),
-                                label = "block_h_$index"
-                            )
-                            val blockCorner by animateDpAsState(
-                                targetValue = when {
-                                    paidOffFinaleActive -> 9.dp
-                                    isLit -> 8.dp
-                                    else -> 5.dp
-                                },
-                                animationSpec = motion.fastSpatialSpec(),
-                                label = "block_r_$index"
-                            )
-                            val unlitBlockColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f)
-                            val blockColor by animateColorAsState(
-                                targetValue = when {
-                                    paidOffFinaleActive -> paidOffColor
-                                    isLit -> MaterialTheme.colorScheme.primary
-                                    else -> unlitBlockColor
-                                },
-                                animationSpec = motion.defaultEffectsSpec(),
-                                label = "block_c_$index"
-                            )
-                            val blockAlpha by animateFloatAsState(
-                                targetValue = if (isRevealed) 1f else 0f,
-                                animationSpec = motion.fastEffectsSpec(),
-                                label = "block_a_$index"
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(blockHeight)
-                                    .graphicsLayer { alpha = blockAlpha }
-                                    .clip(RoundedCornerShape(blockCorner))
-                                    .background(blockColor)
-                            )
-                        }
-                    }
+                    Text(
+                        text = "${(shownProgress * 100f).roundToInt()}%",
+                        style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
+                        color = progressColor
+                    )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                ExpressiveLinearProgressBar(
+                    progress = shownProgress,
+                    activeColor = progressColor,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    animate = false
+                )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -604,6 +525,26 @@ private fun FiveBurstFireworksCanvas(
                 )
             }
         }
+    }
+}
+
+@Preview(name = "Celebration Single 12p ZH", locale = "zh-rTW", showBackground = true, widthDp = 412, heightDp = 720)
+@Composable
+private fun PayoffCelebrationPreviewSingleZh() {
+    InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT) {
+        PayoffCelebrationModalContent(
+            event = CelebrationEvent(
+                mode = CelebrationMode.SINGLE_PERIOD,
+                itemName = "MacBook Air",
+                bankName = "玉山銀行",
+                totalPeriods = 12,
+                paidPeriods = 6,
+                amountPerPeriod = 3_000L,
+                totalAmount = 36_000L
+            ),
+            onDismiss = {},
+            startCompletedForPreview = true
+        )
     }
 }
 
