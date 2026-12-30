@@ -1461,4 +1461,10 @@
     <string name="quick_entry_bank_label">銀行</string>
     <string name="statement_bank_card_binding_title">銀行信用卡關聯</string>
     <string name="statement_multi_card_hint_fmt">%1$s 共有 %2$d 張關聯信用卡；合併帳單可先選主卡，下方明細亦可逐筆指定卡片。</string>
+    <string name="statement_badge_rebate_credit">折抵／回饋</string>
+    <string name="statement_rebate_daily_only_hint">負數折抵／回饋將匯入日常小帳，並同步扣減本期銀行帳單</string>
+    <string name="daily_rebate_badge">折抵／回饋</string>
+    <string name="daily_entry_rebate_toggle">折抵／退款（負數）</string>
+    <string name="daily_entry_rebate_amount_prefix">-NT$</string>
+    <string name="calendar_day_rebate_summary_fmt">%1$s・淨折抵 NT$%2$s</string>
 </resources>

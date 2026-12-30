@@ -223,7 +223,8 @@ object FinancialSummaryCalculator {
 
             allDailyExpenses.forEach { exp ->
                 val expDate = DailyExpenseEngine.parseLocalDate(exp.expenseDate) ?: return@forEach
-                val amount = exp.amount.coerceAtLeast(0L)
+                // 保留負數折抵／現金回饋金額，使銀行當期帳單與日常支出淨額同步扣減
+                val amount = exp.amount
                 val linkedAccount = accountMap[exp.accountId]
                 val effectiveMethod = linkedAccount?.type?.toDefaultPaymentMethod() ?: exp.paymentMethod
                 if (effectiveMethod != DailyPaymentMethod.CREDIT_CARD) {

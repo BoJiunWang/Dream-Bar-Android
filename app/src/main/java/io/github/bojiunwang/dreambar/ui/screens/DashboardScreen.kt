@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.model.DailyBudgetStatus
@@ -338,7 +339,7 @@ fun DashboardScreen(
                     ) {
                         ExpressiveKpiCard(
                             title = stringResource(R.string.kpi_monthly_due),
-                            value = "NT$${numFmt.format(animatedMonthlyDue.roundToLong())}",
+                            value = DailyExpenseEngine.formatSignedTwd(animatedMonthlyDue.roundToLong()),
                             subtitle = null,
                             icon = Icons.Default.Payments,
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -686,7 +687,7 @@ fun DashboardScreen(
                             stringResource(
                                 R.string.daily_dashboard_active_summary,
                                 dpSummary.monthExpenseCount,
-                                "NT$${numFmt.format(dpSummary.monthTotal)}"
+                                DailyExpenseEngine.formatSignedTwd(dpSummary.monthTotal)
                             )
                         },
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -703,7 +704,7 @@ fun DashboardScreen(
                             ExpressiveBadge(
                                 text = stringResource(
                                     R.string.daily_dashboard_this_month_badge,
-                                    "NT$${numFmt.format(dpSummary.monthTotal)}"
+                                    DailyExpenseEngine.formatSignedTwd(dpSummary.monthTotal)
                                 ),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -915,9 +916,13 @@ fun DashboardScreen(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Column(horizontalAlignment = Alignment.End) {
                                                 Text(
-                                                    text = "NT$${numFmt.format(row.monthlyDue)}",
+                                                    text = DailyExpenseEngine.formatSignedTwd(row.monthlyDue),
                                                     style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
-                                                    color = MaterialTheme.colorScheme.primary
+                                                    color = if (row.monthlyDue < 0L) {
+                                                        MaterialTheme.semanticColors.paidOff
+                                                    } else {
+                                                        MaterialTheme.colorScheme.primary
+                                                    }
                                                 )
                                                 Text(
                                                     text = stringResource(

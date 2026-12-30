@@ -701,7 +701,7 @@ data class FirestoreDailyExpense(
         return DailyExpense(
             id = id,
             title = title,
-            amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+            amount = DailyExpenseEngine.sanitizeSignedAmount(amount),
             category = DailyExpenseCategory.normalizeForStorage(category),
             paymentMethod = parsedMethod,
             bankName = if (parsedMethod == DailyPaymentMethod.CREDIT_CARD) bankName else "",
@@ -735,7 +735,7 @@ fun DailyExpense.toFirestoreCreateMap(userId: String): Map<String, Any> {
     return mapOf<String, Any?>(
         "userId" to userId,
         "title" to title.trim().take(120).ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) },
-        "amount" to amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+        "amount" to (DailyExpenseEngine.sanitizeSignedAmount(amount).takeIf { it != 0L } ?: 1L),
         "category" to normalizedCategory,
         "paymentMethod" to paymentMethod.name,
         "bankName" to if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim().take(60) else "",
@@ -763,7 +763,7 @@ fun DailyExpense.toFirestoreUpdateMap(): Map<String, Any> {
     }
     return mapOf<String, Any?>(
         "title" to title.trim().take(120).ifEmpty { DailyExpenseCategory.displayLabel(normalizedCategory, isEnglish = false) },
-        "amount" to amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+        "amount" to (DailyExpenseEngine.sanitizeSignedAmount(amount).takeIf { it != 0L } ?: 1L),
         "category" to normalizedCategory,
         "paymentMethod" to paymentMethod.name,
         "bankName" to if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) bankName.trim().take(60) else "",

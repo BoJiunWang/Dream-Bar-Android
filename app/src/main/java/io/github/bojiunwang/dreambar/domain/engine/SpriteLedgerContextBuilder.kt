@@ -474,7 +474,7 @@ object SpriteLedgerContextBuilder {
                     val sanitizedNote = DebtInsightTriggerEngine.sanitizeNoteForCloud(exp.notes)
                     val notePart = sanitizedNote.takeIf { it.isNotEmpty() }?.let { " | note=$it" }.orEmpty()
                     sb.appendLine(
-                        "  * [$alias] $safeTitle | cat=$cat | NT$${fmt.format(exp.amount)} | date=${exp.expenseDate.take(10)} | pay=$payTag$notePart"
+                        "  * [$alias] $safeTitle | cat=$cat | ${DailyExpenseEngine.formatSignedTwd(exp.amount)} | date=${exp.expenseDate.take(10)} | pay=$payTag$notePart"
                     )
                 }
 

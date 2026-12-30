@@ -1462,4 +1462,10 @@
     <string name="quick_entry_bank_label">Bank</string>
     <string name="statement_bank_card_binding_title">Bank &amp; Credit Card Link</string>
     <string name="statement_multi_card_hint_fmt">%1$s has %2$d linked credit cards. Pick a primary card here or override per transaction below.</string>
+    <string name="statement_badge_rebate_credit">Rebate / Refund</string>
+    <string name="statement_rebate_daily_only_hint">Negative rebates &amp; refunds are recorded in Daily Expenses and reduce this bank statement.</string>
+    <string name="daily_rebate_badge">Rebate</string>
+    <string name="daily_entry_rebate_toggle">Rebate / Refund (-)</string>
+    <string name="daily_entry_rebate_amount_prefix">-NT$</string>
+    <string name="calendar_day_rebate_summary_fmt">%1$s · Net Rebate NT$%2$s</string>
 </resources>

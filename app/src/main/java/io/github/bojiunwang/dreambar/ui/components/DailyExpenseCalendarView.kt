@@ -165,6 +165,10 @@ fun DailyExpenseCalendarView(
                                     if (overDaily) {
                                         append(if (isEnglish) ", above daily pace" else "，高於日均節奏")
                                     }
+                                } else if (cell.expenseTotal < 0L && cell.inSelectedMonth) {
+                                    append(" · ")
+                                    append(if (isEnglish) "Rebate NT$" else "折抵 NT$")
+                                    append(numFmt.format(-cell.expenseTotal))
                                 }
                             }
 
@@ -217,13 +221,16 @@ fun DailyExpenseCalendarView(
                                         }
                                     }
 
-                                    if (cell.expenseTotal > 0L && cell.inSelectedMonth) {
+                                    if (cell.expenseTotal != 0L && cell.inSelectedMonth) {
+                                        val isNetRebate = cell.expenseTotal < 0L
                                         val pillContainer = when {
+                                            isNetRebate -> semanticColors.paidOffContainer
                                             overDaily -> MaterialTheme.colorScheme.errorContainer
                                             isSelected -> MaterialTheme.colorScheme.surfaceContainerLowest
                                             else -> MaterialTheme.colorScheme.secondaryContainer
                                         }
                                         val pillContent = when {
+                                            isNetRebate -> semanticColors.onPaidOffContainer
                                             overDaily -> MaterialTheme.colorScheme.onErrorContainer
                                             isSelected -> MaterialTheme.colorScheme.primary
                                             else -> MaterialTheme.colorScheme.onSecondaryContainer
@@ -379,14 +386,23 @@ fun DailyExpenseCalendarView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    val selectedDayNet = selectedCell?.expenseTotal ?: selectedDayGroup?.expenseTotal ?: 0L
                     Text(
-                        text = stringResource(
-                            R.string.calendar_day_summary_fmt,
-                            selectedDateIso,
-                            numFmt.format(selectedCell?.expenseTotal ?: selectedDayGroup?.expenseTotal ?: 0L)
-                        ),
+                        text = if (selectedDayNet < 0L) {
+                            stringResource(
+                                R.string.calendar_day_rebate_summary_fmt,
+                                selectedDateIso,
+                                numFmt.format(-selectedDayNet)
+                            )
+                        } else {
+                            stringResource(
+                                R.string.calendar_day_summary_fmt,
+                                selectedDateIso,
+                                numFmt.format(selectedDayNet)
+                            )
+                        },
                         style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = if (selectedDayNet < 0L) semanticColors.paidOff else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -454,35 +470,60 @@ fun DailyExpenseCalendarView(
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = exp.title.ifBlank { dailyCategoryDisplayLabel(exp.category, isEnglish) },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = exp.title.ifBlank { dailyCategoryDisplayLabel(exp.category, isEnglish) },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (exp.isRebateOrRefund) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.daily_rebate_badge),
+                                                containerColor = semanticColors.paidOffContainer,
+                                                contentColor = semanticColors.onPaidOffContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                    }
                                     val subMeta = listOfNotNull(
                                         exp.subcategory.takeIf { it.isNotBlank() },
                                         dailyExpensePaymentSourceLabel(
                                             expense = exp,
                                             account = accountMap[exp.accountId]
-                                        ).takeIf { it.isNotBlank() }
+                                        ).takeIf { it.isNotBlank() },
+                                        exp.notes.takeIf { it.isNotBlank() }
                                     ).joinToString(" · ")
                                     if (subMeta.isNotBlank()) {
                                         Text(
                                             text = subMeta,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
                                 Text(
-                                    text = "-NT$${numFmt.format(exp.amount)}",
+                                    text = if (exp.isRebateOrRefund) {
+                                        "+NT$${numFmt.format(-exp.amount)}"
+                                    } else {
+                                        "-NT$${numFmt.format(exp.amount)}"
+                                    },
                                     style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = if (exp.isRebateOrRefund) {
+                                        semanticColors.paidOff
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
                                 )
                             }
                         }
@@ -549,13 +590,17 @@ fun DailyExpenseCalendarView(
  * 將單日花費格式化為帶支出貨幣前綴 `-$` 的緊湊標籤（例如 `-$450`、`-$1250`、`-$12.5k`、`-$120k`），
  * 搭配 [TextAutoSize.StepBased] 確保在 360dp 七欄月曆格內不換行、不省略。
  */
-internal fun formatCompactCalendarAmount(amount: Long): String = when {
-    amount >= 100_000L -> "-$${amount / 1000}k"
-    amount >= 10_000L -> {
-        val compact = String.format(Locale.US, "%.1fk", amount / 1000.0).replace(".0k", "k")
-        "-$$compact"
+internal fun formatCompactCalendarAmount(amount: Long): String {
+    val prefix = if (amount < 0L) "+$" else "-$"
+    val absVal = kotlin.math.abs(amount)
+    return when {
+        absVal >= 100_000L -> "$prefix${absVal / 1000}k"
+        absVal >= 10_000L -> {
+            val compact = String.format(Locale.US, "%.1fk", absVal / 1000.0).replace(".0k", "k")
+            "$prefix$compact"
+        }
+        else -> "$prefix$absVal"
     }
-    else -> "-$$amount"
 }
 
 private fun buildSampleCalendarCells(): List<DailyCalendarCell> = (1..28).map { d ->

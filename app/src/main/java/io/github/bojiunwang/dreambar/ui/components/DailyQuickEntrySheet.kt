@@ -259,10 +259,13 @@ internal fun DailyQuickEntryContent(
             }
         )
     }
+    var isRebateCredit by remember(editingExpense) {
+        mutableStateOf(editingExpense?.isRebateOrRefund == true)
+    }
     var calcState by remember(editingExpense, editingTransfer, prefilledTransferAmount) {
         mutableStateOf(
             when {
-                editingExpense != null -> QuickCalculatorEngine.fromAmount(editingExpense.amount)
+                editingExpense != null -> QuickCalculatorEngine.fromAmount(kotlin.math.abs(editingExpense.amount))
                 editingTransfer != null -> QuickCalculatorEngine.fromAmount(editingTransfer.amount)
                 prefilledTransferAmount != null && prefilledTransferAmount > 0L ->
                     QuickCalculatorEngine.fromAmount(prefilledTransferAmount)
@@ -381,7 +384,11 @@ internal fun DailyQuickEntryContent(
     val canSave = calcState.isReadyToSave && !transferSameAccount
 
     val accentColor = when (mode) {
-        DailyQuickEntryMode.EXPENSE -> MaterialTheme.colorScheme.primary
+        DailyQuickEntryMode.EXPENSE -> if (isRebateCredit) {
+            MaterialTheme.semanticColors.paidOff
+        } else {
+            MaterialTheme.colorScheme.primary
+        }
         DailyQuickEntryMode.INCOME -> MaterialTheme.semanticColors.paidOff
         DailyQuickEntryMode.TRANSFER -> MaterialTheme.colorScheme.tertiary
     }
@@ -411,10 +418,11 @@ internal fun DailyQuickEntryContent(
                 val finalTitle = title.trim().ifBlank {
                     selectedSubcategory.ifBlank { fallbackExpenseTitle }
                 }
+                val signedAmount = if (isRebateCredit) -finalAmount else finalAmount
                 val expense = DailyExpense(
                     id = editingExpense?.id ?: "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}",
                     title = finalTitle,
-                    amount = finalAmount,
+                    amount = signedAmount,
                     category = selectedCategory,
                     subcategory = selectedSubcategory,
                     paymentMethod = paymentMethod,
@@ -474,6 +482,7 @@ internal fun DailyQuickEntryContent(
         }
         if (continueAdding) {
             calcState = QuickCalculatorEngine.clear()
+            isRebateCredit = false
             title = ""
             notes = ""
             invoiceNumber = ""
@@ -1058,6 +1067,15 @@ internal fun DailyQuickEntryContent(
                                 modifier = Modifier.testTag("quick_entry_tag_toggle")
                             )
                         }
+                        if (mode == DailyQuickEntryMode.EXPENSE) {
+                            ExpressiveSelectChip(
+                                label = stringResource(R.string.daily_entry_rebate_toggle),
+                                selected = isRebateCredit,
+                                onClick = { isRebateCredit = !isRebateCredit },
+                                showCheckmark = true,
+                                modifier = Modifier.testTag("quick_entry_rebate_toggle")
+                            )
+                        }
                         if (invoiceNumber.isNotBlank() && mode == DailyQuickEntryMode.EXPENSE) {
                             ExpressiveBadge(
                                 text = stringResource(R.string.bookkeeping_invoice_badge_fmt, invoiceNumber),
@@ -1177,7 +1195,12 @@ internal fun DailyQuickEntryContent(
                 onClear = { calcState = QuickCalculatorEngine.clear() },
                 onEvaluate = { calcState = QuickCalculatorEngine.evaluateAndCommit(calcState) },
                 onSaveAndContinue = { submit(continueAdding = true) },
-                onSaveDone = { submit(continueAdding = false) }
+                onSaveDone = { submit(continueAdding = false) },
+                amountPrefix = if (mode == DailyQuickEntryMode.EXPENSE && isRebateCredit) {
+                    stringResource(R.string.daily_entry_rebate_amount_prefix)
+                } else {
+                    "NT$"
+                }
             )
         } else {
             val focusManager = androidx.compose.ui.platform.LocalFocusManager.current

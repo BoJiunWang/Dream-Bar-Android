@@ -183,6 +183,10 @@ data class DailyExpense(
 
     val isCreditCardWithBank: Boolean
         get() = paymentMethod == DailyPaymentMethod.CREDIT_CARD && bankName.isNotBlank()
+
+    /** 是否為負數刷卡折抵／現金回饋／退貨刷退紀錄（同步扣減當期銀行帳單與日常支出淨額）。 */
+    val isRebateOrRefund: Boolean
+        get() = amount < 0L
 }
 
 /**

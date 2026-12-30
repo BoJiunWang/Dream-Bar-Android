@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **支援信用卡帳單單筆折抵自動合併、獨立現金折抵（負數扣減）與排除上期帳單自動扣繳**（`StatementImportModels.kt`、`StatementReconciliationEngine.kt`、`StatementLearningEngine.kt`、`StatementImportViewModel.kt`、`DailyExpenseModels.kt`、`DailyExpenseEngine.kt`、`FinancialSummaryCalculator.kt`、`AccountBalanceEngine.kt`、`LedgerEntities.kt`、`FirestoreModels.kt`、`ExportImportCodec.kt`、`firestore.rules`、`firestore.test.js`、`StatementReviewSection.kt`、`BankStatementDetailSheet.kt`、`DashboardScreen.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`DailyExpenseStatsView.kt`、`CreditCardAccountDetailSheet.kt`、`BookkeepingAccountsView.kt`、`FinancialCharts.kt`、`DailyQuickEntrySheet.kt`、`DailyExpenseModals.kt`、`DebtInsightTriggerEngine.kt`、`SpriteLedgerContextBuilder.kt`、`firebase-prompt-templates/`）：
+  - **排除上期帳單繳款／自動扣繳**：於 AI Prompt 模板與 `StatementReconciliationEngine.isPreviousStatementPaymentLine` 雙重排除上期帳單自動轉帳扣繳卡款、繳款入帳等紀錄。
+  - **單筆消費折抵 1 對 1 自動合併**：針對同日同商戶消費折抵（含全形字元 NFKC 正規化與 `信用卡消費折抵_` 前綴剝離），自動合併為淨額並於備註保留 `原額 NT$30 · 折抵 -NT$9`；全額折抵淨額為 `0` 時自動略過。
+  - **獨立現金折抵負數入帳**：無同日正數消費可配對之獨立折抵／現金回饋／刷退自動保留為負數日常刷卡支出，同步扣減總覽本期銀行帳單應繳、日常月支出、分類淨支出與信用卡未繳餘額；內建 PDF 原生文字負數補撈機制並修正同行外幣欄位時優先擷取最右側新台幣金額。
+  - **全介面負數安全顯示與編輯**：統一使用 `DailyExpenseEngine.formatSignedTwd` 與綠色「折抵／回饋」徽章（涵蓋總覽 KPI、銀行明細抽屜、AI 審核合計、統計排行／標籤／預算、信用卡明細、帳戶總覽、月曆明細與 AI 上下文，並於智慧洞察排除負數回饋進入前 5 大消費），並保留 PR #95 的智慧 `cycleBadge` 判斷與中／英雙語拆分預覽。
+
 ## [1.1.5.1] - 2026-12-29
 
 ### Added

@@ -36,6 +36,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.AccountBalanceSummary
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
@@ -125,7 +126,7 @@ fun BookkeepingAccountsView(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "NT$${numFmt.format(totalAssetBalance)}",
+                        text = DailyExpenseEngine.formatSignedTwd(totalAssetBalance),
                         style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
                         color = semanticColors.paidOff,
                         maxLines = 1,
@@ -307,12 +308,12 @@ fun BookkeepingAccountsView(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "NT$${numFmt.format(summary.currentBalance)}",
+                                text = DailyExpenseEngine.formatSignedTwd(summary.currentBalance),
                                 style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
-                                color = if (summary.currentBalance > 0L) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                color = when {
+                                    summary.currentBalance > 0L -> MaterialTheme.colorScheme.error
+                                    summary.currentBalance < 0L -> semanticColors.paidOff
+                                    else -> MaterialTheme.colorScheme.onSurface
                                 }
                             )
                         }
@@ -436,7 +437,7 @@ fun BookkeepingAccountsView(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "NT$${numFmt.format(summary.currentBalance)}",
+                                text = DailyExpenseEngine.formatSignedTwd(summary.currentBalance),
                                 style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
                                 color = if (summary.currentBalance < 0L) {
                                     MaterialTheme.colorScheme.error

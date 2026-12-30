@@ -122,8 +122,8 @@ class StatementImportEngineTest {
         assertEquals(15, parsed.statementClosingDay)
         assertEquals(3, parsed.paymentDueDay)
         assertEquals(1, parsed.warnings.size)
-        // 負數退款折抵列必須自動略過，僅保留 2 筆正數明細
-        assertEquals(2, parsed.items.size)
+        // 負數現金回饋／折抵列改為保留為 SINGLE 供對帳引擎配對或入帳（上期繳款由對帳引擎排除）
+        assertEquals(3, parsed.items.size)
         assertEquals(StatementLineKind.SINGLE, parsed.items[0].kind)
         assertEquals(165L, parsed.items[0].amount)
         assertEquals(StatementLineKind.INSTALLMENT, parsed.items[1].kind)
@@ -131,6 +131,8 @@ class StatementImportEngineTest {
         assertEquals(3, parsed.items[1].currentPeriod)
         assertEquals(12, parsed.items[1].totalPeriods)
         assertEquals(30000L, parsed.items[1].totalInstallmentAmount)
+        assertEquals(StatementLineKind.SINGLE, parsed.items[2].kind)
+        assertEquals(-120L, parsed.items[2].amount)
 
         assertNull(ParsedStatementDocument.fromJsonString("not valid json"))
     }
@@ -1502,6 +1504,171 @@ class StatementImportEngineTest {
             billingCycleOverride = "2027-01"
         )
         assertTrue(commit.dailyExpenseUpserts.all { it.expense.billingCycle == "2027-01" })
+    }
+
+    @Test
+    fun taishinStatementRebates_excludesAutoDebitPairsSingleRebatesAndKeepsStandaloneCashRebate() {
+        val bank = BankSetting("b-taishin", "台新銀行", statementClosingDay = 12, paymentDueDay = 27)
+        val parsed = ParsedStatementDocument(
+            bankName = "台新銀行",
+            statementMonth = "2026-12",
+            statementClosingDay = 12,
+            paymentDueDay = 27,
+            items = listOf(
+                // 上期帳單自動扣繳 -> 必須完全排除
+                ParsedStatementLine("台新銀行帳戶自動轉帳扣繳台新信用卡款", "2026-12-02", -545L, StatementLineKind.SINGLE),
+                // 115/11/17 兩筆 30 元 + 同日兩筆單筆折抵 -9、-2 -> 依序 1 對 1 合併為 21 與 28
+                ParsedStatementLine("ＴＳ＊臺北大眾捷運TAIPEI", "2026-11-17", 30L, StatementLineKind.SINGLE, suggestedDailyCategory = DailyExpenseCategory.TRANSPORT.name),
+                ParsedStatementLine("信用卡消費折抵_ＴＳ＊臺北大眾捷運", "2026-11-17", -9L, StatementLineKind.SINGLE),
+                ParsedStatementLine("ＴＳ＊臺北大眾捷運TAIPEI", "2026-11-17", 30L, StatementLineKind.SINGLE, suggestedDailyCategory = DailyExpenseCategory.TRANSPORT.name),
+                ParsedStatementLine("信用卡消費折抵_ＴＳ＊臺北大眾捷運", "2026-11-17", -2L, StatementLineKind.SINGLE),
+                // 115/11/20 兩筆 30 元 + 一筆 -8 -> 一筆維持 30，最接近的一筆合併為 22
+                ParsedStatementLine("ＴＳ＊臺北大眾捷運TAIPEI", "2026-11-20", 30L, StatementLineKind.SINGLE, suggestedDailyCategory = DailyExpenseCategory.TRANSPORT.name),
+                ParsedStatementLine("ＴＳ＊臺北大眾捷運TAIPEI", "2026-11-20", 30L, StatementLineKind.SINGLE, suggestedDailyCategory = DailyExpenseCategory.TRANSPORT.name),
+                ParsedStatementLine("信用卡消費折抵_ＴＳ＊臺北大眾捷運", "2026-11-20", -8L, StatementLineKind.SINGLE),
+                // 全額折抵（30 + -30 = 0）-> 自動略過不佔帳本
+                ParsedStatementLine("ＴＳ＊臺北大眾捷運TAIPEI", "2026-11-21", 30L, StatementLineKind.SINGLE),
+                ParsedStatementLine("信用卡消費折抵_ＴＳ＊臺北大眾捷運", "2026-11-21", -30L, StatementLineKind.SINGLE),
+                // 115/12/05 獨立現金折抵 -96 -> 無同日正數消費，保留為負數日常支出
+                ParsedStatementLine("ＴＳ＊臺北大眾捷運TAIPEI", "2026-12-05", -96L, StatementLineKind.SINGLE, suggestedDailyCategory = DailyExpenseCategory.TRANSPORT.name)
+            )
+        )
+
+        val details = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = parsed,
+            existingBanks = listOf(bank),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            today = LocalDate.of(2026, 12, 15),
+            isEnglish = false
+        )
+
+        // 確認自動轉帳扣繳 -545 與全額抵銷 11/21 皆不在清單中
+        assertFalse(details.items.any { it.title.contains("自動轉帳扣繳") })
+        assertFalse(details.items.any { it.transactionDate == "2026-11-21" })
+
+        val nov17 = details.items.filter { it.transactionDate == "2026-11-17" }
+        assertEquals(listOf(21L, 28L), nov17.map { it.amount })
+        assertEquals("原額 NT$30 · 折抵 -NT$9", nov17[0].notes)
+        assertEquals("原額 NT$30 · 折抵 -NT$2", nov17[1].notes)
+
+        val nov20 = details.items.filter { it.transactionDate == "2026-11-20" }
+        assertEquals(listOf(30L, 22L), nov20.map { it.amount })
+        assertEquals("", nov20[0].notes)
+        assertEquals("原額 NT$30 · 折抵 -NT$8", nov20[1].notes)
+
+        val dec05 = details.items.single { it.transactionDate == "2026-12-05" }
+        assertEquals(-96L, dec05.amount)
+        assertTrue(dec05.isRebateOrRefund)
+        assertTrue(dec05.isDraftValidForCommit)
+        assertEquals(StatementTargetDestination.DAILY_EXPENSE, dec05.targetDestination)
+
+        val commit = StatementReconciliationEngine.buildCommitRequest(
+            bankResolution = details.bankResolution,
+            items = details.items,
+            existingBanks = listOf(bank),
+            today = LocalDate.of(2026, 12, 15),
+            statementMonth = parsed.statementMonth,
+            settlementStatus = details.settlementStatus
+        )
+        assertEquals(5, commit.dailyExpenseUpserts.size)
+        val dec05Committed = commit.dailyExpenseUpserts.map { it.expense }.single { it.expenseDate == "2026-12-05" }
+        assertEquals(-96L, dec05Committed.amount)
+        assertTrue(dec05Committed.isRebateOrRefund)
+        assertEquals(21L + 28L + 30L + 22L - 96L, commit.dailyExpenseUpserts.sumOf { it.expense.amount })
+    }
+
+    @Test
+    fun nativePdfRawTextFallback_recoversOmittedRebatesWithoutDuplicatingOrIncludingAutoDebit() {
+        val rawPdfText = """
+            115/12/02 115/12/02 台新銀行帳戶自動轉帳扣繳台新信用卡款 -545
+            Richart卡(原@GoGo悠遊御璽) (卡號末四碼:8105)
+            115/11/17 115/11/18 ＴＳ＊臺北大眾捷運TAIPEI 30 TW
+            115/11/17 115/12/04 信用卡消費折抵_ＴＳ＊臺北大眾捷
+            運 -9
+            115/11/17 115/11/18 ＴＳ＊臺北大眾捷運TAIPEI 30 TW
+            115/11/17 115/11/19 信用卡消費折抵_ＴＳ＊臺北大眾捷
+            運 -2
+            115/12/05 115/12/08 ＴＳ＊臺北大眾捷運TAIPEI -96 TW
+        """.trimIndent()
+
+        val bank = BankSetting("b-taishin", "台新銀行", statementClosingDay = 12, paymentDueDay = 27)
+        // 模擬舊版雲端 Prompt 只回傳正數消費、遺漏所有負數折抵行
+        val aiOmittedNegatives = ParsedStatementDocument(
+            bankName = "台新銀行",
+            statementMonth = "2026-12",
+            statementClosingDay = 12,
+            paymentDueDay = 27,
+            items = listOf(
+                ParsedStatementLine("ＴＳ＊臺北大眾捷運TAIPEI", "2026-11-17", 30L, StatementLineKind.SINGLE, suggestedDailyCategory = DailyExpenseCategory.TRANSPORT.name),
+                ParsedStatementLine("ＴＳ＊臺北大眾捷運TAIPEI", "2026-11-17", 30L, StatementLineKind.SINGLE, suggestedDailyCategory = DailyExpenseCategory.TRANSPORT.name)
+            ),
+            rawExtractedTextHint = rawPdfText
+        )
+
+        val recovered = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = aiOmittedNegatives,
+            existingBanks = listOf(bank),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            today = LocalDate.of(2026, 12, 15)
+        )
+        assertEquals(3, recovered.items.size)
+        assertEquals(listOf(-96L, 21L, 28L), recovered.items.map { it.amount }.sorted())
+        assertFalse(recovered.items.any { it.amount == -545L })
+
+        // 若 AI 已完整回傳負數行，原文字補撈不得重複新增
+        val aiIncludedNegatives = aiOmittedNegatives.copy(
+            items = aiOmittedNegatives.items + listOf(
+                ParsedStatementLine("信用卡消費折抵_ＴＳ＊臺北大眾捷運", "2026-11-17", -9L, StatementLineKind.SINGLE),
+                ParsedStatementLine("信用卡消費折抵_ＴＳ＊臺北大眾捷運", "2026-11-17", -2L, StatementLineKind.SINGLE),
+                ParsedStatementLine("ＴＳ＊臺北大眾捷運TAIPEI", "2026-12-05", -96L, StatementLineKind.SINGLE)
+            )
+        )
+        val noDuplicate = StatementReconciliationEngine.reconcileWithDetails(
+            parsed = aiIncludedNegatives,
+            existingBanks = listOf(bank),
+            existingInstallments = emptyList(),
+            existingDailyExpenses = emptyList(),
+            today = LocalDate.of(2026, 12, 15)
+        )
+        assertEquals(listOf(-96L, 21L, 28L), noDuplicate.items.map { it.amount }.sorted())
+    }
+
+    @Test
+    fun nativePdfRawTextFallback_prefersRightmostTwdNegativeAmountOverForeignCurrencyColumn() {
+        val rawPdfText = "115/12/05 115/12/08 SAMPLE SHOP -3.00 USD -96 TW"
+        val extracted = StatementReconciliationEngine.extractNegativeCreditsFromRawTextHint(
+            rawTextHint = rawPdfText,
+            statementMonth = "2026-12",
+            fallbackIso = "2026-12-15"
+        )
+        assertEquals(1, extracted.size)
+        assertEquals(-96L, extracted.single().amount)
+        assertEquals("2026-12-05", extracted.single().transactionDate)
+    }
+
+    @Test
+    fun parsedStatementDocumentFromJson_acceptsSignedNegativeRebatesAndForcesSingleKind() {
+        val json = """
+            {
+              "bankName": "台新銀行",
+              "statementMonth": "2026-12",
+              "statementClosingDay": 12,
+              "paymentDueDay": 27,
+              "items": [
+                {"merchantName": "ＴＳ＊臺北大眾捷運TAIPEI", "transactionDate": "2026-11-17", "amount": 30, "kind": "SINGLE"},
+                {"merchantName": "信用卡消費折抵_ＴＳ＊臺北大眾捷運", "transactionDate": "2026-11-17", "amount": -9, "kind": "INSTALLMENT"},
+                {"merchantName": "ＴＳ＊臺北大眾捷運TAIPEI", "transactionDate": "2026-12-05", "amount": "－NT$96", "kind": "SINGLE"},
+                {"merchantName": "無效零元", "transactionDate": "2026-12-05", "amount": 0, "kind": "SINGLE"}
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = requireNotNull(ParsedStatementDocument.fromJsonString(json))
+        assertEquals(3, parsed.items.size)
+        assertEquals(listOf(30L, -9L, -96L), parsed.items.map { it.amount })
+        assertTrue(parsed.items.filter { it.amount < 0L }.all { it.kind == StatementLineKind.SINGLE })
     }
 
     private class FakeStatementAiParser(

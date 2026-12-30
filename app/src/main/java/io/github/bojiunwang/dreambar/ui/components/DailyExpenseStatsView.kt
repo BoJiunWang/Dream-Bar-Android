@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.model.DailyBudgetStatus
 import io.github.bojiunwang.dreambar.domain.model.DailyExpensePortfolioSummary
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
@@ -147,9 +148,13 @@ fun DailyExpenseStatsView(
                                     )
                                 }
                                 Text(
-                                    text = "NT$${numFmt.format(row.totalAmount)}",
+                                    text = DailyExpenseEngine.formatSignedTwd(row.totalAmount),
                                     style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = if (row.totalAmount < 0L) {
+                                        semanticColors.paidOff
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
                                 )
                             }
                             Spacer(modifier = Modifier.height(6.dp))
@@ -234,7 +239,7 @@ fun DailyExpenseStatsView(
                             )
                             Spacer(modifier = Modifier.height(3.dp))
                             Text(
-                                text = "NT$${numFmt.format(cb.spentAmount)} / NT$${numFmt.format(cb.budgetAmount)}",
+                                text = "${DailyExpenseEngine.formatSignedTwd(cb.spentAmount)} / NT$${numFmt.format(cb.budgetAmount)}",
                                 style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -295,9 +300,13 @@ fun DailyExpenseStatsView(
                                 )
                             }
                             Text(
-                                text = "NT$${numFmt.format(tb.totalAmount)}",
+                                text = DailyExpenseEngine.formatSignedTwd(tb.totalAmount),
                                 style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = if (tb.totalAmount < 0L) {
+                                    semanticColors.paidOff
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
                             )
                         }
                     }

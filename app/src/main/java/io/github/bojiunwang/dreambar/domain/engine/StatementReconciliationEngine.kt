@@ -36,6 +36,8 @@ import io.github.bojiunwang.dreambar.domain.model.StatementMatchInfo
 import io.github.bojiunwang.dreambar.domain.model.StatementMortgageUpsert
 import io.github.bojiunwang.dreambar.domain.model.StatementSettlementStatus
 import io.github.bojiunwang.dreambar.domain.model.StatementTargetDestination
+import java.text.Normalizer
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -157,6 +159,52 @@ object StatementReconciliationEngine {
         RegexOption.IGNORE_CASE
     )
 
+    /** 應強制排除的「上期帳單繳款／自動扣繳」關鍵字（比對前會經 NFKC 與去空白小寫處理）。 */
+    private val PREVIOUS_PAYMENT_KEYWORDS = listOf(
+        "自動轉帳扣繳", "自動扣繳", "帳戶扣繳", "轉帳扣繳", "扣繳信用卡款",
+        "扣繳台新信用卡款", "扣繳卡款", "信用卡款扣繳", "自扣信用卡",
+        "已繳款", "繳納卡款", "繳款金額", "繳信用卡款", "信用卡繳款",
+        "網銀繳款", "超商繳款", "atm繳款", "ach扣繳", "全國繳費網",
+        "臨櫃繳款", "轉帳繳款", "郵局繳款", "劃撥繳款", "語音繳款",
+        "autodebit", "auto-debit", "autopay", "autopayment",
+        "paymentthankyou", "paymentreceived", "cardpayment", "statementpayment", "billpayment"
+    )
+
+    /** 應強制排除的帳單結算彙總列關鍵字（非實際消費明細）。 */
+    private val STATEMENT_SUMMARY_KEYWORDS = listOf(
+        "上期應繳", "上期帳單", "前期結欠", "前期應繳", "前月結欠", "前期餘額",
+        "本期應繳", "本期總計", "應繳總額", "最低應繳",
+        "previousbalance", "totalamountdue", "minimumpaymentdue"
+    )
+
+    /** 明確代表「消費折抵／現金回饋／退貨刷退」的字詞，用於避免誤殺單筆或獨立回饋列。 */
+    private val REBATE_OR_REFUND_KEYWORDS = listOf(
+        "折抵", "回饋", "現金折抵", "刷卡金", "退貨", "退款", "刷退",
+        "rebate", "cashback", "refund", "discount", "creditback"
+    )
+
+    /** 單筆消費折抵常見前綴（剝除後可與同日原始正數消費商戶名稱精準比對）。 */
+    private val REBATE_PREFIX_REGEX = Regex(
+        "^(?:信用卡消費折抵|刷卡消費折抵|消費折抵|點數折抵|紅利折抵|刷卡金折抵|回饋折抵|現金折抵|活動折抵|折抵|rebate|cashback|discount)[_\\-－:：／/\\s]*",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** PDF 原生提取文字中用於切分交易列的日期開頭樣式（支援民國年 `115/11/17`、西元年與 `MM/DD`）。 */
+    private val RAW_LINE_LEADING_DATE_REGEX = Regex(
+        "^\\s*(\\d{3,4}[/-]\\d{1,2}[/-]\\d{1,2}|\\d{1,2}/\\d{1,2})(?=\\s|$)"
+    )
+    private val RAW_DATE_ONLY_LINE_REGEX = Regex(
+        "^\\s*(\\d{3,4}[/-]\\d{1,2}[/-]\\d{1,2}|\\d{1,2}/\\d{1,2})\\s*$"
+    )
+    /** 擷取以空白分隔的負數新台幣整數金額（避開 `7-11` 或連字號門市代碼）。 */
+    private val RAW_NEGATIVE_AMOUNT_REGEX = Regex(
+        "(?:^|\\s)[−－-]\\s*([1-9]\\d{0,2}(?:,\\d{3})*|[1-9]\\d*)(?:\\.00)?(?=\\s|$)"
+    )
+    private val TRAILING_REGION_CURRENCY_REGEX = Regex(
+        "\\s+(?:TW|TWD|NTD|USD|JPY|EUR|GBP|HKD|KRW|CNY|US|JP)\\s*$",
+        RegexOption.IGNORE_CASE
+    )
+
     /** 房貸通知單本機文字備援拆解結果（供舊版 v1 模板尚未回傳本息拆解欄位時自動補齊）。 */
     data class MortgageBreakdownFallback(
         val principal: Long? = null,
@@ -174,10 +222,292 @@ object StatementReconciliationEngine {
 
     /** 判斷此筆帳單明細是否帶有明顯的房屋貸款扣款特徵。 */
     fun looksLikeMortgageLine(line: ParsedStatementLine): Boolean {
+        if (line.amount < 0L) return false
         if (line.kind == StatementLineKind.MORTGAGE) return true
         if (line.mortgagePrincipal != null && line.mortgageInterest != null) return true
         val combined = "${line.merchantName} ${line.rawLineNote}".lowercase(Locale.ROOT)
         return MORTGAGE_KEYWORDS.any { keyword -> combined.contains(keyword) }
+    }
+
+    /**
+     * 判斷此筆明細是否屬於應排除的「上期帳單繳款／自動轉帳扣繳」或結算彙總列：
+     * - 例如 `台新銀行帳戶自動轉帳扣繳台新信用卡款 -545`、`上期應繳總額`、`前期結欠` 等一律排除；
+     * - 若明確含「折抵／回饋／刷退」字樣，則視為真實消費折抵或現金回饋而保留；
+     * - 正數房貸扣款通知單（如 `房貸自動扣繳`）因不含信用卡繳款／彙總關鍵字亦不受影響。
+     */
+    fun isPreviousStatementPaymentLine(line: ParsedStatementLine): Boolean {
+        val compact = Normalizer.normalize("${line.merchantName} ${line.rawLineNote}", Normalizer.Form.NFKC)
+            .lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), "")
+        if (compact.isEmpty()) return false
+        if (STATEMENT_SUMMARY_KEYWORDS.any { compact.contains(it) }) return true
+
+        val hasExplicitRebateWord = REBATE_OR_REFUND_KEYWORDS.any { compact.contains(it) }
+        if (hasExplicitRebateWord) return false
+
+        if (PREVIOUS_PAYMENT_KEYWORDS.any { compact.contains(it) }) {
+            // 僅排除負數繳款或明確指向信用卡款／已繳款的列，不誤傷正數房貸扣款通知
+            if (line.amount < 0L || !looksLikeMortgageLine(line)) {
+                return true
+            }
+        }
+        // 負數列若出現「銀行／帳戶／信用卡／卡款」搭配「扣繳」或「繳款」，屬於上期帳單扣款
+        if (line.amount < 0L) {
+            val isBankBillDeduction = (compact.contains("扣繳") &&
+                (compact.contains("銀行") || compact.contains("帳戶") || compact.contains("信用") || compact.contains("卡款"))) ||
+                compact.contains("繳款")
+            if (isBankBillDeduction) return true
+        }
+        return false
+    }
+
+    /**
+     * 雙層防禦備援：當雲端既有 Prompt Template 尚未更新而遺漏負數折抵／現金回饋列時，
+     * 直接從 Android 原生 `PdfRenderer.Page.textContents` 擷取的 [rawTextHint] 中以確定性規則補撈負數列，
+     * 同時排除上期繳款並以 `(正規化日期, 金額)` 多重集合去重，避免與 AI 已回傳的負數列重複。
+     */
+    fun extractNegativeCreditsFromRawTextHint(
+        rawTextHint: String,
+        statementMonth: String?,
+        fallbackIso: String
+    ): List<ParsedStatementLine> {
+        if (rawTextHint.isBlank()) return emptyList()
+        val rawLines = rawTextHint
+            .replace("\r\n", "\n")
+            .split('\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        if (rawLines.isEmpty()) return emptyList()
+
+        // 依交易日期開頭組裝邏輯列，容錯處理商戶名稱折行或直欄分行
+        val logicalRecords = mutableListOf<String>()
+        var current = StringBuilder()
+        var continuationCount = 0
+        for (line in rawLines) {
+            val startsWithDate = RAW_LINE_LEADING_DATE_REGEX.containsMatchIn(line)
+            val currentIsDateOnly = current.isNotEmpty() && RAW_DATE_ONLY_LINE_REGEX.matches(current.toString())
+            val lineIsDateOnly = RAW_DATE_ONLY_LINE_REGEX.matches(line)
+            when {
+                startsWithDate && !(currentIsDateOnly && lineIsDateOnly) -> {
+                    if (current.isNotEmpty()) logicalRecords.add(current.toString())
+                    current = StringBuilder(line)
+                    continuationCount = 0
+                }
+                current.isNotEmpty() && continuationCount < 4 -> {
+                    current.append(' ').append(line)
+                    continuationCount++
+                }
+            }
+        }
+        if (current.isNotEmpty()) logicalRecords.add(current.toString())
+
+        val recovered = mutableListOf<ParsedStatementLine>()
+        for (record in logicalRecords) {
+            val firstDateMatch = RAW_LINE_LEADING_DATE_REGEX.find(record) ?: continue
+            val rawTxDate = firstDateMatch.groupValues[1]
+            var remainder = record.substring(firstDateMatch.range.last + 1).trimStart()
+            // 跳過可選的第二欄「入帳起息日」
+            val secondDateMatch = RAW_LINE_LEADING_DATE_REGEX.find(remainder)
+            if (secondDateMatch != null) {
+                remainder = remainder.substring(secondDateMatch.range.last + 1).trimStart()
+            }
+            val amountMatch = RAW_NEGATIVE_AMOUNT_REGEX.findAll(remainder).lastOrNull() ?: continue
+            val absAmount = amountMatch.groupValues[1].replace(",", "").toLongOrNull() ?: continue
+            if (absAmount <= 0L || absAmount > DailyExpenseEngine.MAX_AMOUNT) continue
+
+            val rawDescBefore = remainder.substring(0, amountMatch.range.first).trim()
+            val rawDescAfter = remainder.substring(amountMatch.range.last + 1).trim()
+            val merchant = rawDescBefore
+                .ifBlank { rawDescAfter }
+                .replace(TRAILING_REGION_CURRENCY_REGEX, "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .take(120)
+            if (merchant.isEmpty()) continue
+
+            val normalizedDate = normalizeTransactionDate(rawTxDate, statementMonth, fallbackIso)
+            val candidate = ParsedStatementLine(
+                merchantName = merchant,
+                transactionDate = normalizedDate,
+                amount = -absAmount,
+                kind = StatementLineKind.SINGLE
+            )
+            if (!isPreviousStatementPaymentLine(candidate)) {
+                recovered.add(candidate)
+            }
+        }
+        return recovered
+    }
+
+    /**
+     * 將原生 PDF 文字補撈出的負數折抵／現金回饋列，安全併入 AI 解析結果：
+     * - 若 AI 已回傳相同 `(交易日, 負數金額)`，依多重集合數量不重複補入；
+     * - 若 AI 項目已自帶折抵備註且與原生文字無剩餘缺口，則不重複干擾；
+     * - 自動繼承同商戶既有正數明細的推薦日常分類（如捷運現金折抵自動歸類為交通）。
+     */
+    fun supplementMissingNegativeCredits(
+        lines: List<ParsedStatementLine>,
+        rawTextHint: String,
+        statementMonth: String?,
+        fallbackIso: String
+    ): List<ParsedStatementLine> {
+        val recovered = extractNegativeCreditsFromRawTextHint(rawTextHint, statementMonth, fallbackIso)
+        if (recovered.isEmpty()) return lines
+
+        val existingNegCounts = mutableMapOf<Pair<String, Long>, Int>()
+        lines.forEach { line ->
+            if (line.amount < 0L) {
+                val key = normalizeTransactionDate(line.transactionDate, statementMonth, fallbackIso) to line.amount
+                existingNegCounts[key] = (existingNegCounts[key] ?: 0) + 1
+            }
+        }
+
+        val toAppend = mutableListOf<ParsedStatementLine>()
+        recovered.forEach { neg ->
+            val key = neg.transactionDate to neg.amount
+            val remainingExisting = existingNegCounts[key] ?: 0
+            if (remainingExisting > 0) {
+                existingNegCounts[key] = remainingExisting - 1
+            } else {
+                val inheritedCategory = findBestCategoryForRebate(neg, lines)
+                toAppend.add(neg.copy(suggestedDailyCategory = inheritedCategory))
+            }
+        }
+        return if (toAppend.isEmpty()) lines else lines + toAppend
+    }
+
+    /**
+     * 自動合併同日「單筆正數刷卡＋對應消費折抵」為淨額明細，並保留原額與折抵明細於備註：
+     * - 1 對 1 依序配對同 `transactionDate`、商戶相容（剝除 `信用卡消費折抵_` 等前綴＋NFKC 正規化）
+     *   且 `|折抵| <= 原消費額` 的未配對正數 `SINGLE` 明細；
+     * - 合併後淨額為 0（全額折抵／同日全額刷退）自動略過，不產生 $0 幽靈紀錄；
+     * - 無同日可配對正數消費的獨立負數（如 `115/12/05 ＴＳ＊臺北大眾捷運TAIPEI -96`）完整保留為負數 `SINGLE` 項目。
+     */
+    fun mergePairedStatementRebates(
+        lines: List<ParsedStatementLine>,
+        statementMonth: String?,
+        fallbackIso: String,
+        isEnglish: Boolean = false
+    ): List<ParsedStatementLine> {
+        if (lines.none { it.amount < 0L }) return lines
+
+        val normalizedDates = lines.map { normalizeTransactionDate(it.transactionDate, statementMonth, fallbackIso) }
+        val mutableLines = lines.toMutableList()
+        val pairedPositiveIndices = mutableSetOf<Int>()
+        val omittedIndices = mutableSetOf<Int>()
+
+        for (i in mutableLines.indices) {
+            val rebate = mutableLines[i]
+            if (rebate.amount >= 0L) continue
+
+            val rebateDate = normalizedDates[i]
+            val absRebate = abs(rebate.amount)
+            val strippedCore = stripRebatePrefixAndNormalize(rebate.merchantName)
+            val isGenericRebateLabel = strippedCore.isEmpty() &&
+                REBATE_OR_REFUND_KEYWORDS.any {
+                    Normalizer.normalize(rebate.merchantName, Normalizer.Form.NFKC)
+                        .lowercase(Locale.ROOT)
+                        .contains(it)
+                }
+
+            val candidateIndices = mutableLines.indices.filter { idx ->
+                if (idx == i || idx in pairedPositiveIndices || idx in omittedIndices) return@filter false
+                val charge = mutableLines[idx]
+                if (charge.amount <= 0L || charge.kind != StatementLineKind.SINGLE) return@filter false
+                if (normalizedDates[idx] != rebateDate) return@filter false
+                if (absRebate > charge.amount) return@filter false
+                if (isGenericRebateLabel) {
+                    // 無附帶商戶名的通用「消費折抵／紅利折抵」，僅配對緊鄰前方同日正數消費
+                    idx == i - 1
+                } else {
+                    areRebateAndChargeMerchantsCompatible(strippedCore, charge.merchantName)
+                }
+            }
+
+            // 優先配對距離最近的「前方」同日未配對正數消費（符合台新等帳單「消費列緊接折抵列」排版）；
+            // 若銀行先列折抵再列消費，才退而配對最近的後方同日消費。
+            val bestChargeIdx = candidateIndices
+                .filter { it < i }
+                .maxOrNull()
+                ?: candidateIndices.filter { it > i }.minOrNull()
+
+            if (bestChargeIdx != null) {
+                val charge = mutableLines[bestChargeIdx]
+                val netAmount = charge.amount + rebate.amount
+                pairedPositiveIndices.add(bestChargeIdx)
+                omittedIndices.add(i)
+                if (netAmount <= 0L) {
+                    // 同日全額折抵／全額刷退使淨額歸零，兩筆一併抵銷省略
+                    omittedIndices.add(bestChargeIdx)
+                } else {
+                    val rebateSummary = formatRebateMergeNote(
+                        originalAmount = charge.amount,
+                        rebateAbsAmount = absRebate,
+                        isEnglish = isEnglish
+                    )
+                    val mergedNote = if (charge.rawLineNote.isBlank()) {
+                        rebateSummary
+                    } else {
+                        "${charge.rawLineNote.trim()} · $rebateSummary"
+                    }.take(240)
+                    mutableLines[bestChargeIdx] = charge.copy(
+                        amount = netAmount,
+                        rawLineNote = mergedNote
+                    )
+                }
+            }
+        }
+
+        return mutableLines.filterIndexed { index, _ -> index !in omittedIndices }
+    }
+
+    /** 剝除「信用卡消費折抵_」等前綴並經 NFKC 正規化，供折抵列與原消費商戶配對。 */
+    private fun stripRebatePrefixAndNormalize(rawMerchant: String): String {
+        val nfkc = Normalizer.normalize(rawMerchant.trim(), Normalizer.Form.NFKC)
+        val withoutPrefix = REBATE_PREFIX_REGEX.replace(nfkc, "").trim()
+        return normalizeMerchantKey(withoutPrefix)
+    }
+
+    private fun areRebateAndChargeMerchantsCompatible(
+        strippedRebateKey: String,
+        chargeMerchantName: String
+    ): Boolean {
+        val chargeKey = normalizeMerchantKey(chargeMerchantName)
+        if (strippedRebateKey.isEmpty() || chargeKey.isEmpty()) return false
+        if (strippedRebateKey == chargeKey) return true
+        if (strippedRebateKey.length >= 2 && chargeKey.length >= 2 &&
+            (chargeKey.contains(strippedRebateKey) || strippedRebateKey.contains(chargeKey))
+        ) {
+            return true
+        }
+        return merchantSimilarity(strippedRebateKey, chargeKey) >= 0.50
+    }
+
+    private fun findBestCategoryForRebate(
+        rebate: ParsedStatementLine,
+        existingLines: List<ParsedStatementLine>
+    ): String {
+        val strippedKey = stripRebatePrefixAndNormalize(rebate.merchantName)
+        if (strippedKey.isEmpty()) return DailyExpenseCategory.OTHER.name
+        val matchedPositive = existingLines.firstOrNull { pos ->
+            pos.amount > 0L && areRebateAndChargeMerchantsCompatible(strippedKey, pos.merchantName)
+        }
+        return matchedPositive?.suggestedDailyCategory ?: DailyExpenseCategory.OTHER.name
+    }
+
+    private fun formatRebateMergeNote(
+        originalAmount: Long,
+        rebateAbsAmount: Long,
+        isEnglish: Boolean
+    ): String {
+        val fmt = NumberFormat.getNumberInstance(Locale.US)
+        val orig = fmt.format(originalAmount)
+        val reb = fmt.format(rebateAbsAmount)
+        return if (isEnglish) {
+            "Orig. NT$$orig · Rebate -NT$$reb"
+        } else {
+            "原額 NT$$orig · 折抵 -NT$$reb"
+        }
     }
 
     /**
@@ -430,10 +760,11 @@ object StatementReconciliationEngine {
     }
 
     /**
-     * 正規化商戶／品項名稱：去除期數標記、空白與標點，方便比對帳單縮寫與使用者手打品名。
+     * 正規化商戶／品項名稱：先以 NFKC 轉半形（相容全形 `ＴＳ＊`），再去除期數標記、空白與標點。
      */
     fun normalizeMerchantKey(raw: String): String {
-        val stripped = INSTALLMENT_NOISE_REGEX.replace(raw.trim().lowercase(), "")
+        val nfkc = Normalizer.normalize(raw.trim(), Normalizer.Form.NFKC)
+        val stripped = INSTALLMENT_NOISE_REGEX.replace(nfkc.lowercase(Locale.ROOT), "")
         return NON_ALNUM_CJK_REGEX.replace(stripped, "")
     }
 
@@ -714,7 +1045,24 @@ object StatementReconciliationEngine {
         )
         val todayIso = today.toString()
 
-        val normalizedCardDatesForCycle = parsed.items
+        // 1. 排除上期帳單自動扣繳／繳款與彙總列（如台新帳戶自動轉帳扣繳 -545）
+        val filteredAiLines = parsed.items.filterNot { isPreviousStatementPaymentLine(it) }
+        // 2. 雙層防禦：若雲端舊版模板未擷取負數折抵／回饋列，自原生 PDF 文字補撈並去重
+        val supplementedLines = supplementMissingNegativeCredits(
+            lines = filteredAiLines,
+            rawTextHint = parsed.rawExtractedTextHint,
+            statementMonth = parsed.statementMonth,
+            fallbackIso = todayIso
+        )
+        // 3. 自動將同日「正數消費＋對應折抵」合併為淨額（備註保留原額與折抵），獨立現金回饋保留負數
+        val effectiveLines = mergePairedStatementRebates(
+            lines = supplementedLines,
+            statementMonth = parsed.statementMonth,
+            fallbackIso = todayIso,
+            isEnglish = isEnglish
+        )
+
+        val normalizedCardDatesForCycle = effectiveLines
             .filter { it.kind != StatementLineKind.MORTGAGE && !looksLikeMortgageLine(it) }
             .map { normalizeTransactionDate(it.transactionDate, parsed.statementMonth, todayIso) }
         val resolvedBillingCycle = resolveStatementBillingCycle(
@@ -739,9 +1087,9 @@ object StatementReconciliationEngine {
         val targetBankName = bankResolution.effectiveBankName
         // 避免同一張帳單兩筆相同小額消費重複配對到同一筆既有日常紀錄
         val consumedExistingDailyIds = mutableSetOf<String>()
-        val mortgageCandidateCount = parsed.items.count { looksLikeMortgageLine(it) }
+        val mortgageCandidateCount = effectiveLines.count { looksLikeMortgageLine(it) }
 
-        val reviewItems = parsed.items.mapIndexed { index, line ->
+        val reviewItems = effectiveLines.mapIndexed { index, line ->
             val safeDate = normalizeTransactionDate(line.transactionDate, parsed.statementMonth, todayIso)
             val txDay = DailyExpenseEngine.parseLocalDate(safeDate)?.dayOfMonth
                 ?: bankResolution.effectivePaymentDueDay
@@ -868,10 +1216,15 @@ object StatementReconciliationEngine {
             val mortgageNewPaymentDay = (matchedMortgage?.existing?.paymentDay ?: txDay).coerceIn(1, 31)
 
             val rawMerchant = line.merchantName.trim().take(120)
+            val sanitizedDraftAmount = if (destination == StatementTargetDestination.DAILY_EXPENSE) {
+                line.amount.coerceIn(-DailyExpenseEngine.MAX_AMOUNT, DailyExpenseEngine.MAX_AMOUNT)
+            } else {
+                line.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT)
+            }
             val baseItem = ReviewableStatementItem(
                 id = "stmt_${index}_${UUID.randomUUID().toString().replace("-", "").take(6)}",
                 title = rawMerchant,
-                amount = line.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+                amount = sanitizedDraftAmount,
                 transactionDate = safeDate,
                 originalKind = effectiveKind,
                 targetDestination = destination,
@@ -1148,6 +1501,7 @@ object StatementReconciliationEngine {
         targetBankName: String,
         existingCharities: List<CharityDonation>
     ): StatementLineKind {
+        if (line.amount < 0L) return StatementLineKind.SINGLE
         if (looksLikeMortgageLine(line)) return StatementLineKind.MORTGAGE
         if (looksLikeCharityLine(line)) return StatementLineKind.CHARITY
         if (line.kind == StatementLineKind.INSTALLMENT) return StatementLineKind.INSTALLMENT
@@ -1458,7 +1812,11 @@ object StatementReconciliationEngine {
                     (it.targetDestination == StatementTargetDestination.CHARITY &&
                         it.charityPaymentMethod == CharityPaymentMethod.CREDIT_CARD)) &&
                 it.title.trim().isNotEmpty() &&
-                it.amount > 0L
+                if (it.targetDestination == StatementTargetDestination.DAILY_EXPENSE) {
+                    it.amount != 0L
+                } else {
+                    it.amount > 0L
+                }
         }
         val newBankSetting = if (
             bankResolution.mode == StatementBankMode.CREATE_NEW &&
@@ -1482,7 +1840,7 @@ object StatementReconciliationEngine {
             it.decision != StatementItemDecision.SKIP &&
                 it.targetDestination == StatementTargetDestination.DAILY_EXPENSE &&
                 it.title.trim().isNotEmpty() &&
-                it.amount > 0L
+                it.amount != 0L
         }
         val matchedCardAccount = AccountBalanceEngine.findMatchingCreditCardAccount(
             bankName = effectiveBankName,
@@ -1567,7 +1925,11 @@ object StatementReconciliationEngine {
                 it.decision != StatementItemDecision.SKIP &&
                     it.targetDestination != StatementTargetDestination.MORTGAGE &&
                     it.title.trim().isNotEmpty() &&
-                    it.amount > 0L
+                    if (it.targetDestination == StatementTargetDestination.DAILY_EXPENSE) {
+                        it.amount != 0L
+                    } else {
+                        it.amount > 0L
+                    }
             }
             .map { it.transactionDate }
         // 日常刷卡歸屬期別一律統一為整份帳單的結帳年月，與分期自動結算基準 alignedCycle 徹底分離
@@ -1597,7 +1959,12 @@ object StatementReconciliationEngine {
         items.forEach { draft ->
             if (draft.decision == StatementItemDecision.SKIP) return@forEach
             val safeTitle = draft.title.trim().take(120)
-            if (safeTitle.isEmpty() || draft.amount <= 0L) return@forEach
+            val isAmountValid = if (draft.targetDestination == StatementTargetDestination.DAILY_EXPENSE) {
+                draft.amount != 0L && abs(draft.amount) <= DailyExpenseEngine.MAX_AMOUNT
+            } else {
+                draft.amount > 0L
+            }
+            if (safeTitle.isEmpty() || !isAmountValid) return@forEach
             val safeDate = draft.transactionDate.takeIf { DailyExpenseEngine.parseLocalDate(it) != null }
                 ?: todayIso
 
@@ -1681,7 +2048,7 @@ object StatementReconciliationEngine {
                         is StatementMatchInfo.ExistingDailyExpense -> {
                             val updatedExpense = match.existing.copy(
                                 title = safeTitle,
-                                amount = draft.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+                                amount = draft.amount.coerceIn(-DailyExpenseEngine.MAX_AMOUNT, DailyExpenseEngine.MAX_AMOUNT),
                                 category = DailyExpenseCategory.normalizeForStorage(draft.dailyCategory),
                                 paymentMethod = resolvedPaymentMethod,
                                 bankName = resolvedBankName,
@@ -2007,7 +2374,7 @@ object StatementReconciliationEngine {
                         expense = DailyExpense(
                             id = "dexp_${UUID.randomUUID().toString().replace("-", "").take(12)}",
                             title = safeTitle,
-                            amount = draft.amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+                            amount = draft.amount.coerceIn(-DailyExpenseEngine.MAX_AMOUNT, DailyExpenseEngine.MAX_AMOUNT),
                             category = DailyExpenseCategory.normalizeForStorage(draft.dailyCategory),
                             paymentMethod = resolvedPaymentMethod,
                             bankName = resolvedBankName,

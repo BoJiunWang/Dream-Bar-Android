@@ -750,4 +750,130 @@ class DailyExpenseEngineTest {
         assertEquals(4_530L, esunRow.monthlyDue)
         assertEquals(24_000L, esunRow.remainingTotal)
     }
+
+    @Test
+    fun signedNegativeRebates_deductBankStatementDailyTotalsCardBalanceAndRoundTripBackup() {
+        val dec2026 = YearMonth.of(2026, 12)
+        val dec15 = LocalDate.of(2026, 12, 15)
+        val taishinBank = BankSetting(
+            id = "b_taishin",
+            bankName = "台新銀行",
+            statementClosingDay = 12,
+            paymentDueDay = 27
+        )
+        val richartCard = io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount(
+            id = "acct_richart",
+            name = "Richart卡",
+            type = io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = "台新銀行"
+        )
+        val expenses = listOf(
+            DailyExpense(
+                id = "e_mrt_net_1",
+                title = "ＴＳ＊臺北大眾捷運TAIPEI",
+                amount = 21L,
+                category = DailyExpenseCategory.TRANSPORT.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "台新銀行",
+                accountId = "acct_richart",
+                expenseDate = "2026-12-01",
+                billingCycle = "2026-12",
+                notes = "原額 NT$30 · 折抵 -NT$9"
+            ),
+            DailyExpense(
+                id = "e_mrt_net_2",
+                title = "ＴＳ＊臺北大眾捷運TAIPEI",
+                amount = 28L,
+                category = DailyExpenseCategory.TRANSPORT.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "台新銀行",
+                accountId = "acct_richart",
+                expenseDate = "2026-12-02",
+                billingCycle = "2026-12",
+                notes = "原額 NT$30 · 折抵 -NT$2"
+            ),
+            DailyExpense(
+                id = "e_mrt_rebate",
+                title = "ＴＳ＊臺北大眾捷運TAIPEI",
+                amount = -96L,
+                category = DailyExpenseCategory.TRANSPORT.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "台新銀行",
+                accountId = "acct_richart",
+                expenseDate = "2026-12-05",
+                billingCycle = "2026-12"
+            ),
+            DailyExpense(
+                id = "e_lunch",
+                title = "午餐",
+                amount = 200L,
+                category = DailyExpenseCategory.FOOD.name,
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                bankName = "台新銀行",
+                accountId = "acct_richart",
+                expenseDate = "2026-12-06",
+                billingCycle = "2026-12"
+            )
+        )
+
+        // 1. 總覽各銀行本期帳單：21 + 28 - 96 + 200 = 153
+        val finSummary = FinancialSummaryCalculator.calculateSummary(
+            items = emptyList(),
+            bankSettings = listOf(taishinBank),
+            referenceMonth = dec2026,
+            includeDailyExpenses = true,
+            allDailyExpenses = expenses,
+            bookkeepingAccounts = listOf(richartCard),
+            referenceDate = dec15
+        )
+        val taishinRow = finSummary.bankSummaryRows.first { it.bankName == "台新銀行" }
+        assertEquals(153L, taishinRow.monthlyDue)
+        assertEquals(4, taishinRow.relatedDailyExpenses.size)
+        assertEquals(153L, finSummary.monthlyDueTotal)
+
+        // 2. 日常記帳統計引擎：月淨支出 153、交通分類淨額 -47、甜甜圈圖僅納入正數分類（餐飲 200）避免負弧
+        val dailySummary = DailyExpenseEngine.summarize(
+            allExpenses = expenses,
+            templates = emptyList(),
+            selectedMonth = dec2026,
+            referenceDate = dec15
+        )
+        assertEquals(153L, dailySummary.monthTotal)
+        assertEquals(
+            -47L,
+            dailySummary.categoryBreakdown.first { it.category == DailyExpenseCategory.TRANSPORT.name }.totalAmount
+        )
+        assertEquals(
+            200L,
+            dailySummary.categoryBreakdown.first { it.category == DailyExpenseCategory.FOOD.name }.totalAmount
+        )
+        assertEquals(-96L, dailySummary.dayGroups.first { it.dateIso == "2026-12-05" }.dayTotal)
+        val donutSlices = DailyExpenseEngine.toDonutSlices(dailySummary.categoryBreakdown, isEnglish = false)
+        assertEquals(1, donutSlices.size)
+        assertEquals(200L, donutSlices.single().amount)
+        assertEquals("-NT$96", DailyExpenseEngine.formatSignedTwd(-96L))
+        assertEquals("NT$153", DailyExpenseEngine.formatSignedTwd(153L))
+
+        // 3. 信用卡帳戶餘額引擎：負數折抵降低未繳負債餘額（21 + 28 - 96 + 200 = 153）
+        val acctSnapshot = io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.calculateSummaries(
+            accounts = listOf(richartCard),
+            allExpenses = expenses,
+            allIncomes = emptyList(),
+            allTransfers = emptyList(),
+            selectedMonth = dec2026
+        )
+        val acctSummary = acctSnapshot.summaries.single()
+        assertEquals(153L, acctSummary.currentBalance)
+        assertEquals(153L, acctSummary.monthUnsettledExpenseTotal)
+
+        // 4. JSON 備份還原須完整保留負數 -96 金額與合併折抵備註
+        val backupJson = ExportImportCodec.toJsonBackup(
+            items = emptyList(),
+            bankSettings = listOf(taishinBank),
+            dailyExpenses = expenses
+        )
+        val restored = ExportImportCodec.parseJsonBackup(backupJson).getOrThrow()
+        assertEquals(-96L, restored.dailyExpenses.first { it.id == "e_mrt_rebate" }.amount)
+        assertEquals("原額 NT$30 · 折抵 -NT$9", restored.dailyExpenses.first { it.id == "e_mrt_net_1" }.notes)
+    }
 }

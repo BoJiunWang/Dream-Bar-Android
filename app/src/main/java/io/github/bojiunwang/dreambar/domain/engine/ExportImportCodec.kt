@@ -758,7 +758,7 @@ object ExportImportCodec {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val amount = obj.optLong("amount", 0L)
-                    if (amount <= 0L) continue
+                    if (amount == 0L) continue
                     val normalizedCategory = DailyExpenseCategory.normalizeForStorage(
                         obj.optString("category", DailyExpenseCategory.OTHER.name)
                     )
@@ -773,7 +773,7 @@ object ExportImportCodec {
                         DailyExpense(
                             id = id,
                             title = title,
-                            amount = amount.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT),
+                            amount = DailyExpenseEngine.sanitizeSignedAmount(amount),
                             category = normalizedCategory,
                             paymentMethod = paymentMethod,
                             bankName = if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {

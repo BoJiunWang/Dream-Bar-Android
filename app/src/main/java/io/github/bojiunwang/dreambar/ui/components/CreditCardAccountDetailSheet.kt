@@ -198,11 +198,11 @@ internal fun CreditCardAccountDetailContent(
         ) {
             CardMetricTile(
                 label = stringResource(R.string.card_detail_unpaid),
-                value = "NT$${numFmt.format(summary.currentBalance)}",
-                valueColor = if (summary.currentBalance > 0L) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurface
+                value = DailyExpenseEngine.formatSignedTwd(summary.currentBalance),
+                valueColor = when {
+                    summary.currentBalance > 0L -> MaterialTheme.colorScheme.error
+                    summary.currentBalance < 0L -> semanticColors.paidOff
+                    else -> MaterialTheme.colorScheme.onSurface
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -210,13 +210,17 @@ internal fun CreditCardAccountDetailContent(
             )
             CardMetricTile(
                 label = stringResource(R.string.card_detail_month_spend),
-                value = "NT$${numFmt.format(summary.monthExpenseTotal)}",
-                valueColor = MaterialTheme.colorScheme.onSurface,
+                value = DailyExpenseEngine.formatSignedTwd(summary.monthExpenseTotal),
+                valueColor = if (summary.monthExpenseTotal < 0L) {
+                    semanticColors.paidOff
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
                 modifier = Modifier.weight(1f)
             )
             CardMetricTile(
                 label = stringResource(R.string.card_detail_settled_total),
-                value = "NT$${numFmt.format(summary.monthSettledExpenseTotal)}",
+                value = DailyExpenseEngine.formatSignedTwd(summary.monthSettledExpenseTotal),
                 valueColor = semanticColors.paidOff,
                 modifier = Modifier.weight(1f)
             )
@@ -337,6 +341,16 @@ internal fun CreditCardAccountDetailContent(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
+                                    if (exp.isRebateOrRefund) {
+                                        ExpressiveBadge(
+                                            text = stringResource(R.string.daily_rebate_badge),
+                                            containerColor = semanticColors.paidOffContainer,
+                                            contentColor = semanticColors.onPaidOffContainer,
+                                            horizontalPadding = 6.dp,
+                                            verticalPadding = 2.dp,
+                                            textStyle = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
                                     ExpressiveBadge(
                                         text = stringResource(
                                             if (exp.cardBillSettled) {
@@ -364,6 +378,7 @@ internal fun CreditCardAccountDetailContent(
                                     add(exp.expenseDate)
                                     if (exp.subcategory.isNotBlank()) add(exp.subcategory)
                                     exp.tags.take(2).forEach { add("#$it") }
+                                    if (exp.notes.isNotBlank()) add(exp.notes)
                                 }.joinToString(" · ")
                                 Text(
                                     text = sub,
@@ -374,10 +389,18 @@ internal fun CreditCardAccountDetailContent(
                                 )
                             }
                             Text(
-                                text = "-NT$${numFmt.format(exp.amount)}",
+                                text = if (exp.isRebateOrRefund) {
+                                    "+NT$${numFmt.format(-exp.amount)}"
+                                } else {
+                                    "-NT$${numFmt.format(exp.amount)}"
+                                },
                                 style = MaterialTheme.typography.titleSmall.tabular(),
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = if (exp.isRebateOrRefund) {
+                                    semanticColors.paidOff
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
                             )
                         }
                         if (exp.id != monthExpenses.last().id) {
