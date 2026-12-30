@@ -306,6 +306,7 @@
     <string name="mortgage_add">Add Dream Nest Loan</string>
     <string name="mortgage_edit">Edit Dream Nest Loan</string>
     <string name="mortgage_dashboard_toggle">Include Dream Nest 🏡</string>
+    <string name="mortgage_dashboard_toggle_desc">Include monthly payment, remaining principal, and charts</string>
     <string name="mortgage_category_label">Dream Nest</string>
     <string name="mortgage_hero_ownership">%1$s%% Yours</string>
     <string name="mortgage_hero_ownership_sub">%1$s%% of this dream castle already has your name on it ✨</string>
@@ -658,6 +659,7 @@
     <string name="charity_filter_paused">Paused</string>
     <string name="charity_filter_one_time">One-Time</string>
     <string name="charity_empty_title">No Charity Donations Yet</string>
+    <string name="charity_empty_stage_badge">Ready to spark your first gift ✨</string>
     <string name="charity_empty_desc">Log recurring sponsorships or one-time gifts to track due reminders, lifetime totals, and giving streaks.</string>
     <string name="charity_empty_add_recurring">Add Recurring</string>
     <string name="charity_empty_add_one_time">Log One-Time</string>

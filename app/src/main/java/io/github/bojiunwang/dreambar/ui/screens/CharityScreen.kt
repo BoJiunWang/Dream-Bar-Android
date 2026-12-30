@@ -1,6 +1,5 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,9 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -69,11 +65,14 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveHeroBadge
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveHeroCard
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChip
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreambar.ui.components.charityPaymentMethodLabel
 import io.github.bojiunwang.dreambar.ui.components.charityScheduleFrequencyDisplay
+import io.github.bojiunwang.dreambar.ui.components.expressiveHeroSubPanelColor
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
@@ -213,165 +212,133 @@ private fun CharityHeroCard(
     portfolio: CharityPortfolioSummary,
     numFmt: NumberFormat
 ) {
-    val tertiary = MaterialTheme.colorScheme.tertiary
-    val primary = MaterialTheme.colorScheme.primary
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("charity_hero_card")
+    ExpressiveHeroCard(
+        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        glowPrimaryColor = MaterialTheme.colorScheme.tertiary,
+        glowSecondaryColor = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.testTag("charity_hero_card")
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(tertiary.copy(alpha = 0.24f), Color.Transparent),
-                        center = Offset(size.width * 0.9f, size.height * 0.14f),
-                        radius = size.width * 0.56f
-                    ),
-                    radius = size.width * 0.56f,
-                    center = Offset(size.width * 0.9f, size.height * 0.14f)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.VolunteerActivism,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(20.dp)
                 )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(primary.copy(alpha = 0.14f), Color.Transparent),
-                        center = Offset(size.width * 0.08f, size.height * 0.92f),
-                        radius = size.width * 0.42f
-                    ),
-                    radius = size.width * 0.42f,
-                    center = Offset(size.width * 0.08f, size.height * 0.92f)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.charity_hero_lifetime_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                 )
             }
+            ExpressiveHeroBadge(
+                text = if (portfolio.currentStreakMonths > 0) {
+                    stringResource(R.string.charity_hero_streak_badge, portfolio.currentStreakMonths)
+                } else {
+                    stringResource(R.string.charity_hero_streak_zero)
+                },
+                leadingIcon = if (portfolio.currentStreakMonths > 0) {
+                    Icons.Default.LocalFireDepartment
+                } else {
+                    Icons.Default.Favorite
+                },
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                leadingIconTint = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.testTag("charity_streak_badge")
+            )
+        }
 
-            Column(
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "NT$${numFmt.format(portfolio.lifetimeTotalAmount)}",
+            style = MaterialTheme.typography.headlineMediumEmphasized.tabular(),
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.testTag("charity_lifetime_total")
+        )
+
+        if (portfolio.longestStreakMonths > 0) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.charity_hero_longest_streak, portfolio.longestStreakMonths),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ExpressiveSurfacePanel(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp)
+                    .weight(1f)
+                    .fillMaxHeight(),
+                containerColor = expressiveHeroSubPanelColor(),
+                shape = MaterialTheme.shapes.large,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.VolunteerActivism,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.charity_hero_lifetime_label),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
-                        )
-                    }
-                    ExpressiveBadge(
-                        text = if (portfolio.currentStreakMonths > 0) {
-                            stringResource(R.string.charity_hero_streak_badge, portfolio.currentStreakMonths)
-                        } else {
-                            stringResource(R.string.charity_hero_streak_zero)
-                        },
-                        leadingIcon = if (portfolio.currentStreakMonths > 0) {
-                            Icons.Default.LocalFireDepartment
-                        } else {
-                            Icons.Default.Favorite
-                        },
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.78f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        leadingIconTint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.testTag("charity_streak_badge")
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "NT$${numFmt.format(portfolio.lifetimeTotalAmount)}",
-                    style = MaterialTheme.typography.headlineMediumEmphasized.tabular(),
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.testTag("charity_lifetime_total")
+                    text = stringResource(R.string.charity_hero_this_month),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                if (portfolio.longestStreakMonths > 0) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "NT$${numFmt.format(portfolio.currentMonthRecurringDueTotal)}",
+                    style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (portfolio.monthlyEquivalentRecurringTotal > 0L) {
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = stringResource(R.string.charity_hero_longest_streak, portfolio.longestStreakMonths),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f)
+                        text = stringResource(
+                            R.string.charity_hero_monthly_eq,
+                            "NT$${numFmt.format(portfolio.monthlyEquivalentRecurringTotal)}"
+                        ),
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ExpressiveSurfacePanel(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
-                        shape = MaterialTheme.shapes.large,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.charity_hero_this_month),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "NT$${numFmt.format(portfolio.currentMonthRecurringDueTotal)}",
-                            style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (portfolio.monthlyEquivalentRecurringTotal > 0L) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(
-                                    R.string.charity_hero_monthly_eq,
-                                    "NT$${numFmt.format(portfolio.monthlyEquivalentRecurringTotal)}"
-                                ),
-                                style = MaterialTheme.typography.bodySmall.tabular(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    ExpressiveSurfacePanel(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
-                        shape = MaterialTheme.shapes.large,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.charity_hero_active_count),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.charity_hero_active_unit, portfolio.activeRecurringCount),
-                            style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        // 改用精簡副標並允許自然換行，避免左右 KPI 子卡底端出現省略號截斷
-                        Text(
-                            text = stringResource(R.string.charity_hero_active_caption),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2
-                        )
-                    }
-                }
+            ExpressiveSurfacePanel(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                containerColor = expressiveHeroSubPanelColor(),
+                shape = MaterialTheme.shapes.large,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.charity_hero_active_count),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.charity_hero_active_unit, portfolio.activeRecurringCount),
+                    style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                // 改用精簡副標並允許自然換行，避免左右 KPI 子卡底端出現省略號截斷
+                Text(
+                    text = stringResource(R.string.charity_hero_active_caption),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2
+                )
             }
         }
     }
@@ -384,26 +351,48 @@ private fun CharityEmptyStateCard(
 ) {
     ExpressiveCard(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentPadding = PaddingValues(24.dp),
+        contentPadding = PaddingValues(20.dp),
         modifier = Modifier.testTag("charity_empty_state_card")
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
                 modifier = Modifier
-                    .size(60.dp)
-                    .clip(MaterialTheme.shapes.large)
-                    .background(MaterialTheme.colorScheme.tertiaryContainer),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .height(132.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.VolunteerActivism,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.size(30.dp)
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 24.dp)
+                            .size(64.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(expressiveHeroSubPanelColor()),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.VolunteerActivism,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(14.dp)
+                    ) {
+                        ExpressiveHeroBadge(
+                            text = stringResource(R.string.charity_empty_stage_badge),
+                            contentColor = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
@@ -509,6 +498,21 @@ private fun CharityDonationItemCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.tertiaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.VolunteerActivism,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -602,8 +606,8 @@ private fun CharityDonationItemCard(
 
         ExpressiveSurfacePanel(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            shape = MaterialTheme.shapes.large,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            shape = MaterialTheme.shapes.medium,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

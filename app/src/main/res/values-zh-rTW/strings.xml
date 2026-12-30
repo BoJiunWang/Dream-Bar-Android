@@ -306,6 +306,7 @@
     <string name="mortgage_add">新增築巢計畫</string>
     <string name="mortgage_edit">編輯築巢計畫</string>
     <string name="mortgage_dashboard_toggle">把築巢進度也算進來 🏡</string>
+    <string name="mortgage_dashboard_toggle_desc">同步併入本月應繳、剩餘本金與圖表分析</string>
     <string name="mortgage_category_label">築巢進度</string>
     <string name="mortgage_hero_ownership">城堡已收編 %1$s%%</string>
     <string name="mortgage_hero_ownership_sub">這棟夢想家已有 %1$s%% 寫著你的名字 ✨</string>
@@ -658,6 +659,7 @@
     <string name="charity_filter_paused">已暫停</string>
     <string name="charity_filter_one_time">單筆紀錄</string>
     <string name="charity_empty_title">還沒有愛心公益紀錄</string>
+    <string name="charity_empty_stage_badge">準備點亮第一份善意 ✨</string>
     <string name="charity_empty_desc">記錄每月的定期定額認養或單次捐款，輕鬆掌握扣款提醒、累積總額與連續行善月數。</string>
     <string name="charity_empty_add_recurring">新增常態定額</string>
     <string name="charity_empty_add_one_time">記一筆單筆捐款</string>
