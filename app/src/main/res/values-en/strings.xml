@@ -1289,6 +1289,11 @@
     <string name="quick_entry_calc_div_cd">Divide</string>
     <string name="quick_entry_calc_equals_cd">Equals and calculate</string>
     <string name="quick_entry_show_keypad">Show keypad</string>
+    <string name="quick_entry_amount_label">Amount</string>
+    <string name="quick_entry_amount_tap_hint">Tap to open keypad</string>
+    <string name="quick_entry_calc_expr_label">Formula</string>
+    <string name="quick_entry_expand_keypad_cd">Expand keypad</string>
+    <string name="quick_entry_collapse_keypad_cd">Collapse keypad</string>
     <string name="cal_legend_expense">Daily spend</string>
     <string name="cal_legend_over_pace">Above daily pace</string>
     <string name="cal_legend_income">Income</string>

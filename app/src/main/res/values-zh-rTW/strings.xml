@@ -1289,6 +1289,11 @@
     <string name="quick_entry_calc_div_cd">除</string>
     <string name="quick_entry_calc_equals_cd">等於並計算</string>
     <string name="quick_entry_show_keypad">顯示計算機</string>
+    <string name="quick_entry_amount_label">金額</string>
+    <string name="quick_entry_amount_tap_hint">點擊展開計算機輸入</string>
+    <string name="quick_entry_calc_expr_label">算式</string>
+    <string name="quick_entry_expand_keypad_cd">展開計算機</string>
+    <string name="quick_entry_collapse_keypad_cd">收合計算機</string>
     <string name="cal_legend_expense">每日花費</string>
     <string name="cal_legend_over_pace">高於日均節奏</string>
     <string name="cal_legend_income">有收入</string>

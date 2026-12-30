@@ -500,7 +500,10 @@ class BankAccountLinkingTest {
         composeRule.onNodeWithTag("quick_entry_bank_row").assertIsDisplayed()
         composeRule.onNodeWithTag("quick_bank_台新銀行").performClick()
 
-        // 用計算機輸入 120 並儲存
+        // 計算機預設收合：先點擊金額條展開後再輸入 120 並儲存
+        assertTrue(composeRule.onAllNodesWithTag("calc_key_1").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("quick_calc_amount_bar").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("calc_key_1").performClick()
         composeRule.onNodeWithTag("calc_key_2").performClick()
         composeRule.onNodeWithTag("calc_key_0").performClick()
@@ -510,6 +513,65 @@ class BankAccountLinkingTest {
         assertNotNull(savedExpense)
         assertEquals(DailyPaymentMethod.MOBILE_PAY, savedExpense?.paymentMethod)
         assertEquals("台新銀行", savedExpense?.bankName)
+    }
+
+    @Test
+    fun quickEntrySheet_prefilledAmountCanSaveWhileKeypadStaysCollapsed() {
+        val editing = DailyExpense(
+            id = "dexp-edit-1",
+            title = "拿鐵",
+            amount = 250L,
+            category = "FOOD",
+            paymentMethod = DailyPaymentMethod.CASH,
+            accountId = "acct-cash",
+            expenseDate = "2026-05-10"
+        )
+        val accounts = listOf(
+            BookkeepingAccount(
+                id = "acct-cash",
+                name = "現金",
+                type = BookkeepingAccountType.CASH
+            )
+        )
+        var savedExpense: DailyExpense? = null
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                DailyQuickEntryContent(
+                    initialMode = DailyQuickEntryMode.EXPENSE,
+                    initialDateIso = "2026-05-10",
+                    editingExpense = editing,
+                    editingTransfer = null,
+                    prefilledInvoice = null,
+                    accounts = accounts,
+                    accountBalances = emptyMap(),
+                    lastAccountId = "acct-cash",
+                    customExpenseCategories = emptyList(),
+                    customSubcategories = emptyMap(),
+                    customIncomeCategories = emptyList(),
+                    recentItemSuggestionsByCategory = emptyMap(),
+                    allUsedTags = emptyList(),
+                    isEnglish = false,
+                    onScanInvoiceClick = {},
+                    onAddCustomSubcategory = { _, _ -> },
+                    onSaveExpense = { exp, _, _ -> savedExpense = exp },
+                    onSaveIncome = { _, _ -> },
+                    onSaveTransfer = { _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 預設收合：金額條可見但數字鍵未展開，可直接完成儲存
+        composeRule.onNodeWithTag("quick_calc_amount_bar").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("calc_key_1").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("quick_entry_save_done_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull(savedExpense)
+        assertEquals(250L, savedExpense?.amount)
+        assertEquals("拿鐵", savedExpense?.title)
     }
 
     @Test

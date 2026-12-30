@@ -112,7 +112,8 @@ import java.util.UUID
  * 為什麼這樣設計（Why）：
  * 1. 借鏡 CWMoney／MOZE 主流記帳手感並以 Dream Bar Pure Frost White / Deep Frost Night
  *    美學呈現：上半部「支出／收入／轉帳」三合一 + 圓形彩繪主分類網格 + 子分類晶片 + 帳戶與標籤列，
- *    下半部固定停駐四則計算機鍵盤與「再記一筆／完成儲存」，讓單手拇指 3 秒完成記帳。
+ *    下半部停駐預設收合的四則計算機金額條與「再記一筆／完成儲存」，點擊金額條才展開鍵盤並與系統軟鍵盤互斥，
+ *    把上方空間完整讓給分類、帳戶、銀行與日期表單，同時兼顧編輯／掃發票預填金額的一鍵儲存體驗。
  * 2. 自動帶入上次使用帳戶（[lastAccountId]）、支援常用消費快捷模板與歷史品項建議、
  *    支援掃描台灣電子發票 QR Code 自動回填金額／日期／品項與字軌號碼。
  */
@@ -345,6 +346,8 @@ internal fun DailyQuickEntryContent(
     var newSubcatText by remember { mutableStateOf("") }
     var showTagPanel by remember { mutableStateOf(selectedTags.isNotEmpty()) }
     var newTagText by remember { mutableStateOf("") }
+    // 計算機鍵盤預設收合：把視域留給上方表單，點擊金額條展開或與系統軟鍵盤互斥收合
+    var isKeypadExpanded by remember { mutableStateOf(false) }
 
     // 掃描發票成功回填
     LaunchedEffect(prefilledInvoice) {
@@ -1181,14 +1184,22 @@ internal fun DailyQuickEntryContent(
             }
         }
 
-        // 4. 固定停駐於底部的四則計算機鍵盤；系統軟鍵盤開啟時自動收合避免擠壓輸入框
+        // 4. 固定停駐於底部的預設收合計算機金額條；與系統軟鍵盤互斥，避免擠壓輸入框
         val imeVisible = WindowInsets.isImeVisible
+        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+        LaunchedEffect(imeVisible) {
+            if (imeVisible) {
+                isKeypadExpanded = false
+            }
+        }
         if (!imeVisible) {
             DailyQuickCalculatorKeypad(
                 state = calcState,
                 accentColor = accentColor,
                 canSave = canSave,
                 showSaveAndContinue = !isEditing,
+                expanded = isKeypadExpanded,
+                onToggleExpanded = { isKeypadExpanded = !isKeypadExpanded },
                 onDigit = { calcState = QuickCalculatorEngine.appendDigits(calcState, it) },
                 onOperator = { calcState = QuickCalculatorEngine.appendOperator(calcState, it) },
                 onBackspace = { calcState = QuickCalculatorEngine.backspace(calcState) },
@@ -1203,7 +1214,6 @@ internal fun DailyQuickEntryContent(
                 }
             )
         } else {
-            val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1213,7 +1223,10 @@ internal fun DailyQuickEntryContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ExpressiveButton(
-                    onClick = { focusManager.clearFocus() },
+                    onClick = {
+                        focusManager.clearFocus()
+                        isKeypadExpanded = true
+                    },
                     variant = ExpressiveButtonVariant.TONAL,
                     size = ExpressiveButtonSize.SMALL,
                     modifier = Modifier.testTag("quick_entry_show_keypad_btn")

@@ -1,7 +1,16 @@
 package io.github.bojiunwang.dreambar.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,10 +22,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -30,11 +44,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -55,9 +71,10 @@ import java.util.Locale
  * 原生 API：M3 Expressive ButtonDefaults.shapesFor()、LocalHapticFeedback、navigationBarsPadding
  *
  * 為什麼這樣設計（Why）：
- * 1. 將計算機金額顯示條與 4×4 + 底部「再記一筆 / 完成儲存」停駐鍵盤抽離為獨立元件，
- *    保持 `DailyQuickEntrySheet.kt` 精簡好維護，並確保所有按鍵達 48dp 以上觸控目標。
- * 2. 嚴格遵循 Dream Bar M3 Expressive 色階：數字鍵使用 `surfaceContainerLowest` 浮於
+ * 1. 採預設收合（Collapsible Dock）＋狀態提升（State Hoisting）：預設僅停駐「可點擊金額輸入條」
+ *    與「再記一筆 / 完成儲存」操作列，把上方 70% 以上空間還給分類、帳戶、銀行與日期表單；
+ *    點擊金額條才以 M3 Expressive 彈簧動畫展開 4×4 四則鍵盤，編輯或掃發票預填金額時無需展開即可存檔。
+ * 2. 嚴格遵循 Dream Bar M3 Expressive 色階：金額條與數字鍵使用 `surfaceContainerLowest` 浮於
  *    `surfaceContainer` 鍵盤底座、四則運算子使用 `secondaryContainer`、主儲存鍵使用 `primary`，
  *    在淺色 Pure Frost White 與深色 Deep Frost Night 皆清晰柔和且支援等寬數字 `.tabular()`。
  */
@@ -76,7 +93,9 @@ fun DailyQuickCalculatorKeypad(
     onSaveAndContinue: () -> Unit,
     onSaveDone: () -> Unit,
     modifier: Modifier = Modifier,
-    amountPrefix: String = "NT$"
+    amountPrefix: String = "NT$",
+    expanded: Boolean = false,
+    onToggleExpanded: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
@@ -85,6 +104,11 @@ fun DailyQuickCalculatorKeypad(
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "calc_amount_color"
     )
+    val toggleCd = stringResource(
+        if (expanded) R.string.quick_entry_collapse_keypad_cd else R.string.quick_entry_expand_keypad_cd
+    )
+    val amountBarShape = RoundedCornerShape(16.dp)
+    val motion = MaterialTheme.motionScheme
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -100,49 +124,142 @@ fun DailyQuickCalculatorKeypad(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // 金額與即時算式顯示列
-            Row(
+            // 可點擊金額與即時算式輸入條（收合時提供明確點擊提示與展開箭頭，展開時強化外框焦點）
+            Surface(
+                shape = amountBarShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(
+                    width = if (expanded) 2.dp else 1.5.dp,
+                    color = if (expanded) accentColor else MaterialTheme.colorScheme.outlineVariant
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                    .clip(amountBarShape)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = toggleCd,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleExpanded()
+                        }
+                    )
+                    .testTag("quick_calc_amount_bar")
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    if (state.divisionByZero) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Calculate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = stringResource(
+                                    if (state.hasOperator) {
+                                        R.string.quick_entry_calc_expr_label
+                                    } else {
+                                        R.string.quick_entry_amount_label
+                                    }
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                            if (state.divisionByZero) {
+                                Text(
+                                    text = stringResource(R.string.quick_entry_calc_div_zero),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 1
+                                )
+                            } else if (state.hasOperator) {
+                                Text(
+                                    text = state.expression,
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("quick_calc_expression")
+                                )
+                            } else if (!expanded) {
+                                Text(
+                                    text = stringResource(R.string.quick_entry_amount_tap_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            } else {
+                                Text(
+                                    text = amountPrefix,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text(
-                            text = stringResource(R.string.quick_entry_calc_div_zero),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            maxLines = 1
-                        )
-                    } else if (state.hasOperator) {
-                        Text(
-                            text = state.expression,
-                            style = MaterialTheme.typography.labelLarge.tabular(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "$amountPrefix${numFmt.format(state.evaluatedAmount)}",
+                            style = MaterialTheme.typography.headlineSmallEmphasized.tabular(),
+                            color = amountColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("quick_calc_expression")
+                            modifier = Modifier.testTag("quick_calc_amount")
                         )
-                    } else {
-                        Text(
-                            text = amountPrefix,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (expanded) {
+                                    Icons.Default.KeyboardArrowDown
+                                } else {
+                                    Icons.Default.KeyboardArrowUp
+                                },
+                                contentDescription = toggleCd,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
-                Text(
-                    text = "$amountPrefix${numFmt.format(state.evaluatedAmount)}",
-                    style = MaterialTheme.typography.headlineMediumEmphasized.tabular(),
-                    color = amountColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("quick_calc_amount")
-                )
             }
 
+            // 四則計算機按鍵區：預設收合，點擊金額輸入條後以 M3 Expressive 彈簧展開
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.fastEffectsSpec())
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // 第一列：7 8 9 ÷
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -281,6 +398,8 @@ fun DailyQuickCalculatorKeypad(
                 ) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onOperator(CalcOperator.ADD)
+                }
+            }
                 }
             }
 
@@ -447,7 +566,8 @@ private fun DailyQuickCalculatorKeypadPreviewEn() {
             onClear = {},
             onEvaluate = {},
             onSaveAndContinue = {},
-            onSaveDone = {}
+            onSaveDone = {},
+            expanded = true
         )
     }
 }
@@ -467,7 +587,50 @@ private fun DailyQuickCalculatorKeypadPreviewZh() {
             onClear = {},
             onEvaluate = {},
             onSaveAndContinue = {},
-            onSaveDone = {}
+            onSaveDone = {},
+            expanded = true
+        )
+    }
+}
+
+@Preview(name = "QuickCalc Collapsed EN", locale = "en", showBackground = true, widthDp = 360)
+@Composable
+private fun DailyQuickCalculatorCollapsedPreviewEn() {
+    InstallmentLedgerTheme {
+        DailyQuickCalculatorKeypad(
+            state = QuickCalculatorState(expression = "", evaluatedAmount = 0L, hasOperator = false),
+            accentColor = MaterialTheme.colorScheme.primary,
+            canSave = false,
+            showSaveAndContinue = true,
+            onDigit = {},
+            onOperator = {},
+            onBackspace = {},
+            onClear = {},
+            onEvaluate = {},
+            onSaveAndContinue = {},
+            onSaveDone = {},
+            expanded = false
+        )
+    }
+}
+
+@Preview(name = "QuickCalc Collapsed ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 360)
+@Composable
+private fun DailyQuickCalculatorCollapsedPreviewZh() {
+    InstallmentLedgerTheme {
+        DailyQuickCalculatorKeypad(
+            state = QuickCalculatorState(expression = "", evaluatedAmount = 0L, hasOperator = false),
+            accentColor = MaterialTheme.colorScheme.primary,
+            canSave = false,
+            showSaveAndContinue = true,
+            onDigit = {},
+            onOperator = {},
+            onBackspace = {},
+            onClear = {},
+            onEvaluate = {},
+            onSaveAndContinue = {},
+            onSaveDone = {},
+            expanded = false
         )
     }
 }
