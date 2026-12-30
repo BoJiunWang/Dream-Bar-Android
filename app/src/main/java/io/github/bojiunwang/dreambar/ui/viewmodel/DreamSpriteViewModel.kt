@@ -1172,13 +1172,13 @@ class DreamSpriteViewModel(
             }
             val message = when {
                 e.cooldownSeconds > 0L && snapshot.language == AppLanguage.EN ->
-                    "Security check was triggered too quickly (${e.detailMessage}). Please wait ~${e.cooldownSeconds}s and try again!"
+                    "reCAPTCHA security check was triggered too quickly (${e.detailMessage}). Please wait ~${e.cooldownSeconds}s and try again!"
                 e.cooldownSeconds > 0L ->
-                    "安全小檢查剛才太頻繁啦（${e.detailMessage}），稍候約 ${e.cooldownSeconds} 秒再試一次喔！"
+                    "reCAPTCHA 安全小檢查剛才太頻繁啦（${e.detailMessage}），稍候約 ${e.cooldownSeconds} 秒再試一次喔！"
                 snapshot.language == AppLanguage.EN ->
-                    "Security check hit a snag (${e.detailMessage}) — check your connection and try again!"
+                    "reCAPTCHA security check hit a snag (${e.detailMessage}) — check your connection and try again!"
                 else ->
-                    "安全小檢查暫時沒過關（${e.detailMessage}），確認網路後再試一次吧！"
+                    "reCAPTCHA 安全小檢查暫時沒過關（${e.detailMessage}），確認網路後再試一次吧！"
             }
             handleFailure(errorMsg = message, offlineFallback = null, analysisBundle = analysisBundle)
         } catch (e: AiFeaturePausedException) {

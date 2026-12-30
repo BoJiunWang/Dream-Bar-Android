@@ -140,9 +140,9 @@ class BookkeepingWidgetUiTest {
         composeRule.onNode(hasScrollAction()).performScrollToKey("content_toggles")
         listOf(
             "本月收入、支出與淨結餘",
-            "帳戶總淨資產與各銀行待繳卡費",
+            "帳戶總淨值與待繳卡費",
             "常用消費快捷模板一鍵入帳",
-            "分類預算警示",
+            "分類安心額度提醒",
             "近期消費明細"
         ).forEach { title ->
             composeRule.onNodeWithText(title)

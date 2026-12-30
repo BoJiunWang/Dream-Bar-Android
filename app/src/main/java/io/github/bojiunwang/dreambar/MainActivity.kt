@@ -1549,7 +1549,6 @@ private fun MainAppScaffold(
                                     onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
                                     onToggleIncludeDailyExpenses = ledgerViewModel::setIncludeDailyExpensesInDashboard,
                                     onOpenCharityTab = { currentDestination = AppDestination.CHARITY },
-                                    onOpenMortgageTab = { currentDestination = AppDestination.MORTGAGE },
                                     onOpenDailyExpensesTab = { currentDestination = AppDestination.BOOKKEEPING },
                                     onQuickAddDailyExpense = {
                                         openQuickEntry(

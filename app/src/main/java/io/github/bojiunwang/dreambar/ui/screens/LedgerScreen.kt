@@ -2,6 +2,7 @@ package io.github.bojiunwang.dreambar.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -76,11 +77,13 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LedgerSortOption
 import io.github.bojiunwang.dreambar.domain.model.LedgerStatusFilter
 import io.github.bojiunwang.dreambar.ui.components.CompatCapturedAnimatedVisibility
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveAnimatedAmount
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveCardShape
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveConnectedButtonGroup
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButtonStyle

@@ -449,8 +449,8 @@ class DailyBookkeepingWidgetTest {
         assertEquals("NT$0", formatSignedCurrency(0L, numFmt, forcePlus = true))
 
         // 驗證正向語氣、100% 剛好達標與單張／多張待繳卡費字串契約
-        assertEquals("自由節奏中", zhContext.getString(R.string.bookkeeping_widget_budget_unset))
-        assertEquals("Free-pace mode", enContext.getString(R.string.bookkeeping_widget_budget_unset))
+        assertEquals("自由節奏", zhContext.getString(R.string.bookkeeping_widget_budget_unset))
+        assertEquals("Free Pace", enContext.getString(R.string.bookkeeping_widget_budget_unset))
         assertTrue(zhContext.getString(R.string.bookkeeping_widget_cat_over_fmt, "餐飲", 108, "500").contains("小小超速"))
         assertTrue(enContext.getString(R.string.bookkeeping_widget_cat_over_fmt, "Dining", 108, "500").contains("Slightly over"))
         assertTrue(enContext.getString(R.string.bookkeeping_widget_budget_over_fmt, "500").contains("Slightly over"))

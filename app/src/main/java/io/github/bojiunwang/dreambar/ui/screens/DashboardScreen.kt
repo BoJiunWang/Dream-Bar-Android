@@ -83,6 +83,7 @@ import io.github.bojiunwang.dreambar.domain.model.TimelineRange
 import io.github.bojiunwang.dreambar.ui.components.BankStatementDetailSheet
 import io.github.bojiunwang.dreambar.ui.components.CastleBackdropStyle
 import io.github.bojiunwang.dreambar.ui.components.CompatCapturedAnimatedVisibility
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveAnimatedAmount
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
@@ -137,7 +138,6 @@ fun DashboardScreen(
     onToggleIncludeDonations: (Boolean) -> Unit = {},
     onToggleIncludeDailyExpenses: (Boolean) -> Unit = {},
     onOpenCharityTab: () -> Unit = {},
-    onOpenMortgageTab: () -> Unit = {},
     onOpenDailyExpensesTab: () -> Unit = {},
     onQuickAddDailyExpense: () -> Unit = {},
     onScanInvoiceClick: () -> Unit = {},
@@ -272,7 +272,10 @@ fun DashboardScreen(
                                 uiState.mortgagePortfolio.overallOwnershipProgress * 100f
                             )
                             Surface(
-                                onClick = onOpenMortgageTab,
+                                onClick = {
+                                    val firstLoanId = uiState.mortgages.firstOrNull()?.id.orEmpty()
+                                    onOpenMortgageTab(firstLoanId)
+                                },
                                 shape = MaterialTheme.shapes.large,
                                 color = expressiveHeroSubPanelColor(),
                                 modifier = Modifier.testTag("dashboard_mini_castle_card")

@@ -650,8 +650,7 @@ fun DailyExpenseCalendarView(
                                     ) {
                                         Text(
                                             text = inc.title.ifBlank { IncomeCategory.displayLabel(inc.category, isEnglish) },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
+                                            style = MaterialTheme.typography.bodyMediumEmphasized,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
