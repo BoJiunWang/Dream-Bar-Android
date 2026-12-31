@@ -55,9 +55,11 @@ object ScheduledBillProjectionEngine {
 
     /**
      * 依銀行名稱解析預設扣款活存／資產帳戶：
-     * 1. 若偏向現金（如未指定銀行之其他愛心捐款），優先選擇現金錢包；
-     * 2. 否則優先配對同銀行活存帳戶（`BANK`）；
-     * 3. 退回預設「活存銀行」或第一個啟用中之非負債帳戶。
+     * 1. 若偏向現金（僅未指定銀行之其他愛心捐款），優先選擇現金錢包；
+     * 2. 其餘（房貸、卡費自動扣款、銀行轉帳愛心等）**僅從活存帳戶（`BANK`）中尋找**，絕不誤扣現金錢包或行動支付：
+     *    - 優先配對同銀行活存帳戶；
+     *    - 否則僅允許回退至「未綁定銀行且名稱未指涉他行」之通用活存帳戶（優先 [AccountBalanceEngine.DEFAULT_BANK_ID]）；
+     *    - 皆無則回傳空字串，由 UI 清楚標示「未綁定扣款活存」。
      */
     fun resolveDefaultPaymentAccountId(
         bankName: String,
@@ -74,9 +76,11 @@ object ScheduledBillProjectionEngine {
                 ?: activeNonLiability.first().id
         }
 
+        val bankAccounts = activeNonLiability.filter { it.type == BookkeepingAccountType.BANK }
+        if (bankAccounts.isEmpty()) return ""
+
         val trimmedBank = bankName.trim()
         if (trimmedBank.isNotEmpty()) {
-            val bankAccounts = activeNonLiability.filter { it.type == BookkeepingAccountType.BANK }
             val exactBank = bankAccounts.firstOrNull { acc ->
                 acc.linkedBankName.isNotBlank() && (
                     acc.linkedBankName.trim().equals(trimmedBank, ignoreCase = true) ||
@@ -91,23 +95,39 @@ object ScheduledBillProjectionEngine {
             if (exactBank != null) return exactBank.id
         }
 
-        return activeNonLiability.firstOrNull { it.id == AccountBalanceEngine.DEFAULT_BANK_ID }?.id
-            ?: activeNonLiability.firstOrNull { it.type == BookkeepingAccountType.BANK }?.id
-            ?: activeNonLiability.first().id
+        val genericBankAccounts = bankAccounts.filter { acc ->
+            acc.linkedBankName.isBlank() &&
+                !StatementReconciliationEngine.mentionsDifferentKnownBank(acc.name, trimmedBank)
+        }
+        return genericBankAccounts.firstOrNull { it.id == AccountBalanceEngine.DEFAULT_BANK_ID }?.id
+            ?: genericBankAccounts.firstOrNull()?.id
+            ?: ""
     }
 
-    /** 解析銀行對應之信用卡記帳帳戶 ID（供信用卡分期、刷卡愛心與卡費沖減共用）。 */
+    /**
+     * 解析銀行對應之信用卡記帳帳戶 ID（供信用卡分期、刷卡愛心與卡費沖減共用）：
+     * 1. 優先匹配同銀行專屬信用卡；
+     * 2. 否則僅允許回退至「未綁定銀行且名稱未指涉他行」之通用信用卡（優先 [AccountBalanceEngine.DEFAULT_CREDIT_ID]）；
+     * 3. **嚴禁**跨行誤配至已綁定或改名為他行的信用卡帳戶，找不到時回傳空字串。
+     */
     fun resolveTargetCreditCardAccountId(
         bankName: String,
         accounts: List<BookkeepingAccount>
     ): String {
         if (accounts.isEmpty()) return ""
-        AccountBalanceEngine.findMatchingCreditCardAccount(bankName, accounts)?.let { return it.id }
+        val trimmedBank = bankName.trim()
+        if (trimmedBank.isNotEmpty()) {
+            AccountBalanceEngine.findMatchingCreditCardAccount(trimmedBank, accounts)?.let { return it.id }
+        }
         val activeCards = accounts.filter { it.active && it.type == BookkeepingAccountType.CREDIT_CARD }
             .ifEmpty { accounts.filter { it.type == BookkeepingAccountType.CREDIT_CARD } }
-        return activeCards.firstOrNull { it.id == AccountBalanceEngine.DEFAULT_CREDIT_ID }?.id
-            ?: activeCards.firstOrNull { it.linkedBankName.isBlank() }?.id
-            ?: activeCards.firstOrNull()?.id
+        val genericCards = activeCards.filter { acc ->
+            acc.linkedBankName.isBlank() &&
+                !AccountBalanceEngine.isBankMismatchedCreditCard(trimmedBank, acc) &&
+                !StatementReconciliationEngine.mentionsDifferentKnownBank(acc.name, trimmedBank)
+        }
+        return genericCards.firstOrNull { it.id == AccountBalanceEngine.DEFAULT_CREDIT_ID }?.id
+            ?: genericCards.firstOrNull()?.id
             ?: ""
     }
 

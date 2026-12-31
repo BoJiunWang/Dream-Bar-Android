@@ -1283,11 +1283,13 @@ private fun CompactDayGroupCard(
                             val toCardName = accountMap[bill.targetCreditCardAccountId]?.name.orEmpty()
                             val rowAlpha = if (bill.isSkipped) 0.52f else 1f
                             val unlinkedBankLabel = stringResource(R.string.scheduled_bill_card_unlinked_bank)
+                            val unlinkedCreditCardLabel = stringResource(R.string.daily_method_unlinked_credit_card)
                             val accountLabel = formatScheduledBillAccountLabel(
                                 bill = bill,
                                 fromAccountName = fromAccountName,
                                 toCardName = toCardName,
-                                unlinkedBankLabel = unlinkedBankLabel
+                                unlinkedBankLabel = unlinkedBankLabel,
+                                unlinkedCreditCardLabel = unlinkedCreditCardLabel
                             )
                             val metaParts = buildList {
                                 if (bill.periodIndex != null && bill.totalPeriods != null) {
@@ -1463,6 +1465,43 @@ private fun DailyExpenseLedgerSectionPreview() {
 }
 
 private fun sampleScheduledBillsPreviewEntries(): List<DailyLedgerEntry> = listOf(
+    DailyLedgerEntry.ScheduledBillEntry(
+        ProjectedScheduledBill(
+            kind = ScheduledBillKind.CREDIT_CARD_BILL,
+            sourceId = "上海銀行",
+            cycleYearMonth = "2026-12",
+            overrideKey = "CREDIT_CARD_BILL|上海銀行|2026-12",
+            title = "上海銀行",
+            bankName = "上海銀行",
+            amount = 875L,
+            defaultAmount = 875L,
+            dateIso = "2026-12-23",
+            defaultDateIso = "2026-12-23",
+            paymentAccountId = "",
+            defaultPaymentAccountId = "",
+            targetCreditCardAccountId = ""
+        )
+    ),
+    DailyLedgerEntry.ScheduledBillEntry(
+        ProjectedScheduledBill(
+            kind = ScheduledBillKind.INSTALLMENT,
+            sourceId = "inst_shanghai",
+            cycleYearMonth = "2026-12",
+            overrideKey = "INSTALLMENT|inst_shanghai|2026-12",
+            title = "Vic Wang",
+            bankName = "上海銀行",
+            amount = 875L,
+            defaultAmount = 875L,
+            dateIso = "2026-12-23",
+            defaultDateIso = "2026-12-23",
+            paymentAccountId = "",
+            defaultPaymentAccountId = "",
+            targetCreditCardAccountId = "",
+            isViaCreditCard = true,
+            periodIndex = 1,
+            totalPeriods = 6
+        )
+    ),
     DailyLedgerEntry.ScheduledBillEntry(
         ProjectedScheduledBill(
             kind = ScheduledBillKind.CREDIT_CARD_BILL,

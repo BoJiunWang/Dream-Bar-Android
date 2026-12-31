@@ -632,6 +632,21 @@ object StatementReconciliationEngine {
     }
 
     /**
+     * 判斷帳戶名稱（如「台新信用卡」、「玉山活存」）是否明確指涉與 [targetBankName] 不同的另一家已知發卡銀行。
+     * 供 [ScheduledBillProjectionEngine] 篩選通用未綁定帳戶時使用，避免把已改名為他行的預設帳戶誤配給無專屬卡片的銀行。
+     */
+    fun mentionsDifferentKnownBank(accountName: String?, targetBankName: String?): Boolean {
+        val nameKey = normalizeBankKey(accountName)
+        if (nameKey.isEmpty()) return false
+        val nameGroup = resolveBankAliasGroupIndex(nameKey)
+        if (nameGroup < 0) return false
+        val targetKey = normalizeBankKey(targetBankName)
+        if (targetKey.isEmpty()) return true
+        val targetGroup = resolveBankAliasGroupIndex(targetKey)
+        return nameGroup != targetGroup
+    }
+
+    /**
      * 嘗試將帳單偵測到的銀行名稱與使用者既有銀行設定比對。
      */
     fun matchExistingBank(

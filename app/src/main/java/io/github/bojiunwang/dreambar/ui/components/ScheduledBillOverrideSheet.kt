@@ -117,14 +117,15 @@ internal fun scheduledBillBadgeColors(kind: ScheduledBillKind): Pair<Color, Colo
 /**
  * 統一格式化自動帶入帳單在清單與月曆上的付款來源副標：
  * - 卡費扣款：`活存帳戶 → 信用卡帳戶`（或銀行名／未綁定提示）
- * - 刷卡類（分期／刷卡愛心）：優先顯示信用卡帳戶，依「銀行-卡名」慣例且不重複銀行名稱
+ * - 刷卡類（分期／刷卡愛心）：優先顯示信用卡帳戶，依「銀行-卡名」慣例且不重複銀行名稱；無對應卡則顯示「銀行-未關聯信用卡」
  * - 其餘（房貸／轉帳或現金愛心）：優先顯示活存／現金帳戶，退回銀行名
  */
 internal fun formatScheduledBillAccountLabel(
     bill: ProjectedScheduledBill,
     fromAccountName: String,
     toCardName: String,
-    unlinkedBankLabel: String
+    unlinkedBankLabel: String,
+    unlinkedCreditCardLabel: String
 ): String? = when {
     bill.kind == ScheduledBillKind.CREDIT_CARD_BILL -> when {
         fromAccountName.isNotBlank() && toCardName.isNotBlank() -> "$fromAccountName → $toCardName"
@@ -136,7 +137,8 @@ internal fun formatScheduledBillAccountLabel(
         toCardName.isNotBlank() && bill.bankName.isNotBlank() &&
             !toCardName.contains(bill.bankName, ignoreCase = true) -> "${bill.bankName}-$toCardName"
         toCardName.isNotBlank() -> toCardName
-        else -> bill.bankName.takeIf { it.isNotBlank() }
+        bill.bankName.isNotBlank() -> "${bill.bankName}-$unlinkedCreditCardLabel"
+        else -> unlinkedCreditCardLabel
     }
 
     else -> fromAccountName.ifBlank { bill.bankName }.takeIf { it.isNotBlank() }

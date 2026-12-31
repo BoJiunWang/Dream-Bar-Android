@@ -960,8 +960,8 @@ fun BankSettingsDialog(
  * [BankSettingsDialog] 之無外層 Window 內容元件，供正式對話框與 `android preview render` 靜態預覽共用。
  *
  * 設計亮點：
- * 1. 「新增／更新銀行設定」常駐底部操作列與「關閉」並列，移除中段「取消編輯」按鈕；儲存後保留彈窗與選中銀行，
- *    方便使用者連續設定多間銀行或立即管理該銀行的關聯帳戶。
+ * 1. 「新增／更新銀行設定」常駐底部操作列與「關閉」並列，移除中段「取消編輯」按鈕；儲存完成後自動關閉彈窗，
+ *    並透過 Snackbar 提示已儲存的銀行名稱。
  * 2. 關聯帳戶區塊支援三種操作：點擊既有已關聯帳戶晶片開啟編輯／刪除彈窗、點擊「綁定既有帳戶」一鍵關聯未綁定或他行帳戶、
  *    以及「＋信用卡／＋行動支付／＋活存」快速建立新帳戶。
  */
@@ -1094,10 +1094,8 @@ internal fun BankSettingsDialogContent(
         )
         onSaveBank(setting, existing == null)
         onSavedFeedback(trimmedName)
-        // 儲存後保留彈窗與目前銀行選取狀態，方便直接管理關聯帳戶或點選他行繼續設定
-        editingId = existing?.id ?: editingId
-        bankName = trimmedName
         validationError = false
+        onDismiss()
     }
 
     val bankNameInvalid = validationError && bankName.trim().isEmpty()

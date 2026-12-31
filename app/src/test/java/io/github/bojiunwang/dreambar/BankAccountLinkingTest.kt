@@ -984,6 +984,7 @@ class BankAccountLinkingTest {
         var editedAccount: BookkeepingAccount? = null
         var boundTarget: Pair<String, String>? = null
         var savedBank: BankSetting? = null
+        var dismissed = false
 
         composeRule.setContent {
             InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
@@ -995,7 +996,7 @@ class BankAccountLinkingTest {
                     onQuickAddAccountForBank = { _, _ -> },
                     onEditAccount = { editedAccount = it },
                     onBindExistingAccountToBank = { acct, bankName -> boundTarget = acct.id to bankName },
-                    onDismiss = {},
+                    onDismiss = { dismissed = true },
                     onSaveBank = { setting, _ -> savedBank = setting },
                     onDeleteBank = {}
                 )
@@ -1016,11 +1017,11 @@ class BankAccountLinkingTest {
         composeRule.onNodeWithTag("bank_bind_existing_account_c-generic").performScrollTo().performClick()
         assertEquals("c-generic" to "玉山銀行", boundTarget)
 
-        // 4. 點擊底部儲存按鈕會儲存並保持目前銀行選取狀態（不清空欄位）
+        // 4. 點擊底部儲存按鈕會儲存並自動關閉彈窗
         composeRule.onNodeWithTag("save_bank_setting_btn").performClick()
         composeRule.waitForIdle()
         assertEquals("玉山銀行", savedBank?.bankName)
-        composeRule.onNodeWithTag("bank_setting_name_input").assertTextContains("玉山銀行")
+        assertTrue(dismissed)
     }
 
     @Test

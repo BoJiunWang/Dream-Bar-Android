@@ -818,7 +818,8 @@ fun DailyExpenseCalendarView(
                                         bill = bill,
                                         fromAccountName = fromAccountName,
                                         toCardName = toCardName,
-                                        unlinkedBankLabel = stringResource(R.string.scheduled_bill_card_unlinked_bank)
+                                        unlinkedBankLabel = stringResource(R.string.scheduled_bill_card_unlinked_bank),
+                                        unlinkedCreditCardLabel = stringResource(R.string.daily_method_unlinked_credit_card)
                                     )
                                     val subMeta = listOfNotNull(
                                         if (bill.periodIndex != null && bill.totalPeriods != null) {
