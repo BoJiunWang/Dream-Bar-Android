@@ -124,6 +124,7 @@ import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillMonthlyOverride
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.StatementImportRule
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
@@ -236,6 +237,10 @@ fun ToolsSettingsScreen(
     onDeleteStatementRule: (String) -> Unit = {},
     onClearAllStatementRules: () -> Unit = {},
     onImportStatementRules: (List<StatementImportRule>) -> Unit = {},
+    onImportMonthlyOverrides: (
+        Map<String, String>,
+        Map<String, ScheduledBillMonthlyOverride>
+    ) -> Unit = { _, _ -> },
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -333,6 +338,12 @@ fun ToolsSettingsScreen(
                     if (payload.statementImportRules.isNotEmpty()) {
                         onImportStatementRules(payload.statementImportRules)
                     }
+                    if (payload.fixedIncomeDateOverrides.isNotEmpty() || payload.scheduledBillOverrides.isNotEmpty()) {
+                        onImportMonthlyOverrides(
+                            payload.fixedIncomeDateOverrides,
+                            payload.scheduledBillOverrides
+                        )
+                    }
                     val totalImported = payload.installments.size +
                         payload.mortgages.size +
                         payload.charityDonations.size +
@@ -345,6 +356,8 @@ fun ToolsSettingsScreen(
                         payload.categoryBudgets.size +
                         payload.customSubcategories.values.sumOf { it.size } +
                         payload.statementImportRules.size +
+                        payload.fixedIncomeDateOverrides.size +
+                        payload.scheduledBillOverrides.size +
                         (if (payload.monthlyDailyBudget != null) 1 else 0)
                     if (totalImported > 0) {
                         onShowMessage(context.getString(R.string.import_success_msg, totalImported))
@@ -2303,7 +2316,9 @@ fun ToolsSettingsScreen(
                                             accountTransfers = uiState.accountTransfers,
                                             categoryBudgets = preferences.categoryBudgets,
                                             customSubcategories = preferences.customSubcategories,
-                                            statementImportRules = uiState.statementImportRules
+                                            statementImportRules = uiState.statementImportRules,
+                                            fixedIncomeDateOverrides = preferences.fixedIncomeDateOverrides,
+                                            scheduledBillOverrides = preferences.scheduledBillOverrides
                                         )
                                         ShareCardRenderer.shareTextFile(
                                             context = context,

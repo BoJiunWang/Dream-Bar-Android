@@ -285,7 +285,11 @@ data class AppPreferences(
     /** 使用者主動刪除銀行後忽略的標準化銀行鍵值，避免被歷史消費或已結清紀錄拉回「尚待設定結帳日」提示。 */
     val dismissedUnconfiguredBankKeys: Set<String> = emptySet(),
     /** 固定收入（FIXED_MONTHLY）各月份實際入帳日覆寫（key = "${incomeId}|${yyyy-MM}", value = "yyyy-MM-dd"）。 */
-    val fixedIncomeDateOverrides: Map<String, String> = emptyMap()
+    val fixedIncomeDateOverrides: Map<String, String> = emptyMap(),
+    /** 記帳自動帶入帳單（房貸／分期／愛心／信用卡帳單）各月份使用者覆寫（key = "${kind}|${sourceId}|${yyyy-MM}"）。 */
+    val scheduledBillOverrides: Map<String, ScheduledBillMonthlyOverride> = emptyMap(),
+    /** 自動帳單扣減活存餘額的起始基準月份（格式 `yyyy-MM`；空字串代表自動以當月為基準，避免回溯多年舊帳單）。 */
+    val autoBillDeductionBaselineMonth: String = ""
 ) {
     /** 格式化每日提醒時間為 24 小時制 `HH:mm` 字串，並防禦越界數值。 */
     fun formattedReminderTime(): String =

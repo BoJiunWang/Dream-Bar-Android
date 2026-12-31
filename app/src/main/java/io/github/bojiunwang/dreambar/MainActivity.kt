@@ -128,6 +128,8 @@ import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyQuickEntryMode
 import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
+import io.github.bojiunwang.dreambar.domain.model.ProjectedScheduledBill
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillKind
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.ReminderEntryType
@@ -165,6 +167,7 @@ import io.github.bojiunwang.dreambar.ui.components.MortgageRateChangeDialog
 import io.github.bojiunwang.dreambar.ui.components.MortgageReconcileDialog
 import io.github.bojiunwang.dreambar.ui.components.PayoffCelebrationModal
 import io.github.bojiunwang.dreambar.ui.components.RecurringExpensesDialog
+import io.github.bojiunwang.dreambar.ui.components.ScheduledBillOverrideSheet
 import io.github.bojiunwang.dreambar.ui.components.ShareCardDialog
 import io.github.bojiunwang.dreambar.ui.components.StatementImportIntroDialog
 import io.github.bojiunwang.dreambar.ui.components.StatementImportRulesSheet
@@ -822,6 +825,7 @@ private fun MainAppScaffold(
     var editingAccountTransfer by remember { mutableStateOf<AccountTransfer?>(null) }
     var editingIncomeRecord by remember { mutableStateOf<IncomeRecord?>(null) }
     var editingFixedIncomeCycle by remember { mutableStateOf<String?>(null) }
+    var editingScheduledBill by remember { mutableStateOf<ProjectedScheduledBill?>(null) }
     var scannedInvoiceData by remember { mutableStateOf<TaiwanInvoiceData?>(null) }
     var quickEntryPrefilledTransferToId by remember { mutableStateOf<String?>(null) }
     var quickEntryPrefilledTransferAmount by remember { mutableStateOf<Long?>(null) }
@@ -1519,6 +1523,12 @@ private fun MainAppScaffold(
                                         customSubcategories = customSubs
                                     ) {}
                                 },
+                                onImportMonthlyOverrides = { fixedOverrides, billOverrides ->
+                                    ledgerViewModel.importMonthlyProjectionOverrides(
+                                        fixedIncomeDateOverrides = fixedOverrides,
+                                        scheduledBillOverrides = billOverrides
+                                    )
+                                },
                                 onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
                                 onToggleIncludeDailyExpenses = ledgerViewModel::setIncludeDailyExpensesInDashboard,
                                 onOpenDailyBudgetDialog = { showDailyBudgetDialog = true },
@@ -1895,6 +1905,9 @@ private fun MainAppScaffold(
                                             }
                                         }
                                     },
+                                    onEditScheduledBill = { bill ->
+                                        editingScheduledBill = bill
+                                    },
                                     onOpenAddAccount = {
                                         editingBookkeepingAccount = null
                                         quickAddAccountPrefillType = null
@@ -2016,6 +2029,62 @@ private fun MainAppScaffold(
             creditCardAccounts = uiState.bookkeepingAccounts.filter {
                 it.active && it.type == io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.CREDIT_CARD
             }
+        )
+    }
+
+    editingScheduledBill?.let { activeBill ->
+        ScheduledBillOverrideSheet(
+            bill = activeBill,
+            accounts = uiState.bookkeepingAccounts,
+            onSaveOverride = { bill, override ->
+                ledgerViewModel.saveScheduledBillOverride(bill, override) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.scheduled_bill_override_saved_toast)
+                        )
+                    }
+                }
+            },
+            onResetOverride = { bill ->
+                ledgerViewModel.resetScheduledBillOverride(bill.overrideKey) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.scheduled_bill_override_reset_toast)
+                        )
+                    }
+                }
+            },
+            onOpenSourceEditor = { bill ->
+                when (bill.kind) {
+                    ScheduledBillKind.MORTGAGE -> {
+                        val target = uiState.mortgages.firstOrNull { it.id == bill.sourceId }
+                        if (target != null) {
+                            editingMortgage = target
+                            showMortgageForm = true
+                        }
+                    }
+                    ScheduledBillKind.INSTALLMENT -> {
+                        val target = uiState.installments.firstOrNull { it.id == bill.sourceId }
+                        if (target != null) {
+                            editingInstallment = target
+                            showInstallmentForm = true
+                        }
+                    }
+                    ScheduledBillKind.CHARITY -> {
+                        val target = uiState.charityDonations.firstOrNull { it.id == bill.sourceId }
+                        if (target != null) {
+                            editingCharity = target
+                            initialCharityKind = target.kind
+                            showCharityForm = true
+                        }
+                    }
+                    ScheduledBillKind.CREDIT_CARD_BILL -> {
+                        bankSettingsInitialBankName = bill.bankName.ifBlank { bill.sourceId }
+                        showBankSettings = true
+                    }
+                }
+            },
+            onDismiss = { editingScheduledBill = null }
         )
     }
 

@@ -8,6 +8,8 @@ import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.IncomeKind
 import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
+import io.github.bojiunwang.dreambar.domain.model.ProjectedScheduledBill
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillKind
 import java.time.YearMonth
 
 /**
@@ -271,7 +273,9 @@ object AccountBalanceEngine {
         allExpenses: List<DailyExpense>,
         allIncomes: List<IncomeRecord>,
         allTransfers: List<AccountTransfer>,
-        selectedMonth: YearMonth
+        selectedMonth: YearMonth,
+        dueScheduledBills: List<ProjectedScheduledBill> = emptyList(),
+        autoBillBaselineMonth: YearMonth = selectedMonth
     ): AccountsPortfolioSnapshot {
         val sortedAccounts = accounts.sortedWith(
             compareByDescending<BookkeepingAccount> { it.active }
@@ -360,6 +364,78 @@ object AccountBalanceEngine {
                 txCountByAcc[tr.toAccountId] = (txCountByAcc[tr.toAccountId] ?: 0) + 1
                 if (inMonth) {
                     monthTransferInByAcc[tr.toAccountId] = (monthTransferInByAcc[tr.toAccountId] ?: 0L) + amt
+                }
+            }
+        }
+
+        // 自動帶入之已到期週期帳單（房貸、分期、愛心定期、銀行信用卡帳單扣款）連動帳戶即時餘額：
+        // 僅套用於「不早於各帳戶建立基準月且已到期（<= referenceDate）」之未略過帳單，避免回溯多年舊帳單壓垮期初餘額。
+        if (dueScheduledBills.isNotEmpty()) {
+            val accountById = sortedAccounts.associateBy { it.id }
+            val baselineByAccId = sortedAccounts.associate { acc ->
+                acc.id to ScheduledBillProjectionEngine.resolveAccountBaselineDate(acc, autoBillBaselineMonth)
+            }
+            dueScheduledBills.forEach { bill ->
+                if (bill.isSkipped || bill.amount <= 0L) return@forEach
+                val resolvedDate = DailyExpenseEngine.parseLocalDate(bill.dateIso) ?: return@forEach
+                val inMonth = YearMonth.from(resolvedDate) == selectedMonth
+                val amt = bill.amount
+
+                when {
+                    // 1. 房貸與非信用卡愛心定期扣款：直接計為扣款活存／資產帳戶支出
+                    bill.kind == ScheduledBillKind.MORTGAGE ||
+                        (bill.kind == ScheduledBillKind.CHARITY && !bill.isViaCreditCard) -> {
+                        val accId = bill.paymentAccountId
+                        val acc = accountById[accId] ?: return@forEach
+                        val baseline = baselineByAccId[acc.id] ?: autoBillBaselineMonth.atDay(1)
+                        if (resolvedDate.isBefore(baseline)) return@forEach
+                        allExpenseByAcc[acc.id] = (allExpenseByAcc[acc.id] ?: 0L) + amt
+                        txCountByAcc[acc.id] = (txCountByAcc[acc.id] ?: 0) + 1
+                        if (inMonth) {
+                            monthExpenseByAcc[acc.id] = (monthExpenseByAcc[acc.id] ?: 0L) + amt
+                        }
+                    }
+
+                    // 2. 信用卡分期與刷卡愛心：計入信用卡待繳餘額（隨後由銀行卡費扣款轉帳沖銷歸零）
+                    bill.chargesCreditCardLiability -> {
+                        val cardId = bill.targetCreditCardAccountId
+                        val card = accountById[cardId]?.takeIf { it.type.isLiability } ?: return@forEach
+                        val baseline = baselineByAccId[card.id] ?: autoBillBaselineMonth.atDay(1)
+                        if (resolvedDate.isBefore(baseline)) return@forEach
+                        allExpenseByAcc[card.id] = (allExpenseByAcc[card.id] ?: 0L) + amt
+                        allUnsettledExpenseByAcc[card.id] = (allUnsettledExpenseByAcc[card.id] ?: 0L) + amt
+                        txCountByAcc[card.id] = (txCountByAcc[card.id] ?: 0) + 1
+                        if (inMonth) {
+                            monthExpenseByAcc[card.id] = (monthExpenseByAcc[card.id] ?: 0L) + amt
+                            monthUnsettledExpenseByAcc[card.id] = (monthUnsettledExpenseByAcc[card.id] ?: 0L) + amt
+                        }
+                    }
+
+                    // 3. 銀行信用卡帳單扣款：活存轉出、信用卡轉入沖減待繳（本金絕不灌水為雙重支出）
+                    bill.kind == ScheduledBillKind.CREDIT_CARD_BILL -> {
+                        val fromAcc = accountById[bill.paymentAccountId]
+                        if (fromAcc != null) {
+                            val fromBaseline = baselineByAccId[fromAcc.id] ?: autoBillBaselineMonth.atDay(1)
+                            if (!resolvedDate.isBefore(fromBaseline)) {
+                                allTransferOutByAcc[fromAcc.id] = (allTransferOutByAcc[fromAcc.id] ?: 0L) + amt
+                                txCountByAcc[fromAcc.id] = (txCountByAcc[fromAcc.id] ?: 0) + 1
+                                if (inMonth) {
+                                    monthTransferOutByAcc[fromAcc.id] = (monthTransferOutByAcc[fromAcc.id] ?: 0L) + amt
+                                }
+                            }
+                        }
+                        val toCard = accountById[bill.targetCreditCardAccountId]
+                        if (toCard != null && toCard.id != fromAcc?.id) {
+                            val toBaseline = baselineByAccId[toCard.id] ?: autoBillBaselineMonth.atDay(1)
+                            if (!resolvedDate.isBefore(toBaseline)) {
+                                allTransferInByAcc[toCard.id] = (allTransferInByAcc[toCard.id] ?: 0L) + amt
+                                txCountByAcc[toCard.id] = (txCountByAcc[toCard.id] ?: 0) + 1
+                                if (inMonth) {
+                                    monthTransferInByAcc[toCard.id] = (monthTransferInByAcc[toCard.id] ?: 0L) + amt
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,6 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -67,6 +70,8 @@ import io.github.bojiunwang.dreambar.domain.engine.FinancialSummaryCalculator
 import io.github.bojiunwang.dreambar.domain.engine.IncomeEngine
 import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.BankSummaryRow
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
@@ -671,20 +676,20 @@ fun DashboardScreen(
                     ExpressiveSectionHeader(
                         icon = Icons.AutoMirrored.Filled.ReceiptLong,
                         title = stringResource(R.string.daily_dashboard_card_title),
-                        subtitle = if (dpSummary.monthExpenseCount == 0) {
+                        subtitle = if (dpSummary.monthDailyExpenseCount == 0) {
                             stringResource(R.string.daily_dashboard_empty_hint)
                         } else {
                             stringResource(
                                 R.string.daily_dashboard_active_summary,
-                                dpSummary.monthExpenseCount,
-                                DailyExpenseEngine.formatSignedTwd(dpSummary.monthTotal)
+                                dpSummary.monthDailyExpenseCount,
+                                DailyExpenseEngine.formatSignedTwd(dpSummary.monthDailyExpenseTotal)
                             )
                         },
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconTint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
 
-                    if (dpSummary.monthExpenseCount > 0 || dpSummary.monthlyBudget != null) {
+                    if (dpSummary.monthDailyExpenseCount > 0 || dpSummary.monthlyBudget != null) {
                         Spacer(modifier = Modifier.height(12.dp))
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -694,7 +699,7 @@ fun DashboardScreen(
                             ExpressiveBadge(
                                 text = stringResource(
                                     R.string.daily_dashboard_this_month_badge,
-                                    DailyExpenseEngine.formatSignedTwd(dpSummary.monthTotal)
+                                    DailyExpenseEngine.formatSignedTwd(dpSummary.monthDailyExpenseTotal)
                                 ),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -841,107 +846,25 @@ fun DashboardScreen(
                                 }
                                 val unset = stringResource(R.string.bank_day_unset)
                                 val openRowDesc = stringResource(R.string.bank_detail_open_row_desc, row.bankName)
-                                ExpressiveListRow(
-                                    modifier = Modifier
-                                        .testTag("dashboard_bank_row_${row.bankName}")
-                                        .clickable(onClickLabel = openRowDesc) {
+                                DashboardBankStatementCard(
+                                    row = row,
+                                    matchedSetting = matchedSetting,
+                                    unsetDayLabel = unset,
+                                    openRowDesc = openRowDesc,
+                                    numFmt = numFmt,
+                                    isConfirmingDelete = matchedSetting != null && pendingDeleteBankId == matchedSetting.id,
+                                    onClick = {
+                                        pendingDeleteBankId = null
+                                        selectedBankDetailName = row.bankName
+                                    },
+                                    onRequestDelete = {
+                                        matchedSetting?.let { pendingDeleteBankId = it.id }
+                                    },
+                                    onCancelDelete = { pendingDeleteBankId = null },
+                                    onConfirmDelete = {
+                                        matchedSetting?.let {
                                             pendingDeleteBankId = null
-                                            selectedBankDetailName = row.bankName
-                                        },
-                                    leading = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(42.dp)
-                                                .clip(MaterialTheme.shapes.medium)
-                                                .background(MaterialTheme.colorScheme.primaryContainer),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = row.bankName.take(1),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        }
-                                    },
-                                    headline = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                text = row.bankName,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            ExpressiveBadge(
-                                                text = stringResource(R.string.bank_col_count, row.activeCount),
-                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                textStyle = MaterialTheme.typography.labelSmall,
-                                                horizontalPadding = 7.dp,
-                                                verticalPadding = 2.dp
-                                            )
-                                        }
-                                    },
-                                    supporting = {
-                                        Text(
-                                            text = if (!row.billingCycleLabel.isNullOrBlank()) {
-                                                stringResource(
-                                                    R.string.bank_col_closing_due_cycle,
-                                                    row.statementClosingDay?.toString() ?: unset,
-                                                    row.paymentDueDay?.toString() ?: unset,
-                                                    row.billingCycleLabel
-                                                )
-                                            } else {
-                                                stringResource(
-                                                    R.string.bank_col_closing_due,
-                                                    row.statementClosingDay?.toString() ?: unset,
-                                                    row.paymentDueDay?.toString() ?: unset
-                                                )
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    },
-                                    trailing = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Column(horizontalAlignment = Alignment.End) {
-                                                Text(
-                                                    text = DailyExpenseEngine.formatSignedTwd(row.monthlyDue),
-                                                    style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
-                                                    color = if (row.monthlyDue < 0L) {
-                                                        MaterialTheme.semanticColors.paidOff
-                                                    } else {
-                                                        MaterialTheme.colorScheme.primary
-                                                    }
-                                                )
-                                                Text(
-                                                    text = stringResource(
-                                                        R.string.ledger_remaining_amount,
-                                                        numFmt.format(row.remainingTotal)
-                                                    ),
-                                                    style = MaterialTheme.typography.bodySmall.tabular(),
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            if (matchedSetting != null) {
-                                                ExpressiveInlineDeleteAction(
-                                                    isConfirming = pendingDeleteBankId == matchedSetting.id,
-                                                    onRequestDelete = { pendingDeleteBankId = matchedSetting.id },
-                                                    onCancelDelete = { pendingDeleteBankId = null },
-                                                    onConfirmDelete = {
-                                                        pendingDeleteBankId = null
-                                                        onDeleteBankSetting(matchedSetting.id, matchedSetting.bankName)
-                                                    },
-                                                    deleteButtonTag = "dash_delete_bank_${matchedSetting.id}"
-                                                )
-                                            }
+                                            onDeleteBankSetting(it.id, it.bankName)
                                         }
                                     }
                                 )
@@ -1118,6 +1041,164 @@ private fun sampleDashboardUiState(): LedgerUiState {
     )
 }
 
+/**
+ * 夢想儀表板「各銀行本期帳單」雙層 M3 Expressive 卡片列。
+ *
+ * 為什麼由單列 `ExpressiveListRow` 改為雙層 `ExpressiveCard`（Why）：
+ * 原本單列同時塞入頭像、銀行名與項數、結帳／扣款／本期區間、金額／剩餘、箭頭與刪除按鈕，
+ * 導致 360dp 窄螢幕下中間欄過窄，將 `結帳 3 日 · 扣款 18 日` 折成孤字且刪除鈕展開確認時擠壓文字。
+ * 拆成雙層後：
+ * 1. 第一層橫跨全寬，清楚呈現銀行主識別、本期應繳與剩餘金額；
+ * 2. 第二層獨立顯示「結帳／扣款日」、次行「（本期 mm/dd–mm/dd）」及右側低干擾的內嵌刪除確認操作，
+ *    兩層互不擠壓，且內層 12dp 圓角與外層 20dp 主卡片形成同心圓角層級。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DashboardBankStatementCard(
+    row: BankSummaryRow,
+    matchedSetting: BankSetting?,
+    unsetDayLabel: String,
+    openRowDesc: String,
+    numFmt: NumberFormat,
+    isConfirmingDelete: Boolean,
+    onClick: () -> Unit,
+    onRequestDelete: () -> Unit,
+    onCancelDelete: () -> Unit,
+    onConfirmDelete: () -> Unit
+) {
+    ExpressiveCard(
+        shape = MaterialTheme.shapes.medium,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        onClick = onClick,
+        modifier = Modifier
+            .testTag("dashboard_bank_row_${row.bankName}")
+            .semantics {
+                onClick(label = openRowDesc, action = null)
+            }
+    ) {
+        // 第一層：銀行主識別、項數徽章與右側應繳／剩餘金額（全寬無刪除鈕干擾）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = row.bankName.take(1),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = row.bankName,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                ExpressiveBadge(
+                    text = stringResource(R.string.bank_col_count, row.activeCount),
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    horizontalPadding = 7.dp,
+                    verticalPadding = 2.dp
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = DailyExpenseEngine.formatSignedTwd(row.monthlyDue),
+                        style = MaterialTheme.typography.titleMediumEmphasized.tabular(),
+                        color = if (row.monthlyDue < 0L) {
+                            MaterialTheme.semanticColors.paidOff
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.ledger_remaining_amount,
+                            numFmt.format(row.remainingTotal)
+                        ),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // 第二層：結帳／扣款日獨立一行、次行「（本期 mm/dd–mm/dd）」與右側內嵌刪除確認操作
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.bank_col_closing_due,
+                        row.statementClosingDay?.toString() ?: unsetDayLabel,
+                        row.paymentDueDay?.toString() ?: unsetDayLabel
+                    ),
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!row.billingCycleLabel.isNullOrBlank()) {
+                    Text(
+                        text = stringResource(
+                            R.string.bank_col_cycle_only,
+                            row.billingCycleLabel
+                        ),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (matchedSetting != null) {
+                ExpressiveInlineDeleteAction(
+                    isConfirming = isConfirmingDelete,
+                    onRequestDelete = onRequestDelete,
+                    onCancelDelete = onCancelDelete,
+                    onConfirmDelete = onConfirmDelete,
+                    deleteButtonTag = "dash_delete_bank_${matchedSetting.id}"
+                )
+            }
+        }
+    }
+}
+
 @Preview(showBackground = true, locale = "zh-rTW")
 @Composable
 private fun DashboardScreenPreviewZh() {
@@ -1145,5 +1226,108 @@ private fun DashboardScreenPreviewEn() {
             onDonutDimensionChange = {},
             onTimelineRangeChange = {}
         )
+    }
+}
+
+private fun sampleBankStatementRows(): List<Pair<BankSummaryRow, BankSetting>> = listOf(
+    BankSummaryRow(
+        bankName = "兆豐銀行",
+        activeCount = 6,
+        monthlyDue = 11_776L,
+        remainingTotal = 71_912L,
+        statementClosingDay = 3,
+        paymentDueDay = 18,
+        billingCycleLabel = "12/4–1/3"
+    ) to BankSetting(id = "bs_mega", bankName = "兆豐銀行", statementClosingDay = 3, paymentDueDay = 18),
+    BankSummaryRow(
+        bankName = "玉山銀行",
+        activeCount = 26,
+        monthlyDue = 22_084L,
+        remainingTotal = 54_875L,
+        statementClosingDay = 21,
+        paymentDueDay = 7,
+        billingCycleLabel = "11/22–12/21"
+    ) to BankSetting(id = "bs_esun", bankName = "玉山銀行", statementClosingDay = 21, paymentDueDay = 7),
+    BankSummaryRow(
+        bankName = "中國信託",
+        activeCount = 20,
+        monthlyDue = 12_942L,
+        remainingTotal = 0L,
+        statementClosingDay = 12,
+        paymentDueDay = 1,
+        billingCycleLabel = "11/13–12/12"
+    ) to BankSetting(id = "bs_ctbc", bankName = "中國信託", statementClosingDay = 12, paymentDueDay = 1),
+    BankSummaryRow(
+        bankName = "台新銀行",
+        activeCount = 39,
+        monthlyDue = 1_497L,
+        remainingTotal = 0L,
+        statementClosingDay = 17,
+        paymentDueDay = 4,
+        billingCycleLabel = "11/18–12/17"
+    ) to BankSetting(id = "bs_taishin", bankName = "台新銀行", statementClosingDay = 17, paymentDueDay = 4)
+)
+
+@Preview(showBackground = true, locale = "zh-rTW", widthDp = 360)
+@Composable
+private fun DashboardBankSummaryRowsPreviewZh() {
+    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
+    val unset = stringResource(R.string.bank_day_unset)
+    InstallmentLedgerTheme(language = AppLanguage.ZH_TW, dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            ExpressiveCard(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    sampleBankStatementRows().forEach { (row, setting) ->
+                        DashboardBankStatementCard(
+                            row = row,
+                            matchedSetting = setting,
+                            unsetDayLabel = unset,
+                            openRowDesc = row.bankName,
+                            numFmt = numFmt,
+                            isConfirmingDelete = false,
+                            onClick = {},
+                            onRequestDelete = {},
+                            onCancelDelete = {},
+                            onConfirmDelete = {}
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true, locale = "en", widthDp = 360)
+@Composable
+private fun DashboardBankSummaryRowsPreviewEn() {
+    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
+    val unset = stringResource(R.string.bank_day_unset)
+    InstallmentLedgerTheme(language = AppLanguage.EN, dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            ExpressiveCard(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    sampleBankStatementRows().forEach { (row, setting) ->
+                        DashboardBankStatementCard(
+                            row = row,
+                            matchedSetting = setting,
+                            unsetDayLabel = unset,
+                            openRowDesc = row.bankName,
+                            numFmt = numFmt,
+                            isConfirmingDelete = false,
+                            onClick = {},
+                            onRequestDelete = {},
+                            onCancelDelete = {},
+                            onConfirmDelete = {}
+                        )
+                    }
+                }
+            }
+        }
     }
 }

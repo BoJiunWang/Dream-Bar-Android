@@ -11,12 +11,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,6 +74,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -89,6 +92,8 @@ import io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry
 import io.github.bojiunwang.dreambar.domain.model.DailyLedgerViewMode
 import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
 import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
+import io.github.bojiunwang.dreambar.domain.model.ProjectedScheduledBill
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillKind
 import io.github.bojiunwang.dreambar.ui.components.BookkeepingAccountsView
 import io.github.bojiunwang.dreambar.ui.components.CreditCardAccountDetailSheet
 import io.github.bojiunwang.dreambar.ui.components.DailyExpenseCalendarView
@@ -110,8 +115,12 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitch
 import io.github.bojiunwang.dreambar.ui.components.dailyCategoryAccentColor
 import io.github.bojiunwang.dreambar.ui.components.dailyCategoryDisplayLabel
 import io.github.bojiunwang.dreambar.ui.components.dailyCategoryIcon
+import io.github.bojiunwang.dreambar.ui.components.formatScheduledBillAccountLabel
 import io.github.bojiunwang.dreambar.ui.components.iconSize
 import io.github.bojiunwang.dreambar.ui.components.iconSpacing
+import io.github.bojiunwang.dreambar.ui.components.scheduledBillBadgeColors
+import io.github.bojiunwang.dreambar.ui.components.scheduledBillIcon
+import io.github.bojiunwang.dreambar.ui.components.scheduledBillKindLabel
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
@@ -161,6 +170,7 @@ fun DailyExpenseLedgerSection(
     onEditIncome: (IncomeRecord) -> Unit = {},
     onEditFixedIncome: ((IncomeRecord, String) -> Unit)? = null,
     onDeleteIncomeWithUndo: (IncomeRecord) -> Unit = {},
+    onEditScheduledBill: ((ProjectedScheduledBill) -> Unit)? = null,
     onOpenAddAccount: () -> Unit,
     onEditAccount: (BookkeepingAccount) -> Unit,
     onOpenBudgetDialog: () -> Unit,
@@ -672,7 +682,8 @@ fun DailyExpenseLedgerSection(
                                 onDeleteTransfer = onDeleteTransferWithUndo,
                                 onEditIncome = onEditIncome,
                                 onEditFixedIncome = onEditFixedIncome,
-                                onDeleteIncome = onDeleteIncomeWithUndo
+                                onDeleteIncome = onDeleteIncomeWithUndo,
+                                onEditScheduledBill = onEditScheduledBill
                             )
                         }
                     }
@@ -692,7 +703,8 @@ fun DailyExpenseLedgerSection(
                             onEditExpense = onEditExpense,
                             onEditTransfer = onEditTransfer,
                             onEditIncome = onEditIncome,
-                            onEditFixedIncome = onEditFixedIncome
+                            onEditFixedIncome = onEditFixedIncome,
+                            onEditScheduledBill = onEditScheduledBill
                         )
                     }
                 }
@@ -841,7 +853,8 @@ private fun CompactDayGroupCard(
     onDeleteTransfer: (AccountTransfer) -> Unit,
     onEditIncome: (IncomeRecord) -> Unit,
     onEditFixedIncome: ((IncomeRecord, String) -> Unit)? = null,
-    onDeleteIncome: (IncomeRecord) -> Unit
+    onDeleteIncome: (IncomeRecord) -> Unit,
+    onEditScheduledBill: ((ProjectedScheduledBill) -> Unit)? = null
 ) {
     val parsedDate = remember(dateIso) { DailyExpenseEngine.parseLocalDate(dateIso) }
     val weekdayText = remember(parsedDate, isEnglish) {
@@ -910,7 +923,8 @@ private fun CompactDayGroupCard(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 }
                 val dismissState = rememberSwipeToDismissBoxState()
-                val canSwipeDelete = !(entry is DailyLedgerEntry.IncomeEntry && entry.income.isFixedMonthly)
+                val canSwipeDelete = !(entry is DailyLedgerEntry.IncomeEntry && entry.income.isFixedMonthly) &&
+                    entry !is DailyLedgerEntry.ScheduledBillEntry
                 SwipeToDismissBox(
                     state = dismissState,
                     enableDismissFromStartToEnd = false,
@@ -921,6 +935,7 @@ private fun CompactDayGroupCard(
                                 is DailyLedgerEntry.ExpenseEntry -> onDeleteExpense(entry.expense)
                                 is DailyLedgerEntry.TransferEntry -> onDeleteTransfer(entry.transfer)
                                 is DailyLedgerEntry.IncomeEntry -> onDeleteIncome(entry.income)
+                                is DailyLedgerEntry.ScheduledBillEntry -> Unit
                             }
                         }
                     },
@@ -944,18 +959,21 @@ private fun CompactDayGroupCard(
                     modifier = Modifier
                         .testTag("daily_entry_${entry.id}")
                         .semantics {
-                            customActions = listOf(
-                                androidx.compose.ui.semantics.CustomAccessibilityAction(
-                                    label = deleteActionLabel
-                                ) {
-                                    when (entry) {
-                                        is DailyLedgerEntry.ExpenseEntry -> onDeleteExpense(entry.expense)
-                                        is DailyLedgerEntry.TransferEntry -> onDeleteTransfer(entry.transfer)
-                                        is DailyLedgerEntry.IncomeEntry -> onDeleteIncome(entry.income)
+                            if (canSwipeDelete) {
+                                customActions = listOf(
+                                    androidx.compose.ui.semantics.CustomAccessibilityAction(
+                                        label = deleteActionLabel
+                                    ) {
+                                        when (entry) {
+                                            is DailyLedgerEntry.ExpenseEntry -> onDeleteExpense(entry.expense)
+                                            is DailyLedgerEntry.TransferEntry -> onDeleteTransfer(entry.transfer)
+                                            is DailyLedgerEntry.IncomeEntry -> onDeleteIncome(entry.income)
+                                            is DailyLedgerEntry.ScheduledBillEntry -> Unit
+                                        }
+                                        true
                                     }
-                                    true
-                                }
-                            )
+                                )
+                            }
                         }
                 ) {
                     when (entry) {
@@ -1257,6 +1275,149 @@ private fun CompactDayGroupCard(
                                 )
                             }
                         }
+
+                        is DailyLedgerEntry.ScheduledBillEntry -> {
+                            val bill = entry.bill
+                            val (iconBg, iconTint) = scheduledBillBadgeColors(bill.kind)
+                            val fromAccountName = accountMap[bill.paymentAccountId]?.name.orEmpty()
+                            val toCardName = accountMap[bill.targetCreditCardAccountId]?.name.orEmpty()
+                            val rowAlpha = if (bill.isSkipped) 0.52f else 1f
+                            val unlinkedBankLabel = stringResource(R.string.scheduled_bill_card_unlinked_bank)
+                            val accountLabel = formatScheduledBillAccountLabel(
+                                bill = bill,
+                                fromAccountName = fromAccountName,
+                                toCardName = toCardName,
+                                unlinkedBankLabel = unlinkedBankLabel
+                            )
+                            val metaParts = buildList {
+                                if (bill.periodIndex != null && bill.totalPeriods != null) {
+                                    add(
+                                        stringResource(
+                                            R.string.scheduled_bill_installment_period_fmt,
+                                            bill.periodIndex,
+                                            bill.totalPeriods
+                                        )
+                                    )
+                                }
+                                if (!accountLabel.isNullOrBlank()) {
+                                    add(accountLabel)
+                                }
+                                if (bill.kind == ScheduledBillKind.CREDIT_CARD_BILL) {
+                                    add(stringResource(R.string.scheduled_bill_card_non_expense_hint))
+                                }
+                                if (bill.notes.isNotBlank()) add(bill.notes)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                        onEditScheduledBill?.invoke(bill)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 8.dp)
+                                    .testTag("scheduled_bill_row_${bill.overrideKey}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(iconBg.copy(alpha = rowAlpha)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = scheduledBillIcon(bill.kind),
+                                        contentDescription = null,
+                                        tint = iconTint.copy(alpha = rowAlpha),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = bill.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = rowAlpha),
+                                        textDecoration = if (bill.isSkipped) TextDecoration.LineThrough else null,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        ExpressiveBadge(
+                                            text = scheduledBillKindLabel(bill.kind),
+                                            containerColor = iconBg.copy(alpha = rowAlpha),
+                                            contentColor = iconTint.copy(alpha = rowAlpha),
+                                            horizontalPadding = 5.dp,
+                                            verticalPadding = 1.dp,
+                                            textStyle = MaterialTheme.typography.labelSmall
+                                        )
+                                        if (bill.isSkipped) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.scheduled_bill_badge_skipped),
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        } else if (bill.isDateOverridden) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.scheduled_bill_badge_date_adjusted),
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        } else if (bill.isAmountOverridden || bill.isAccountOverridden) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.scheduled_bill_badge_adjusted),
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                    }
+                                    if (metaParts.isNotEmpty()) {
+                                        Text(
+                                            text = metaParts.joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = rowAlpha),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                val amountText = if (bill.kind == ScheduledBillKind.CREDIT_CARD_BILL) {
+                                    "NT$${numFmt.format(bill.amount)}"
+                                } else {
+                                    "-NT$${numFmt.format(bill.amount)}"
+                                }
+                                val amountColor = when {
+                                    bill.isSkipped -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                    bill.kind == ScheduledBillKind.CREDIT_CARD_BILL -> MaterialTheme.colorScheme.tertiary
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+                                Text(
+                                    text = amountText,
+                                    style = MaterialTheme.typography.titleSmall.tabular(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    textDecoration = if (bill.isSkipped) TextDecoration.LineThrough else null,
+                                    color = amountColor
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1297,6 +1458,147 @@ private fun DailyExpenseLedgerSectionPreview() {
             onOpenCustomCategoriesDialog = {},
             onOpenSubcategoriesDialog = {},
             onExportDailyCsv = {}
+        )
+    }
+}
+
+private fun sampleScheduledBillsPreviewEntries(): List<DailyLedgerEntry> = listOf(
+    DailyLedgerEntry.ScheduledBillEntry(
+        ProjectedScheduledBill(
+            kind = ScheduledBillKind.CREDIT_CARD_BILL,
+            sourceId = "玉山銀行",
+            cycleYearMonth = "2026-12",
+            overrideKey = "CREDIT_CARD_BILL|玉山銀行|2026-12",
+            title = "玉山銀行",
+            bankName = "玉山銀行",
+            amount = 14850L,
+            defaultAmount = 14850L,
+            dateIso = "2026-12-22",
+            defaultDateIso = "2026-12-22",
+            paymentAccountId = "bank_esun",
+            defaultPaymentAccountId = "bank_esun",
+            targetCreditCardAccountId = "card_esun"
+        )
+    ),
+    DailyLedgerEntry.ScheduledBillEntry(
+        ProjectedScheduledBill(
+            kind = ScheduledBillKind.MORTGAGE,
+            sourceId = "loan_1",
+            cycleYearMonth = "2026-12",
+            overrideKey = "MORTGAGE|loan_1|2026-12",
+            title = "溫馨小窩房貸",
+            bankName = "玉山銀行",
+            amount = 25000L,
+            defaultAmount = 25000L,
+            dateIso = "2026-12-22",
+            defaultDateIso = "2026-12-22",
+            paymentAccountId = "bank_esun",
+            defaultPaymentAccountId = "bank_esun",
+            periodIndex = 12,
+            totalPeriods = 360,
+            isDateOverridden = true
+        )
+    ),
+    DailyLedgerEntry.ScheduledBillEntry(
+        ProjectedScheduledBill(
+            kind = ScheduledBillKind.INSTALLMENT,
+            sourceId = "inst_1",
+            cycleYearMonth = "2026-12",
+            overrideKey = "INSTALLMENT|inst_1|2026-12",
+            title = "MacBook Pro 分期",
+            bankName = "玉山銀行",
+            amount = 5000L,
+            defaultAmount = 5000L,
+            dateIso = "2026-12-22",
+            defaultDateIso = "2026-12-22",
+            paymentAccountId = "bank_esun",
+            defaultPaymentAccountId = "bank_esun",
+            targetCreditCardAccountId = "card_esun",
+            isViaCreditCard = true,
+            periodIndex = 4,
+            totalPeriods = 12
+        )
+    ),
+    DailyLedgerEntry.ScheduledBillEntry(
+        ProjectedScheduledBill(
+            kind = ScheduledBillKind.CHARITY,
+            sourceId = "char_1",
+            cycleYearMonth = "2026-12",
+            overrideKey = "CHARITY|char_1|2026-12",
+            title = "家扶基金會",
+            bankName = "玉山銀行",
+            amount = 1000L,
+            defaultAmount = 1000L,
+            dateIso = "2026-12-22",
+            defaultDateIso = "2026-12-22",
+            paymentAccountId = "bank_esun",
+            defaultPaymentAccountId = "bank_esun",
+            targetCreditCardAccountId = "card_esun",
+            isViaCreditCard = true,
+            isSkipped = true
+        )
+    )
+)
+
+private fun sampleScheduledBillPreviewAccounts(): List<BookkeepingAccount> = listOf(
+    BookkeepingAccount(
+        id = "bank_esun",
+        name = "玉山活存",
+        type = io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.BANK,
+        linkedBankName = "玉山銀行"
+    ),
+    BookkeepingAccount(
+        id = "card_esun",
+        name = "U Bear",
+        type = io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.CREDIT_CARD,
+        linkedBankName = "玉山銀行"
+    )
+)
+
+@Preview(name = "Scheduled Bills ZH-TW", locale = "zh-rTW", widthDp = 412, showBackground = true)
+@Composable
+private fun DailyExpenseScheduledBillsPreviewZh() {
+    val accounts = sampleScheduledBillPreviewAccounts()
+    InstallmentLedgerTheme(themeMode = io.github.bojiunwang.dreambar.domain.model.ThemeMode.LIGHT, dynamicColor = false) {
+        CompactDayGroupCard(
+            dateIso = "2026-12-22",
+            expenseTotal = 30000L,
+            incomeTotal = 0L,
+            entries = sampleScheduledBillsPreviewEntries(),
+            accounts = accounts,
+            accountMap = accounts.associateBy { it.id },
+            isEnglish = false,
+            numFmt = NumberFormat.getNumberInstance(Locale.US),
+            onEditExpense = {},
+            onDeleteExpense = {},
+            onEditTransfer = {},
+            onDeleteTransfer = {},
+            onEditIncome = {},
+            onDeleteIncome = {}
+        )
+    }
+}
+
+@Preview(name = "Scheduled Bills EN", locale = "en", widthDp = 412, showBackground = true)
+@Composable
+private fun DailyExpenseScheduledBillsPreviewEn() {
+    val accounts = sampleScheduledBillPreviewAccounts()
+    InstallmentLedgerTheme(themeMode = io.github.bojiunwang.dreambar.domain.model.ThemeMode.LIGHT, dynamicColor = false) {
+        CompactDayGroupCard(
+            dateIso = "2026-12-22",
+            expenseTotal = 30000L,
+            incomeTotal = 0L,
+            entries = sampleScheduledBillsPreviewEntries(),
+            accounts = accounts,
+            accountMap = accounts.associateBy { it.id },
+            isEnglish = true,
+            numFmt = NumberFormat.getNumberInstance(Locale.US),
+            onEditExpense = {},
+            onDeleteExpense = {},
+            onEditTransfer = {},
+            onDeleteTransfer = {},
+            onEditIncome = {},
+            onDeleteIncome = {}
         )
     }
 }

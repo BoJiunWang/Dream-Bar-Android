@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.TextUnit
@@ -55,6 +56,8 @@ import io.github.bojiunwang.dreambar.domain.model.DailyLedgerDayGroup
 import io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry
 import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
 import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
+import io.github.bojiunwang.dreambar.domain.model.ProjectedScheduledBill
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillKind
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
@@ -85,6 +88,7 @@ fun DailyExpenseCalendarView(
     onEditTransfer: (AccountTransfer) -> Unit,
     onEditIncome: (IncomeRecord) -> Unit = {},
     onEditFixedIncome: ((IncomeRecord, String) -> Unit)? = null,
+    onEditScheduledBill: ((ProjectedScheduledBill) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
@@ -723,6 +727,142 @@ fun DailyExpenseCalendarView(
                                     text = "+NT$${numFmt.format(inc.amount)}",
                                     style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
                                     color = semanticColors.paidOff
+                                )
+                            }
+                        }
+                        is DailyLedgerEntry.ScheduledBillEntry -> {
+                            val bill = entry.bill
+                            val (iconBg, iconTint) = scheduledBillBadgeColors(bill.kind)
+                            val fromAccountName = accountMap[bill.paymentAccountId]?.name.orEmpty()
+                            val toCardName = accountMap[bill.targetCreditCardAccountId]?.name.orEmpty()
+                            val rowAlpha = if (bill.isSkipped) 0.52f else 1f
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable(role = Role.Button) { onEditScheduledBill?.invoke(bill) }
+                                    .padding(vertical = 6.dp, horizontal = 4.dp)
+                                    .testTag("calendar_scheduled_bill_${bill.overrideKey}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(iconBg.copy(alpha = rowAlpha)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = scheduledBillIcon(bill.kind),
+                                        contentDescription = null,
+                                        tint = iconTint.copy(alpha = rowAlpha),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = bill.title,
+                                        style = MaterialTheme.typography.bodyMediumEmphasized,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = rowAlpha),
+                                        textDecoration = if (bill.isSkipped) TextDecoration.LineThrough else null,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        ExpressiveBadge(
+                                            text = scheduledBillKindLabel(bill.kind),
+                                            containerColor = iconBg.copy(alpha = rowAlpha),
+                                            contentColor = iconTint.copy(alpha = rowAlpha),
+                                            horizontalPadding = 5.dp,
+                                            verticalPadding = 1.dp,
+                                            textStyle = MaterialTheme.typography.labelSmall
+                                        )
+                                        if (bill.isSkipped) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.scheduled_bill_badge_skipped),
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        } else if (bill.isDateOverridden) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.scheduled_bill_badge_date_adjusted),
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        } else if (bill.isAmountOverridden || bill.isAccountOverridden) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.scheduled_bill_badge_adjusted),
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                    }
+                                    val accountLabel = formatScheduledBillAccountLabel(
+                                        bill = bill,
+                                        fromAccountName = fromAccountName,
+                                        toCardName = toCardName,
+                                        unlinkedBankLabel = stringResource(R.string.scheduled_bill_card_unlinked_bank)
+                                    )
+                                    val subMeta = listOfNotNull(
+                                        if (bill.periodIndex != null && bill.totalPeriods != null) {
+                                            stringResource(
+                                                R.string.scheduled_bill_installment_period_fmt,
+                                                bill.periodIndex,
+                                                bill.totalPeriods
+                                            )
+                                        } else {
+                                            null
+                                        },
+                                        accountLabel,
+                                        if (bill.kind == ScheduledBillKind.CREDIT_CARD_BILL) {
+                                            stringResource(R.string.scheduled_bill_card_non_expense_hint)
+                                        } else {
+                                            null
+                                        },
+                                        bill.notes.takeIf { it.isNotBlank() }
+                                    ).joinToString(" · ")
+                                    if (subMeta.isNotBlank()) {
+                                        Text(
+                                            text = subMeta,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = rowAlpha),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                val amountText = if (bill.kind == ScheduledBillKind.CREDIT_CARD_BILL) {
+                                    "NT$${numFmt.format(bill.amount)}"
+                                } else {
+                                    "-NT$${numFmt.format(bill.amount)}"
+                                }
+                                val amountColor = when {
+                                    bill.isSkipped -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                    bill.kind == ScheduledBillKind.CREDIT_CARD_BILL -> MaterialTheme.colorScheme.tertiary
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+                                Text(
+                                    text = amountText,
+                                    style = MaterialTheme.typography.titleSmallEmphasized.tabular(),
+                                    textDecoration = if (bill.isSkipped) TextDecoration.LineThrough else null,
+                                    color = amountColor
                                 )
                             }
                         }

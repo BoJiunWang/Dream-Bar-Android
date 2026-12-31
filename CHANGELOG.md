@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.7.1] - 2026-12-31
+
+### Added
+- **記帳本自動帶入房貸、信用卡分期、愛心定期扣款與銀行信用卡帳單扣款，並支援單月覆寫編輯**（`ScheduledBillModels.kt`、`ScheduledBillProjectionEngine.kt`、`DailyExpenseEngine.kt`、`AccountBalanceEngine.kt`、`FinancialSummaryCalculator.kt`、`PreferencesRepository.kt`、`ExportImportCodec.kt`、`ScheduledBillOverrideSheet.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`LedgerViewModel.kt`、`ToolsSettingsScreen.kt`、`MainActivity.kt`、`values*/strings.xml`、`ScheduledBillProjectionEngineTest.kt`、`ScheduledBillLedgerUiTest.kt`）：
+  - 比照固定月收入投影機制，自動將每月房貸月付金、信用卡分期當月期款、愛心定期扣款與銀行信用卡帳單扣款帶入記帳明細與月曆（停用左滑誤刪），免手動重複記帳。
+  - **會計防重複精算**：房貸、分期與愛心定期扣款計入記帳「本月支出」，銀行信用卡帳單扣款僅作「活存 → 信用卡」繳卡費轉帳而絕不重複計入支出；同時於扣款日連動扣減活存餘額、沖銷信用卡待繳，並自動扣除當月手動繳卡費轉帳，總淨值分毫不差；首次啟用自動鎖定起始基準月，避免歷史舊房貸回溯影響現有餘額。
+  - 點擊任一自動帶入帳單即可開啟 M3 Expressive `ScheduledBillOverrideSheet`，針對該單月個別調整實際扣款日（含假日跨月順延／提前）、實扣金額、扣款活存帳戶、備註或「本月略過」，並可一鍵直達原房貸／分期／愛心／銀行設定；所有單月覆寫同步納入 DataStore 持久化與 JSON v6 備份匯出還原。
+
+### Changed
+- **應用程式版號升級至 `1.1.7.1`（`versionCode = 21`）**（`app/build.gradle.kts`、`ToolsSettingsGroupingAndCopyTest.kt`）。
+- **優化夢想儀表板「各銀行本期帳單」為雙層 M3 Expressive 卡片並將本期區間獨立換行**（`DashboardScreen.kt`、`values*/strings.xml`）：
+  - 抽離 `DashboardBankStatementCard`（複用 `ExpressiveCard`、`12.dp` 同心圓角），將銀行主識別／金額移至全寬第一層，結帳／扣款日與次行「（本期 mm/dd–mm/dd）」及右側 `ExpressiveInlineDeleteAction` 移至第二層，消除 360dp 窄螢幕兩位數日期折出孤字與刪除確認擠壓文字的問題。
+  - `bank_col_closing_due_cycle` 同步於結帳／扣款日後加入換行（同步改善 `BankStatementDetailSheet` 標頭可讀性），並新增 `bank_col_cycle_only` 與 360dp 雙語 `@Preview`。
+- **`ScheduledBillOverrideSheet` 對齊 M3 Expressive 共用元件與 Edge-to-Edge 規範，並調整正向文案**：
+  - `ModalBottomSheet` 改用 `contentWindowInsets = { WindowInsets(0) }` 消除雙重底距；金額與備註欄位改用共用 `ExpressiveTextField`（上方標籤、即時 0 元檢核錯誤提示並停用儲存按鈕）；`DatePickerDialog` 按鈕改用 `ExpressiveButton`。
+  - 移除「負債／Debt」字眼，改為正向清晰的「活存繳卡費・不重複計支出／Card bill transfer · Not counted twice」，並補齊深色模式、房貸與清單列中／英 `@Preview`。
+
+### Fixed
+- **修正自動帶入帳單造成日常預算、標籤佔比、總覽日常小帳卡與圓夢小精靈重複計算問題**（`DailyExpenseModels.kt`、`DailyExpenseEngine.kt`、`DashboardScreen.kt`、`DreamSpriteModels.kt`、`DebtInsightTriggerEngine.kt`、`SpriteLedgerContextBuilder.kt`）：
+  - 新增 `monthDailyExpenseCount` 與 `hasDailyExpensesInMonth`；每月日常安心額度與標籤佔比統一以純日常消費 `monthDailyExpenseTotal` 計算，避免月初即被房貸／分期／愛心灌爆。
+  - 總覽「日常小帳」獨立摘要卡、圓夢小精靈 `totalMonthlyOutflowWithDaily`、洞察觸發與上下文同步改用純日常支出，杜絕房貸／分期／愛心被雙重計算。
+- **修正刷卡分期與刷卡愛心列誤顯活存帳戶名、月曆缺少調整徽章與 0 元覆寫驗證不一致**（`ScheduledBillOverrideSheet.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`PreferencesRepository.kt`、`ExportImportCodec.kt`）：
+  - 抽出共用 `formatScheduledBillAccountLabel`，刷卡類項目優先顯示「銀行-卡名」；月曆補齊 `已改扣款日`／`本月已調整` 徽章並統一清單列最小觸控高度為 `48.dp`。
+  - 將 `PreferencesRepository` 與 `ExportImportCodec` 金額覆寫範圍統一收緊為 `1L..MAX_AMOUNT`，與投影引擎一致。
+
 ## [1.1.7] - 2026-12-31
 
 ### Added

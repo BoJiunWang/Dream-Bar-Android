@@ -66,8 +66,11 @@ import io.github.bojiunwang.dreambar.domain.model.MortgagePaymentOverride
 import io.github.bojiunwang.dreambar.domain.model.MortgagePortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.MortgagePrepayment
 import io.github.bojiunwang.dreambar.domain.model.MortgageRateSegment
+import io.github.bojiunwang.dreambar.domain.model.ProjectedScheduledBill
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillKind
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillMonthlyOverride
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.StatementImportCommitRequest
 import io.github.bojiunwang.dreambar.domain.model.StatementImportCommitSummary
@@ -77,6 +80,7 @@ import io.github.bojiunwang.dreambar.domain.model.TimelineRange
 import io.github.bojiunwang.dreambar.domain.model.UserFinancialCoachProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -143,6 +147,7 @@ data class LedgerUiState(
     val categoryBudgets: Map<String, Long> = emptyMap(),
     val customSubcategories: Map<String, List<String>> = emptyMap(),
     val fixedIncomeDateOverrides: Map<String, String> = emptyMap(),
+    val scheduledBillOverrides: Map<String, ScheduledBillMonthlyOverride> = emptyMap(),
     val dailyExpensePortfolio: DailyExpensePortfolioSummary = DailyExpensePortfolioSummary(),
     val currentMonthDailyExpensePortfolio: DailyExpensePortfolioSummary = DailyExpensePortfolioSummary(),
     val includeDailyExpensesInDashboard: Boolean = false,
@@ -257,7 +262,9 @@ class LedgerViewModel(
         val customIncomeCategories: List<String>,
         val customExpenseCategories: List<String>,
         val customSubcategories: Map<String, List<String>>,
-        val fixedIncomeDateOverrides: Map<String, String>
+        val fixedIncomeDateOverrides: Map<String, String>,
+        val scheduledBillOverrides: Map<String, ScheduledBillMonthlyOverride>,
+        val autoBillDeductionBaselineMonth: String
     )
 
     private val calculationPreferencesFlow = preferencesRepository.preferencesFlow
@@ -275,7 +282,9 @@ class LedgerViewModel(
                 customIncomeCategories = prefs.customIncomeCategories,
                 customExpenseCategories = prefs.customExpenseCategories,
                 customSubcategories = prefs.customSubcategories,
-                fixedIncomeDateOverrides = prefs.fixedIncomeDateOverrides
+                fixedIncomeDateOverrides = prefs.fixedIncomeDateOverrides,
+                scheduledBillOverrides = prefs.scheduledBillOverrides,
+                autoBillDeductionBaselineMonth = prefs.autoBillDeductionBaselineMonth
             )
         }
         .distinctUntilChanged()
@@ -351,6 +360,8 @@ class LedgerViewModel(
             records = incomeRecords,
             includeBonusInBurdenRatio = prefs.includeBonusInBurdenRatio
         )
+        val autoBillBaselineYm = DailyExpenseEngine.parseYearMonth(prefs.autoBillDeductionBaselineMonth)
+            ?: YearMonth.now()
         val dailyExpensePortfolio = DailyExpenseEngine.summarize(
             allExpenses = dailyExpenses,
             templates = recurringTemplates,
@@ -365,7 +376,14 @@ class LedgerViewModel(
             categoryBudgets = prefs.categoryBudgets,
             accountFilter = filters.dailyExpenseAccountFilter,
             tagFilter = filters.dailyExpenseTagFilter,
-            fixedIncomeDateOverrides = prefs.fixedIncomeDateOverrides
+            fixedIncomeDateOverrides = prefs.fixedIncomeDateOverrides,
+            includeScheduledBills = true,
+            installments = items,
+            mortgages = mortgages,
+            charityDonations = charityDonations,
+            bankSettings = banks,
+            scheduledBillOverrides = prefs.scheduledBillOverrides,
+            autoBillDeductionBaselineMonth = autoBillBaselineYm
         )
         val currentMonthDailyExpensePortfolio = DailyExpenseEngine.summarize(
             allExpenses = dailyExpenses,
@@ -376,7 +394,14 @@ class LedgerViewModel(
             allTransfers = accountTransfers,
             accounts = effectiveAccounts,
             categoryBudgets = prefs.categoryBudgets,
-            fixedIncomeDateOverrides = prefs.fixedIncomeDateOverrides
+            fixedIncomeDateOverrides = prefs.fixedIncomeDateOverrides,
+            includeScheduledBills = true,
+            installments = items,
+            mortgages = mortgages,
+            charityDonations = charityDonations,
+            bankSettings = banks,
+            scheduledBillOverrides = prefs.scheduledBillOverrides,
+            autoBillDeductionBaselineMonth = autoBillBaselineYm
         )
         val includeMortgages = prefs.includeMortgagesInDashboard
         val includeDonations = prefs.includeDonationsInDashboard
@@ -476,6 +501,7 @@ class LedgerViewModel(
             categoryBudgets = prefs.categoryBudgets,
             customSubcategories = prefs.customSubcategories,
             fixedIncomeDateOverrides = prefs.fixedIncomeDateOverrides,
+            scheduledBillOverrides = prefs.scheduledBillOverrides,
             dailyExpensePortfolio = dailyExpensePortfolio,
             currentMonthDailyExpensePortfolio = currentMonthDailyExpensePortfolio,
             includeDailyExpensesInDashboard = includeDailyExpenses,
@@ -518,6 +544,18 @@ class LedgerViewModel(
             seedDefaultBookkeepingAccountsOnce()
         }
         runAutoSettlementOnce()
+        // 首次啟動時鎖定自動帳單扣減活存的起始基準月份，確保歷史舊帳單不會回溯扣爆現有餘額
+        // 使用 Dispatchers.IO 寫入 DataStore，避免在 Main.immediate 與測試主執行緒鎖定互相等待
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                preferencesRepository.ensureAutoBillDeductionBaselineMonth(
+                    DailyExpenseEngine.formatYearMonth(YearMonth.now())
+                )
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                CrashReporter.recordNonFatal("EnsureAutoBillBaseline", err)
+            }
+        }
         seedCustomIncomeCategoriesOnce()
         runRecurringExpenseAutoMaterializeOnce()
     }
@@ -1319,7 +1357,9 @@ class LedgerViewModel(
     fun deleteInstallment(itemId: String) {
         viewModelScope.launch {
             val res = repository.deleteInstallment(currentUid, itemId)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onSuccess {
+                preferencesRepository.removeScheduledBillOverridesForSource(ScheduledBillKind.INSTALLMENT, itemId)
+            }.onFailure { _syncError.value = it.localizedMessage }
         }
     }
 
@@ -1436,7 +1476,9 @@ class LedgerViewModel(
     fun deleteMortgage(loanId: String) {
         viewModelScope.launch {
             val res = repository.deleteMortgage(currentUid, loanId)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onSuccess {
+                preferencesRepository.removeScheduledBillOverridesForSource(ScheduledBillKind.MORTGAGE, loanId)
+            }.onFailure { _syncError.value = it.localizedMessage }
         }
     }
 
@@ -1728,7 +1770,9 @@ class LedgerViewModel(
     fun deleteCharityDonation(donationId: String) {
         viewModelScope.launch {
             val res = repository.deleteCharityDonation(currentUid, donationId)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onSuccess {
+                preferencesRepository.removeScheduledBillOverridesForSource(ScheduledBillKind.CHARITY, donationId)
+            }.onFailure { _syncError.value = it.localizedMessage }
         }
     }
 
@@ -1840,6 +1884,47 @@ class LedgerViewModel(
     fun resetFixedIncomeDateOverride(incomeId: String, cycleYearMonth: String) {
         viewModelScope.launch {
             preferencesRepository.setFixedIncomeDateOverride(incomeId, cycleYearMonth, null)
+        }
+    }
+
+    /** 儲存自動帶入帳單在單一月份的編輯覆寫（日期／金額／扣款帳戶／備註／略過）。 */
+    fun saveScheduledBillOverride(
+        bill: ProjectedScheduledBill,
+        override: ScheduledBillMonthlyOverride,
+        onSaved: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            preferencesRepository.setScheduledBillOverride(
+                overrideKey = bill.overrideKey,
+                override = override.takeUnless { it.isEmpty }
+            )
+            onSaved()
+        }
+    }
+
+    /** 清除自動帶入帳單於單一月份的覆寫，恢復系統預設試算。 */
+    fun resetScheduledBillOverride(
+        overrideKey: String,
+        onReset: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            preferencesRepository.setScheduledBillOverride(overrideKey, null)
+            onReset()
+        }
+    }
+
+    /** 還原 JSON 備份時合併自動帶入帳單覆寫與固定收入入帳日覆寫。 */
+    fun importMonthlyProjectionOverrides(
+        fixedIncomeDateOverrides: Map<String, String>,
+        scheduledBillOverrides: Map<String, ScheduledBillMonthlyOverride>
+    ) {
+        viewModelScope.launch {
+            if (fixedIncomeDateOverrides.isNotEmpty()) {
+                preferencesRepository.mergeFixedIncomeDateOverrides(fixedIncomeDateOverrides)
+            }
+            if (scheduledBillOverrides.isNotEmpty()) {
+                preferencesRepository.mergeScheduledBillOverrides(scheduledBillOverrides)
+            }
         }
     }
 
