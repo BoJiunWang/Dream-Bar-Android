@@ -16,11 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **固定收入（`FIXED_MONTHLY`）投影至帳冊清單與月曆，並支援逐月個別修改匯款日期**（`Models.kt`、`PreferencesRepository.kt`、`ExportImportCodec.kt`、`DailyExpenseModels.kt`、`DailyExpenseEngine.kt`、`LedgerViewModel.kt`、`IncomeManagementSheet.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`DailyQuickEntrySheet.kt`、`MainActivity.kt`）：
   - 每月固定收入會自動依預設入帳日顯示於帳冊明細與月曆（標示「固定收入」徽章，停用左滑誤刪）；點擊可修改該月份的實際入帳日（支援跨月提早／順延，例如元旦提早至年底入帳），僅覆寫該月且不影響其他月份，並支援一鍵「恢復預設日」。
   - `IncomeRecordFormDialog` 同步開放設定固定收入的預設入帳日，並於收入清單卡顯示「每月 X 日入帳」；逐月覆寫同步納入 JSON v6 備份匯出與還原。
+- **愛心公益清單新增 5 種排序模式與 M3 Expressive 排序選單**（`CharityDonationModels.kt`、`CharityDonationEngine.kt`、`LedgerViewModel.kt`、`CharityScreen.kt`、`MainActivity.kt`、`values*/strings.xml`、`CharityDonationEngineTest.kt`、`CharityScreenSortUiTest.kt`）：
+  - 新增 `CharitySortOption`（預設排序進行中優先、下次扣款日最近、單次金額由高到低、累積行善由高到低、捐款日期由新到舊），除預設排序保留狀態分組外，其餘模式皆跨狀態全局排序並具備穩定次要排序鍵。
+  - 採用官方 M3 Expressive `ExpressiveButton`＋`DropdownMenuPopup`／`DropdownMenuGroup`／`MenuDefaults.DropdownMenuGroupLabel`／`SelectableDropdownMenuItem`（具備原生形狀變形與 `selected` 無障礙語意），搭配 `LazyColumn` `Modifier.animateItem()` 物理重排動畫。
+  - 空清單時自動收合排序列；非預設排序收合時按鈕切換為 `TONAL` 並於右側顯示目前排序提示，排序狀態保留於工作階段記憶體中（重開回復預設）。
+  - 優化英文排序提示文案，移除雙冒號並精簡長度避免窄螢幕截斷。
 
 ### Changed
 - **應用程式版號升級至 `1.1.7`（`versionCode = 20`）**（`app/build.gradle.kts`、`ToolsSettingsGroupingAndCopyTest.kt`）。
 - **全專案選項（`FilterChip`／`FlowRow`）垂直行距統一瘦身**（`ExpressiveComponents.kt`、`DreamSpriteInteractiveSections.kt`、`BookkeepingAccountModals.kt`、`DailyExpenseModals.kt`、`DailyQuickEntrySheet.kt`、`IncomeManagementSheet.kt`、`InstallmentModals.kt`、`StatementReviewSection.kt`、`LedgerScreen.kt`）：
   - 將 `ExpressiveSelectChip`、`ExpressiveButton(EXTRA_SMALL)` 與 `DreamSpriteInteractiveSections` 原生 `FilterChip` 的最小觸控高度由預設 `48.dp` 收斂至 `36.dp`，並將全專案多行選項 `FlowRow` 的 `verticalArrangement` 統一為 `4.dp`，消除過度留白。
+- **抽離共用單列篩選與排序操作列 `ExpressiveFilterSortBar` 與 `ExpressiveSortIconButton`**（`ExpressiveComponents.kt`、`CharityScreen.kt`、`LedgerScreen.kt`、`LedgerScreenSortUiTest.kt`）：
+  - 將排序圖示鈕（固定 40dp 視覺／48dp 觸控區）整合至狀態篩選列右側，預設排序下省下約 52dp 垂直空間；左側 `ExpressiveConnectedButtonGroup(equalWeights = false)` 支援窄螢幕橫向滑動，右側排序鈕永遠可見，空清單時平滑水平收合。
+  - `CharityScreen` 狀態篩選統一升級為 `ExpressiveConnectedButtonGroup`，`LedgerScreen` 移除頂部獨立排序列改以搜尋列置頂，並同步升級為官方 `SelectableDropdownMenuItem`、三態回饋（`OUTLINED` / `TONAL`＋右上雙色圓點 / `FILLED`）與非預設排序提示列；補齊 `LedgerScreenSortUiTest` 回歸測試。
 
 ### Fixed
 - **修正信用卡跨行錯配與明細付款來源未顯示卡名問題**（`AccountBalanceEngine.kt`、`StatementReconciliationEngine.kt`、`LedgerViewModel.kt`、`DailyExpenseChartsCard.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`DailyQuickEntrySheet.kt`）：

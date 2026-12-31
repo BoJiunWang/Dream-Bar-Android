@@ -658,6 +658,13 @@
     <string name="charity_filter_active">Active</string>
     <string name="charity_filter_paused">Paused</string>
     <string name="charity_filter_one_time">One-Time</string>
+    <string name="charity_sort_menu_title">Sort By</string>
+    <string name="charity_sort_current_label">Sorted by %1$s</string>
+    <string name="charity_sort_default">Default (Active First)</string>
+    <string name="charity_sort_next_deduction">Next Deduction Soonest</string>
+    <string name="charity_sort_amount_desc">Amount (High to Low)</string>
+    <string name="charity_sort_cumulative_desc">Lifetime Total (High to Low)</string>
+    <string name="charity_sort_start_date_desc">Start Date (Newest)</string>
     <string name="charity_empty_title">No Charity Donations Yet</string>
     <string name="charity_empty_stage_badge">Ready to spark your first gift ✨</string>
     <string name="charity_empty_desc">Log recurring sponsorships or one-time gifts to track due reminders, lifetime totals, and giving streaks.</string>

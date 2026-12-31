@@ -39,6 +39,7 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
 import io.github.bojiunwang.dreambar.domain.model.CharityPortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.CharitySortOption
 import io.github.bojiunwang.dreambar.domain.model.CharityStatusFilter
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
@@ -108,6 +109,7 @@ data class LedgerFilterState(
     val donutDimension: DonutDimension = DonutDimension.BANK,
     val timelineRange: TimelineRange = TimelineRange.TWELVE_MONTHS,
     val charityFilter: CharityStatusFilter = CharityStatusFilter.ALL,
+    val charitySortOption: CharitySortOption = CharitySortOption.DEFAULT,
     val ledgerSubTab: LedgerSubTab = LedgerSubTab.INSTALLMENTS,
     val selectedExpenseMonth: YearMonth = YearMonth.now(),
     val dailyExpenseSearchQuery: String = "",
@@ -129,6 +131,7 @@ data class LedgerUiState(
     val charityDonations: List<CharityDonation> = emptyList(),
     val charityPortfolio: CharityPortfolioSummary = CharityDonationEngine.calculatePortfolio(emptyList()),
     val charityFilter: CharityStatusFilter = CharityStatusFilter.ALL,
+    val charitySortOption: CharitySortOption = CharitySortOption.DEFAULT,
     val includeDonationsInDashboard: Boolean = false,
     val incomeRecords: List<IncomeRecord> = emptyList(),
     val incomePortfolio: IncomePortfolioSummary = IncomeEngine.summarize(emptyList(), false),
@@ -461,6 +464,7 @@ class LedgerViewModel(
             charityDonations = charityDonations,
             charityPortfolio = charityPortfolio,
             charityFilter = filters.charityFilter,
+            charitySortOption = filters.charitySortOption,
             includeDonationsInDashboard = includeDonations,
             incomeRecords = incomeRecords,
             incomePortfolio = incomePortfolio,
@@ -1039,6 +1043,13 @@ class LedgerViewModel(
 
     fun updateCharityFilter(filter: CharityStatusFilter) {
         _filters.update { it.copy(charityFilter = filter) }
+    }
+
+    /**
+     * 更新愛心公益清單排序方式（僅保留於本次工作階段記憶體中，重開 App 自動回復預設排序）。
+     */
+    fun updateCharitySortOption(option: CharitySortOption) {
+        _filters.update { it.copy(charitySortOption = option) }
     }
 
     fun setLedgerSubTab(subTab: LedgerSubTab) {

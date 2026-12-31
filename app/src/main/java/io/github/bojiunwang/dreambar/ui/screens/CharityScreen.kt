@@ -1,5 +1,6 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -59,16 +60,17 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
 import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.CharityPortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.CharitySortOption
 import io.github.bojiunwang.dreambar.domain.model.CharityStatusFilter
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveFilterSortBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveHeroBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveHeroCard
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
-import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChip
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreambar.ui.components.charityPaymentMethodLabel
 import io.github.bojiunwang.dreambar.ui.components.charityScheduleFrequencyDisplay
@@ -88,7 +90,10 @@ import java.util.Locale
  * 為什麼這樣設計（Why）：
  * 1. 將愛心公益與負債分期完全區隔，以冰藍（tertiaryContainer）與溫潤卡片層次呈現「累積行善總額」、
  *    「連續行善月數徽章」、「本月扣款與進行中筆數」與「各公益單位卡片」。
- * 2. 所有互動元件皆使用官方 M3 Expressive 元件與 `Modifier.testTag(...)`，確保無障礙最小 48dp 觸控面積與雙語零硬編碼。
+ * 2. 篩選與排序操作列複用共用單列元件 `ExpressiveFilterSortBar`（左側 `ExpressiveConnectedButtonGroup`、右側固定
+ *    `ExpressiveSortIconButton` 與官方 `SelectableDropdownMenuItem`），搭配 `LazyColumn` `Modifier.animateItem()` 物理重排；
+ *    排序規則委派給 `CharityDonationEngine.sortPortfolioItems` 純函式，與夢想清單維持完全一致的視覺與操作手感。
+ * 3. 所有互動元件皆使用官方 M3 Expressive 元件與 `Modifier.testTag(...)`，確保無障礙最小 48dp 觸控面積與雙語零硬編碼。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -96,6 +101,8 @@ fun CharityScreen(
     portfolio: CharityPortfolioSummary,
     selectedFilter: CharityStatusFilter,
     onFilterChange: (CharityStatusFilter) -> Unit,
+    selectedSortOption: CharitySortOption = CharitySortOption.DEFAULT,
+    onSortOptionChange: (CharitySortOption) -> Unit = {},
     onAddDonation: (CharityDonationKind) -> Unit,
     onEditDonation: (CharityDonation) -> Unit,
     onAdjustAmount: (CharityDonation) -> Unit,
@@ -106,8 +113,9 @@ fun CharityScreen(
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
 
-    val filteredItems = remember(portfolio.items, selectedFilter) {
-        when (selectedFilter) {
+    // 先依狀態晶片篩選，再交由領域引擎執行純函式穩定排序
+    val displayedItems = remember(portfolio.items, selectedFilter, selectedSortOption) {
+        val filtered = when (selectedFilter) {
             CharityStatusFilter.ALL -> portfolio.items
             CharityStatusFilter.ACTIVE_RECURRING -> portfolio.items.filter {
                 it.donation.kind == CharityDonationKind.RECURRING && it.donation.status == CharityDonationStatus.ACTIVE
@@ -119,6 +127,7 @@ fun CharityScreen(
                 it.donation.kind == CharityDonationKind.ONE_TIME
             }
         }
+        CharityDonationEngine.sortPortfolioItems(filtered, selectedSortOption)
     }
 
     Box(
@@ -140,32 +149,35 @@ fun CharityScreen(
                 )
             }
 
-            // 2. 篩選列（全部 / 常態進行中 / 已暫停 / 單筆紀錄）
+            // 2. 共用單列「狀態篩選＋排序」操作列（節省垂直空間，與夢想清單完全統一樣式）
             item(key = "charity_filters") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CharityStatusFilter.entries.forEach { filter ->
+                ExpressiveFilterSortBar(
+                    filterItems = CharityStatusFilter.entries,
+                    selectedFilter = selectedFilter,
+                    onFilterSelected = onFilterChange,
+                    filterLabelProvider = { filter ->
                         val labelRes = when (filter) {
                             CharityStatusFilter.ALL -> R.string.charity_filter_all
                             CharityStatusFilter.ACTIVE_RECURRING -> R.string.charity_filter_active
                             CharityStatusFilter.PAUSED_RECURRING -> R.string.charity_filter_paused
                             CharityStatusFilter.ONE_TIME -> R.string.charity_filter_one_time
                         }
-                        ExpressiveSelectChip(
-                            label = stringResource(labelRes),
-                            selected = selectedFilter == filter,
-                            onClick = { onFilterChange(filter) },
-                            modifier = Modifier.testTag("charity_filter_${filter.name.lowercase()}")
-                        )
-                    }
-                }
+                        stringResource(labelRes)
+                    },
+                    sortOptions = CharitySortOption.entries,
+                    selectedSortOption = selectedSortOption,
+                    onSortOptionSelected = onSortOptionChange,
+                    sortOptionLabelProvider = { stringResource(charitySortOptionLabelRes(it)) },
+                    showSortButton = portfolio.items.isNotEmpty(),
+                    isActiveSort = selectedSortOption != CharitySortOption.DEFAULT,
+                    filterTagProvider = { "charity_filter_${it.name.lowercase()}" },
+                    sortButtonTestTag = "charity_sort_button",
+                    sortOptionTagProvider = { "charity_sort_option_${it.name.lowercase()}" },
+                    activeSortLabelTestTag = "charity_active_sort_label"
+                )
             }
 
-            // 4. 空狀態或捐款卡片清單
+            // 3. 空狀態或捐款卡片清單
             if (portfolio.items.isEmpty()) {
                 item(key = "charity_empty") {
                     CharityEmptyStateCard(
@@ -173,7 +185,7 @@ fun CharityScreen(
                         onAddOneTime = { onAddDonation(CharityDonationKind.ONE_TIME) }
                     )
                 }
-            } else if (filteredItems.isEmpty()) {
+            } else if (displayedItems.isEmpty()) {
                 item(key = "charity_filter_empty") {
                     ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         Text(
@@ -185,7 +197,7 @@ fun CharityScreen(
                     }
                 }
             } else {
-                items(items = filteredItems, key = { it.donation.id }) { computed ->
+                items(items = displayedItems, key = { it.donation.id }) { computed ->
                     CharityDonationItemCard(
                         computed = computed,
                         numFmt = numFmt,
@@ -198,12 +210,26 @@ fun CharityScreen(
                         },
                         onEditClick = { onEditDonation(computed.donation) },
                         onAdjustAmountClick = { onAdjustAmount(computed.donation) },
-                        onTogglePauseClick = { onTogglePause(computed.donation) }
+                        onTogglePauseClick = { onTogglePause(computed.donation) },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
         }
     }
+}
+
+/**
+ * 將領域層 [CharitySortOption] 映射至多語系字串資源。
+ * 為什麼保留在 UI 層：避免純 Kotlin Domain Model 直接依賴 Android `R.string`，維持架構分層潔淨。
+ */
+@StringRes
+private fun charitySortOptionLabelRes(option: CharitySortOption): Int = when (option) {
+    CharitySortOption.DEFAULT -> R.string.charity_sort_default
+    CharitySortOption.NEXT_DEDUCTION_ASC -> R.string.charity_sort_next_deduction
+    CharitySortOption.AMOUNT_DESC -> R.string.charity_sort_amount_desc
+    CharitySortOption.CUMULATIVE_DESC -> R.string.charity_sort_cumulative_desc
+    CharitySortOption.START_DATE_DESC -> R.string.charity_sort_start_date_desc
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -458,7 +484,8 @@ private fun CharityDonationItemCard(
     onConfirmDelete: () -> Unit,
     onEditClick: () -> Unit,
     onAdjustAmountClick: () -> Unit,
-    onTogglePauseClick: () -> Unit
+    onTogglePauseClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val donation = computed.donation
     val isRecurring = donation.isRecurring
@@ -491,7 +518,7 @@ private fun CharityDonationItemCard(
 
     ExpressiveCard(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.testTag("charity_item_card_${donation.id}")
+        modifier = modifier.testTag("charity_item_card_${donation.id}")
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -763,6 +790,8 @@ private fun CharityScreenPreviewZh() {
             portfolio = sampleCharityPortfolio(),
             selectedFilter = CharityStatusFilter.ALL,
             onFilterChange = {},
+            selectedSortOption = CharitySortOption.CUMULATIVE_DESC,
+            onSortOptionChange = {},
             onAddDonation = {},
             onEditDonation = {},
             onAdjustAmount = {},
@@ -780,6 +809,8 @@ private fun CharityScreenPreviewEn() {
             portfolio = sampleCharityPortfolio(),
             selectedFilter = CharityStatusFilter.ALL,
             onFilterChange = {},
+            selectedSortOption = CharitySortOption.CUMULATIVE_DESC,
+            onSortOptionChange = {},
             onAddDonation = {},
             onEditDonation = {},
             onAdjustAmount = {},

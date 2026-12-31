@@ -13,6 +13,7 @@ import io.github.bojiunwang.dreambar.domain.model.CharityOrgAnnualBreakdown
 import io.github.bojiunwang.dreambar.domain.model.CharityPauseInterval
 import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.CharityPortfolioSummary
+import io.github.bojiunwang.dreambar.domain.model.CharitySortOption
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -511,16 +512,7 @@ object CharityDonationEngine {
                 nextDeductionDate = nextDate,
                 selectedYearAmount = yearAmt
             )
-        }.sortedWith(
-            compareBy<CharityDonationComputedItem> {
-                when {
-                    it.donation.isActiveRecurring -> 0
-                    it.donation.isPausedRecurring -> 1
-                    else -> 2
-                }
-            }.thenBy { it.nextDeductionDate ?: LocalDate.MAX }
-                .thenByDescending { it.donation.startDate }
-        )
+        }.let { sortPortfolioItems(it, CharitySortOption.DEFAULT) }
 
         val (currentStreak, longestStreak) = computeStreakMonths(allOccurrences, referenceDate)
 
@@ -559,6 +551,64 @@ object CharityDonationEngine {
             selectedYearSummary = annualSummary,
             currentMonthRecurringDueItems = currentMonthRecurringItems
         )
+    }
+
+    /**
+     * 依指定 [sortOption] 對愛心捐款計算項目進行穩定排序（純函式，無副作用）。
+     *
+     * 為什麼集中在領域引擎實作排序邏輯：
+     * 1. `calculatePortfolio` 與 `CharityScreen` 共用同一份規則（Single Source of Truth），避免預設排序與切換排序產生差異。
+     * 2. 每一種排序皆補齊明確的次要排序鍵（tie-breaker，含機構名稱與 ID），確保相同金額或日期時卡片順序穩定不跳動。
+     * 3. 除 [CharitySortOption.DEFAULT] 依狀態分組外，其餘模式皆跨狀態全局排序，方便直接比對金額與日期。
+     */
+    fun sortPortfolioItems(
+        items: List<CharityDonationComputedItem>,
+        sortOption: CharitySortOption
+    ): List<CharityDonationComputedItem> {
+        fun statusPriority(donation: CharityDonation): Int = when {
+            donation.isActiveRecurring -> 0
+            donation.isPausedRecurring -> 1
+            else -> 2
+        }
+
+        fun parsedStartDateOrMin(item: CharityDonationComputedItem): LocalDate =
+            parseLocalDate(item.donation.startDate) ?: LocalDate.MIN
+
+        val comparator: Comparator<CharityDonationComputedItem> = when (sortOption) {
+            CharitySortOption.DEFAULT ->
+                compareBy<CharityDonationComputedItem> { statusPriority(it.donation) }
+                    .thenBy { it.nextDeductionDate ?: LocalDate.MAX }
+                    .thenByDescending { parsedStartDateOrMin(it) }
+                    .thenBy { it.donation.organizationName }
+                    .thenBy { it.donation.id }
+
+            CharitySortOption.NEXT_DEDUCTION_ASC ->
+                compareBy<CharityDonationComputedItem> { it.nextDeductionDate ?: LocalDate.MAX }
+                    .thenByDescending { parsedStartDateOrMin(it) }
+                    .thenBy { it.donation.organizationName }
+                    .thenBy { it.donation.id }
+
+            CharitySortOption.AMOUNT_DESC ->
+                compareByDescending<CharityDonationComputedItem> { it.donation.amount }
+                    .thenByDescending { it.cumulativeAmount }
+                    .thenByDescending { parsedStartDateOrMin(it) }
+                    .thenBy { it.donation.organizationName }
+                    .thenBy { it.donation.id }
+
+            CharitySortOption.CUMULATIVE_DESC ->
+                compareByDescending<CharityDonationComputedItem> { it.cumulativeAmount }
+                    .thenByDescending { it.donation.amount }
+                    .thenByDescending { parsedStartDateOrMin(it) }
+                    .thenBy { it.donation.organizationName }
+                    .thenBy { it.donation.id }
+
+            CharitySortOption.START_DATE_DESC ->
+                compareByDescending<CharityDonationComputedItem> { parsedStartDateOrMin(it) }
+                    .thenByDescending { it.donation.amount }
+                    .thenBy { it.donation.organizationName }
+                    .thenBy { it.donation.id }
+        }
+        return items.sortedWith(comparator)
     }
 
     /**

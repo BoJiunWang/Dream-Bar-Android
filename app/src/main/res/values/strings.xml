@@ -658,6 +658,13 @@
     <string name="charity_filter_active">常態進行中</string>
     <string name="charity_filter_paused">已暫停</string>
     <string name="charity_filter_one_time">單筆捐款</string>
+    <string name="charity_sort_menu_title">排序方式</string>
+    <string name="charity_sort_current_label">目前：%1$s</string>
+    <string name="charity_sort_default">預設排序（進行中優先）</string>
+    <string name="charity_sort_next_deduction">下次扣款日最近</string>
+    <string name="charity_sort_amount_desc">單次金額由高到低</string>
+    <string name="charity_sort_cumulative_desc">累積行善由高到低</string>
+    <string name="charity_sort_start_date_desc">捐款日期由新到舊</string>
     <string name="charity_empty_title">還沒有愛心公益紀錄</string>
     <string name="charity_empty_stage_badge">準備點亮第一份善意 ✨</string>
     <string name="charity_empty_desc">記錄每月的定期定額認養或單次捐款，輕鬆掌握扣款提醒、累積總額與連續行善月數。</string>
