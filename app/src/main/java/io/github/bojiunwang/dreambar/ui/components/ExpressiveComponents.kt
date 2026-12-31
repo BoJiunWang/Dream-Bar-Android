@@ -1,29 +1,41 @@
 package io.github.bojiunwang.dreambar.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
@@ -31,35 +43,47 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonColors
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 
@@ -68,7 +92,9 @@ import io.github.bojiunwang.dreambar.ui.theme.tabular
  * 套用模式：Facade Pattern（統一委派給官方 Material 3 Expressive 元件）
  * 原生 API：ButtonDefaults.shapesFor/contentPaddingFor/textStyleFor/iconSizeFor、IconButtonDefaults.shapes()、ToggleButton、
  *           ButtonGroupDefaults.connectedLeading/Middle/TrailingButtonShapes()、
- *           ButtonGroupDefaults.ConnectedSpaceBetween、FloatingActionButton、FilterChip
+ *           ButtonGroupDefaults.ConnectedSpaceBetween、FloatingActionButton、FilterChip、
+ *           DropdownMenuPopup、DropdownMenuGroup、MenuDefaults.DropdownMenuGroupLabel、
+ *           SelectableDropdownMenuItem、CompatCapturedAnimatedVisibility
  */
 enum class ExpressiveButtonVariant {
     FILLED,
@@ -717,5 +743,254 @@ fun ExpressiveAnimatedAmount(
             overflow = overflow,
             autoSize = autoSize
         )
+    }
+}
+
+/**
+ * 共用 M3 Expressive 排序圖示按鈕（含官方單選彈出選單與三態回饋）：
+ *
+ * 為什麼設計為固定 40dp（48dp 觸控目標）的圖示按鈕而非長文字按鈕：
+ * 1. 與左側狀態篩選群組併成單列時，不擠壓 4 段篩選文字寬度，也能永遠固定在右側不被捲出畫面。
+ * 2. 透過三態外觀（預設收合 `OUTLINED`、非預設收合 `TONAL`＋右上雙色圓點、展開 `FILLED`）提供色弱友善的狀態回饋。
+ * 3. 選單採用官方 M3 `1.6.0-alpha03` `DropdownMenuPopup`、`DropdownMenuGroup`、`MenuDefaults.DropdownMenuGroupLabel`
+ *    與 `SelectableDropdownMenuItem`，原生支援物理形狀變形與 TalkBack `selected` 無障礙語意。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun <T> ExpressiveSortIconButton(
+    options: List<T>,
+    selectedOption: T,
+    onOptionSelected: (T) -> Unit,
+    optionLabelProvider: @Composable (T) -> String,
+    modifier: Modifier = Modifier,
+    menuTitle: String = stringResource(R.string.charity_sort_menu_title),
+    isActiveSort: Boolean = false,
+    buttonTestTag: String? = null,
+    optionTagProvider: ((T) -> String)? = null
+) {
+    if (options.isEmpty()) return
+
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = optionLabelProvider(selectedOption)
+    val accessibleDescription = "$menuTitle: $selectedLabel"
+
+    Box(modifier = modifier) {
+        ExpressiveIconButton(
+            onClick = { expanded = !expanded },
+            icon = Icons.AutoMirrored.Filled.Sort,
+            contentDescription = accessibleDescription,
+            style = when {
+                expanded -> ExpressiveIconButtonStyle.FILLED
+                isActiveSort -> ExpressiveIconButtonStyle.TONAL
+                else -> ExpressiveIconButtonStyle.OUTLINED
+            },
+            modifier = buttonTestTag?.let { Modifier.testTag(it) } ?: Modifier
+        )
+
+        // 非預設排序且收合時以形狀＋明度雙重圓點標記（色弱友善，不單靠色彩傳達狀態）
+        if (isActiveSort && !expanded) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 6.dp)
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(1.5.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        }
+
+        DropdownMenuPopup(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                MenuDefaults.DropdownMenuGroupLabel {
+                    Text(text = menuTitle)
+                }
+                options.forEachIndexed { index, option ->
+                    val isSelected = option == selectedOption
+                    SelectableDropdownMenuItem(
+                        selected = isSelected,
+                        onClick = {
+                            onOptionSelected(option)
+                            expanded = false
+                        },
+                        text = {
+                            Text(
+                                text = optionLabelProvider(option),
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        },
+                        shapes = MenuDefaults.itemShape(index, options.size),
+                        selectedLeadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(MenuDefaults.LeadingIconSize)
+                            )
+                        },
+                        modifier = optionTagProvider?.invoke(option)?.let { Modifier.testTag(it) } ?: Modifier
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 共用 M3 Expressive 單列「狀態篩選＋排序」操作列（`ExpressiveFilterSortBar`）：
+ *
+ * 為什麼將篩選與排序合併成同一列：
+ * 1. 相較於「獨立排序列＋篩選列」，預設排序下直接省下約 52dp 垂直空間，讓首屏露出更多清單卡片。
+ * 2. 左側 `ExpressiveConnectedButtonGroup(equalWeights = false)` 搭配 `weight(1f)` 支援窄螢幕橫向滑動，
+ *    右側 `ExpressiveSortIconButton` 固定可見不隨滑動消失；無資料時右側按鈕平滑水平收合。
+ * 3. 僅於套用非預設排序時才展開下方精簡提示文字，兼具清爽版面與清楚的排序狀態辨識。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun <F, S> ExpressiveFilterSortBar(
+    filterItems: List<F>,
+    selectedFilter: F,
+    onFilterSelected: (F) -> Unit,
+    filterLabelProvider: @Composable (F) -> String,
+    sortOptions: List<S>,
+    selectedSortOption: S,
+    onSortOptionSelected: (S) -> Unit,
+    sortOptionLabelProvider: @Composable (S) -> String,
+    modifier: Modifier = Modifier,
+    showSortButton: Boolean = true,
+    isActiveSort: Boolean = false,
+    sortMenuTitle: String = stringResource(R.string.charity_sort_menu_title),
+    filterTagProvider: ((F) -> String)? = null,
+    sortButtonTestTag: String? = null,
+    sortOptionTagProvider: ((S) -> String)? = null,
+    activeSortLabelTestTag: String? = null
+) {
+    val motion = MaterialTheme.motionScheme
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ExpressiveConnectedButtonGroup(
+                items = filterItems,
+                selectedItem = selectedFilter,
+                onItemSelected = onFilterSelected,
+                labelProvider = filterLabelProvider,
+                tagProvider = filterTagProvider,
+                equalWeights = false,
+                modifier = Modifier.weight(1f)
+            )
+
+            CompatCapturedAnimatedVisibility(
+                visible = showSortButton && sortOptions.isNotEmpty(),
+                enter = fadeIn(motion.fastEffectsSpec()) +
+                    expandHorizontally(motion.defaultSpatialSpec()),
+                exit = fadeOut(motion.fastEffectsSpec()) +
+                    shrinkHorizontally(motion.defaultSpatialSpec())
+            ) {
+                ExpressiveSortIconButton(
+                    options = sortOptions,
+                    selectedOption = selectedSortOption,
+                    onOptionSelected = onSortOptionSelected,
+                    optionLabelProvider = sortOptionLabelProvider,
+                    menuTitle = sortMenuTitle,
+                    isActiveSort = isActiveSort,
+                    buttonTestTag = sortButtonTestTag,
+                    optionTagProvider = sortOptionTagProvider
+                )
+            }
+        }
+
+        CompatCapturedAnimatedVisibility(
+            visible = showSortButton && isActiveSort && sortOptions.isNotEmpty(),
+            enter = fadeIn(motion.fastEffectsSpec()) +
+                expandVertically(motion.defaultSpatialSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()) +
+                shrinkVertically(motion.defaultSpatialSpec())
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.charity_sort_current_label,
+                    sortOptionLabelProvider(selectedSortOption)
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+                    .let { base -> activeSortLabelTestTag?.let { base.testTag(it) } ?: base }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpressiveFilterSortBarPreviewContent() {
+    val filters = listOf(
+        R.string.charity_filter_all,
+        R.string.charity_filter_active,
+        R.string.charity_filter_paused,
+        R.string.charity_filter_one_time
+    )
+    val sortOptions = listOf(
+        R.string.charity_sort_default,
+        R.string.charity_sort_cumulative_desc,
+        R.string.charity_sort_amount_desc
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        ExpressiveFilterSortBar(
+            filterItems = filters,
+            selectedFilter = filters.first(),
+            onFilterSelected = {},
+            filterLabelProvider = { stringResource(it) },
+            sortOptions = sortOptions,
+            selectedSortOption = sortOptions.first(),
+            onSortOptionSelected = {},
+            sortOptionLabelProvider = { stringResource(it) },
+            isActiveSort = false
+        )
+        ExpressiveFilterSortBar(
+            filterItems = filters,
+            selectedFilter = filters.first(),
+            onFilterSelected = {},
+            filterLabelProvider = { stringResource(it) },
+            sortOptions = sortOptions,
+            selectedSortOption = sortOptions[1],
+            onSortOptionSelected = {},
+            sortOptionLabelProvider = { stringResource(it) },
+            isActiveSort = true
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412, locale = "zh-rTW")
+@Composable
+private fun ExpressiveFilterSortBarPreviewZh() {
+    InstallmentLedgerTheme(language = AppLanguage.ZH_TW) {
+        ExpressiveFilterSortBarPreviewContent()
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412, locale = "en")
+@Composable
+private fun ExpressiveFilterSortBarPreviewEn() {
+    InstallmentLedgerTheme(language = AppLanguage.EN) {
+        ExpressiveFilterSortBarPreviewContent()
     }
 }

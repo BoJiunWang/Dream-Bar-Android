@@ -1,11 +1,6 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,25 +22,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolunteerActivism
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,10 +44,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -76,22 +62,19 @@ import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.CharityPortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.CharitySortOption
 import io.github.bojiunwang.dreambar.domain.model.CharityStatusFilter
-import io.github.bojiunwang.dreambar.ui.components.CompatCapturedAnimatedVisibility
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveFilterSortBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveHeroBadge
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveHeroCard
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
-import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChip
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSurfacePanel
 import io.github.bojiunwang.dreambar.ui.components.charityPaymentMethodLabel
 import io.github.bojiunwang.dreambar.ui.components.charityScheduleFrequencyDisplay
 import io.github.bojiunwang.dreambar.ui.components.expressiveHeroSubPanelColor
-import io.github.bojiunwang.dreambar.ui.components.iconSize
-import io.github.bojiunwang.dreambar.ui.components.iconSpacing
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
@@ -107,9 +90,9 @@ import java.util.Locale
  * 為什麼這樣設計（Why）：
  * 1. 將愛心公益與負債分期完全區隔，以冰藍（tertiaryContainer）與溫潤卡片層次呈現「累積行善總額」、
  *    「連續行善月數徽章」、「本月扣款與進行中筆數」與「各公益單位卡片」。
- * 2. 排序操作列採用官方 M3 Expressive `DropdownMenuPopup`、`DropdownMenuGroup`、`SelectableDropdownMenuItem`
- *    與 `LazyColumn` `Modifier.animateItem()` 物理重排；排序規則委派給 `CharityDonationEngine.sortPortfolioItems` 純函式，
- *    並於非預設排序收合時將按鈕切換為 `TONAL` 以提供清楚狀態回饋。
+ * 2. 篩選與排序操作列複用共用單列元件 `ExpressiveFilterSortBar`（左側 `ExpressiveConnectedButtonGroup`、右側固定
+ *    `ExpressiveSortIconButton` 與官方 `SelectableDropdownMenuItem`），搭配 `LazyColumn` `Modifier.animateItem()` 物理重排；
+ *    排序規則委派給 `CharityDonationEngine.sortPortfolioItems` 純函式，與夢想清單維持完全一致的視覺與操作手感。
  * 3. 所有互動元件皆使用官方 M3 Expressive 元件與 `Modifier.testTag(...)`，確保無障礙最小 48dp 觸控面積與雙語零硬編碼。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -129,7 +112,6 @@ fun CharityScreen(
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
-    var sortMenuExpanded by remember { mutableStateOf(false) }
 
     // 先依狀態晶片篩選，再交由領域引擎執行純函式穩定排序
     val displayedItems = remember(portfolio.items, selectedFilter, selectedSortOption) {
@@ -167,139 +149,32 @@ fun CharityScreen(
                 )
             }
 
-            // 2. 排序操作列（清單非空時平滑顯示，沿用圓夢清單 M3 Expressive 下拉選單）＋ 狀態篩選列
+            // 2. 共用單列「狀態篩選＋排序」操作列（節省垂直空間，與夢想清單完全統一樣式）
             item(key = "charity_filters") {
-                val sortArrowRotation by animateFloatAsState(
-                    targetValue = if (sortMenuExpanded) 180f else 0f,
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                    label = "charity_sort_arrow"
+                ExpressiveFilterSortBar(
+                    filterItems = CharityStatusFilter.entries,
+                    selectedFilter = selectedFilter,
+                    onFilterSelected = onFilterChange,
+                    filterLabelProvider = { filter ->
+                        val labelRes = when (filter) {
+                            CharityStatusFilter.ALL -> R.string.charity_filter_all
+                            CharityStatusFilter.ACTIVE_RECURRING -> R.string.charity_filter_active
+                            CharityStatusFilter.PAUSED_RECURRING -> R.string.charity_filter_paused
+                            CharityStatusFilter.ONE_TIME -> R.string.charity_filter_one_time
+                        }
+                        stringResource(labelRes)
+                    },
+                    sortOptions = CharitySortOption.entries,
+                    selectedSortOption = selectedSortOption,
+                    onSortOptionSelected = onSortOptionChange,
+                    sortOptionLabelProvider = { stringResource(charitySortOptionLabelRes(it)) },
+                    showSortButton = portfolio.items.isNotEmpty(),
+                    isActiveSort = selectedSortOption != CharitySortOption.DEFAULT,
+                    filterTagProvider = { "charity_filter_${it.name.lowercase()}" },
+                    sortButtonTestTag = "charity_sort_button",
+                    sortOptionTagProvider = { "charity_sort_option_${it.name.lowercase()}" },
+                    activeSortLabelTestTag = "charity_active_sort_label"
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CompatCapturedAnimatedVisibility(
-                        visible = portfolio.items.isNotEmpty(),
-                        enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                            expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
-                        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                            shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec())
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box {
-                                ExpressiveButton(
-                                    onClick = { sortMenuExpanded = !sortMenuExpanded },
-                                    variant = when {
-                                        sortMenuExpanded -> ExpressiveButtonVariant.FILLED
-                                        selectedSortOption != CharitySortOption.DEFAULT -> ExpressiveButtonVariant.TONAL
-                                        else -> ExpressiveButtonVariant.OUTLINED
-                                    },
-                                    size = ExpressiveButtonSize.SMALL,
-                                    hasStartIcon = true,
-                                    modifier = Modifier.testTag("charity_sort_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(ExpressiveButtonSize.SMALL.iconSize())
-                                    )
-                                    Spacer(modifier = Modifier.width(ExpressiveButtonSize.SMALL.iconSpacing()))
-                                    Text(
-                                        text = stringResource(R.string.ledger_sort_label),
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                    Spacer(modifier = Modifier.width(2.dp))
-                                    Icon(
-                                        imageVector = Icons.Default.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .graphicsLayer { rotationZ = sortArrowRotation }
-                                    )
-                                }
-
-                                // 複用官方 M3 Expressive DropdownMenuPopup + DropdownMenuGroup，維持跨分頁一致手感
-                                DropdownMenuPopup(
-                                    expanded = sortMenuExpanded,
-                                    onDismissRequest = { sortMenuExpanded = false }
-                                ) {
-                                    val sortOptions = CharitySortOption.entries
-                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                                        MenuDefaults.DropdownMenuGroupLabel {
-                                            Text(text = stringResource(R.string.charity_sort_menu_title))
-                                        }
-                                        sortOptions.forEachIndexed { index, opt ->
-                                            val isSelected = selectedSortOption == opt
-                                            SelectableDropdownMenuItem(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    onSortOptionChange(opt)
-                                                    sortMenuExpanded = false
-                                                },
-                                                text = {
-                                                    Text(
-                                                        text = stringResource(charitySortOptionLabelRes(opt)),
-                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                                    )
-                                                },
-                                                shapes = MenuDefaults.itemShape(index, sortOptions.size),
-                                                selectedLeadingIcon = {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Check,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize)
-                                                    )
-                                                },
-                                                modifier = Modifier.testTag("charity_sort_option_${opt.name.lowercase()}")
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (selectedSortOption != CharitySortOption.DEFAULT) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.charity_sort_current_label,
-                                        stringResource(charitySortOptionLabelRes(selectedSortOption))
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("charity_active_sort_label")
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        CharityStatusFilter.entries.forEach { filter ->
-                            val labelRes = when (filter) {
-                                CharityStatusFilter.ALL -> R.string.charity_filter_all
-                                CharityStatusFilter.ACTIVE_RECURRING -> R.string.charity_filter_active
-                                CharityStatusFilter.PAUSED_RECURRING -> R.string.charity_filter_paused
-                                CharityStatusFilter.ONE_TIME -> R.string.charity_filter_one_time
-                            }
-                            ExpressiveSelectChip(
-                                label = stringResource(labelRes),
-                                selected = selectedFilter == filter,
-                                onClick = { onFilterChange(filter) },
-                                modifier = Modifier.testTag("charity_filter_${filter.name.lowercase()}")
-                            )
-                        }
-                    }
-                }
             }
 
             // 3. 空狀態或捐款卡片清單
