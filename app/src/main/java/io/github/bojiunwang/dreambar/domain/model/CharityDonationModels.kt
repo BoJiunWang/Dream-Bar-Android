@@ -79,6 +79,30 @@ enum class CharityStatusFilter {
 }
 
 /**
+ * 愛心公益清單排序方式。
+ *
+ * 為什麼將排序規則獨立為純列舉：
+ * 1. 讓 UI 與領域計算引擎共享同一份強型別契約，搭配 Kotlin `when` 窮舉避免漏處理新排序方式。
+ * 2. 除 `DEFAULT` 保留「進行中常態 → 已暫停 → 單筆」狀態分組外，其餘條件皆跨狀態全局排序，方便直覺比對金額或日期。
+ */
+enum class CharitySortOption {
+    /** 預設排序：進行中常態優先 → 已暫停 → 單筆紀錄 */
+    DEFAULT,
+
+    /** 下次扣款日最近（無下次扣款日者排於後方） */
+    NEXT_DEDUCTION_ASC,
+
+    /** 單次／定額金額由高到低 */
+    AMOUNT_DESC,
+
+    /** 累積行善總額由高到低 */
+    CUMULATIVE_DESC,
+
+    /** 捐款／起捐日期由新到舊 */
+    START_DATE_DESC
+}
+
+/**
  * 常態捐款金額異動歷程節點。
  *
  * 為什麼要記錄生效年月（effectiveYearMonth，格式 YYYY-MM）：
