@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 空清單時自動收合排序列；非預設排序收合時按鈕切換為 `TONAL` 並於右側顯示目前排序提示，排序狀態保留於工作階段記憶體中（重開回復預設）。
   - 優化英文排序提示文案，移除雙冒號並精簡長度避免窄螢幕截斷。
 
+### Changed
+- **抽離共用單列篩選與排序操作列 `ExpressiveFilterSortBar` 與 `ExpressiveSortIconButton`**（`ExpressiveComponents.kt`、`CharityScreen.kt`、`LedgerScreen.kt`、`LedgerScreenSortUiTest.kt`）：
+  - 將排序圖示鈕（固定 40dp 視覺／48dp 觸控區）整合至狀態篩選列右側，預設排序下省下約 52dp 垂直空間；左側 `ExpressiveConnectedButtonGroup(equalWeights = false)` 支援窄螢幕橫向滑動，右側排序鈕永遠可見，空清單時平滑水平收合。
+  - `CharityScreen` 狀態篩選統一升級為 `ExpressiveConnectedButtonGroup`，`LedgerScreen` 移除頂部獨立排序列改以搜尋列置頂，並同步升級為官方 `SelectableDropdownMenuItem`、三態回饋（`OUTLINED` / `TONAL`＋右上雙色圓點 / `FILLED`）與非預設排序提示列；補齊 `LedgerScreenSortUiTest` 回歸測試。
+
 ## [1.1.6] - 2026-12-30
 
 ### Added

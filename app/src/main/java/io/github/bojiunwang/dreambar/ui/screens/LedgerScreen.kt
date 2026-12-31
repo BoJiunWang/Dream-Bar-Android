@@ -1,13 +1,10 @@
 package io.github.bojiunwang.dreambar.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreditCard
@@ -39,13 +35,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,23 +68,17 @@ import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.LedgerSortOption
 import io.github.bojiunwang.dreambar.domain.model.LedgerStatusFilter
-import io.github.bojiunwang.dreambar.ui.components.CompatCapturedAnimatedVisibility
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveAnimatedAmount
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveBadge
-import io.github.bojiunwang.dreambar.ui.components.ExpressiveButton
-import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonSize
-import io.github.bojiunwang.dreambar.ui.components.ExpressiveButtonVariant
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCard
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveCardShape
-import io.github.bojiunwang.dreambar.ui.components.ExpressiveConnectedButtonGroup
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveFilterSortBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButtonStyle
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveLinearProgressBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSearchBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSelectChip
-import io.github.bojiunwang.dreambar.ui.components.iconSize
-import io.github.bojiunwang.dreambar.ui.components.iconSpacing
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
@@ -104,8 +90,8 @@ import java.util.Locale
  * 套用模式：Stateless List Screen + M3 Expressive Action Row & Connected Button Group
  *
  * 為什麼這樣設計（Why）：
- * - 頂部操作列聚焦於附帶旋轉箭頭的「排序」選單，銀行與帳單日設定已統一收斂至「工具箱（ToolsSettingsScreen）」管理，讓清單頁更專注於搜尋、篩選與檢視分期進度。
- * - 狀態篩選（4 個固定選項）用 Connected Button Group；銀行篩選數量不定，改用 FilterChip + FlowRow。
+ * - 頂部以 `ExpressiveSearchBar` 置頂，下方複用共用單列 `ExpressiveFilterSortBar` 整合 4 段狀態篩選與固定右側排序圖示鈕（銀行與帳單日設定統一收斂至「工具箱」管理），省下垂直空間並與愛心公益頁保持一致樣式。
+ * - 銀行篩選數量不定，維持 `ExpressiveSelectChip` + `FlowRow` 自動換行。
  * - 每筆分期卡片採 Tonal Surface 分層、端點停駐進度條、圓形形變微調按鈕與固定寬度原地確認刪除。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
@@ -126,7 +112,6 @@ fun LedgerScreen(
     onHighlightConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var sortMenuExpanded by remember { mutableStateOf(false) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
@@ -163,127 +148,9 @@ fun LedgerScreen(
                     contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 64.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-            // 獨立頁面操作列（排序選單；無分期項目時自動收合不留空白，銀行設定統一收納於工具箱）
+            // 頂部搜尋列＋共用單列「狀態篩選＋排序」操作列（銀行設定統一收納於工具箱）
             item(key = "ledger_header") {
-                val sortArrowRotation by animateFloatAsState(
-                    targetValue = if (sortMenuExpanded) 180f else 0f,
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                    label = "ledger_sort_arrow"
-                )
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CompatCapturedAnimatedVisibility(
-                        visible = uiState.installments.isNotEmpty(),
-                        enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                            expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
-                        exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                            shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec())
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box {
-                                ExpressiveButton(
-                                    onClick = { sortMenuExpanded = !sortMenuExpanded },
-                                    variant = if (sortMenuExpanded) {
-                                        ExpressiveButtonVariant.FILLED
-                                    } else {
-                                        ExpressiveButtonVariant.OUTLINED
-                                    },
-                                    size = ExpressiveButtonSize.SMALL,
-                                    hasStartIcon = true,
-                                    modifier = Modifier.testTag("ledger_sort_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(ExpressiveButtonSize.SMALL.iconSize())
-                                    )
-                                    Spacer(modifier = Modifier.width(ExpressiveButtonSize.SMALL.iconSpacing()))
-                                    Text(
-                                        text = stringResource(R.string.ledger_sort_label),
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                    Spacer(modifier = Modifier.width(2.dp))
-                                    Icon(
-                                        imageVector = Icons.Default.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .graphicsLayer { rotationZ = sortArrowRotation }
-                                    )
-                                }
-
-                                // 官方 Expressive 選單：DropdownMenuPopup + DropdownMenuGroup，
-                                // 單選項用 DropdownMenuItem(selected, …)，選取外觀（形狀、色、勾選圖示）由官方負責
-                                DropdownMenuPopup(
-                                    expanded = sortMenuExpanded,
-                                    onDismissRequest = { sortMenuExpanded = false }
-                                ) {
-                                    val sortOptions = LedgerSortOption.entries
-                                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                                        Text(
-                                            text = stringResource(R.string.ledger_sort_label),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                        )
-                                        sortOptions.forEachIndexed { index, opt ->
-                                            val isSelected = uiState.filters.sortOption == opt
-                                            val labelRes = when (opt) {
-                                                LedgerSortOption.REMAINING_ASC -> R.string.sort_remaining_asc
-                                                LedgerSortOption.REMAINING_DESC -> R.string.sort_remaining_desc
-                                                LedgerSortOption.MONTHLY_DESC -> R.string.sort_monthly_desc
-                                                LedgerSortOption.BILLING_DAY_ASC -> R.string.sort_billing_day
-                                                LedgerSortOption.PURCHASE_DATE_DESC -> R.string.sort_purchase_desc
-                                            }
-                                            val itemShapes = MenuDefaults.itemShape(index, sortOptions.size)
-                                            val itemShape = if (isSelected) itemShapes.selectedShape else itemShapes.shape
-                                            val itemTint = if (isSelected) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            }
-                                            DropdownMenuItem(
-                                                onClick = {
-                                                    onSortChange(opt)
-                                                    sortMenuExpanded = false
-                                                },
-                                                text = {
-                                                    Text(
-                                                        text = stringResource(labelRes),
-                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                        color = itemTint
-                                                    )
-                                                },
-                                                shape = itemShape,
-                                                modifier = if (isSelected) {
-                                                    Modifier
-                                                        .clip(itemShape)
-                                                        .background(MaterialTheme.colorScheme.primaryContainer)
-                                                } else {
-                                                    Modifier
-                                                },
-                                                leadingIcon = if (isSelected) {
-                                                    {
-                                                        Icon(
-                                                            Icons.Default.Check,
-                                                            contentDescription = null,
-                                                            tint = itemTint,
-                                                            modifier = Modifier.size(MenuDefaults.LeadingIconSize)
-                                                        )
-                                                    }
-                                                } else null
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     // M3 Expressive 共用膠囊搜尋列
                     ExpressiveSearchBar(
                         query = uiState.filters.searchQuery,
@@ -293,12 +160,12 @@ fun LedgerScreen(
                         modifier = Modifier.testTag("ledger_search_input")
                     )
 
-                    // M3 Expressive Connected Button Group：4 段狀態篩選
-                    ExpressiveConnectedButtonGroup(
-                        items = LedgerStatusFilter.entries,
-                        selectedItem = uiState.filters.statusFilter,
-                        onItemSelected = onStatusFilterChange,
-                        labelProvider = { status ->
+                    // 共用單列「狀態篩選＋排序」操作列（與愛心公益頁完全統一樣式與無障礙語意）
+                    ExpressiveFilterSortBar(
+                        filterItems = LedgerStatusFilter.entries,
+                        selectedFilter = uiState.filters.statusFilter,
+                        onFilterSelected = onStatusFilterChange,
+                        filterLabelProvider = { status ->
                             val labelRes = when (status) {
                                 LedgerStatusFilter.ALL -> R.string.ledger_filter_all
                                 LedgerStatusFilter.ACTIVE -> R.string.ledger_filter_active
@@ -307,8 +174,16 @@ fun LedgerScreen(
                             }
                             stringResource(labelRes)
                         },
-                        tagProvider = { status -> "status_filter_${status.name.lowercase()}" },
-                        equalWeights = false
+                        sortOptions = LedgerSortOption.entries,
+                        selectedSortOption = uiState.filters.sortOption,
+                        onSortOptionSelected = onSortChange,
+                        sortOptionLabelProvider = { stringResource(ledgerSortOptionLabelRes(it)) },
+                        showSortButton = uiState.installments.isNotEmpty(),
+                        isActiveSort = uiState.filters.sortOption != LedgerSortOption.REMAINING_ASC,
+                        filterTagProvider = { status -> "status_filter_${status.name.lowercase()}" },
+                        sortButtonTestTag = "ledger_sort_button",
+                        sortOptionTagProvider = { option -> "ledger_sort_option_${option.name.lowercase()}" },
+                        activeSortLabelTestTag = "ledger_active_sort_label"
                     )
 
                     // 銀行篩選（數量不固定）：官方 FilterChip + FlowRow 自動換行，不隱藏在橫向捲動裡
@@ -407,6 +282,19 @@ fun LedgerScreen(
             }
         }
     }
+}
+
+/**
+ * 將領域層 [LedgerSortOption] 映射至多語系字串資源。
+ * 為什麼保留在 UI 層：避免純 Kotlin Domain Model 直接依賴 Android `R.string`，維持架構分層潔淨。
+ */
+@StringRes
+private fun ledgerSortOptionLabelRes(option: LedgerSortOption): Int = when (option) {
+    LedgerSortOption.REMAINING_ASC -> R.string.sort_remaining_asc
+    LedgerSortOption.REMAINING_DESC -> R.string.sort_remaining_desc
+    LedgerSortOption.MONTHLY_DESC -> R.string.sort_monthly_desc
+    LedgerSortOption.BILLING_DAY_ASC -> R.string.sort_billing_day
+    LedgerSortOption.PURCHASE_DATE_DESC -> R.string.sort_purchase_desc
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
