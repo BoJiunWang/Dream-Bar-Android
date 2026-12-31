@@ -175,7 +175,7 @@ internal fun BookkeepingAccountFormContent(
                     .fillMaxWidth()
                     .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ExpressiveTextField(
                     value = name,
@@ -194,7 +194,7 @@ internal fun BookkeepingAccountFormContent(
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     BookkeepingAccountType.entries.forEach { t ->
                         ExpressiveSelectChip(
@@ -255,7 +255,7 @@ internal fun BookkeepingAccountFormContent(
                     if (quickBankOptions.isNotEmpty()) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             quickBankOptions.forEach { bank ->
                                 ExpressiveSelectChip(
@@ -686,7 +686,7 @@ internal fun SubcategoryManagerContent(
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     builtInSubs.forEach { sub ->
                         ExpressiveBadge(

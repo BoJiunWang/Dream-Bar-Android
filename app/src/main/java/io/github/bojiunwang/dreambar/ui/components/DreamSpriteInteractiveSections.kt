@@ -39,11 +39,13 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +64,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
@@ -117,53 +120,61 @@ fun CoachPersonaSwitcherRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SpriteVoiceStyle.entries.forEach { style ->
-            val selected = style == selectedStyle
-            FilterChip(
-                selected = selected,
-                enabled = enabled,
-                onClick = {
-                    if (!selected) {
-                        onSelectStyle(style)
-                    }
-                },
-                label = {
-                    Text(
-                        text = stringResource(spriteVoiceStyleLabelRes(style)),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                },
-                leadingIcon = if (selected) {
-                    {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(FilterChipDefaults.IconSize)
-                        )
-                    }
-                } else {
-                    null
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    selectedLeadingIconColor = MaterialTheme.colorScheme.onTertiaryContainer
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = enabled,
+        val currentMinTouch = LocalMinimumInteractiveComponentSize.current
+        val compactMinTouch = if (currentMinTouch == Dp.Unspecified) {
+            Dp.Unspecified
+        } else {
+            minOf(currentMinTouch, 36.dp)
+        }
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides compactMinTouch) {
+            SpriteVoiceStyle.entries.forEach { style ->
+                val selected = style == selectedStyle
+                FilterChip(
                     selected = selected,
-                    borderColor = MaterialTheme.colorScheme.outlineVariant,
-                    selectedBorderColor = MaterialTheme.colorScheme.tertiary
-                ),
-                modifier = Modifier
-                    .semantics { role = Role.RadioButton }
-                    .testTag("sprite_persona_${style.name.lowercase()}")
-            )
+                    enabled = enabled,
+                    onClick = {
+                        if (!selected) {
+                            onSelectStyle(style)
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(spriteVoiceStyleLabelRes(style)),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    leadingIcon = if (selected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize)
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = enabled,
+                        selected = selected,
+                        borderColor = MaterialTheme.colorScheme.outlineVariant,
+                        selectedBorderColor = MaterialTheme.colorScheme.tertiary
+                    ),
+                    modifier = Modifier
+                        .semantics { role = Role.RadioButton }
+                        .testTag("sprite_persona_${style.name.lowercase()}")
+                )
+            }
         }
     }
 }
@@ -266,7 +277,7 @@ fun FollowUpChipsSection(
     FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         chips.forEachIndexed { idx, chip ->
             val leadingIcon = when (chip.actionType) {
@@ -550,7 +561,7 @@ fun GapFillQuickCard(
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 gapPrompt.quickChoices.forEachIndexed { idx, choice ->
                     ExpressiveBadge(

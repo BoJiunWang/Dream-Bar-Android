@@ -89,6 +89,7 @@ class PreferencesRepository(private val context: Context) :
         val CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
         val STATEMENT_RULES_CLOUD_SYNC_ENABLED = booleanPreferencesKey("statement_rules_cloud_sync_enabled")
         val DISMISSED_UNCONFIGURED_BANK_KEYS_JSON = stringPreferencesKey("dismissed_unconfigured_bank_keys_json")
+        val FIXED_INCOME_DATE_OVERRIDES_JSON = stringPreferencesKey("fixed_income_date_overrides_json")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -131,6 +132,7 @@ class PreferencesRepository(private val context: Context) :
         val cloudSyncEnabled = prefs[Keys.CLOUD_SYNC_ENABLED] ?: false
         val statementRulesCloudSyncEnabled = prefs[Keys.STATEMENT_RULES_CLOUD_SYNC_ENABLED] ?: false
         val dismissedUnconfiguredBankKeys = decodeDismissedBankKeys(prefs[Keys.DISMISSED_UNCONFIGURED_BANK_KEYS_JSON])
+        val fixedIncomeDateOverrides = decodeFixedIncomeDateOverrides(prefs[Keys.FIXED_INCOME_DATE_OVERRIDES_JSON])
         AppPreferences(
             themeMode = theme,
             dynamicColorEnabled = dynamicColor,
@@ -160,7 +162,8 @@ class PreferencesRepository(private val context: Context) :
             customSubcategories = customSubcategories,
             cloudSyncEnabled = cloudSyncEnabled,
             statementRulesCloudSyncEnabled = statementRulesCloudSyncEnabled,
-            dismissedUnconfiguredBankKeys = dismissedUnconfiguredBankKeys
+            dismissedUnconfiguredBankKeys = dismissedUnconfiguredBankKeys,
+            fixedIncomeDateOverrides = fixedIncomeDateOverrides
         )
     }
 
@@ -902,6 +905,60 @@ class PreferencesRepository(private val context: Context) :
         return parsed.ifEmpty { ReminderLeadDay.DEFAULT_SET }
     }
 
+    /** 設定或清除單筆固定收入於指定月份（yyyy-MM）的實際入帳日覆寫。 */
+    suspend fun setFixedIncomeDateOverride(
+        incomeId: String,
+        cycleYearMonth: String,
+        overrideDateIso: String?
+    ) {
+        val cleanId = incomeId.trim()
+        val cleanCycle = cycleYearMonth.trim().take(7)
+        if (cleanId.isEmpty() || !cleanCycle.matches(FIXED_INCOME_CYCLE_REGEX)) return
+        val key = "$cleanId|$cleanCycle"
+        val validDate = overrideDateIso?.trim()?.take(10)?.takeIf {
+            io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine.parseLocalDate(it) != null
+        }
+        context.appPreferencesDataStore.edit { prefs ->
+            val next = decodeFixedIncomeDateOverrides(prefs[Keys.FIXED_INCOME_DATE_OVERRIDES_JSON])
+                .toMutableMap()
+            if (validDate == null) {
+                next.remove(key)
+            } else {
+                next[key] = validDate
+            }
+            prefs[Keys.FIXED_INCOME_DATE_OVERRIDES_JSON] = encodeFixedIncomeDateOverrides(next)
+        }
+    }
+
+    /** 刪除固定收入紀錄時一併清除該項目的各月份入帳日覆寫。 */
+    suspend fun removeFixedIncomeDateOverridesForIncome(incomeId: String) {
+        val cleanId = incomeId.trim()
+        if (cleanId.isEmpty()) return
+        val prefix = "$cleanId|"
+        context.appPreferencesDataStore.edit { prefs ->
+            val current = decodeFixedIncomeDateOverrides(prefs[Keys.FIXED_INCOME_DATE_OVERRIDES_JSON])
+            val filtered = current.filterKeys { !it.startsWith(prefix) }
+            if (filtered.size != current.size) {
+                prefs[Keys.FIXED_INCOME_DATE_OVERRIDES_JSON] = encodeFixedIncomeDateOverrides(filtered)
+            }
+        }
+    }
+
+    /** 還原 JSON 備份時合併固定收入各月份入帳日覆寫。 */
+    suspend fun mergeFixedIncomeDateOverrides(overrides: Map<String, String>) {
+        if (overrides.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val next = decodeFixedIncomeDateOverrides(prefs[Keys.FIXED_INCOME_DATE_OVERRIDES_JSON])
+                .toMutableMap()
+            overrides.forEach { (rawKey, rawDate) ->
+                if (isValidFixedIncomeOverrideEntry(rawKey, rawDate)) {
+                    next[rawKey.trim()] = rawDate.trim().take(10)
+                }
+            }
+            prefs[Keys.FIXED_INCOME_DATE_OVERRIDES_JSON] = encodeFixedIncomeDateOverrides(next)
+        }
+    }
+
     private fun decodeDismissedBankKeys(raw: String?): Set<String> {
         if (raw.isNullOrBlank()) return emptySet()
         return runCatching {
@@ -913,5 +970,39 @@ class PreferencesRepository(private val context: Context) :
                 }
             }
         }.getOrDefault(emptySet())
+    }
+
+    private fun isValidFixedIncomeOverrideEntry(key: String, dateIso: String): Boolean {
+        val parts = key.trim().split("|")
+        if (parts.size != 2 || parts[0].isBlank() || !parts[1].matches(FIXED_INCOME_CYCLE_REGEX)) {
+            return false
+        }
+        return io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine.parseLocalDate(dateIso.trim().take(10)) != null
+    }
+
+    private fun decodeFixedIncomeDateOverrides(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = obj.optString(k, "").trim().take(10)
+                    if (isValidFixedIncomeOverrideEntry(k, v)) {
+                        put(k.trim(), v)
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeFixedIncomeDateOverrides(overrides: Map<String, String>): String =
+        JSONObject().apply {
+            overrides.forEach { (k, v) -> put(k, v) }
+        }.toString()
+
+    private companion object {
+        val FIXED_INCOME_CYCLE_REGEX = Regex("""^\d{4}-(0[1-9]|1[0-2])$""")
     }
 }

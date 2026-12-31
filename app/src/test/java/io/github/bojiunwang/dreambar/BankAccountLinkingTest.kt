@@ -1,6 +1,7 @@
 package io.github.bojiunwang.dreambar
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
@@ -21,6 +23,9 @@ import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DailyQuickEntryMode
 import io.github.bojiunwang.dreambar.domain.model.DailyQuickTemplate
+import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
+import io.github.bojiunwang.dreambar.domain.model.IncomeKind
+import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.ReviewableStatementItem
@@ -845,6 +850,18 @@ class BankAccountLinkingTest {
             type = BookkeepingAccountType.CREDIT_CARD,
             linkedBankName = "玉山銀行"
         )
+        val ctbcCard = BookkeepingAccount(
+            id = "c-ctbc",
+            name = "中信信用卡",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = "中國信託"
+        )
+        val taishinFullCard = BookkeepingAccount(
+            id = "c-taishin",
+            name = "台新銀行黑狗卡",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = "台新銀行"
+        )
         val bankSavings = BookkeepingAccount(
             id = "b-first",
             name = "薪轉活存",
@@ -852,24 +869,58 @@ class BankAccountLinkingTest {
             linkedBankName = "第一銀行"
         )
 
-        // 1. 單筆已選銀行 + 通用信用卡帳戶 -> 銀行名稱-支付方式
+        // 1. 單筆已選銀行 + 通用信用卡帳戶 -> 銀行名稱-未關聯信用卡（或未傳標籤時退回支付方式）
         assertEquals(
-            "台新銀行-信用卡",
+            "台新銀行-未關聯信用卡",
             AccountBalanceEngine.formatPaymentSourceLabel(
                 paymentMethod = DailyPaymentMethod.CREDIT_CARD,
                 expenseBankName = "台新銀行",
                 account = genericCard,
-                paymentMethodLabel = "信用卡"
+                paymentMethodLabel = "刷卡",
+                unlinkedCreditCardLabel = "未關聯信用卡"
             )
         )
-        // 2. 單筆未填銀行但帳戶已綁定銀行 -> 自動補齊帳戶銀行名稱-支付方式
+        // 1b. 舊資料跨行錯配（台新銀行誤指中信信用卡）-> 絕不顯示中信信用卡，改顯示台新銀行-未關聯信用卡
         assertEquals(
-            "玉山銀行-信用卡",
+            "台新銀行-未關聯信用卡",
+            AccountBalanceEngine.formatPaymentSourceLabel(
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                expenseBankName = "台新銀行",
+                account = ctbcCard,
+                paymentMethodLabel = "刷卡",
+                unlinkedCreditCardLabel = "未關聯信用卡"
+            )
+        )
+        // 2. 已關聯具名信用卡 -> 銀行名稱-卡名
+        assertEquals(
+            "玉山銀行-U Bear",
             AccountBalanceEngine.formatPaymentSourceLabel(
                 paymentMethod = DailyPaymentMethod.CREDIT_CARD,
                 expenseBankName = "",
                 account = esunCard,
-                paymentMethodLabel = "信用卡"
+                paymentMethodLabel = "刷卡",
+                unlinkedCreditCardLabel = "未關聯信用卡"
+            )
+        )
+        assertEquals(
+            "中國信託-中信信用卡",
+            AccountBalanceEngine.formatPaymentSourceLabel(
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                expenseBankName = "中國信託",
+                account = ctbcCard,
+                paymentMethodLabel = "刷卡",
+                unlinkedCreditCardLabel = "未關聯信用卡"
+            )
+        )
+        // 2b. 卡名已含銀行全名時不重複
+        assertEquals(
+            "台新銀行黑狗卡",
+            AccountBalanceEngine.formatPaymentSourceLabel(
+                paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+                expenseBankName = "台新銀行",
+                account = taishinFullCard,
+                paymentMethodLabel = "刷卡",
+                unlinkedCreditCardLabel = "未關聯信用卡"
             )
         )
         // 3. 行動支付帶銀行 -> 銀行名稱-行動支付
@@ -1024,6 +1075,429 @@ class BankAccountLinkingTest {
         assertTrue(
             "Selected bank chip should stay in place instead of jumping to first position",
             cathayBounds.left < esunBounds.left && esunBounds.left < taishinBounds.left
+        )
+    }
+
+    @Test
+    fun resolveAccountIdForExpense_neverMapsCrossBankMismatchToWrongCard() {
+        val ctbcCard = BookkeepingAccount(
+            id = "acct-ctbc",
+            name = "中信信用卡",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = "中國信託"
+        )
+        val taishinCard = BookkeepingAccount(
+            id = "acct-taishin",
+            name = "台新信用卡",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = "台新銀行"
+        )
+        val mismatchedExpense = DailyExpense(
+            id = "exp-mrt",
+            title = "臺北大眾捷運",
+            amount = 45L,
+            category = "TRANSPORT",
+            paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+            bankName = "台新銀行",
+            accountId = ctbcCard.id,
+            expenseDate = "2026-12-10"
+        )
+
+        // 無台新信用卡時回傳 ""，絕不歸入中信信用卡
+        assertEquals("", AccountBalanceEngine.resolveAccountIdForExpense(mismatchedExpense, listOf(ctbcCard)))
+
+        // 補建台新信用卡後自動歸入台新信用卡
+        assertEquals(
+            taishinCard.id,
+            AccountBalanceEngine.resolveAccountIdForExpense(mismatchedExpense, listOf(ctbcCard, taishinCard))
+        )
+    }
+
+    @Test
+    fun dailyExpenseEngine_itemRebateNoteHelpers_roundTripAndStrip() {
+        val formattedZh = DailyExpenseEngine.formatItemRebateNote(45L, 10L, isEnglish = false)
+        assertEquals("原額 NT$45 · 折抵 -NT$10", formattedZh)
+        assertEquals(45L to 10L, DailyExpenseEngine.parseItemRebateNote(formattedZh))
+
+        val formattedEn = DailyExpenseEngine.formatItemRebateNote(1200L, 150L, isEnglish = true)
+        assertEquals("Orig. NT$1,200 · Rebate -NT$150", formattedEn)
+        assertEquals(1200L to 150L, DailyExpenseEngine.parseItemRebateNote(formattedEn))
+
+        val merged = DailyExpenseEngine.mergeItemRebateIntoNotes(
+            existingNotes = "上班通勤 · 原額 NT$45 · 折抵 -NT$5",
+            originalAmount = 45L,
+            rebateAmount = 10L,
+            isEnglish = false
+        )
+        assertEquals("上班通勤 · 原額 NT$45 · 折抵 -NT$10", merged)
+        assertEquals("上班通勤", DailyExpenseEngine.stripItemRebateNote(merged))
+        assertEquals(
+            "上班通勤",
+            DailyExpenseEngine.mergeItemRebateIntoNotes(merged, 45L, 0L, isEnglish = false)
+        )
+        // 不合法（折抵 >= 原額）應回傳 null
+        assertNull(DailyExpenseEngine.parseItemRebateNote("原額 NT$30 · 折抵 -NT$30"))
+    }
+
+    @Test
+    fun statementReconciliation_doesNotFallbackToOtherBanksBoundCard() {
+        val ctbcCard = BookkeepingAccount(
+            id = "acct-ctbc",
+            name = "中信信用卡",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = "中國信託"
+        )
+        val resolution = StatementBankResolution(
+            detectedBankName = "台新銀行",
+            matchedExistingBank = null,
+            mode = StatementBankMode.CREATE_NEW,
+            selectedExistingBankName = "",
+            newBankName = "台新銀行",
+            statementClosingDay = 21,
+            paymentDueDay = 6
+        )
+
+        val bound = StatementReconciliationEngine.applyAccountBindingForBank(
+            resolution = resolution,
+            existingAccounts = listOf(ctbcCard),
+            isEnglish = false
+        )
+        assertEquals(StatementAccountBindingMode.CREATE_NEW_CARD, bound.accountBindingMode)
+        assertEquals("", bound.selectedAccountId)
+    }
+
+    @Test
+    fun dailyQuickEntry_lockedBankCard_hidesOtherBanks_andShowsUnlinkedCardOption() {
+        val accounts = listOf(
+            BookkeepingAccount(
+                id = "acct-cash",
+                name = "現金錢包",
+                type = BookkeepingAccountType.CASH
+            ),
+            BookkeepingAccount(
+                id = "acct-ctbc",
+                name = "中信信用卡",
+                type = BookkeepingAccountType.CREDIT_CARD,
+                linkedBankName = "中國信託"
+            )
+        )
+        var savedExpense: DailyExpense? = null
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                DailyQuickEntryContent(
+                    initialMode = DailyQuickEntryMode.EXPENSE,
+                    initialDateIso = "2026-12-10",
+                    editingExpense = null,
+                    editingTransfer = null,
+                    prefilledInvoice = null,
+                    accounts = accounts,
+                    accountBalances = emptyMap(),
+                    lastAccountId = "acct-ctbc",
+                    customExpenseCategories = emptyList(),
+                    customSubcategories = emptyMap(),
+                    customIncomeCategories = emptyList(),
+                    recentItemSuggestionsByCategory = emptyMap(),
+                    allUsedTags = emptyList(),
+                    existingBanks = listOf("中國信託", "台新銀行", "玉山銀行"),
+                    isEnglish = false,
+                    onScanInvoiceClick = {},
+                    onAddCustomSubcategory = { _, _ -> },
+                    onSaveExpense = { exp, _, _ -> savedExpense = exp },
+                    onSaveIncome = { _, _, _ -> },
+                    onSaveTransfer = { _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 選定已綁定中國信託的信用卡 -> 鎖定顯示中國信託，不顯示台新銀行晶片
+        composeRule.onNodeWithTag("quick_entry_bank_locked_badge").performScrollTo().assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("quick_bank_台新銀行").fetchSemanticsNodes().isEmpty())
+
+        // 沒有通用信用卡時仍出現「刷卡（其他銀行）」選項，可記一筆台新銀行刷卡且 accountId 為空
+        composeRule.onNodeWithTag("quick_acct_unlinked_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quick_bank_台新銀行").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quick_calc_amount_bar").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("calc_key_4").performClick()
+        composeRule.onNodeWithTag("calc_key_5").performClick()
+        composeRule.onNodeWithTag("quick_entry_save_done_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull(savedExpense)
+        assertEquals(DailyPaymentMethod.CREDIT_CARD, savedExpense?.paymentMethod)
+        assertEquals("", savedExpense?.accountId)
+        assertEquals("台新銀行", savedExpense?.bankName)
+        assertEquals(45L, savedExpense?.amount)
+    }
+
+    @Test
+    fun dailyQuickEntry_editingLegacyCrossBankMismatch_unlinksAndOffersCreateCard() {
+        val ctbcCard = BookkeepingAccount(
+            id = "acct-ctbc",
+            name = "中信信用卡",
+            type = BookkeepingAccountType.CREDIT_CARD,
+            linkedBankName = "中國信託"
+        )
+        val mismatchedExpense = DailyExpense(
+            id = "exp-mrt-legacy",
+            title = "臺北大眾捷運",
+            amount = 45L,
+            category = "TRANSPORT",
+            paymentMethod = DailyPaymentMethod.CREDIT_CARD,
+            bankName = "台新銀行",
+            accountId = ctbcCard.id,
+            expenseDate = "2026-12-10"
+        )
+        var requestedCreateBank: String? = null
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                DailyQuickEntryContent(
+                    initialMode = DailyQuickEntryMode.EXPENSE,
+                    initialDateIso = "2026-12-10",
+                    editingExpense = mismatchedExpense,
+                    editingTransfer = null,
+                    prefilledInvoice = null,
+                    accounts = listOf(ctbcCard),
+                    accountBalances = emptyMap(),
+                    lastAccountId = ctbcCard.id,
+                    customExpenseCategories = emptyList(),
+                    customSubcategories = emptyMap(),
+                    customIncomeCategories = emptyList(),
+                    recentItemSuggestionsByCategory = emptyMap(),
+                    allUsedTags = emptyList(),
+                    existingBanks = listOf("中國信託", "台新銀行"),
+                    isEnglish = false,
+                    onScanInvoiceClick = {},
+                    onAddCustomSubcategory = { _, _ -> },
+                    onSaveExpense = { _, _, _ -> },
+                    onSaveIncome = { _, _, _ -> },
+                    onSaveTransfer = { _, _, _ -> },
+                    onQuickCreateCreditCard = { bank -> requestedCreateBank = bank },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("quick_entry_unlinked_card_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_entry_create_card_btn").performScrollTo().performClick()
+        assertEquals("台新銀行", requestedCreateBank)
+    }
+
+    @Test
+    fun dailyQuickEntry_itemRebateAndNegativeRebateSwitch_workAndValidate() {
+        val accounts = listOf(
+            BookkeepingAccount(
+                id = "acct-cash",
+                name = "現金錢包",
+                type = BookkeepingAccountType.CASH
+            )
+        )
+        val editingWithRebate = DailyExpense(
+            id = "exp-rebate-1",
+            title = "咖啡",
+            amount = 35L,
+            category = "FOOD",
+            paymentMethod = DailyPaymentMethod.CASH,
+            accountId = "acct-cash",
+            expenseDate = "2026-12-10",
+            notes = "早鳥 · 原額 NT$45 · 折抵 -NT$10"
+        )
+        var savedExpense: DailyExpense? = null
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                DailyQuickEntryContent(
+                    initialMode = DailyQuickEntryMode.EXPENSE,
+                    initialDateIso = "2026-12-10",
+                    editingExpense = editingWithRebate,
+                    editingTransfer = null,
+                    prefilledInvoice = null,
+                    accounts = accounts,
+                    accountBalances = emptyMap(),
+                    lastAccountId = "acct-cash",
+                    customExpenseCategories = emptyList(),
+                    customSubcategories = emptyMap(),
+                    customIncomeCategories = emptyList(),
+                    recentItemSuggestionsByCategory = emptyMap(),
+                    allUsedTags = emptyList(),
+                    isEnglish = false,
+                    onScanInvoiceClick = {},
+                    onAddCustomSubcategory = { _, _ -> },
+                    onSaveExpense = { exp, _, _ -> savedExpense = exp },
+                    onSaveIncome = { _, _, _ -> },
+                    onSaveTransfer = { _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 獨立負數折抵開關與單筆折抵預覽皆直接可見（原額 45 - 折抵 10 = 35）
+        composeRule.onNodeWithTag("quick_entry_rebate_row").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_entry_item_rebate_preview").performScrollTo().assertIsDisplayed()
+
+        // 儲存後維持 amount=35 與標準化備註
+        composeRule.onNodeWithTag("quick_entry_save_done_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull(savedExpense)
+        assertEquals(35L, savedExpense?.amount)
+        assertEquals("早鳥 · 原額 NT$45 · 折抵 -NT$10", savedExpense?.notes)
+
+        // 再輸入非法折抵（450 >= 45）應顯示錯誤並停用儲存按鈕
+        composeRule.onNodeWithTag("quick_entry_item_rebate_input").performScrollTo().performTextInput("0")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quick_entry_item_rebate_error").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_entry_save_done_btn").assertIsNotEnabled()
+    }
+
+    @Test
+    fun dailyExpenseEngine_fixedIncomeProjectsToLedgerAndCalendar_withPerMonthAndCrossMonthOverrides() {
+        val salary = IncomeRecord(
+            id = "inc-salary",
+            title = "本業薪資",
+            category = IncomeCategory.SALARY.name,
+            kind = IncomeKind.FIXED_MONTHLY,
+            amount = 65_000L,
+            receivedDate = "2026-11-05",
+            active = true
+        )
+        val overrides = mapOf(
+            "inc-salary|2026-12" to "2026-12-04",
+            "inc-salary|2027-01" to "2026-12-31"
+        )
+
+        // 2026-11 不受覆寫影響，仍落在 2026-11-05
+        val nov = DailyExpenseEngine.summarize(
+            allExpenses = emptyList(),
+            templates = emptyList(),
+            selectedMonth = java.time.YearMonth.of(2026, 11),
+            allIncomes = listOf(salary),
+            fixedIncomeDateOverrides = overrides
+        )
+        assertEquals(65_000L, nov.monthIncomeTotal)
+        assertEquals("2026-11-05", nov.ledgerDayGroups.single().dateIso)
+        assertEquals(65_000L, nov.calendarCells.first { it.dateIso == "2026-11-05" }.incomeTotal)
+
+        // 2026-12 同時包含 2026-12 改至 12/04 與 2027-01 提早至 12/31 兩筆入帳
+        val dec = DailyExpenseEngine.summarize(
+            allExpenses = emptyList(),
+            templates = emptyList(),
+            selectedMonth = java.time.YearMonth.of(2026, 12),
+            allIncomes = listOf(salary),
+            fixedIncomeDateOverrides = overrides
+        )
+        assertEquals(130_000L, dec.monthIncomeTotal)
+        assertEquals(listOf("2026-12-31", "2026-12-04"), dec.ledgerDayGroups.map { it.dateIso })
+        assertEquals(65_000L, dec.calendarCells.first { it.dateIso == "2026-12-04" }.incomeTotal)
+        assertEquals(65_000L, dec.calendarCells.first { it.dateIso == "2026-12-31" }.incomeTotal)
+
+        // 2027-01 因已提早至 2026-12-31，不再重複計入 2027-01
+        val jan = DailyExpenseEngine.summarize(
+            allExpenses = emptyList(),
+            templates = emptyList(),
+            selectedMonth = java.time.YearMonth.of(2027, 1),
+            allIncomes = listOf(salary),
+            fixedIncomeDateOverrides = overrides
+        )
+        assertEquals(0L, jan.monthIncomeTotal)
+        assertTrue(jan.ledgerDayGroups.isEmpty())
+    }
+
+    @Test
+    fun dailyQuickEntry_fixedIncomeOverride_showsBannerAndResetsToDefaultDate() {
+        val salary = IncomeRecord(
+            id = "inc-salary-ui",
+            title = "本業薪資",
+            category = IncomeCategory.SALARY.name,
+            kind = IncomeKind.FIXED_MONTHLY,
+            amount = 65_000L,
+            receivedDate = "2026-12-04",
+            active = true
+        )
+        var savedIncome: IncomeRecord? = null
+
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                DailyQuickEntryContent(
+                    initialMode = DailyQuickEntryMode.INCOME,
+                    initialDateIso = "2026-12-04",
+                    editingExpense = null,
+                    editingTransfer = null,
+                    editingIncome = salary,
+                    editingFixedIncomeCycle = "2026-12",
+                    defaultFixedIncomeDay = 5,
+                    prefilledInvoice = null,
+                    accounts = listOf(
+                        BookkeepingAccount(id = "acct-bank", name = "薪轉活存", type = BookkeepingAccountType.BANK)
+                    ),
+                    accountBalances = emptyMap(),
+                    lastAccountId = "acct-bank",
+                    customExpenseCategories = emptyList(),
+                    customSubcategories = emptyMap(),
+                    customIncomeCategories = emptyList(),
+                    recentItemSuggestionsByCategory = emptyMap(),
+                    allUsedTags = emptyList(),
+                    isEnglish = false,
+                    onScanInvoiceClick = {},
+                    onAddCustomSubcategory = { _, _ -> },
+                    onSaveExpense = { _, _, _ -> },
+                    onSaveIncome = { rec, _, _ -> savedIncome = rec },
+                    onSaveTransfer = { _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("quick_entry_fixed_income_date_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_entry_reset_fixed_date_btn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quick_entry_save_done_btn").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull(savedIncome)
+        assertEquals("2026-12-05", savedIncome?.receivedDate)
+    }
+
+    @Test
+    fun bookkeepingAccountForm_bankChipRows_haveCompactVerticalSpacing() {
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                BookkeepingAccountFormContent(
+                    initialAccount = BookkeepingAccount(
+                        id = "acct-ctbc",
+                        name = "中信信用卡",
+                        type = BookkeepingAccountType.CREDIT_CARD,
+                        linkedBankName = "中國信託"
+                    ),
+                    existingBanks = listOf(
+                        "上海銀行", "中國信託", "兆豐銀行", "台北富邦",
+                        "台新銀行", "合作金庫", "永豐銀行", "玉山銀行"
+                    ),
+                    canDelete = true,
+                    isEnglish = false,
+                    onDismiss = {},
+                    onSave = { _, _ -> },
+                    onDelete = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val row1Bounds = composeRule.onNodeWithTag("account_form_bank_chip_上海銀行").getUnclippedBoundsInRoot()
+        val row2Bounds = composeRule.onNodeWithTag("account_form_bank_chip_台北富邦").getUnclippedBoundsInRoot()
+        val rowGapDp = (row2Bounds.top - row1Bounds.bottom).value
+        assertTrue(
+            "Expected compact vertical chip spacing <= 12dp, but was ${rowGapDp}dp",
+            rowGapDp <= 12f
         )
     }
 }

@@ -253,7 +253,7 @@ fun DailyExpenseFormDialog(
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         ExpressiveSelectChip(
                             label = stringResource(R.string.daily_entry_rebate_toggle),
@@ -284,7 +284,7 @@ fun DailyExpenseFormDialog(
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         DailyExpenseCategory.entries.forEach { preset ->
                             ExpressiveSelectChip(
@@ -434,7 +434,7 @@ fun DailyExpenseFormDialog(
                             if (mergedBanks.isNotEmpty()) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     mergedBanks.forEach { bank ->
                                         ExpressiveSelectChip(
@@ -492,7 +492,7 @@ fun DailyExpenseFormDialog(
                                     )
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
                                         modifier = Modifier.testTag("daily_form_billing_cycle_row")
                                     ) {
                                         ExpressiveSelectChip(
@@ -769,7 +769,7 @@ fun DailyBudgetDialog(
             Spacer(modifier = Modifier.height(10.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf(8_000L, 12_000L, 15_000L, 20_000L, 30_000L).forEach { preset ->
                     ExpressiveSelectChip(
@@ -1197,7 +1197,7 @@ private fun RecurringExpenseFormDialog(
                 // 分類選擇
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     DailyExpenseCategory.entries.forEach { preset ->
                         ExpressiveSelectChip(
@@ -1233,7 +1233,7 @@ private fun RecurringExpenseFormDialog(
                         if (mergedBanks.isNotEmpty()) {
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 mergedBanks.forEach { bank ->
                                     ExpressiveSelectChip(

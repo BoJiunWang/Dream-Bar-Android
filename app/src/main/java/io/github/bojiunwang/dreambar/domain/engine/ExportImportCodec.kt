@@ -59,7 +59,8 @@ data class LedgerBackupPayload(
     val accountTransfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer> = emptyList(),
     val categoryBudgets: Map<String, Long> = emptyMap(),
     val customSubcategories: Map<String, List<String>> = emptyMap(),
-    val statementImportRules: List<StatementImportRule> = emptyList()
+    val statementImportRules: List<StatementImportRule> = emptyList(),
+    val fixedIncomeDateOverrides: Map<String, String> = emptyMap()
 )
 
 object ExportImportCodec {
@@ -211,7 +212,8 @@ object ExportImportCodec {
         accountTransfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer> = emptyList(),
         categoryBudgets: Map<String, Long> = emptyMap(),
         customSubcategories: Map<String, List<String>> = emptyMap(),
-        statementImportRules: List<StatementImportRule> = emptyList()
+        statementImportRules: List<StatementImportRule> = emptyList(),
+        fixedIncomeDateOverrides: Map<String, String> = emptyMap()
     ): String {
         val root = JSONObject()
         root.put("version", BACKUP_SCHEMA_VERSION)
@@ -471,6 +473,18 @@ object ExportImportCodec {
                 }
             }
             root.put("customSubcategories", subObj)
+        }
+
+        if (fixedIncomeDateOverrides.isNotEmpty()) {
+            val overridesObj = JSONObject()
+            fixedIncomeDateOverrides.forEach { (k, v) ->
+                if (k.contains("|") && DailyExpenseEngine.parseLocalDate(v) != null) {
+                    overridesObj.put(k, v.take(10))
+                }
+            }
+            if (overridesObj.length() > 0) {
+                root.put("fixedIncomeDateOverrides", overridesObj)
+            }
         }
 
         if (statementImportRules.isNotEmpty()) {
@@ -956,6 +970,23 @@ object ExportImportCodec {
             }
         }
 
+        val fixedIncomeDateOverrides = LinkedHashMap<String, String>()
+        root.optJSONObject("fixedIncomeDateOverrides")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next().trim()
+                val v = obj.optString(k, "").trim().take(10)
+                val parts = k.split("|")
+                if (parts.size == 2 &&
+                    parts[0].isNotBlank() &&
+                    DailyExpenseEngine.parseYearMonth(parts[1]) != null &&
+                    DailyExpenseEngine.parseLocalDate(v) != null
+                ) {
+                    fixedIncomeDateOverrides[k] = v
+                }
+            }
+        }
+
         val statementImportRules = mutableListOf<StatementImportRule>()
         root.optJSONArray("statementImportRules")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -1039,7 +1070,8 @@ object ExportImportCodec {
             accountTransfers = accountTransfers,
             categoryBudgets = categoryBudgets,
             customSubcategories = customSubcategories,
-            statementImportRules = statementImportRules
+            statementImportRules = statementImportRules,
+            fixedIncomeDateOverrides = fixedIncomeDateOverrides
         )
     }
 

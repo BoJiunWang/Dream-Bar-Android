@@ -499,16 +499,11 @@ object StatementReconciliationEngine {
         originalAmount: Long,
         rebateAbsAmount: Long,
         isEnglish: Boolean
-    ): String {
-        val fmt = NumberFormat.getNumberInstance(Locale.US)
-        val orig = fmt.format(originalAmount)
-        val reb = fmt.format(rebateAbsAmount)
-        return if (isEnglish) {
-            "Orig. NT$$orig · Rebate -NT$$reb"
-        } else {
-            "原額 NT$$orig · 折抵 -NT$$reb"
-        }
-    }
+    ): String = DailyExpenseEngine.formatItemRebateNote(
+        originalAmount = originalAmount,
+        rebateAmount = rebateAbsAmount,
+        isEnglish = isEnglish
+    )
 
     /**
      * 從明細備註與 PDF 原生提取文字中以正則嘗試拆解房貸本金、利息、期末餘額與年利率，
@@ -683,7 +678,7 @@ object StatementReconciliationEngine {
         val matchedCards = AccountBalanceEngine.findMatchingCreditCardAccounts(effectiveBank, activeCreditCards)
         val preservedSameBankCard = matchedCards.firstOrNull { it.id == resolution.selectedAccountId }
         val matchedCard = preservedSameBankCard ?: matchedCards.firstOrNull()
-        val fallbackExistingId = activeCreditCards.firstOrNull()?.id.orEmpty()
+        val fallbackExistingId = activeCreditCards.firstOrNull { it.linkedBankName.isBlank() }?.id.orEmpty()
         val suggestedName = suggestCardAccountName(effectiveBank, isEnglish)
 
         return if (matchedCard != null) {
@@ -1896,15 +1891,23 @@ object StatementReconciliationEngine {
         val allAccountsForResolution = existingAccounts.map { acc ->
             if (accountToUpdateLink != null && acc.id == accountToUpdateLink.id) accountToUpdateLink else acc
         } + listOfNotNull(newBookkeepingAccount)
+        val selectedAcctForResolution = allAccountsForResolution.firstOrNull { it.id == bankResolution.selectedAccountId }
+        val isSelectedAcctMismatched = AccountBalanceEngine.isBankMismatchedCreditCard(
+            expenseBankName = effectiveBankName,
+            account = selectedAcctForResolution
+        )
         val defaultTargetAccountId = when {
             newBookkeepingAccount != null -> newBookkeepingAccount.id
             bankResolution.accountBindingMode == StatementAccountBindingMode.CREATE_NEW_CARD &&
                 duplicateNamedCardAccount != null -> duplicateNamedCardAccount.id
             bankResolution.selectedAccountId.isNotBlank() &&
-                allAccountsForResolution.any { it.id == bankResolution.selectedAccountId } ->
+                selectedAcctForResolution != null &&
+                !isSelectedAcctMismatched ->
                 bankResolution.selectedAccountId
             matchedCardAccount != null -> matchedCardAccount.id
-            else -> allAccountsForResolution.firstOrNull { it.type == BookkeepingAccountType.CREDIT_CARD }?.id.orEmpty()
+            else -> allAccountsForResolution.firstOrNull {
+                it.type == BookkeepingAccountType.CREDIT_CARD && it.linkedBankName.isBlank()
+            }?.id.orEmpty()
         }
 
         val effectiveBankSetting = matchedExisting ?: newBankSetting

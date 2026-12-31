@@ -142,6 +142,7 @@ data class LedgerUiState(
     val accountTransfers: List<AccountTransfer> = emptyList(),
     val categoryBudgets: Map<String, Long> = emptyMap(),
     val customSubcategories: Map<String, List<String>> = emptyMap(),
+    val fixedIncomeDateOverrides: Map<String, String> = emptyMap(),
     val dailyExpensePortfolio: DailyExpensePortfolioSummary = DailyExpensePortfolioSummary(),
     val currentMonthDailyExpensePortfolio: DailyExpensePortfolioSummary = DailyExpensePortfolioSummary(),
     val includeDailyExpensesInDashboard: Boolean = false,
@@ -255,7 +256,8 @@ class LedgerViewModel(
         val customCategories: List<String>,
         val customIncomeCategories: List<String>,
         val customExpenseCategories: List<String>,
-        val customSubcategories: Map<String, List<String>>
+        val customSubcategories: Map<String, List<String>>,
+        val fixedIncomeDateOverrides: Map<String, String>
     )
 
     private val calculationPreferencesFlow = preferencesRepository.preferencesFlow
@@ -272,7 +274,8 @@ class LedgerViewModel(
                 customCategories = prefs.customCategories,
                 customIncomeCategories = prefs.customIncomeCategories,
                 customExpenseCategories = prefs.customExpenseCategories,
-                customSubcategories = prefs.customSubcategories
+                customSubcategories = prefs.customSubcategories,
+                fixedIncomeDateOverrides = prefs.fixedIncomeDateOverrides
             )
         }
         .distinctUntilChanged()
@@ -361,7 +364,8 @@ class LedgerViewModel(
             accounts = effectiveAccounts,
             categoryBudgets = prefs.categoryBudgets,
             accountFilter = filters.dailyExpenseAccountFilter,
-            tagFilter = filters.dailyExpenseTagFilter
+            tagFilter = filters.dailyExpenseTagFilter,
+            fixedIncomeDateOverrides = prefs.fixedIncomeDateOverrides
         )
         val currentMonthDailyExpensePortfolio = DailyExpenseEngine.summarize(
             allExpenses = dailyExpenses,
@@ -371,7 +375,8 @@ class LedgerViewModel(
             allIncomes = incomeRecords,
             allTransfers = accountTransfers,
             accounts = effectiveAccounts,
-            categoryBudgets = prefs.categoryBudgets
+            categoryBudgets = prefs.categoryBudgets,
+            fixedIncomeDateOverrides = prefs.fixedIncomeDateOverrides
         )
         val includeMortgages = prefs.includeMortgagesInDashboard
         val includeDonations = prefs.includeDonationsInDashboard
@@ -470,6 +475,7 @@ class LedgerViewModel(
             accountTransfers = accountTransfers,
             categoryBudgets = prefs.categoryBudgets,
             customSubcategories = prefs.customSubcategories,
+            fixedIncomeDateOverrides = prefs.fixedIncomeDateOverrides,
             dailyExpensePortfolio = dailyExpensePortfolio,
             currentMonthDailyExpensePortfolio = currentMonthDailyExpensePortfolio,
             includeDailyExpensesInDashboard = includeDailyExpenses,
@@ -1786,10 +1792,63 @@ class LedgerViewModel(
         saveIncomeRecord(record.copy(active = active), isNew = false)
     }
 
+    /**
+     * 儲存固定收入在單一月份（cycleYearMonth）的實際入帳日覆寫，不影響其他月份的預設入帳日。
+     * 若名稱／金額／分類／帳戶／備註同時有修改，也會一併更新主紀錄（保留原預設 receivedDate）。
+     */
+    fun saveFixedIncomeMonthlyAdjustment(
+        originalRecord: IncomeRecord,
+        updatedRecord: IncomeRecord,
+        cycleYearMonth: String,
+        onSaved: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val cycleYm = DailyExpenseEngine.parseYearMonth(cycleYearMonth)
+            val defaultDay = DailyExpenseEngine.parseLocalDate(originalRecord.receivedDate)?.dayOfMonth ?: 1
+            val defaultDateIso = cycleYm?.let {
+                DailyExpenseEngine.effectiveDayDate(it, defaultDay).toString()
+            }
+            val nextDateIso = updatedRecord.receivedDate.takeIf { DailyExpenseEngine.parseLocalDate(it) != null }
+                ?: defaultDateIso
+                ?: originalRecord.receivedDate
+            if (defaultDateIso != null && nextDateIso == defaultDateIso) {
+                preferencesRepository.setFixedIncomeDateOverride(originalRecord.id, cycleYearMonth, null)
+            } else {
+                preferencesRepository.setFixedIncomeDateOverride(originalRecord.id, cycleYearMonth, nextDateIso)
+            }
+
+            val hasMasterFieldChanges = updatedRecord.title.trim() != originalRecord.title.trim() ||
+                updatedRecord.amount != originalRecord.amount ||
+                !IncomeCategory.isSameCategory(updatedRecord.category, originalRecord.category) ||
+                updatedRecord.accountId.trim() != originalRecord.accountId.trim() ||
+                updatedRecord.notes.trim() != originalRecord.notes.trim() ||
+                updatedRecord.counterpartyName.trim() != originalRecord.counterpartyName.trim() ||
+                updatedRecord.counterpartyBank.trim() != originalRecord.counterpartyBank.trim()
+            if (hasMasterFieldChanges) {
+                saveIncomeRecord(
+                    record = updatedRecord.copy(receivedDate = originalRecord.receivedDate),
+                    isNew = false,
+                    onSaved = onSaved
+                )
+            } else {
+                onSaved()
+            }
+        }
+    }
+
+    /** 清除單筆固定收入於指定月份的入帳日覆寫，恢復原預設入帳日。 */
+    fun resetFixedIncomeDateOverride(incomeId: String, cycleYearMonth: String) {
+        viewModelScope.launch {
+            preferencesRepository.setFixedIncomeDateOverride(incomeId, cycleYearMonth, null)
+        }
+    }
+
     fun deleteIncomeRecord(recordId: String) {
         viewModelScope.launch {
             val res = repository.deleteIncomeRecord(currentUid, recordId)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onSuccess {
+                preferencesRepository.removeFixedIncomeDateOverridesForIncome(recordId)
+            }.onFailure { _syncError.value = it.localizedMessage }
         }
     }
 
@@ -1905,7 +1964,14 @@ class LedgerViewModel(
             val matchedAccount = uiState.value.bookkeepingAccounts.firstOrNull { it.id == safeAccountId }
             val resolvedMethod = matchedAccount?.type?.toDefaultPaymentMethod() ?: expense.paymentMethod
             val safeBank = when (resolvedMethod) {
-                DailyPaymentMethod.CREDIT_CARD,
+                DailyPaymentMethod.CREDIT_CARD -> {
+                    val cardLinkedBank = matchedAccount?.linkedBankName.orEmpty().trim()
+                    if (cardLinkedBank.isNotEmpty()) {
+                        cardLinkedBank.take(60)
+                    } else {
+                        expense.bankName.trim().take(60)
+                    }
+                }
                 DailyPaymentMethod.MOBILE_PAY,
                 DailyPaymentMethod.BANK_TRANSFER -> {
                     expense.bankName.trim().ifBlank { matchedAccount?.linkedBankName.orEmpty().trim() }.take(60)
@@ -1951,11 +2017,13 @@ class LedgerViewModel(
             if (DailyExpenseCategory.isCustom(normalizedCategory)) {
                 preferencesRepository.addCustomExpenseCategory(normalizedCategory)
             }
-            preferencesRepository.setLastDailyAccountSelection(
-                accountId = normalized.accountId,
-                paymentMethod = normalized.paymentMethod,
-                bankName = normalized.bankName
-            )
+            if (normalized.accountId.isNotBlank()) {
+                preferencesRepository.setLastDailyAccountSelection(
+                    accountId = normalized.accountId,
+                    paymentMethod = normalized.paymentMethod,
+                    bankName = normalized.bankName
+                )
+            }
             val res = repository.upsertDailyExpense(currentUid, normalized, isNew = isNew)
             res.onFailure {
                 CrashReporter.recordNonFatal("SaveDailyExpense", it)

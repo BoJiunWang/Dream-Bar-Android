@@ -159,6 +159,7 @@ fun DailyExpenseLedgerSection(
     onEditTransfer: (AccountTransfer) -> Unit,
     onDeleteTransferWithUndo: (AccountTransfer) -> Unit,
     onEditIncome: (IncomeRecord) -> Unit = {},
+    onEditFixedIncome: ((IncomeRecord, String) -> Unit)? = null,
     onDeleteIncomeWithUndo: (IncomeRecord) -> Unit = {},
     onOpenAddAccount: () -> Unit,
     onEditAccount: (BookkeepingAccount) -> Unit,
@@ -661,6 +662,7 @@ fun DailyExpenseLedgerSection(
                                 expenseTotal = group.expenseTotal,
                                 incomeTotal = group.incomeTotal,
                                 entries = group.entries,
+                                accounts = uiState.bookkeepingAccounts,
                                 accountMap = accountMap,
                                 isEnglish = isEnglish,
                                 numFmt = numFmt,
@@ -669,6 +671,7 @@ fun DailyExpenseLedgerSection(
                                 onEditTransfer = onEditTransfer,
                                 onDeleteTransfer = onDeleteTransferWithUndo,
                                 onEditIncome = onEditIncome,
+                                onEditFixedIncome = onEditFixedIncome,
                                 onDeleteIncome = onDeleteIncomeWithUndo
                             )
                         }
@@ -688,7 +691,8 @@ fun DailyExpenseLedgerSection(
                             onAddForDate = onOpenQuickEntryForDate,
                             onEditExpense = onEditExpense,
                             onEditTransfer = onEditTransfer,
-                            onEditIncome = onEditIncome
+                            onEditIncome = onEditIncome,
+                            onEditFixedIncome = onEditFixedIncome
                         )
                     }
                 }
@@ -827,6 +831,7 @@ private fun CompactDayGroupCard(
     expenseTotal: Long,
     incomeTotal: Long,
     entries: List<DailyLedgerEntry>,
+    accounts: List<BookkeepingAccount>,
     accountMap: Map<String, BookkeepingAccount>,
     isEnglish: Boolean,
     numFmt: NumberFormat,
@@ -835,6 +840,7 @@ private fun CompactDayGroupCard(
     onEditTransfer: (AccountTransfer) -> Unit,
     onDeleteTransfer: (AccountTransfer) -> Unit,
     onEditIncome: (IncomeRecord) -> Unit,
+    onEditFixedIncome: ((IncomeRecord, String) -> Unit)? = null,
     onDeleteIncome: (IncomeRecord) -> Unit
 ) {
     val parsedDate = remember(dateIso) { DailyExpenseEngine.parseLocalDate(dateIso) }
@@ -904,10 +910,11 @@ private fun CompactDayGroupCard(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 }
                 val dismissState = rememberSwipeToDismissBoxState()
+                val canSwipeDelete = !(entry is DailyLedgerEntry.IncomeEntry && entry.income.isFixedMonthly)
                 SwipeToDismissBox(
                     state = dismissState,
                     enableDismissFromStartToEnd = false,
-                    enableDismissFromEndToStart = true,
+                    enableDismissFromEndToStart = canSwipeDelete,
                     onDismiss = { direction ->
                         if (direction == SwipeToDismissBoxValue.EndToStart) {
                             when (entry) {
@@ -957,7 +964,8 @@ private fun CompactDayGroupCard(
                             val catColor = dailyCategoryAccentColor(exp.category)
                             val paymentSourceLabel = dailyExpensePaymentSourceLabel(
                                 expense = exp,
-                                account = accountMap[exp.accountId]
+                                account = accountMap[exp.accountId],
+                                allAccounts = accounts
                             )
                             val metaParts = buildList {
                                 if (exp.hasExternalTransferInfo) {
@@ -1139,10 +1147,10 @@ private fun CompactDayGroupCard(
                             val metaParts = buildList {
                                 add(
                                     stringResource(
-                                        if (inc.hasExternalTransferInfo) {
-                                            R.string.bookkeeping_external_in_badge
-                                        } else {
-                                            R.string.bookkeeping_income_badge
+                                        when {
+                                            inc.isFixedMonthly -> R.string.bookkeeping_fixed_income_badge
+                                            inc.hasExternalTransferInfo -> R.string.bookkeeping_external_in_badge
+                                            else -> R.string.bookkeeping_income_badge
                                         }
                                     )
                                 )
@@ -1162,7 +1170,14 @@ private fun CompactDayGroupCard(
                                     .fillMaxWidth()
                                     .clip(MaterialTheme.shapes.medium)
                                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { onEditIncome(inc) }
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                        val cycle = entry.fixedCycleYearMonth
+                                        if (inc.isFixedMonthly && !cycle.isNullOrBlank()) {
+                                            onEditFixedIncome?.invoke(inc, cycle) ?: onEditIncome(inc)
+                                        } else {
+                                            onEditIncome(inc)
+                                        }
+                                    }
                                     .padding(horizontal = 4.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1195,6 +1210,26 @@ private fun CompactDayGroupCard(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
+                                        if (inc.isFixedMonthly) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.bookkeeping_fixed_income_badge),
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                        if (entry.isDateOverridden) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.bookkeeping_fixed_income_date_adjusted_badge),
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
                                         if (inc.hasExternalTransferInfo) {
                                             ExpressiveBadge(
                                                 text = stringResource(R.string.bookkeeping_external_in_badge),

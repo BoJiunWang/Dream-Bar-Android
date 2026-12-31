@@ -103,20 +103,30 @@ fun dailyPaymentMethodLabel(method: DailyPaymentMethod): String = when (method) 
 }
 
 /**
- * 統一解析單筆日常支出的「銀行名稱-支付方式」顯示文字（清單視圖與月曆視圖共用）。
+ * 統一解析單筆日常支出的付款來源文字（清單視圖與月曆視圖共用）：
+ * 具名信用卡顯示「銀行-卡名」、跨行錯配或未關聯則自動解除並顯示「銀行-未關聯信用卡」。
  */
 @Composable
 fun dailyExpensePaymentSourceLabel(
     expense: DailyExpense,
-    account: BookkeepingAccount?
+    account: BookkeepingAccount?,
+    allAccounts: List<BookkeepingAccount> = emptyList()
 ): String {
-    val effectiveMethod = account?.type?.toDefaultPaymentMethod() ?: expense.paymentMethod
+    val resolvedAccount = if (allAccounts.isNotEmpty()) {
+        val resolvedId = AccountBalanceEngine.resolveAccountIdForExpense(expense, allAccounts)
+        allAccounts.firstOrNull { it.id == resolvedId }
+    } else {
+        account
+    }
+    val effectiveMethod = resolvedAccount?.type?.toDefaultPaymentMethod() ?: expense.paymentMethod
     val methodLabel = dailyPaymentMethodLabel(effectiveMethod)
+    val unlinkedCardLabel = stringResource(R.string.daily_method_unlinked_credit_card)
     return AccountBalanceEngine.formatPaymentSourceLabel(
         paymentMethod = effectiveMethod,
         expenseBankName = expense.bankName,
-        account = account,
-        paymentMethodLabel = methodLabel
+        account = resolvedAccount,
+        paymentMethodLabel = methodLabel,
+        unlinkedCreditCardLabel = unlinkedCardLabel
     )
 }
 
