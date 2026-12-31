@@ -321,7 +321,7 @@ internal fun IncomeManagementSheetContent(
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         itemVerticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
@@ -779,6 +779,16 @@ private fun IncomeRecordItemCard(
                         style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                } else {
+                    val payday = remember(record.receivedDate) {
+                        IncomeEngine.parseLocalDateOrNull(record.receivedDate)?.dayOfMonth ?: 1
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.income_fixed_payday_fmt, payday),
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 if (record.notes.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
@@ -1074,9 +1084,15 @@ fun IncomeRecordFormDialog(
                         .testTag("income_form_title_input")
                 )
 
-                // 5. 單筆收入專屬：原生 Material 3 DatePickerDialog 入帳日期選擇器
-                AnimatedVisibility(visible = kind == IncomeKind.ONE_TIME_BONUS) {
-                    val dateLabel = stringResource(R.string.income_form_date_label)
+                // 5. 入帳日期選擇器（單筆收入＝實際入帳日；固定收入＝每月預設入帳日／起算日）
+                run {
+                    val dateLabel = stringResource(
+                        if (kind == IncomeKind.FIXED_MONTHLY) {
+                            R.string.income_form_fixed_date_label
+                        } else {
+                            R.string.income_form_date_label
+                        }
+                    )
                     Box(modifier = Modifier.fillMaxWidth()) {
                         ExpressiveTextField(
                             value = receivedDateInput,
@@ -1133,14 +1149,11 @@ fun IncomeRecordFormDialog(
                         formErrorRes = R.string.income_form_validation_amount
                         return@ExpressiveButton
                     }
-                    val safeDate = if (kind == IncomeKind.ONE_TIME_BONUS) {
-                        if (IncomeEngine.parseLocalDateOrNull(receivedDateInput) == null) {
-                            formErrorRes = R.string.income_form_validation_date
-                            return@ExpressiveButton
-                        }
-                        receivedDateInput.trim()
+                    val safeDate = if (IncomeEngine.parseLocalDateOrNull(receivedDateInput) == null) {
+                        formErrorRes = R.string.income_form_validation_date
+                        return@ExpressiveButton
                     } else {
-                        initialRecord?.receivedDate ?: IncomeEngine.todayIsoString(today)
+                        receivedDateInput.trim()
                     }
                     val normalizedCategory = IncomeCategory.normalizeForStorage(selectedCategory)
                     val resolvedTitle = titleInput.trim().ifEmpty {

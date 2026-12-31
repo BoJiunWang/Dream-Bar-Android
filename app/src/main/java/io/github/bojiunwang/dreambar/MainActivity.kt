@@ -819,6 +819,7 @@ private fun MainAppScaffold(
     var editingDailyExpense by remember { mutableStateOf<DailyExpense?>(null) }
     var editingAccountTransfer by remember { mutableStateOf<AccountTransfer?>(null) }
     var editingIncomeRecord by remember { mutableStateOf<IncomeRecord?>(null) }
+    var editingFixedIncomeCycle by remember { mutableStateOf<String?>(null) }
     var scannedInvoiceData by remember { mutableStateOf<TaiwanInvoiceData?>(null) }
     var quickEntryPrefilledTransferToId by remember { mutableStateOf<String?>(null) }
     var quickEntryPrefilledTransferAmount by remember { mutableStateOf<Long?>(null) }
@@ -850,6 +851,7 @@ private fun MainAppScaffold(
         editingDailyExpense = expense
         editingAccountTransfer = transfer
         editingIncomeRecord = null
+        editingFixedIncomeCycle = null
         scannedInvoiceData = invoice
         quickEntryPrefilledTransferToId = null
         quickEntryPrefilledTransferAmount = null
@@ -1780,6 +1782,20 @@ private fun MainAppScaffold(
                                         editingDailyExpense = null
                                         editingAccountTransfer = null
                                         editingIncomeRecord = record
+                                        editingFixedIncomeCycle = null
+                                        scannedInvoiceData = null
+                                        quickEntryPrefilledTransferToId = null
+                                        quickEntryPrefilledTransferAmount = null
+                                        quickEntryPrefilledNotes = null
+                                        showQuickEntrySheet = true
+                                    },
+                                    onEditFixedIncome = { record, cycle ->
+                                        quickEntryMode = DailyQuickEntryMode.INCOME
+                                        quickEntryDateIso = record.receivedDate
+                                        editingDailyExpense = null
+                                        editingAccountTransfer = null
+                                        editingIncomeRecord = record
+                                        editingFixedIncomeCycle = cycle
                                         scannedInvoiceData = null
                                         quickEntryPrefilledTransferToId = null
                                         quickEntryPrefilledTransferAmount = null
@@ -2228,6 +2244,12 @@ private fun MainAppScaffold(
             editingExpense = editingDailyExpense,
             editingTransfer = editingAccountTransfer,
             editingIncome = editingIncomeRecord,
+            editingFixedIncomeCycle = editingFixedIncomeCycle,
+            defaultFixedIncomeDay = editingIncomeRecord?.takeIf { it.isFixedMonthly }?.let { rec ->
+                uiState.incomeRecords.firstOrNull { it.id == rec.id }?.receivedDate?.let { raw ->
+                    DailyExpenseEngine.parseLocalDate(raw)?.dayOfMonth
+                }
+            },
             prefilledInvoice = scannedInvoiceData,
             prefilledTransferToAccountId = quickEntryPrefilledTransferToId,
             prefilledTransferAmount = quickEntryPrefilledTransferAmount,
@@ -2247,6 +2269,30 @@ private fun MainAppScaffold(
             onScanInvoiceClick = launchInvoiceScan,
             onAddCustomSubcategory = { categoryKey, sub ->
                 ledgerViewModel.addCustomSubcategory(categoryKey, sub)
+            },
+            onQuickCreateCreditCard = { bankName ->
+                val trimmedBank = bankName.trim()
+                if (trimmedBank.isNotEmpty()) {
+                    val cardName = io.github.bojiunwang.dreambar.domain.engine.StatementReconciliationEngine
+                        .suggestCardAccountName(trimmedBank, isEnglish)
+                    val newCard = BookkeepingAccount(
+                        id = "acc_card_${java.util.UUID.randomUUID().toString().replace("-", "").take(10)}",
+                        name = cardName,
+                        type = io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType.CREDIT_CARD,
+                        initialBalance = 0L,
+                        linkedBankName = trimmedBank,
+                        includeInNetWorth = true,
+                        active = true,
+                        sortOrder = uiState.bookkeepingAccounts.size
+                    )
+                    ledgerViewModel.saveBookkeepingAccount(newCard, isNew = true) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.quick_entry_created_card_toast, cardName)
+                            )
+                        }
+                    }
+                }
             },
             onSaveExpense = { expense, isNew, continueAdding ->
                 ledgerViewModel.saveDailyExpense(expense, isNew) {
@@ -2271,21 +2317,48 @@ private fun MainAppScaffold(
                 }
             },
             onSaveIncome = { record, isNew, continueAdding ->
-                ledgerViewModel.saveIncomeRecord(record, isNew = isNew) {
-                    if (continueAdding) {
-                        editingIncomeRecord = null
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                context.getString(R.string.quick_entry_saved_next_toast)
-                            )
-                        }
-                    } else {
+                val fixedCycle = editingFixedIncomeCycle
+                val originalFixed = editingIncomeRecord?.takeIf { it.isFixedMonthly && !fixedCycle.isNullOrBlank() }
+                    ?.let { ed -> uiState.incomeRecords.firstOrNull { it.id == ed.id } ?: ed }
+                if (originalFixed != null && !fixedCycle.isNullOrBlank()) {
+                    ledgerViewModel.saveFixedIncomeMonthlyAdjustment(
+                        originalRecord = originalFixed,
+                        updatedRecord = record,
+                        cycleYearMonth = fixedCycle
+                    ) {
                         showQuickEntrySheet = false
                         editingIncomeRecord = null
+                        editingFixedIncomeCycle = null
                         scope.launch {
                             snackbarHostState.showSnackbar(
-                                context.getString(R.string.income_saved_toast, record.title)
+                                context.getString(
+                                    R.string.income_fixed_date_saved_toast,
+                                    fixedCycle,
+                                    record.title,
+                                    record.receivedDate
+                                )
                             )
+                        }
+                    }
+                } else {
+                    ledgerViewModel.saveIncomeRecord(record, isNew = isNew) {
+                        if (continueAdding) {
+                            editingIncomeRecord = null
+                            editingFixedIncomeCycle = null
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(R.string.quick_entry_saved_next_toast)
+                                )
+                            }
+                        } else {
+                            showQuickEntrySheet = false
+                            editingIncomeRecord = null
+                            editingFixedIncomeCycle = null
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    context.getString(R.string.income_saved_toast, record.title)
+                                )
+                            }
                         }
                     }
                 }

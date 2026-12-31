@@ -673,7 +673,7 @@ private fun StatementBankResolutionCard(
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.testTag("statement_billing_cycle_row")
                 ) {
                     ExpressiveSelectChip(
@@ -1817,7 +1817,7 @@ private fun StatementReviewItemCard(
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         suggestedTags.forEach { tag ->

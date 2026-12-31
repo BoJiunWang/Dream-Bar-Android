@@ -84,6 +84,7 @@ fun DailyExpenseCalendarView(
     onEditExpense: (DailyExpense) -> Unit,
     onEditTransfer: (AccountTransfer) -> Unit,
     onEditIncome: (IncomeRecord) -> Unit = {},
+    onEditFixedIncome: ((IncomeRecord, String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
@@ -536,7 +537,8 @@ fun DailyExpenseCalendarView(
                                         exp.subcategory.takeIf { it.isNotBlank() },
                                         dailyExpensePaymentSourceLabel(
                                             expense = exp,
-                                            account = accountMap[exp.accountId]
+                                            account = accountMap[exp.accountId],
+                                            allAccounts = accounts
                                         ).takeIf { it.isNotBlank() },
                                         exp.notes.takeIf { it.isNotBlank() }
                                     ).joinToString(" · ")
@@ -624,7 +626,14 @@ fun DailyExpenseCalendarView(
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
                                     .clip(MaterialTheme.shapes.medium)
-                                    .clickable(role = Role.Button) { onEditIncome(inc) }
+                                    .clickable(role = Role.Button) {
+                                        val cycle = entry.fixedCycleYearMonth
+                                        if (inc.isFixedMonthly && !cycle.isNullOrBlank()) {
+                                            onEditFixedIncome?.invoke(inc, cycle) ?: onEditIncome(inc)
+                                        } else {
+                                            onEditIncome(inc)
+                                        }
+                                    }
                                     .padding(vertical = 6.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -656,6 +665,26 @@ fun DailyExpenseCalendarView(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
+                                        if (inc.isFixedMonthly) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.bookkeeping_fixed_income_badge),
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                        if (entry.isDateOverridden) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.bookkeeping_fixed_income_date_adjusted_badge),
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                horizontalPadding = 5.dp,
+                                                verticalPadding = 1.dp,
+                                                textStyle = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
                                         if (inc.hasExternalTransferInfo) {
                                             ExpressiveBadge(
                                                 text = stringResource(R.string.bookkeeping_external_in_badge),

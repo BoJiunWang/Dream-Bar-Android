@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-31
+
+### Added
+- **快速記帳支援正數單筆折抵金額輸入與未關聯信用卡一鍵建卡**（`DailyExpenseEngine.kt`、`DailyQuickEntrySheet.kt`、`MainActivity.kt`、`values*/strings.xml`）：
+  - 在「折抵／退款（負數）」獨立開關下方新增「設定本筆折抵」展開輸入區，輸入折抵金額後即時預覽「原額 − 折抵 ＝ 實付」，並以與 PDF 帳單相同的 `原額 NT$X · 折抵 -NT$Y` 格式寫入備註（零 DB/Firestore schema 變更），重新編輯時自動還原原額與折抵。
+  - 若帳號尚未建立該銀行的專屬信用卡，帳戶列保留「刷卡（其他銀行）」選項，並提供柔和提示面板與一鍵建立「XX 信用卡」按鈕，建卡完成後自動綁定。
+- **固定收入（`FIXED_MONTHLY`）投影至帳冊清單與月曆，並支援逐月個別修改匯款日期**（`Models.kt`、`PreferencesRepository.kt`、`ExportImportCodec.kt`、`DailyExpenseModels.kt`、`DailyExpenseEngine.kt`、`LedgerViewModel.kt`、`IncomeManagementSheet.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`DailyQuickEntrySheet.kt`、`MainActivity.kt`）：
+  - 每月固定收入會自動依預設入帳日顯示於帳冊明細與月曆（標示「固定收入」徽章，停用左滑誤刪）；點擊可修改該月份的實際入帳日（支援跨月提早／順延，例如元旦提早至年底入帳），僅覆寫該月且不影響其他月份，並支援一鍵「恢復預設日」。
+  - `IncomeRecordFormDialog` 同步開放設定固定收入的預設入帳日，並於收入清單卡顯示「每月 X 日入帳」；逐月覆寫同步納入 JSON v6 備份匯出與還原。
+
+### Changed
+- **應用程式版號升級至 `1.1.7`（`versionCode = 20`）**（`app/build.gradle.kts`、`ToolsSettingsGroupingAndCopyTest.kt`）。
+- **全專案選項（`FilterChip`／`FlowRow`）垂直行距統一瘦身**（`ExpressiveComponents.kt`、`DreamSpriteInteractiveSections.kt`、`BookkeepingAccountModals.kt`、`DailyExpenseModals.kt`、`DailyQuickEntrySheet.kt`、`IncomeManagementSheet.kt`、`InstallmentModals.kt`、`StatementReviewSection.kt`、`LedgerScreen.kt`）：
+  - 將 `ExpressiveSelectChip`、`ExpressiveButton(EXTRA_SMALL)` 與 `DreamSpriteInteractiveSections` 原生 `FilterChip` 的最小觸控高度由預設 `48.dp` 收斂至 `36.dp`，並將全專案多行選項 `FlowRow` 的 `verticalArrangement` 統一為 `4.dp`，消除過度留白。
+
+### Fixed
+- **修正信用卡跨行錯配與明細付款來源未顯示卡名問題**（`AccountBalanceEngine.kt`、`StatementReconciliationEngine.kt`、`LedgerViewModel.kt`、`DailyExpenseChartsCard.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`DailyQuickEntrySheet.kt`）：
+  - 新增 `AccountBalanceEngine.isBankMismatchedCreditCard()`，禁止已綁定銀行的信用卡（如中信信用卡）被關聯至他行消費（如台新／玉山），儲存層與 `resolveAccountIdForExpense()` 一律攔截或解除跨行錯配。
+  - 明細與月曆付款來源統一更新為「銀行-卡名」（例：`中國信託-中信信用卡`、`玉山銀行-U Bear`；卡名已含銀行名時不重複），跨行錯配或未綁卡則顯示「銀行-未關聯信用卡」。
+  - 將快速記帳「折抵／退款（負數）」由日期橫向捲動列右側改為顯眼獨立開關 `ExpressiveSwitchRow`，解決窄螢幕被裁切找不到折抵設定的問題。
+
 ## [1.1.6] - 2026-12-30
 
 ### Added

@@ -1510,4 +1510,25 @@
     <string name="bookkeeping_income_badge">單筆收入</string>
     <string name="bookkeeping_deleted_income_msg">已刪除「%1$s」收入紀錄</string>
     <string name="quick_entry_category_label">分類</string>
+    <string name="daily_method_unlinked_credit_card">未關聯信用卡</string>
+    <string name="quick_entry_unlinked_card_option">刷卡（其他銀行）</string>
+    <string name="quick_entry_bank_locked_hint">已依所選信用卡鎖定發卡銀行</string>
+    <string name="quick_entry_unlinked_card_banner_with_bank">此筆為「%1$s」刷卡，尚無對應信用卡帳戶，可保留未關聯刷卡或一鍵建立專屬卡片。</string>
+    <string name="quick_entry_unlinked_card_mismatch_banner">已自動解除跨行錯配：此筆為「%1$s」刷卡，不應關聯至他行信用卡。</string>
+    <string name="quick_entry_unlinked_card_no_bank_hint">請選擇此筆刷卡所屬的發卡銀行，方便自動歸入該行帳單統計。</string>
+    <string name="quick_entry_create_card_action_fmt">建立「%1$s」</string>
+    <string name="quick_entry_created_card_toast">已建立並關聯信用卡「%1$s」</string>
+    <string name="daily_entry_rebate_switch_sub">開啟後以負數入帳，自動扣減當月支出與銀行帳單</string>
+    <string name="quick_entry_item_rebate_toggle">設定本筆折抵</string>
+    <string name="quick_entry_item_rebate_active_fmt">本筆折抵 -NT$%1$s</string>
+    <string name="quick_entry_item_rebate_input_label">折抵金額（點數／刷卡金／優惠券）</string>
+    <string name="quick_entry_item_rebate_preview_fmt">原額 NT$%1$s − 折抵 NT$%2$s ＝ 實付 NT$%3$s</string>
+    <string name="quick_entry_item_rebate_invalid_hint">折抵金額須小於消費金額；若為全額折抵或純回饋，請改開啟上方「折抵／退款（負數）」。</string>
+    <string name="bookkeeping_fixed_income_badge">固定收入</string>
+    <string name="bookkeeping_fixed_income_date_adjusted_badge">已改入帳日</string>
+    <string name="income_form_fixed_date_label">預設入帳日（每月幾日）</string>
+    <string name="income_fixed_payday_fmt">每月 %1$d 日入帳</string>
+    <string name="quick_entry_fixed_income_date_banner_fmt">此為 %1$s 固定收入：修改日期僅套用於本月實際匯款日，不影響其他月份（預設每月 %2$d 日）。</string>
+    <string name="quick_entry_reset_fixed_date_fmt">恢復預設日（%1$s）</string>
+    <string name="income_fixed_date_saved_toast">已更新 %1$s「%2$s」入帳日為 %3$s</string>
 </resources>

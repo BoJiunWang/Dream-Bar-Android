@@ -68,6 +68,70 @@ object DailyExpenseEngine {
         return if (amount < 0L) "-NT$$formatted" else "NT$$formatted"
     }
 
+    private val ITEM_REBATE_NOTE_REGEX = Regex(
+        """(?:原額|Orig\.)\s*NT\$\s*([\d,]+)\s*·\s*(?:折抵|Rebate)\s*-NT\$\s*([\d,]+)"""
+    )
+    private const val MAX_NOTES_LENGTH = 500
+
+    /**
+     * 產生單筆消費折抵摘要字串（與 PDF 帳單合併格式 100% 互通，零 schema 變更）。
+     */
+    fun formatItemRebateNote(
+        originalAmount: Long,
+        rebateAmount: Long,
+        isEnglish: Boolean
+    ): String {
+        val fmt = NumberFormat.getNumberInstance(Locale.US)
+        val orig = fmt.format(originalAmount)
+        val reb = fmt.format(rebateAmount)
+        return if (isEnglish) {
+            "Orig. NT$$orig · Rebate -NT$$reb"
+        } else {
+            "原額 NT$$orig · 折抵 -NT$$reb"
+        }
+    }
+
+    /**
+     * 從備註解析單筆消費折抵 `(原額, 折抵金額)`；僅接受合法正數且折抵小於原額的紀錄。
+     */
+    fun parseItemRebateNote(notes: String): Pair<Long, Long>? {
+        val match = ITEM_REBATE_NOTE_REGEX.find(notes) ?: return null
+        val orig = match.groupValues[1].replace(",", "").toLongOrNull() ?: return null
+        val reb = match.groupValues[2].replace(",", "").toLongOrNull() ?: return null
+        if (orig <= 0L || reb <= 0L || reb >= orig) return null
+        return orig to reb
+    }
+
+    /**
+     * 剝除備註中的單筆折抵段落，保留使用者其餘自訂備註文字。
+     */
+    fun stripItemRebateNote(notes: String): String {
+        if (notes.isBlank()) return ""
+        return ITEM_REBATE_NOTE_REGEX.replace(notes, "")
+            .split("·")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" · ")
+    }
+
+    /**
+     * 將單筆消費折抵摘要合併進備註（覆寫既有折抵段落）；折抵歸零時僅保留其餘備註。
+     */
+    fun mergeItemRebateIntoNotes(
+        existingNotes: String,
+        originalAmount: Long,
+        rebateAmount: Long,
+        isEnglish: Boolean
+    ): String {
+        val cleaned = stripItemRebateNote(existingNotes)
+        if (rebateAmount <= 0L || originalAmount <= 0L) {
+            return cleaned.take(MAX_NOTES_LENGTH)
+        }
+        val rebateNote = formatItemRebateNote(originalAmount, rebateAmount, isEnglish)
+        val merged = if (cleaned.isEmpty()) rebateNote else "$cleaned · $rebateNote"
+        return merged.take(MAX_NOTES_LENGTH)
+    }
+
     /**
      * 產生確定性冪等 ID：同一個固定範本在同一個月份永遠對應同一筆 ID，
      * 結合既有清單檢查可雙重保證零重複入帳（即使多裝置同時啟動同步也不重複）。
@@ -180,6 +244,70 @@ object DailyExpenseEngine {
     }
 
     /**
+     * 產生固定收入單月覆寫鍵（格式 `"${incomeId}|${yyyy-MM}"`）。
+     */
+    fun fixedIncomeOverrideKey(incomeId: String, cycle: YearMonth): String =
+        "${incomeId.trim()}|${formatYearMonth(cycle)}"
+
+    /**
+     * 解析固定收入於指定期別月份的實際入帳日期與是否為個別覆寫。
+     */
+    fun resolveFixedIncomeDateForMonth(
+        income: io.github.bojiunwang.dreambar.domain.model.IncomeRecord,
+        cycle: YearMonth,
+        overrides: Map<String, String>
+    ): Pair<LocalDate, Boolean> {
+        val overrideRaw = overrides[fixedIncomeOverrideKey(income.id, cycle)]
+        val parsedOverride = parseLocalDate(overrideRaw)
+        if (parsedOverride != null) {
+            return parsedOverride to true
+        }
+        val baseDay = parseLocalDate(income.receivedDate)?.dayOfMonth ?: 1
+        return effectiveDayDate(cycle, baseDay) to false
+    }
+
+    /**
+     * 將所有啟用中的固定收入投影至指定檢視月份（支援跨月提早／順延匯款覆寫）。
+     */
+    fun projectFixedIncomesForMonth(
+        allIncomes: List<io.github.bojiunwang.dreambar.domain.model.IncomeRecord>,
+        selectedMonth: YearMonth,
+        overrides: Map<String, String>
+    ): List<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.IncomeEntry> {
+        val candidateCycles = listOf(
+            selectedMonth.minusMonths(1),
+            selectedMonth,
+            selectedMonth.plusMonths(1)
+        )
+        val seen = HashSet<String>()
+        return buildList {
+            allIncomes.forEach { inc ->
+                if (inc.kind != io.github.bojiunwang.dreambar.domain.model.IncomeKind.FIXED_MONTHLY || !inc.active) {
+                    return@forEach
+                }
+                val startYm = parseLocalDate(inc.receivedDate)?.let { YearMonth.from(it) }
+                candidateCycles.forEach { cycle ->
+                    if (startYm != null && cycle.isBefore(startYm)) return@forEach
+                    val (resolvedDate, isOverridden) = resolveFixedIncomeDateForMonth(inc, cycle, overrides)
+                    if (YearMonth.from(resolvedDate) == selectedMonth) {
+                        val cycleKey = formatYearMonth(cycle)
+                        val dedupeKey = "${inc.id}|$cycleKey"
+                        if (seen.add(dedupeKey)) {
+                            add(
+                                io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.IncomeEntry(
+                                    income = inc.copy(receivedDate = resolvedDate.format(DATE_FMT)),
+                                    fixedCycleYearMonth = cycleKey,
+                                    isDateOverridden = isOverridden
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * 計算選定月份（以及供清單檢視的篩選條件）之日常記帳完整摘要。
      * 注意：月度 KPI、預算進度條、銀行歸戶與 6 個月趨勢永遠以「該月未篩選之全部支出」計算；
      * 清單分組則依使用者搜尋／分類／付款方式篩選條件即時過濾。
@@ -198,7 +326,8 @@ object DailyExpenseEngine {
         accounts: List<io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount> = emptyList(),
         categoryBudgets: Map<String, Long> = emptyMap(),
         accountFilter: String? = null,
-        tagFilter: String? = null
+        tagFilter: String? = null,
+        fixedIncomeDateOverrides: Map<String, String> = emptyMap()
     ): DailyExpensePortfolioSummary {
         val monthKey = formatYearMonth(selectedMonth)
         val monthExpenses = allExpenses.filter { exp ->
@@ -209,28 +338,26 @@ object DailyExpenseEngine {
             val date = parseLocalDate(tr.transferDate)
             date != null && YearMonth.from(date) == selectedMonth
         }
+        val projectedFixedIncomeEntries = projectFixedIncomesForMonth(
+            allIncomes = allIncomes,
+            selectedMonth = selectedMonth,
+            overrides = fixedIncomeDateOverrides
+        )
 
-        // 本月收入：含當月生效的固定月收入 + 落在選定月份的單筆收入／獎金
-        val monthIncomeTotal = allIncomes.sumOf { inc ->
-            when (inc.kind) {
-                io.github.bojiunwang.dreambar.domain.model.IncomeKind.FIXED_MONTHLY -> {
-                    val startYm = parseLocalDate(inc.receivedDate)?.let { YearMonth.from(it) }
-                    if (inc.active && (startYm == null || !selectedMonth.isBefore(startYm))) {
-                        inc.amount.coerceAtLeast(0L)
-                    } else {
-                        0L
-                    }
-                }
-                io.github.bojiunwang.dreambar.domain.model.IncomeKind.ONE_TIME_BONUS -> {
+        // 本月收入：含當月實際落帳的固定月收入（支援跨月改日期）+ 落在選定月份的單筆收入／獎金
+        val monthIncomeTotal = projectedFixedIncomeEntries.sumOf { it.income.amount.coerceAtLeast(0L) } +
+            allIncomes.sumOf { inc ->
+                if (inc.kind == io.github.bojiunwang.dreambar.domain.model.IncomeKind.ONE_TIME_BONUS) {
                     val date = parseLocalDate(inc.receivedDate)
                     if (date != null && YearMonth.from(date) == selectedMonth) {
                         inc.amount.coerceAtLeast(0L)
                     } else {
                         0L
                     }
+                } else {
+                    0L
                 }
             }
-        }
 
         val monthTransferFeeTotal = monthTransfers.sumOf { it.fee.coerceAtLeast(0L) } +
             monthExpenses.sumOf { it.safeTransferFee }
@@ -341,28 +468,33 @@ object DailyExpenseEngine {
             }
         }
 
-        val filteredIncomes = if (!categoryFilter.isNullOrBlank() || paymentMethodFilter != null || normalizedTagFilter.isNotEmpty()) {
-            emptyList()
-        } else {
-            allIncomes.filter { inc ->
-                if (inc.kind != io.github.bojiunwang.dreambar.domain.model.IncomeKind.ONE_TIME_BONUS) {
-                    return@filter false
+        val filteredIncomeEntries: List<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.IncomeEntry> =
+            if (!categoryFilter.isNullOrBlank() || paymentMethodFilter != null || normalizedTagFilter.isNotEmpty()) {
+                emptyList()
+            } else {
+                val oneTimeEntries = allIncomes
+                    .filter { inc ->
+                        if (inc.kind != io.github.bojiunwang.dreambar.domain.model.IncomeKind.ONE_TIME_BONUS) {
+                            return@filter false
+                        }
+                        val date = parseLocalDate(inc.receivedDate)
+                        date != null && YearMonth.from(date) == selectedMonth
+                    }
+                    .map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.IncomeEntry(it) }
+
+                (oneTimeEntries + projectedFixedIncomeEntries).filter { entry ->
+                    val inc = entry.income
+                    val accName = accountNameMap[inc.accountId].orEmpty()
+                    val matchQuery = trimmedQuery.isEmpty() ||
+                        inc.title.contains(trimmedQuery, ignoreCase = true) ||
+                        inc.notes.contains(trimmedQuery, ignoreCase = true) ||
+                        inc.counterpartyName.contains(trimmedQuery, ignoreCase = true) ||
+                        inc.counterpartyBank.contains(trimmedQuery, ignoreCase = true) ||
+                        accName.contains(trimmedQuery, ignoreCase = true)
+                    val matchAccount = trimmedAccountFilter.isEmpty() || inc.accountId == trimmedAccountFilter
+                    matchQuery && matchAccount
                 }
-                val date = parseLocalDate(inc.receivedDate)
-                if (date == null || YearMonth.from(date) != selectedMonth) {
-                    return@filter false
-                }
-                val accName = accountNameMap[inc.accountId].orEmpty()
-                val matchQuery = trimmedQuery.isEmpty() ||
-                    inc.title.contains(trimmedQuery, ignoreCase = true) ||
-                    inc.notes.contains(trimmedQuery, ignoreCase = true) ||
-                    inc.counterpartyName.contains(trimmedQuery, ignoreCase = true) ||
-                    inc.counterpartyBank.contains(trimmedQuery, ignoreCase = true) ||
-                    accName.contains(trimmedQuery, ignoreCase = true)
-                val matchAccount = trimmedAccountFilter.isEmpty() || inc.accountId == trimmedAccountFilter
-                matchQuery && matchAccount
             }
-        }
 
         // 按日期由新到舊分組，同一天內以 updatedAt 由新到舊排序（保留舊版 dayGroups 與新版統一 ledgerDayGroups）
         val dayGroups = filteredExpenses
@@ -381,7 +513,7 @@ object DailyExpenseEngine {
         val allEntries: List<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry> =
             filteredExpenses.map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.ExpenseEntry(it) } +
                 filteredTransfers.map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.TransferEntry(it) } +
-                filteredIncomes.map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.IncomeEntry(it) }
+                filteredIncomeEntries
 
         val ledgerDayGroups = allEntries
             .groupBy { it.dateIso }
@@ -497,6 +629,7 @@ object DailyExpenseEngine {
             selectedMonth = selectedMonth,
             monthExpenses = monthExpenses,
             allIncomes = allIncomes,
+            projectedFixedIncomes = projectedFixedIncomeEntries.map { it.income },
             monthTransfers = monthTransfers,
             referenceDate = referenceDate
         )
@@ -592,23 +725,25 @@ object DailyExpenseEngine {
     }
 
     /**
-     * 產生 7 欄（日～六）對齊的月曆矩陣（35 或 42 格），帶入每日支出總額、單筆收入與筆數。
+     * 產生 7 欄（日～六）對齊的月曆矩陣（35 或 42 格），帶入每日支出總額、單筆與固定收入及筆數。
      */
     private fun buildCalendarCells(
         selectedMonth: YearMonth,
         monthExpenses: List<DailyExpense>,
         allIncomes: List<io.github.bojiunwang.dreambar.domain.model.IncomeRecord>,
+        projectedFixedIncomes: List<io.github.bojiunwang.dreambar.domain.model.IncomeRecord>,
         monthTransfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>,
         referenceDate: LocalDate
     ): List<io.github.bojiunwang.dreambar.domain.model.DailyCalendarCell> {
         val expenseByDate = monthExpenses.groupBy { it.expenseDate.take(10) }
         val transferByDate = monthTransfers.groupBy { it.transferDate.take(10) }
-        val oneTimeIncomeByDate = allIncomes
+        val oneTimeIncomes = allIncomes
             .filter { it.kind == io.github.bojiunwang.dreambar.domain.model.IncomeKind.ONE_TIME_BONUS }
             .filter { inc ->
                 val parsed = parseLocalDate(inc.receivedDate)
                 parsed != null && YearMonth.from(parsed) == selectedMonth
             }
+        val incomeByDate = (oneTimeIncomes + projectedFixedIncomes)
             .groupBy { it.receivedDate.take(10) }
 
         val firstDay = selectedMonth.atDay(1)
@@ -623,7 +758,7 @@ object DailyExpenseEngine {
             val iso = date.format(DATE_FMT)
             val inMonth = YearMonth.from(date) == selectedMonth
             val dayExps = if (inMonth) expenseByDate[iso].orEmpty() else emptyList()
-            val dayIncs = if (inMonth) oneTimeIncomeByDate[iso].orEmpty() else emptyList()
+            val dayIncs = if (inMonth) incomeByDate[iso].orEmpty() else emptyList()
             val dayTrs = if (inMonth) transferByDate[iso].orEmpty() else emptyList()
             io.github.bojiunwang.dreambar.domain.model.DailyCalendarCell(
                 dateIso = iso,

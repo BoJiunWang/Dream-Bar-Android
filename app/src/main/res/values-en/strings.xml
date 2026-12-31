@@ -1511,4 +1511,25 @@
     <string name="bookkeeping_income_badge">One-Time Income</string>
     <string name="bookkeeping_deleted_income_msg">Deleted income "%1$s"</string>
     <string name="quick_entry_category_label">Category</string>
+    <string name="daily_method_unlinked_credit_card">Unlinked Card</string>
+    <string name="quick_entry_unlinked_card_option">Card (Other Bank)</string>
+    <string name="quick_entry_bank_locked_hint">Issuing bank locked to selected card</string>
+    <string name="quick_entry_unlinked_card_banner_with_bank">This %1$s card charge has no linked card account yet. Keep it unlinked or create one in one tap.</string>
+    <string name="quick_entry_unlinked_card_mismatch_banner">Cross-bank link cleared: this %1$s charge cannot be linked to another bank\'s card.</string>
+    <string name="quick_entry_unlinked_card_no_bank_hint">Pick the issuing bank for this card charge so it rolls into the right bank statement.</string>
+    <string name="quick_entry_create_card_action_fmt">Create "%1$s"</string>
+    <string name="quick_entry_created_card_toast">Created &amp; linked credit card "%1$s"</string>
+    <string name="daily_entry_rebate_switch_sub">Logs as a negative credit to offset monthly spend &amp; card bill</string>
+    <string name="quick_entry_item_rebate_toggle">Add item rebate</string>
+    <string name="quick_entry_item_rebate_active_fmt">Item rebate -NT$%1$s</string>
+    <string name="quick_entry_item_rebate_input_label">Rebate amount (points / credit / coupon)</string>
+    <string name="quick_entry_item_rebate_preview_fmt">Orig. NT$%1$s − Rebate NT$%2$s = Net NT$%3$s</string>
+    <string name="quick_entry_item_rebate_invalid_hint">Rebate must be less than the charge amount. For full credit or standalone rebates, turn on "Rebate / Refund (-)" above.</string>
+    <string name="bookkeeping_fixed_income_badge">Fixed Income</string>
+    <string name="bookkeeping_fixed_income_date_adjusted_badge">Date Adjusted</string>
+    <string name="income_form_fixed_date_label">Default Payday</string>
+    <string name="income_fixed_payday_fmt">Payday: Day %1$d monthly</string>
+    <string name="quick_entry_fixed_income_date_banner_fmt">Editing %1$s fixed income: changing the date only updates this month\'s actual payday (default: day %2$d).</string>
+    <string name="quick_entry_reset_fixed_date_fmt">Reset to default (%1$s)</string>
+    <string name="income_fixed_date_saved_toast">Updated %1$s "%2$s" payday to %3$s</string>
 </resources>

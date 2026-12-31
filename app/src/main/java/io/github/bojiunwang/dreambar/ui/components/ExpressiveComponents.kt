@@ -35,6 +35,7 @@ import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
@@ -45,6 +46,7 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonColors
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -137,56 +139,64 @@ fun ExpressiveButton(
     val styledContent: @Composable RowScope.() -> Unit = {
         ProvideTextStyle(ButtonDefaults.textStyleFor(height)) { content() }
     }
+    val currentMinTouch = LocalMinimumInteractiveComponentSize.current
+    val effectiveMinTouch = if (size == ExpressiveButtonSize.EXTRA_SMALL && currentMinTouch != Dp.Unspecified) {
+        minOf(currentMinTouch, 36.dp)
+    } else {
+        currentMinTouch
+    }
 
-    when (variant) {
-        ExpressiveButtonVariant.FILLED -> Button(
-            onClick = onClick,
-            enabled = enabled,
-            shapes = expressiveShapes,
-            contentPadding = effectivePadding,
-            modifier = sizedModifier,
-            content = styledContent
-        )
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides effectiveMinTouch) {
+        when (variant) {
+            ExpressiveButtonVariant.FILLED -> Button(
+                onClick = onClick,
+                enabled = enabled,
+                shapes = expressiveShapes,
+                contentPadding = effectivePadding,
+                modifier = sizedModifier,
+                content = styledContent
+            )
 
-        ExpressiveButtonVariant.TONAL -> FilledTonalButton(
-            onClick = onClick,
-            enabled = enabled,
-            shapes = expressiveShapes,
-            contentPadding = effectivePadding,
-            modifier = sizedModifier,
-            content = styledContent
-        )
+            ExpressiveButtonVariant.TONAL -> FilledTonalButton(
+                onClick = onClick,
+                enabled = enabled,
+                shapes = expressiveShapes,
+                contentPadding = effectivePadding,
+                modifier = sizedModifier,
+                content = styledContent
+            )
 
-        ExpressiveButtonVariant.OUTLINED -> OutlinedButton(
-            onClick = onClick,
-            enabled = enabled,
-            shapes = expressiveShapes,
-            contentPadding = effectivePadding,
-            modifier = sizedModifier,
-            content = styledContent
-        )
+            ExpressiveButtonVariant.OUTLINED -> OutlinedButton(
+                onClick = onClick,
+                enabled = enabled,
+                shapes = expressiveShapes,
+                contentPadding = effectivePadding,
+                modifier = sizedModifier,
+                content = styledContent
+            )
 
-        ExpressiveButtonVariant.DANGER -> Button(
-            onClick = onClick,
-            enabled = enabled,
-            shapes = expressiveShapes,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError
-            ),
-            contentPadding = effectivePadding,
-            modifier = sizedModifier,
-            content = styledContent
-        )
+            ExpressiveButtonVariant.DANGER -> Button(
+                onClick = onClick,
+                enabled = enabled,
+                shapes = expressiveShapes,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
+                contentPadding = effectivePadding,
+                modifier = sizedModifier,
+                content = styledContent
+            )
 
-        ExpressiveButtonVariant.TEXT -> TextButton(
-            onClick = onClick,
-            enabled = enabled,
-            shapes = expressiveShapes,
-            contentPadding = contentPadding ?: ButtonDefaults.TextButtonContentPadding,
-            modifier = sizedModifier,
-            content = styledContent
-        )
+            ExpressiveButtonVariant.TEXT -> TextButton(
+                onClick = onClick,
+                enabled = enabled,
+                shapes = expressiveShapes,
+                contentPadding = contentPadding ?: ButtonDefaults.TextButtonContentPadding,
+                modifier = sizedModifier,
+                content = styledContent
+            )
+        }
     }
 }
 
@@ -297,7 +307,7 @@ fun ExpressiveFab(
 }
 
 /**
- * 官方 Material 3 FilterChip。
+ * 官方 Material 3 FilterChip（收斂最小觸控高度至 36dp，避免多行換列時垂直間距過度留白）。
  */
 @Composable
 fun ExpressiveSelectChip(
@@ -307,41 +317,49 @@ fun ExpressiveSelectChip(
     modifier: Modifier = Modifier,
     showCheckmark: Boolean = true
 ) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
-            Text(
-                text = label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        leadingIcon = if (selected && showCheckmark) {
-            {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(FilterChipDefaults.IconSize)
-                )
-            }
-        } else null,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            selectedContainerColor = MaterialTheme.colorScheme.primary,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
+    val currentMinTouch = LocalMinimumInteractiveComponentSize.current
+    val compactMinTouch = if (currentMinTouch == Dp.Unspecified) {
+        Dp.Unspecified
+    } else {
+        minOf(currentMinTouch, 36.dp)
+    }
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides compactMinTouch) {
+        FilterChip(
             selected = selected,
-            borderColor = MaterialTheme.colorScheme.outlineVariant,
-            selectedBorderColor = MaterialTheme.colorScheme.primary
-        ),
-        modifier = modifier
-    )
+            onClick = onClick,
+            label = {
+                Text(
+                    text = label,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingIcon = if (selected && showCheckmark) {
+                {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(FilterChipDefaults.IconSize)
+                    )
+                }
+            } else null,
+            colors = FilterChipDefaults.filterChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = selected,
+                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                selectedBorderColor = MaterialTheme.colorScheme.primary
+            ),
+            modifier = modifier
+        )
+    }
 }
 
 /**

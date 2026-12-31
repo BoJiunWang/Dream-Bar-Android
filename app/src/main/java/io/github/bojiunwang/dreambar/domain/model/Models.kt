@@ -283,7 +283,9 @@ data class AppPreferences(
     /** 是否啟用 AI 帳單記憶規則雲端同步（預設關閉，可與主帳本獨立開關）。 */
     val statementRulesCloudSyncEnabled: Boolean = false,
     /** 使用者主動刪除銀行後忽略的標準化銀行鍵值，避免被歷史消費或已結清紀錄拉回「尚待設定結帳日」提示。 */
-    val dismissedUnconfiguredBankKeys: Set<String> = emptySet()
+    val dismissedUnconfiguredBankKeys: Set<String> = emptySet(),
+    /** 固定收入（FIXED_MONTHLY）各月份實際入帳日覆寫（key = "${incomeId}|${yyyy-MM}", value = "yyyy-MM-dd"）。 */
+    val fixedIncomeDateOverrides: Map<String, String> = emptyMap()
 ) {
     /** 格式化每日提醒時間為 24 小時制 `HH:mm` 字串，並防禦越界數值。 */
     fun formattedReminderTime(): String =

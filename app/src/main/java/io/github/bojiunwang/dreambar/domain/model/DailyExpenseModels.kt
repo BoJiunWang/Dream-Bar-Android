@@ -415,8 +415,17 @@ sealed interface DailyLedgerEntry {
     }
 
     @Immutable
-    data class IncomeEntry(val income: IncomeRecord) : DailyLedgerEntry {
-        override val id: String get() = income.id
+    data class IncomeEntry(
+        val income: IncomeRecord,
+        val fixedCycleYearMonth: String? = null,
+        val isDateOverridden: Boolean = false
+    ) : DailyLedgerEntry {
+        override val id: String
+            get() = if (!fixedCycleYearMonth.isNullOrBlank()) {
+                "${income.id}_$fixedCycleYearMonth"
+            } else {
+                income.id
+            }
         override val dateIso: String get() = income.receivedDate.take(10)
         override val updatedAt: Long get() = income.updatedAt
     }

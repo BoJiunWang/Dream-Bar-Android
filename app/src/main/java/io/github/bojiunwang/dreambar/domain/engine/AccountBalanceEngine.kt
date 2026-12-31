@@ -190,24 +190,48 @@ object AccountBalanceEngine {
     }
 
     /**
+     * 判斷單筆支出所填發卡銀行是否與所關聯信用卡帳戶的綁定銀行發生跨行錯配。
+     * 僅針對已綁定 `linkedBankName` 的信用卡帳戶做嚴格檢查；行動支付與未綁銀行之通用卡不視為錯配。
+     */
+    fun isBankMismatchedCreditCard(
+        expenseBankName: String,
+        account: BookkeepingAccount?
+    ): Boolean {
+        if (account == null || account.type != BookkeepingAccountType.CREDIT_CARD) return false
+        val linkedBank = account.linkedBankName.trim()
+        val expBank = expenseBankName.trim()
+        if (linkedBank.isEmpty() || expBank.isEmpty()) return false
+        return !StatementReconciliationEngine.isSameBank(expBank, linkedBank)
+    }
+
+    /**
      * 解析一筆日常支出對應的帳戶 ID（優先採用顯式 `accountId`，空值時自動依付款方式與銀行名稱相容歸戶）。
+     * 若舊資料的 `accountId` 跨行錯配至他行信用卡（如台新消費指到中信信用卡），
+     * 會優先改配同銀行信用卡，次之改配通用未綁銀行卡；皆無則回傳空字串，絕不誤歸入他行信用卡。
      */
     fun resolveAccountIdForExpense(
         expense: DailyExpense,
         accounts: List<BookkeepingAccount>
     ): String {
         if (accounts.isEmpty()) return ""
-        val byId = accounts.firstOrNull { it.id == expense.accountId }
-        if (byId != null) return byId.id
-
         val activeAccounts = accounts.filter { it.active }.ifEmpty { accounts }
-        if (expense.paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+        val byId = accounts.firstOrNull { it.id == expense.accountId }
+        if (byId != null && !isBankMismatchedCreditCard(expense.bankName, byId)) {
+            return byId.id
+        }
+
+        if (byId != null || expense.paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
             val bank = expense.bankName.trim()
             if (bank.isNotEmpty()) {
                 findMatchingCreditCardAccount(bank, activeAccounts)?.let { return it.id }
+                return activeAccounts.firstOrNull {
+                    it.type == BookkeepingAccountType.CREDIT_CARD && it.linkedBankName.isBlank()
+                }?.id.orEmpty()
             }
-            return activeAccounts.firstOrNull { it.type == BookkeepingAccountType.CREDIT_CARD }?.id
-                ?: activeAccounts.first().id
+            if (byId == null) {
+                return activeAccounts.firstOrNull { it.type == BookkeepingAccountType.CREDIT_CARD }?.id
+                    ?: activeAccounts.first().id
+            }
         }
 
         val targetType = when (expense.paymentMethod) {
@@ -393,22 +417,47 @@ object AccountBalanceEngine {
     }
 
     /**
-     * 依單筆支出（或週期消費）與對應記帳帳戶，統一組裝「銀行名稱-支付方式」顯示標籤。
-     *
-     * 為什麼這樣設計（Why）：
-     * 1. 若單筆有填 `expenseBankName` 則以單筆為準，否則自動由關聯帳戶的 `linkedBankName` 補齊，
-     *    徹底消除同一支付方式有時只顯示「信用卡」、有時只顯示銀行名稱的不一致落差。
-     * 2. 支援銀行關聯的支付方式（信用卡、行動支付、銀行轉帳）在具銀行名稱時統一輸出
-     *    `"$effectiveBank-$paymentMethodLabel"`；現金或尚未綁定銀行時則乾淨輸出 `paymentMethodLabel`。
+     * 依單筆支出（或週期消費）與對應記帳帳戶，統一組裝顯示標籤：
+     * - 信用卡（已關聯具名卡片）：`"$effectiveBank-$cardName"`；若卡名已含銀行名稱則不重複，直接輸出卡名。
+     * - 信用卡（未關聯、跨行錯配或通用佔位卡）：`"$effectiveBank-${unlinkedCreditCardLabel.ifBlank { paymentMethodLabel }}"`。
+     * - 行動支付／銀行轉帳：具銀行名稱時輸出 `"$effectiveBank-$paymentMethodLabel"`；否則輸出 `paymentMethodLabel`。
+     * - 現金：乾淨輸出 `paymentMethodLabel`。
      */
     fun formatPaymentSourceLabel(
         paymentMethod: DailyPaymentMethod,
         expenseBankName: String,
         account: BookkeepingAccount?,
-        paymentMethodLabel: String
+        paymentMethodLabel: String,
+        unlinkedCreditCardLabel: String = ""
     ): String {
-        val supportsBank = paymentMethod == DailyPaymentMethod.CREDIT_CARD ||
-            paymentMethod == DailyPaymentMethod.MOBILE_PAY ||
+        if (paymentMethod == DailyPaymentMethod.CREDIT_CARD) {
+            val isMismatched = isBankMismatchedCreditCard(expenseBankName, account)
+            val validCard = account?.takeIf { it.type == BookkeepingAccountType.CREDIT_CARD && !isMismatched }
+            val effectiveBank = if (isMismatched) {
+                expenseBankName.trim()
+            } else {
+                expenseBankName.trim().ifBlank { validCard?.linkedBankName.orEmpty().trim() }
+            }
+            val isGenericCard = validCard != null &&
+                validCard.linkedBankName.isBlank() && (
+                    validCard.id == DEFAULT_CREDIT_ID ||
+                        validCard.name.trim().equals("信用卡", ignoreCase = true) ||
+                        validCard.name.trim().equals("Credit Card", ignoreCase = true)
+                    )
+            return if (validCard != null && !isGenericCard) {
+                val cardName = validCard.name.trim()
+                when {
+                    effectiveBank.isEmpty() -> cardName.ifEmpty { paymentMethodLabel }
+                    cardName.contains(effectiveBank, ignoreCase = true) -> cardName
+                    else -> "$effectiveBank-$cardName"
+                }
+            } else if (effectiveBank.isNotEmpty()) {
+                "$effectiveBank-${unlinkedCreditCardLabel.ifBlank { paymentMethodLabel }}"
+            } else {
+                paymentMethodLabel
+            }
+        }
+        val supportsBank = paymentMethod == DailyPaymentMethod.MOBILE_PAY ||
             paymentMethod == DailyPaymentMethod.BANK_TRANSFER
         val effectiveBank = if (supportsBank) {
             expenseBankName.trim().ifBlank { account?.linkedBankName.orEmpty().trim() }
