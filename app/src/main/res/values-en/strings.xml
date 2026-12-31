@@ -1539,4 +1539,25 @@
     <string name="quick_entry_fixed_income_date_banner_fmt">Editing %1$s fixed income: changing the date only updates this month\'s actual payday (default: day %2$d).</string>
     <string name="quick_entry_reset_fixed_date_fmt">Reset to default (%1$s)</string>
     <string name="income_fixed_date_saved_toast">Updated %1$s "%2$s" payday to %3$s</string>
+    <string name="invoice_scan_intro_title">Scan Taiwan E-Invoice</string>
+    <string name="invoice_scan_intro_subtitle">Point at the left QR code on a Taiwan paper e-invoice to auto-fill date, total amount, and items for your review before saving.</string>
+    <string name="invoice_scan_intro_feature_left_qr_title">Taiwan Paper E-Invoice (Left QR Code)</string>
+    <string name="invoice_scan_intro_feature_left_qr_desc">Scan the left QR code (the right QR holds overflow items only). Automatically extracts:</string>
+    <string name="invoice_scan_intro_badge_date">Date</string>
+    <string name="invoice_scan_intro_badge_amount">Total</string>
+    <string name="invoice_scan_intro_badge_items">Items</string>
+    <string name="invoice_scan_intro_feature_prefill_title">Pre-Fills Quick Entry</string>
+    <string name="invoice_scan_intro_feature_prefill_desc">Opens Quick Entry with the amount, date, and item title ready—adjust category or payment account before saving.</string>
+    <string name="invoice_scan_intro_tip_privacy">Zero camera permission: powered by Google Play system scanner, so Dream Bar never requests camera access.</string>
+    <string name="invoice_scan_intro_tip_first_download">First-time use automatically downloads the scanner module via Google Play services (internet required once).</string>
+    <string name="invoice_scan_intro_preparing">Preparing scanner module via Google Play services (first time only)…</string>
+    <string name="invoice_scan_intro_preparing_pct_fmt">Downloading scanner module… %1$d%%</string>
+    <string name="invoice_scan_intro_primary_btn">Start Scanning</string>
+    <string name="invoice_scan_intro_preparing_btn">Preparing…</string>
+    <string name="invoice_scan_intro_retry_btn">Try Again</string>
+    <string name="invoice_scan_intro_manual_btn">Log Manually Instead</string>
+    <string name="invoice_scan_err_play_services_old">Google Play services is outdated. Update it in Play Store and try again, or log manually!</string>
+    <string name="invoice_scan_err_module_download">Couldn\'t download the scanner module right now. Check your internet connection &amp; Google Play services and retry, or log manually.</string>
+    <string name="invoice_scan_err_camera_unavailable">The system scanner couldn\'t access the camera. Check your device camera privacy toggle and retry, or log manually.</string>
+    <string name="invoice_scan_err_unavailable_detail_fmt">System scanner couldn\'t start (%1$s). Tap Try Again or log manually.</string>
 </resources>

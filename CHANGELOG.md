@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.7] - 2026-12-31
 
 ### Added
+- **新增電子發票 QR 掃描前置說明對話框 `InvoiceScanIntroDialog`**（`InvoiceScanIntroDialog.kt`、`StatementImportIntroDialog.kt`、`MainActivity.kt`、`values*/strings.xml`、`InvoiceScanIntroAndScannerTest.kt`）：
+  - 與「AI 智慧讀帳單」保持一致的操作體驗：點擊任何掃發票 QR 入口（總覽、記帳頁、快記表單、桌面小工具捷徑）皆先顯示說明對話框，介紹左側 QR Code 解析欄位、零相機權限隱私保護與首次動態下載機制，確認後才啟動掃碼器。
+  - 支援三種狀態回饋：`Ready`（預設說明）、`PreparingModule`（首次下載 Google Play 服務掃碼元件之即時波浪進度條）與 `Error`（分類說明原因、提供「再試一次」與「改用手動 3 秒快記」退路）；複用 `IntroHighlightRow` 與 `IntroTipLine`。
 - **快速記帳支援正數單筆折抵金額輸入與未關聯信用卡一鍵建卡**（`DailyExpenseEngine.kt`、`DailyQuickEntrySheet.kt`、`MainActivity.kt`、`values*/strings.xml`）：
   - 在「折抵／退款（負數）」獨立開關下方新增「設定本筆折抵」展開輸入區，輸入折抵金額後即時預覽「原額 − 折抵 ＝ 實付」，並以與 PDF 帳單相同的 `原額 NT$X · 折抵 -NT$Y` 格式寫入備註（零 DB/Firestore schema 變更），重新編輯時自動還原原額與折抵。
   - 若帳號尚未建立該銀行的專屬信用卡，帳戶列保留「刷卡（其他銀行）」選項，並提供柔和提示面板與一鍵建立「XX 信用卡」按鈕，建卡完成後自動綁定。
@@ -23,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 優化英文排序提示文案，移除雙冒號並精簡長度避免窄螢幕截斷。
 
 ### Changed
+- **柔化動態配色下篩選與排序按鈕外框視覺重量**（`ExpressiveComponents.kt`）：
+  - `ExpressiveIconButton(OUTLINED)`（含 `ExpressiveSortIconButton` 與 `ExpressiveFilterSortBar` 右側排序鈕）改為顯式套用 `outlineVariant` 依深淺色調整透明度（淺色 `0.65f`、深色 `0.80f`、停用 `0.30f`）與 `surfaceContainerLow` 柔和底色，取代 M3 預設接近純黑的 `LocalContentColor` 外框。
+  - `ExpressiveSelectChip` 未選取外框同步收斂透明度（淺色 `0.58f`、深色 `0.78f`），在淺色動態配色下更輕盈、深色模式仍維持清楚邊界。
 - **應用程式版號升級至 `1.1.7`（`versionCode = 20`）**（`app/build.gradle.kts`、`ToolsSettingsGroupingAndCopyTest.kt`）。
 - **全專案選項（`FilterChip`／`FlowRow`）垂直行距統一瘦身**（`ExpressiveComponents.kt`、`DreamSpriteInteractiveSections.kt`、`BookkeepingAccountModals.kt`、`DailyExpenseModals.kt`、`DailyQuickEntrySheet.kt`、`IncomeManagementSheet.kt`、`InstallmentModals.kt`、`StatementReviewSection.kt`、`LedgerScreen.kt`）：
   - 將 `ExpressiveSelectChip`、`ExpressiveButton(EXTRA_SMALL)` 與 `DreamSpriteInteractiveSections` 原生 `FilterChip` 的最小觸控高度由預設 `48.dp` 收斂至 `36.dp`，並將全專案多行選項 `FlowRow` 的 `verticalArrangement` 統一為 `4.dp`，消除過度留白。
@@ -31,6 +37,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `CharityScreen` 狀態篩選統一升級為 `ExpressiveConnectedButtonGroup`，`LedgerScreen` 移除頂部獨立排序列改以搜尋列置頂，並同步升級為官方 `SelectableDropdownMenuItem`、三態回饋（`OUTLINED` / `TONAL`＋右上雙色圓點 / `FILLED`）與非預設排序提示列；補齊 `LedgerScreenSortUiTest` 回歸測試。
 
 ### Fixed
+- **修正側載 APK 與 Release 建置無法啟動台灣電子發票 QR 掃碼器（誤報「叫不出系統掃碼器」）**（`AndroidManifest.xml`、`proguard-rules.pro`、`InvoiceQrScanner.kt`、`MainActivity.kt`、`values*/strings.xml`）：
+  - 於 `AndroidManifest.xml` 補齊 `<queries>` 套件可見性宣告（`com.google.android.gms` 與 `com.google.android.gms.mlkit.ACTION_SCAN_BARCODE`），確保內部 `resolveActivity()` 正確解析。
+  - 於 `proguard-rules.pro` 補上 `com.google.mlkit.vision.codescanner.**` 與 `com.google.android.gms.internal.mlkit_code_scanner.**` keep 規則，避免 R8 Full Mode 誤刪無內附 consumer 規則的類別。
+  - `InvoiceQrScanner` 改用 `ModuleInstall` 在啟動前檢查並主動觸發 `mlkit.barcode.ui` 與 `vision.barcode` 動態模組下載與進度回報（支援取消句柄），並依 `MlKitException` 錯誤碼細分「Play 服務過舊／模組下載失敗／相機不可用／詳細原因」。
+- **修正 GitHub Actions Android SDK 37.2 快取覆寫預裝目錄導致 `tar` exit code 2 警告**（`.github/workflows/release-apk.yml`、`.github/workflows/dependabot-ci.yml`）：
+  - 在 `Resolve Android SDK path` 預先檢查 `${SDK_ROOT}/platforms/android-37.2` 是否已存在；若 runner 已預裝則跳過 `actions/cache` 與 `sdkmanager` 安裝步驟，避免覆寫 `root` 擁有之目錄產生 `Operation not permitted`。
+  - 快取路徑移除 `licenses`（僅快取 `platforms/android-37.2`）並將快取鍵升級為 `v2`。
+- **移除 `DailyExpenseModals.kt` 中被成員函式遮蔽的重複擴充函式**（`DailyExpenseModals.kt`）：
+  - 刪除已無作用的 `private fun DailyPaymentMethod.supportsBankAssociation()`，消除 Kotlin 編譯器 `EXTENSION_SHADOWED_BY_MEMBER` 警告。
 - **修正信用卡跨行錯配與明細付款來源未顯示卡名問題**（`AccountBalanceEngine.kt`、`StatementReconciliationEngine.kt`、`LedgerViewModel.kt`、`DailyExpenseChartsCard.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`DailyQuickEntrySheet.kt`）：
   - 新增 `AccountBalanceEngine.isBankMismatchedCreditCard()`，禁止已綁定銀行的信用卡（如中信信用卡）被關聯至他行消費（如台新／玉山），儲存層與 `resolveAccountIdForExpense()` 一律攔截或解除跨行錯配。
   - 明細與月曆付款來源統一更新為「銀行-卡名」（例：`中國信託-中信信用卡`、`玉山銀行-U Bear`；卡名已含銀行名時不重複），跨行錯配或未綁卡則顯示「銀行-未關聯信用卡」。

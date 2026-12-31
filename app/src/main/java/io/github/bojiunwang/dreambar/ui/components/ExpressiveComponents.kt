@@ -10,6 +10,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -85,7 +86,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
+import io.github.bojiunwang.dreambar.ui.theme.LocalIsDarkTheme
 import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 
@@ -236,6 +239,9 @@ enum class ExpressiveIconButtonStyle {
 
 /**
  * 官方 Material 3 Expressive 圖示按鈕（啟用官方 IconButtonDefaults.shapes() 按壓形變動效）。
+ *
+ * `OUTLINED` 變體顯式指定 `outlineVariant` 依深淺色調整透明度，搭配 `surfaceContainerLow` 柔和底色；
+ * 避免 M3 預設以 `LocalContentColor`（淺色動態配色下接近純黑）繪製外框而顯得視覺過重。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -274,13 +280,28 @@ fun ExpressiveIconButton(
             content = iconContent
         )
 
-        ExpressiveIconButtonStyle.OUTLINED -> OutlinedIconButton(
-            onClick = onClick,
-            enabled = enabled,
-            shapes = expressiveShapes,
-            modifier = modifier,
-            content = iconContent
-        )
+        ExpressiveIconButtonStyle.OUTLINED -> {
+            val borderAlpha = when {
+                !enabled -> 0.30f
+                LocalIsDarkTheme.current -> 0.80f
+                else -> 0.65f
+            }
+            OutlinedIconButton(
+                onClick = onClick,
+                enabled = enabled,
+                shapes = expressiveShapes,
+                colors = IconButtonDefaults.outlinedIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = borderAlpha)
+                ),
+                modifier = modifier,
+                content = iconContent
+            )
+        }
 
         ExpressiveIconButtonStyle.STANDARD -> IconButton(
             onClick = onClick,
@@ -334,6 +355,7 @@ fun ExpressiveFab(
 
 /**
  * 官方 Material 3 FilterChip（收斂最小觸控高度至 36dp，避免多行換列時垂直間距過度留白）。
+ * 未選取外框依深淺色調整 `outlineVariant` 透明度，讓動態配色下的多顆篩選膠囊保持輕盈易讀。
  */
 @Composable
 fun ExpressiveSelectChip(
@@ -349,6 +371,7 @@ fun ExpressiveSelectChip(
     } else {
         minOf(currentMinTouch, 36.dp)
     }
+    val unselectedBorderAlpha = if (LocalIsDarkTheme.current) 0.78f else 0.58f
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides compactMinTouch) {
         FilterChip(
             selected = selected,
@@ -380,7 +403,7 @@ fun ExpressiveSelectChip(
             border = FilterChipDefaults.filterChipBorder(
                 enabled = true,
                 selected = selected,
-                borderColor = MaterialTheme.colorScheme.outlineVariant,
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = unselectedBorderAlpha),
                 selectedBorderColor = MaterialTheme.colorScheme.primary
             ),
             modifier = modifier
@@ -994,13 +1017,33 @@ private fun ExpressiveFilterSortBarPreviewContent() {
             sortOptionLabelProvider = { stringResource(it) },
             isActiveSort = true
         )
+        ExpressiveSelectChipRow(
+            items = listOf(
+                "所有銀行",
+                "中國信託",
+                "台新銀行",
+                "玉山銀行",
+                "台北富邦"
+            ),
+            isSelected = { it == "所有銀行" },
+            labelProvider = { it },
+            onItemClick = {}
+        )
     }
 }
 
 @Preview(showBackground = true, widthDp = 412, locale = "zh-rTW")
 @Composable
 private fun ExpressiveFilterSortBarPreviewZh() {
-    InstallmentLedgerTheme(language = AppLanguage.ZH_TW) {
+    InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false, language = AppLanguage.ZH_TW) {
+        ExpressiveFilterSortBarPreviewContent()
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412, locale = "zh-rTW")
+@Composable
+private fun ExpressiveFilterSortBarPreviewDarkZh() {
+    InstallmentLedgerTheme(themeMode = ThemeMode.DARK, dynamicColor = false, language = AppLanguage.ZH_TW) {
         ExpressiveFilterSortBarPreviewContent()
     }
 }
@@ -1008,7 +1051,7 @@ private fun ExpressiveFilterSortBarPreviewZh() {
 @Preview(showBackground = true, widthDp = 412, locale = "en")
 @Composable
 private fun ExpressiveFilterSortBarPreviewEn() {
-    InstallmentLedgerTheme(language = AppLanguage.EN) {
+    InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false, language = AppLanguage.EN) {
         ExpressiveFilterSortBarPreviewContent()
     }
 }

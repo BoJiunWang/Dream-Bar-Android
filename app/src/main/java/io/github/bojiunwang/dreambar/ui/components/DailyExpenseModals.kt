@@ -1542,9 +1542,3 @@ fun CustomExpenseCategoriesDialog(
     }
 }
 
-/** 信用卡、行動支付與銀行活存轉帳皆支援設定歸屬銀行。 */
-private fun DailyPaymentMethod.supportsBankAssociation(): Boolean =
-    this == DailyPaymentMethod.CREDIT_CARD ||
-        this == DailyPaymentMethod.MOBILE_PAY ||
-        this == DailyPaymentMethod.BANK_TRANSFER
-

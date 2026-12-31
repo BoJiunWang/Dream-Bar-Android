@@ -80,18 +80,22 @@ jobs:
             exit 1
           fi
           echo "sdk_root=${SDK_ROOT}" >> "$GITHUB_OUTPUT"
+          if [ -d "${SDK_ROOT}/platforms/android-37.2" ]; then
+            echo "has_platform_37_2=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_platform_37_2=false" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Cache Android SDK 37.2 platform & licenses
+      - name: Cache Android SDK 37.2 platform
         id: cache-android-sdk-37-2
+        if: steps.android-sdk.outputs.has_platform_37_2 != 'true'
         uses: actions/cache@v6
         with:
-          path: |
-            ${{ steps.android-sdk.outputs.sdk_root }}/platforms/android-37.2
-            ${{ steps.android-sdk.outputs.sdk_root }}/licenses
-          key: ${{ runner.os }}-android-sdk-platform-37.2-v1
+          path: ${{ steps.android-sdk.outputs.sdk_root }}/platforms/android-37.2
+          key: ${{ runner.os }}-android-sdk-platform-37.2-v2
 
       - name: Install Android SDK 37.2
-        if: steps.cache-android-sdk-37-2.outputs.cache-hit != 'true'
+        if: steps.android-sdk.outputs.has_platform_37_2 != 'true' && steps.cache-android-sdk-37-2.outputs.cache-hit != 'true'
         run: |
           SDK_ROOT="${{ steps.android-sdk.outputs.sdk_root }}"
           SDKMANAGER=$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
