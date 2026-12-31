@@ -13,6 +13,7 @@ import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationStatus
 import io.github.bojiunwang.dreambar.domain.model.CharityPaymentMethod
+import io.github.bojiunwang.dreambar.domain.model.CharitySortOption
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
@@ -586,5 +587,112 @@ class CharityDonationEngineTest {
             charityDonations = listOf(creditCardDonation)
         )
         assertTrue(ics.contains("DTSTART:20260425T090000"))
+    }
+
+    @Test
+    fun sortPortfolioItemsCoversAllFiveOptionsWithGlobalComparisonAndStableTieBreakers() {
+        val referenceDate = LocalDate.of(2026, 4, 10)
+
+        // 1. 進行中常態：下次扣款 4/20，定額 500，自 2025/05/20 起共累積 11 期 = 5,500
+        val activeSoonSmall = CharityDonation(
+            id = "c_active_soon",
+            organizationName = "陽光基金會",
+            kind = CharityDonationKind.RECURRING,
+            frequency = CharityDonationFrequency.MONTHLY,
+            amount = 500L,
+            startDate = "2025-05-20",
+            deductionDay = 20,
+            status = CharityDonationStatus.ACTIVE,
+            paymentMethod = CharityPaymentMethod.BANK_TRANSFER
+        )
+        // 2. 進行中常態：下次扣款 4/12（最近），定額 1,000，自 2026/02/12 起共累積 2 期 = 2,000
+        val activeEarliest = CharityDonation(
+            id = "c_active_earliest",
+            organizationName = "家扶基金會",
+            kind = CharityDonationKind.RECURRING,
+            frequency = CharityDonationFrequency.MONTHLY,
+            amount = 1000L,
+            startDate = "2026-02-12",
+            deductionDay = 12,
+            status = CharityDonationStatus.ACTIVE,
+            paymentMethod = CharityPaymentMethod.CREDIT_CARD
+        )
+        // 3. 已暫停常態：無下次扣款日，定額 2,000，2025/01/05 ~ 2026/01/01 共 12 期 = 24,000（累積最高）
+        val pausedHighCumulative = CharityDonation(
+            id = "c_paused_cum",
+            organizationName = "世界展望會",
+            kind = CharityDonationKind.RECURRING,
+            frequency = CharityDonationFrequency.MONTHLY,
+            amount = 2000L,
+            startDate = "2025-01-05",
+            deductionDay = 5,
+            status = CharityDonationStatus.PAUSED,
+            pausedSince = "2026-01-01",
+            paymentMethod = CharityPaymentMethod.CREDIT_CARD
+        )
+        // 4. 單筆捐款：無下次扣款日，單次 5,000（單次最高），日期 2026/04/08（最新）
+        val oneTimeHighAmountNewest = CharityDonation(
+            id = "c_onetime_high",
+            organizationName = "創世基金會",
+            kind = CharityDonationKind.ONE_TIME,
+            frequency = CharityDonationFrequency.ONE_TIME,
+            amount = 5000L,
+            startDate = "2026-04-08",
+            status = CharityDonationStatus.COMPLETED,
+            paymentMethod = CharityPaymentMethod.BANK_TRANSFER
+        )
+        // 5. 單筆捐款：同日同額次要排序驗證（名稱字母/字元序較後）
+        val oneTimeSameAmountTie = CharityDonation(
+            id = "c_onetime_tie",
+            organizationName = "勵馨基金會",
+            kind = CharityDonationKind.ONE_TIME,
+            frequency = CharityDonationFrequency.ONE_TIME,
+            amount = 5000L,
+            startDate = "2026-04-08",
+            status = CharityDonationStatus.COMPLETED,
+            paymentMethod = CharityPaymentMethod.OTHER
+        )
+
+        val portfolio = CharityDonationEngine.calculatePortfolio(
+            donations = listOf(
+                oneTimeSameAmountTie,
+                pausedHighCumulative,
+                activeSoonSmall,
+                oneTimeHighAmountNewest,
+                activeEarliest
+            ),
+            selectedYear = 2026,
+            referenceDate = referenceDate
+        )
+
+        // DEFAULT：進行中常態優先（依下次扣款日由近到遠）→ 已暫停 → 單筆（同日依機構名稱穩定排序）
+        assertEquals(
+            listOf("c_active_earliest", "c_active_soon", "c_paused_cum", "c_onetime_high", "c_onetime_tie"),
+            CharityDonationEngine.sortPortfolioItems(portfolio.items, CharitySortOption.DEFAULT).map { it.donation.id }
+        )
+
+        // NEXT_DEDUCTION_ASC：有下次扣款日者由近到遠；無下次扣款日者排後方並依捐款日由新到舊
+        assertEquals(
+            listOf("c_active_earliest", "c_active_soon", "c_onetime_high", "c_onetime_tie", "c_paused_cum"),
+            CharityDonationEngine.sortPortfolioItems(portfolio.items, CharitySortOption.NEXT_DEDUCTION_ASC).map { it.donation.id }
+        )
+
+        // AMOUNT_DESC：跨狀態全局依單次／定額金額由高到低（5000 -> 5000 -> 2000 -> 1000 -> 500）
+        assertEquals(
+            listOf("c_onetime_high", "c_onetime_tie", "c_paused_cum", "c_active_earliest", "c_active_soon"),
+            CharityDonationEngine.sortPortfolioItems(portfolio.items, CharitySortOption.AMOUNT_DESC).map { it.donation.id }
+        )
+
+        // CUMULATIVE_DESC：跨狀態全局依累積總額由高到低（24000 -> 5500 -> 5000 -> 5000 -> 2000）
+        assertEquals(
+            listOf("c_paused_cum", "c_active_soon", "c_onetime_high", "c_onetime_tie", "c_active_earliest"),
+            CharityDonationEngine.sortPortfolioItems(portfolio.items, CharitySortOption.CUMULATIVE_DESC).map { it.donation.id }
+        )
+
+        // START_DATE_DESC：跨狀態全局依捐款／起捐日由新到舊（2026-04-08 -> 2026-02-12 -> 2025-05-20 -> 2025-01-05）
+        assertEquals(
+            listOf("c_onetime_high", "c_onetime_tie", "c_active_earliest", "c_active_soon", "c_paused_cum"),
+            CharityDonationEngine.sortPortfolioItems(portfolio.items, CharitySortOption.START_DATE_DESC).map { it.donation.id }
+        )
     }
 }

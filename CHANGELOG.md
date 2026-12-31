@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **愛心公益清單新增 5 種排序模式與 M3 Expressive 排序選單**（`CharityDonationModels.kt`、`CharityDonationEngine.kt`、`LedgerViewModel.kt`、`CharityScreen.kt`、`MainActivity.kt`、`values*/strings.xml`、`CharityDonationEngineTest.kt`、`CharityScreenSortUiTest.kt`）：
+  - 新增 `CharitySortOption`（預設排序進行中優先、下次扣款日最近、單次金額由高到低、累積行善由高到低、捐款日期由新到舊），除預設排序保留狀態分組外，其餘模式皆跨狀態全局排序並具備穩定次要排序鍵。
+  - 採用官方 M3 Expressive `ExpressiveButton`＋`DropdownMenuPopup`／`DropdownMenuGroup`／`MenuDefaults.DropdownMenuGroupLabel`／`SelectableDropdownMenuItem`（具備原生形狀變形與 `selected` 無障礙語意），搭配 `LazyColumn` `Modifier.animateItem()` 物理重排動畫。
+  - 空清單時自動收合排序列；非預設排序收合時按鈕切換為 `TONAL` 並於右側顯示目前排序提示，排序狀態保留於工作階段記憶體中（重開回復預設）。
+  - 優化英文排序提示文案，移除雙冒號並精簡長度避免窄螢幕截斷。
+
 ## [1.1.6] - 2026-12-30
 
 ### Added

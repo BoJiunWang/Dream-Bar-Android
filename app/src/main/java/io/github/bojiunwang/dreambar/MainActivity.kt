@@ -1633,6 +1633,8 @@ private fun MainAppScaffold(
                                     portfolio = uiState.charityPortfolio,
                                     selectedFilter = uiState.charityFilter,
                                     onFilterChange = ledgerViewModel::updateCharityFilter,
+                                    selectedSortOption = uiState.charitySortOption,
+                                    onSortOptionChange = ledgerViewModel::updateCharitySortOption,
                                     onAddDonation = { kind ->
                                         editingCharity = null
                                         initialCharityKind = kind
