@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 移除「負債／Debt」字眼，改為正向清晰的「活存繳卡費・不重複計支出／Card bill transfer · Not counted twice」，並補齊深色模式、房貸與清單列中／英 `@Preview`。
 
 ### Fixed
+- **修正銀行設定對話框儲存後未自動關閉**（`InstallmentModals.kt`、`BankAccountLinkingTest.kt`）：按下「更新銀行設定」或「新增銀行設定」後自動關閉彈窗並顯示完成提示。
+- **修正自動帶入帳單跨行錯誤配對他行信用卡與誤扣現金錢包**（`StatementReconciliationEngine.kt`、`ScheduledBillProjectionEngine.kt`、`ScheduledBillOverrideSheet.kt`、`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`、`ScheduledBillProjectionEngineTest.kt`）：
+  - 新增 `StatementReconciliationEngine.mentionsDifferentKnownBank()`，嚴格禁止 `resolveTargetCreditCardAccountId()` 跨行回退到已綁定或改名為他行的信用卡（如上海銀行、台北富邦誤配台新信用卡）。
+  - `resolveDefaultPaymentAccountId()` 非現金情境僅從 `BANK` 活存帳戶查找且禁止回退至現金錢包或他行活存。
+  - 無對應銀行信用卡之刷卡分期／愛心副標統一顯示「銀行-未關聯信用卡」，卡費扣款無對應活存時顯示「未綁定扣款活存」。
 - **修正自動帶入帳單造成日常預算、標籤佔比、總覽日常小帳卡與圓夢小精靈重複計算問題**（`DailyExpenseModels.kt`、`DailyExpenseEngine.kt`、`DashboardScreen.kt`、`DreamSpriteModels.kt`、`DebtInsightTriggerEngine.kt`、`SpriteLedgerContextBuilder.kt`）：
   - 新增 `monthDailyExpenseCount` 與 `hasDailyExpensesInMonth`；每月日常安心額度與標籤佔比統一以純日常消費 `monthDailyExpenseTotal` 計算，避免月初即被房貸／分期／愛心灌爆。
   - 總覽「日常小帳」獨立摘要卡、圓夢小精靈 `totalMonthlyOutflowWithDaily`、洞察觸發與上下文同步改用純日常支出，杜絕房貸／分期／愛心被雙重計算。

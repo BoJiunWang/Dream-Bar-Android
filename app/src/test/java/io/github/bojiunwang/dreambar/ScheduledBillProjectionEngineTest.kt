@@ -513,4 +513,133 @@ class ScheduledBillProjectionEngineTest {
         assertEquals(30_000L, snapshot.totalMonthlyOutflow)
         assertEquals(30_800L, snapshot.totalMonthlyOutflowWithDaily)
     }
+
+    @Test
+    fun resolveAccounts_neverCrossMatchesOtherBanksCreditCardOrCashWallet() {
+        val createdAt = epochOf(LocalDate.of(2026, 12, 1))
+        val accounts = listOf(
+            BookkeepingAccount(
+                id = "cash_wallet",
+                name = "現金錢包",
+                type = BookkeepingAccountType.CASH,
+                initialBalance = 50_000L,
+                createdAt = createdAt,
+                updatedAt = createdAt
+            ),
+            // 模擬實機狀況：預設信用卡已被使用者改名並綁定為「台新信用卡」
+            BookkeepingAccount(
+                id = io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.DEFAULT_CREDIT_ID,
+                name = "台新信用卡",
+                type = BookkeepingAccountType.CREDIT_CARD,
+                initialBalance = 0L,
+                linkedBankName = "台新銀行",
+                createdAt = createdAt,
+                updatedAt = createdAt
+            ),
+            BookkeepingAccount(
+                id = "bank_taishin",
+                name = "台新活存",
+                type = BookkeepingAccountType.BANK,
+                initialBalance = 100_000L,
+                linkedBankName = "台新銀行",
+                createdAt = createdAt,
+                updatedAt = createdAt
+            )
+        )
+        val shanghaiInstallment = InstallmentItem(
+            id = "inst_shanghai",
+            itemName = "Vic Wang",
+            bankName = "上海銀行",
+            totalAmount = 5_250L,
+            totalPeriods = 6,
+            remainingPeriods = 6,
+            amountPerPeriod = 875L,
+            firstPeriodAmount = 875L,
+            billingDay = 4,
+            purchaseDate = "2026-11-10",
+            category = "SHOPPING"
+        )
+        val fubonInstallment = InstallmentItem(
+            id = "inst_fubon",
+            itemName = "汽車強制險",
+            bankName = "台北富邦",
+            totalAmount = 8_190L,
+            totalPeriods = 6,
+            remainingPeriods = 2,
+            amountPerPeriod = 1_365L,
+            firstPeriodAmount = 1_365L,
+            billingDay = 6,
+            purchaseDate = "2026-07-10",
+            category = "INSURANCE"
+        )
+
+        val summary = DailyExpenseEngine.summarize(
+            allExpenses = emptyList(),
+            templates = emptyList(),
+            selectedMonth = YearMonth.of(2026, 12),
+            referenceDate = LocalDate.of(2026, 12, 31),
+            accounts = accounts,
+            includeScheduledBills = true,
+            installments = listOf(shanghaiInstallment, fubonInstallment),
+            bankSettings = listOf(
+                BankSetting(id = "bs_sh", bankName = "上海銀行", statementClosingDay = 4, paymentDueDay = 23),
+                BankSetting(id = "bs_fb", bankName = "台北富邦", statementClosingDay = 6, paymentDueDay = 22)
+            ),
+            autoBillDeductionBaselineMonth = YearMonth.of(2026, 12)
+        )
+
+        val shBills = summary.projectedScheduledBills.filter { it.bankName == "上海銀行" }
+        val fbBills = summary.projectedScheduledBills.filter { it.bankName == "台北富邦" }
+        assertTrue(shBills.isNotEmpty() && fbBills.isNotEmpty())
+        (shBills + fbBills).forEach { bill ->
+            assertEquals("不可錯配他行信用卡：${bill.title}", "", bill.targetCreditCardAccountId)
+            assertEquals("不可誤扣現金錢包或他行活存：${bill.title}", "", bill.paymentAccountId)
+        }
+
+        // 確認現金錢包、台新信用卡與台新活存餘額完全不受污染
+        assertEquals(50_000L, summary.accountSummaries.first { it.account.id == "cash_wallet" }.currentBalance)
+        assertEquals(0L, summary.accountSummaries.first { it.account.id == io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.DEFAULT_CREDIT_ID }.currentBalance)
+        assertEquals(100_000L, summary.accountSummaries.first { it.account.id == "bank_taishin" }.currentBalance)
+    }
+
+    @Test
+    fun resolveAccounts_allowsGenericUnboundDefaultBankAndCard() {
+        val accounts = listOf(
+            BookkeepingAccount(
+                id = io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.DEFAULT_BANK_ID,
+                name = "活存銀行",
+                type = BookkeepingAccountType.BANK,
+                linkedBankName = ""
+            ),
+            BookkeepingAccount(
+                id = io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.DEFAULT_CREDIT_ID,
+                name = "信用卡",
+                type = BookkeepingAccountType.CREDIT_CARD,
+                linkedBankName = ""
+            )
+        )
+
+        assertEquals(
+            io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.DEFAULT_BANK_ID,
+            ScheduledBillProjectionEngine.resolveDefaultPaymentAccountId("上海銀行", accounts)
+        )
+        assertEquals(
+            io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.DEFAULT_CREDIT_ID,
+            ScheduledBillProjectionEngine.resolveTargetCreditCardAccountId("上海銀行", accounts)
+        )
+
+        // 若預設帳戶雖未填 linkedBankName，但名稱已改為「台新信用卡」，仍不可誤配給上海銀行
+        val renamedCards = listOf(
+            BookkeepingAccount(
+                id = io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine.DEFAULT_CREDIT_ID,
+                name = "台新信用卡",
+                type = BookkeepingAccountType.CREDIT_CARD,
+                linkedBankName = ""
+            )
+        )
+        assertEquals(
+            "",
+            ScheduledBillProjectionEngine.resolveTargetCreditCardAccountId("上海銀行", renamedCards)
+        )
+    }
 }
