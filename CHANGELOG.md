@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **應用程式版號升級至 `1.1.7.1`（`versionCode = 21`）**（`app/build.gradle.kts`、`ToolsSettingsGroupingAndCopyTest.kt`）。
+- **優化夢想儀表板「各銀行本期帳單」為雙層 M3 Expressive 卡片並將本期區間獨立換行**（`DashboardScreen.kt`、`values*/strings.xml`）：
+  - 抽離 `DashboardBankStatementCard`（複用 `ExpressiveCard`、`12.dp` 同心圓角），將銀行主識別／金額移至全寬第一層，結帳／扣款日與次行「（本期 mm/dd–mm/dd）」及右側 `ExpressiveInlineDeleteAction` 移至第二層，消除 360dp 窄螢幕兩位數日期折出孤字與刪除確認擠壓文字的問題。
+  - `bank_col_closing_due_cycle` 同步於結帳／扣款日後加入換行（同步改善 `BankStatementDetailSheet` 標頭可讀性），並新增 `bank_col_cycle_only` 與 360dp 雙語 `@Preview`。
 - **`ScheduledBillOverrideSheet` 對齊 M3 Expressive 共用元件與 Edge-to-Edge 規範，並調整正向文案**：
   - `ModalBottomSheet` 改用 `contentWindowInsets = { WindowInsets(0) }` 消除雙重底距；金額與備註欄位改用共用 `ExpressiveTextField`（上方標籤、即時 0 元檢核錯誤提示並停用儲存按鈕）；`DatePickerDialog` 按鈕改用 `ExpressiveButton`。
   - 移除「負債／Debt」字眼，改為正向清晰的「活存繳卡費・不重複計支出／Card bill transfer · Not counted twice」，並補齊深色模式、房貸與清單列中／英 `@Preview`。

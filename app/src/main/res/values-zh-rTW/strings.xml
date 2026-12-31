@@ -54,7 +54,8 @@
     <string name="bank_summary_empty">還沒有進行中的夢想計畫，輕觸「新增夢想」開啟你的第一條進度條吧！</string>
     <string name="bank_col_count">%1$d 項</string>
     <string name="bank_col_closing_due">結帳 %1$s 日 · 扣款 %2$s 日</string>
-    <string name="bank_col_closing_due_cycle">結帳 %1$s 日 · 扣款 %2$s 日（本期 %3$s）</string>
+    <string name="bank_col_closing_due_cycle">結帳 %1$s 日 · 扣款 %2$s 日\n（本期 %3$s）</string>
+    <string name="bank_col_cycle_only">（本期 %1$s）</string>
     <string name="bank_day_unset">待定</string>
     <string name="bank_detail_sheet_title">%1$s 本期帳單明細</string>
     <string name="bank_detail_monthly_due_label">本期應繳合計</string>

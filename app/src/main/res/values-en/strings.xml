@@ -54,7 +54,8 @@
     <string name="bank_summary_empty">No active dreams yet. Tap Add Dream to start your first progress bar!</string>
     <string name="bank_col_count">%1$d dreams</string>
     <string name="bank_col_closing_due">Close Day %1$s · Due Day %2$s</string>
-    <string name="bank_col_closing_due_cycle">Close Day %1$s · Due Day %2$s (Cycle %3$s)</string>
+    <string name="bank_col_closing_due_cycle">Close Day %1$s · Due Day %2$s\n(Cycle %3$s)</string>
+    <string name="bank_col_cycle_only">(Cycle %1$s)</string>
     <string name="bank_day_unset">—</string>
     <string name="bank_detail_sheet_title">%1$s Statement Items</string>
     <string name="bank_detail_monthly_due_label">Statement Due</string>
