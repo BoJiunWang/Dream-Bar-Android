@@ -33,3 +33,8 @@
     public <init>();
 }
 -keep class io.github.bojiunwang.dreambar.widget.** { *; }
+
+# 保留 Google Play Services Code Scanner（AAR 未內附 consumer ProGuard 規則，避免 R8 Full Mode 誤刪）
+-keep class com.google.mlkit.vision.codescanner.** { *; }
+-keep class com.google.android.gms.internal.mlkit_code_scanner.** { *; }
+-dontwarn com.google.android.gms.internal.mlkit_code_scanner.**

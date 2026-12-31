@@ -355,7 +355,7 @@ internal fun StatementImportIntroDialogContent(
  * 說明對話框內的單條重點功能列：左側為圓角語意色圖示徽章，右側為粗體標題、精簡說明與可選附加區塊。
  */
 @Composable
-private fun IntroHighlightRow(
+internal fun IntroHighlightRow(
     icon: ImageVector,
     iconContainerColor: Color,
     iconTint: Color,
@@ -407,7 +407,7 @@ private fun IntroHighlightRow(
  * 隱私保護與快速分享提示列，以高對比小圖示提升掃讀效率。
  */
 @Composable
-private fun IntroTipLine(
+internal fun IntroTipLine(
     icon: ImageVector,
     text: String
 ) {

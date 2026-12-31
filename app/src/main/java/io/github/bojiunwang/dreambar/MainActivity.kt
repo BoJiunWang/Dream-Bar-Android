@@ -156,6 +156,8 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButtonStyle
 import io.github.bojiunwang.dreambar.ui.components.IncomeManagementSheet
 import io.github.bojiunwang.dreambar.ui.components.IncomeSheetTab
 import io.github.bojiunwang.dreambar.ui.components.InstallmentFormDialog
+import io.github.bojiunwang.dreambar.ui.components.InvoiceScanDialogState
+import io.github.bojiunwang.dreambar.ui.components.InvoiceScanIntroDialog
 import io.github.bojiunwang.dreambar.ui.components.MortgageDetailDialog
 import io.github.bojiunwang.dreambar.ui.components.MortgageFormDialog
 import io.github.bojiunwang.dreambar.ui.components.MortgagePrepaymentDialog
@@ -875,50 +877,121 @@ private fun MainAppScaffold(
         }
     }
 
+    var showInvoiceScanIntroDialog by rememberSaveable { mutableStateOf(false) }
+    var invoiceScanDialogState by remember { mutableStateOf<InvoiceScanDialogState>(InvoiceScanDialogState.Ready) }
+    var activeInvoiceScanCancel by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activeInvoiceScanCancel?.invoke()
+            activeInvoiceScanCancel = null
+        }
+    }
+
+    val dismissInvoiceScanIntroDialog: () -> Unit = {
+        activeInvoiceScanCancel?.invoke()
+        activeInvoiceScanCancel = null
+        invoiceScanDialogState = InvoiceScanDialogState.Ready
+        showInvoiceScanIntroDialog = false
+    }
+
+    // 與 AI 讀帳單相同：每次點擊掃描發票入口先顯示說明對話框，確認後才準備模組並啟動系統掃碼器
     val launchInvoiceScan: () -> Unit = {
-        InvoiceQrScanner.scanTaiwanInvoiceQr(context) { outcome ->
-            when (outcome) {
-                is InvoiceScanOutcome.Success -> {
-                    openQuickEntry(
-                        DailyQuickEntryMode.EXPENSE,
-                        outcome.invoice.dateIso,
-                        null,
-                        null,
-                        outcome.invoice
-                    )
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            context.getString(
-                                R.string.quick_entry_invoice_applied,
-                                outcome.invoice.invoiceNumber
+        activeInvoiceScanCancel?.invoke()
+        activeInvoiceScanCancel = null
+        invoiceScanDialogState = InvoiceScanDialogState.Ready
+        showInvoiceScanIntroDialog = true
+    }
+
+    val startConfirmedInvoiceScan: () -> Unit = {
+        activeInvoiceScanCancel?.invoke()
+        activeInvoiceScanCancel = InvoiceQrScanner.prepareAndScanTaiwanInvoiceQr(
+            context = context,
+            onDownloading = { progressPercent ->
+                invoiceScanDialogState = InvoiceScanDialogState.PreparingModule(progressPercent)
+                showInvoiceScanIntroDialog = true
+            },
+            onLaunchingScanner = {
+                activeInvoiceScanCancel = null
+                invoiceScanDialogState = InvoiceScanDialogState.Ready
+                showInvoiceScanIntroDialog = false
+            },
+            onResult = { outcome ->
+                activeInvoiceScanCancel = null
+                when (outcome) {
+                    is InvoiceScanOutcome.Success -> {
+                        showInvoiceScanIntroDialog = false
+                        invoiceScanDialogState = InvoiceScanDialogState.Ready
+                        openQuickEntry(
+                            DailyQuickEntryMode.EXPENSE,
+                            outcome.invoice.dateIso,
+                            null,
+                            null,
+                            outcome.invoice
+                        )
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(
+                                    R.string.quick_entry_invoice_applied,
+                                    outcome.invoice.invoiceNumber
+                                )
                             )
-                        )
+                        }
                     }
-                }
-                InvoiceScanOutcome.RightSideQrOnly -> {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            context.getString(R.string.quick_entry_invoice_right_qr)
-                        )
+                    InvoiceScanOutcome.RightSideQrOnly -> {
+                        showInvoiceScanIntroDialog = false
+                        invoiceScanDialogState = InvoiceScanDialogState.Ready
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.quick_entry_invoice_right_qr)
+                            )
+                        }
                     }
-                }
-                InvoiceScanOutcome.InvalidQr -> {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            context.getString(R.string.quick_entry_invoice_invalid)
-                        )
+                    InvoiceScanOutcome.InvalidQr -> {
+                        showInvoiceScanIntroDialog = false
+                        invoiceScanDialogState = InvoiceScanDialogState.Ready
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.quick_entry_invoice_invalid)
+                            )
+                        }
                     }
-                }
-                InvoiceScanOutcome.Cancelled -> Unit
-                is InvoiceScanOutcome.Unavailable -> {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
+                    InvoiceScanOutcome.Cancelled -> {
+                        showInvoiceScanIntroDialog = false
+                        invoiceScanDialogState = InvoiceScanDialogState.Ready
+                    }
+                    InvoiceScanOutcome.PlayServicesOutdated -> {
+                        invoiceScanDialogState = InvoiceScanDialogState.Error(
+                            context.getString(R.string.invoice_scan_err_play_services_old)
+                        )
+                        showInvoiceScanIntroDialog = true
+                    }
+                    is InvoiceScanOutcome.ModuleDownloadFailed -> {
+                        invoiceScanDialogState = InvoiceScanDialogState.Error(
+                            context.getString(R.string.invoice_scan_err_module_download)
+                        )
+                        showInvoiceScanIntroDialog = true
+                    }
+                    InvoiceScanOutcome.CameraUnavailable -> {
+                        invoiceScanDialogState = InvoiceScanDialogState.Error(
+                            context.getString(R.string.invoice_scan_err_camera_unavailable)
+                        )
+                        showInvoiceScanIntroDialog = true
+                    }
+                    is InvoiceScanOutcome.Unavailable -> {
+                        val detail = outcome.reason
+                            ?: outcome.errorCode?.let { "code $it" }
+                        val message = if (detail != null) {
+                            context.getString(R.string.invoice_scan_err_unavailable_detail_fmt, detail)
+                        } else {
                             context.getString(R.string.quick_entry_invoice_unavailable)
-                        )
+                        }
+                        invoiceScanDialogState = InvoiceScanDialogState.Error(message)
+                        showInvoiceScanIntroDialog = true
                     }
                 }
             }
-        }
+        )
     }
 
     val handleFocusRecord: (TargetRecordType, String) -> Unit = { recordType, recordId ->
@@ -1035,6 +1108,7 @@ private fun MainAppScaffold(
         val pdfUri = pendingSharedPdfUri?.second ?: return@LaunchedEffect
         showToolsSettings = false
         showStatementImportIntroDialog = false
+        dismissInvoiceScanIntroDialog()
         showQuickStatementRulesSheet = false
         currentDestination = AppDestination.LEDGER
         if (!FirebaseAiModelConfigProvider.shared.currentConfig().statementParserAiEnabled) {
@@ -2676,6 +2750,26 @@ private fun MainAppScaffold(
                 showQuickStatementRulesSheet = true
             },
             onDismiss = { showStatementImportIntroDialog = false }
+        )
+    }
+
+    if (showInvoiceScanIntroDialog) {
+        InvoiceScanIntroDialog(
+            state = invoiceScanDialogState,
+            onStartScan = startConfirmedInvoiceScan,
+            onFallbackManualEntry = {
+                dismissInvoiceScanIntroDialog()
+                if (!showQuickEntrySheet) {
+                    openQuickEntry(
+                        DailyQuickEntryMode.EXPENSE,
+                        LocalDate.now().toString(),
+                        null,
+                        null,
+                        null
+                    )
+                }
+            },
+            onDismiss = dismissInvoiceScanIntroDialog
         )
     }
 

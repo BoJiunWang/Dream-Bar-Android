@@ -1538,4 +1538,25 @@
     <string name="quick_entry_fixed_income_date_banner_fmt">此為 %1$s 固定收入：修改日期僅套用於本月實際匯款日，不影響其他月份（預設每月 %2$d 日）。</string>
     <string name="quick_entry_reset_fixed_date_fmt">恢復預設日（%1$s）</string>
     <string name="income_fixed_date_saved_toast">已更新 %1$s「%2$s」入帳日為 %3$s</string>
+    <string name="invoice_scan_intro_title">掃描台灣電子發票</string>
+    <string name="invoice_scan_intro_subtitle">對準紙本電子發票證明聯左側 QR Code，自動帶入消費日期、總金額與品項明細，由你確認後才入帳。</string>
+    <string name="invoice_scan_intro_feature_left_qr_title">支援台灣紙本電子發票證明聯（左側 QR）</string>
+    <string name="invoice_scan_intro_feature_left_qr_desc">請掃描左側主條碼（右側 QR 僅為續頁明細），系統會自動解析以下資訊：</string>
+    <string name="invoice_scan_intro_badge_date">消費日期</string>
+    <string name="invoice_scan_intro_badge_amount">總金額</string>
+    <string name="invoice_scan_intro_badge_items">品項明細</string>
+    <string name="invoice_scan_intro_feature_prefill_title">自動預填快速記帳表單</string>
+    <string name="invoice_scan_intro_feature_prefill_desc">掃描成功後會開啟快記表單並預填金額、日期與品名，你可自由調整分類與付款帳戶再儲存。</string>
+    <string name="invoice_scan_intro_tip_privacy">零相機權限隱私保護：由 Google Play 系統掃碼器辨識，Dream Bar 不會索取或保留相機權限。</string>
+    <string name="invoice_scan_intro_tip_first_download">首次使用會透過 Google Play 服務自動下載掃碼元件（需網路連線，僅首次需要）。</string>
+    <string name="invoice_scan_intro_preparing">正在向 Google Play 服務準備掃碼元件（僅首次需要）…</string>
+    <string name="invoice_scan_intro_preparing_pct_fmt">正在下載系統掃碼元件… %1$d%%</string>
+    <string name="invoice_scan_intro_primary_btn">開始掃描發票</string>
+    <string name="invoice_scan_intro_preparing_btn">準備中…</string>
+    <string name="invoice_scan_intro_retry_btn">再試一次</string>
+    <string name="invoice_scan_intro_manual_btn">改用手動 3 秒快記</string>
+    <string name="invoice_scan_err_play_services_old">Google Play 服務版本較舊，請先至 Play 商店更新後再試，或先用手動 3 秒快記！</string>
+    <string name="invoice_scan_err_module_download">系統掃碼元件暫時無法下載，請確認網路與 Google Play 服務正常後再試一次，或先改用手動 3 秒快記。</string>
+    <string name="invoice_scan_err_camera_unavailable">系統掃碼器目前無法存取相機，請檢查系統相機隱私開關後再試，或先改用手動快記。</string>
+    <string name="invoice_scan_err_unavailable_detail_fmt">系統掃碼器暫時無法啟動（%1$s），可點「再試一次」或先用手動 3 秒快記。</string>
 </resources>

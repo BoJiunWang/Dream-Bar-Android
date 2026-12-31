@@ -6,6 +6,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Android 11+ 套件可見性宣告：確保 Google Code Scanner 內部 resolveActivity() 可正確解析 Play 服務掃碼器 -->
+    <queries>
+        <package android:name="com.google.android.gms" />
+        <intent>
+            <action android:name="com.google.android.gms.mlkit.ACTION_SCAN_BARCODE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".DreamBarApplication"
         android:allowBackup="true"
