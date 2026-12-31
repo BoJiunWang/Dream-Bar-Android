@@ -18,6 +18,8 @@ import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.MortgageRepaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillKind
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillMonthlyOverride
 import io.github.bojiunwang.dreambar.domain.model.StatementImportRule
 import io.github.bojiunwang.dreambar.domain.model.StatementItemDecision
 import io.github.bojiunwang.dreambar.domain.model.StatementLineKind
@@ -60,7 +62,8 @@ data class LedgerBackupPayload(
     val categoryBudgets: Map<String, Long> = emptyMap(),
     val customSubcategories: Map<String, List<String>> = emptyMap(),
     val statementImportRules: List<StatementImportRule> = emptyList(),
-    val fixedIncomeDateOverrides: Map<String, String> = emptyMap()
+    val fixedIncomeDateOverrides: Map<String, String> = emptyMap(),
+    val scheduledBillOverrides: Map<String, ScheduledBillMonthlyOverride> = emptyMap()
 )
 
 object ExportImportCodec {
@@ -213,7 +216,8 @@ object ExportImportCodec {
         categoryBudgets: Map<String, Long> = emptyMap(),
         customSubcategories: Map<String, List<String>> = emptyMap(),
         statementImportRules: List<StatementImportRule> = emptyList(),
-        fixedIncomeDateOverrides: Map<String, String> = emptyMap()
+        fixedIncomeDateOverrides: Map<String, String> = emptyMap(),
+        scheduledBillOverrides: Map<String, ScheduledBillMonthlyOverride> = emptyMap()
     ): String {
         val root = JSONObject()
         root.put("version", BACKUP_SCHEMA_VERSION)
@@ -484,6 +488,36 @@ object ExportImportCodec {
             }
             if (overridesObj.length() > 0) {
                 root.put("fixedIncomeDateOverrides", overridesObj)
+            }
+        }
+
+        if (scheduledBillOverrides.isNotEmpty()) {
+            val billOverridesObj = JSONObject()
+            scheduledBillOverrides.forEach { (k, ov) ->
+                val parts = k.trim().split("|")
+                val validKey = parts.size == 3 &&
+                    ScheduledBillKind.entries.any { it.name == parts[0] } &&
+                    parts[1].isNotBlank() &&
+                    DailyExpenseEngine.parseYearMonth(parts[2]) != null
+                if (validKey && !ov.isEmpty) {
+                    billOverridesObj.put(
+                        k.trim(),
+                        JSONObject().apply {
+                            ov.overrideDateIso?.trim()?.take(10)?.takeIf {
+                                DailyExpenseEngine.parseLocalDate(it) != null
+                            }?.let { put("overrideDateIso", it) }
+                            ov.overrideAmount?.takeIf { it in 1L..DailyExpenseEngine.MAX_AMOUNT }?.let { put("overrideAmount", it) }
+                            ov.overrideAccountId?.trim()?.take(64)?.ifEmpty { null }
+                                ?.let { put("overrideAccountId", it) }
+                            ov.overrideNote?.trim()?.take(200)?.ifEmpty { null }
+                                ?.let { put("overrideNote", it) }
+                            if (ov.skipped) put("skipped", true)
+                        }
+                    )
+                }
+            }
+            if (billOverridesObj.length() > 0) {
+                root.put("scheduledBillOverrides", billOverridesObj)
             }
         }
 
@@ -987,6 +1021,37 @@ object ExportImportCodec {
             }
         }
 
+        val scheduledBillOverrides = LinkedHashMap<String, ScheduledBillMonthlyOverride>()
+        root.optJSONObject("scheduledBillOverrides")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next().trim()
+                val parts = k.split("|")
+                val validKey = parts.size == 3 &&
+                    ScheduledBillKind.entries.any { it.name == parts[0] } &&
+                    parts[1].isNotBlank() &&
+                    DailyExpenseEngine.parseYearMonth(parts[2]) != null
+                if (!validKey) continue
+                val itemObj = obj.optJSONObject(k) ?: continue
+                val parsed = ScheduledBillMonthlyOverride(
+                    overrideDateIso = itemObj.safeOptString("overrideDateIso").trim().take(10).takeIf {
+                        DailyExpenseEngine.parseLocalDate(it) != null
+                    },
+                    overrideAmount = if (itemObj.has("overrideAmount") && !itemObj.isNull("overrideAmount")) {
+                        itemObj.optLong("overrideAmount", -1L).takeIf { it in 1L..DailyExpenseEngine.MAX_AMOUNT }
+                    } else {
+                        null
+                    },
+                    overrideAccountId = itemObj.safeOptString("overrideAccountId").trim().take(64).ifEmpty { null },
+                    overrideNote = itemObj.safeOptString("overrideNote").trim().take(200).ifEmpty { null },
+                    skipped = itemObj.optBoolean("skipped", false)
+                )
+                if (!parsed.isEmpty) {
+                    scheduledBillOverrides[k] = parsed
+                }
+            }
+        }
+
         val statementImportRules = mutableListOf<StatementImportRule>()
         root.optJSONArray("statementImportRules")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -1071,7 +1136,8 @@ object ExportImportCodec {
             categoryBudgets = categoryBudgets,
             customSubcategories = customSubcategories,
             statementImportRules = statementImportRules,
-            fixedIncomeDateOverrides = fixedIncomeDateOverrides
+            fixedIncomeDateOverrides = fixedIncomeDateOverrides,
+            scheduledBillOverrides = scheduledBillOverrides
         )
     }
 

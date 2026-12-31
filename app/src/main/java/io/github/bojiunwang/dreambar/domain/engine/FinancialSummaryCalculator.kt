@@ -295,7 +295,7 @@ object FinancialSummaryCalculator {
             dailyCardTotalsByBank = totals
             dailyCardCountsByBank = counts
             dailyCardItemsByBank = emptyMap()
-            currentMonthDailyTotal = dailyExpensePortfolio.monthTotal
+            currentMonthDailyTotal = dailyExpensePortfolio.monthDailyExpenseTotal
         } else {
             dailyCardTotalsByBank = emptyMap()
             dailyCardCountsByBank = emptyMap()

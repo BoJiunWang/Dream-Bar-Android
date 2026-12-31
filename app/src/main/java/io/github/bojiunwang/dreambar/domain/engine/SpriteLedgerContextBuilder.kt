@@ -375,14 +375,14 @@ object SpriteLedgerContextBuilder {
             }
 
             val recurringPart = if (dp.activeRecurringCount > 0) {
-                val recurringSharePct = if (dp.monthTotal > 0L) {
-                    (dp.recurringMonthlyEstimate.toDouble() / dp.monthTotal.toDouble() * 100.0)
+                val recurringSharePct = if (dp.monthDailyExpenseTotal > 0L) {
+                    (dp.recurringMonthlyEstimate.toDouble() / dp.monthDailyExpenseTotal.toDouble() * 100.0)
                         .roundToInt()
                         .coerceIn(0, 100)
                 } else {
                     0
                 }
-                val discretionaryEst = (dp.monthTotal - dp.recurringMonthlyEstimate).coerceAtLeast(0L)
+                val discretionaryEst = (dp.monthDailyExpenseTotal - dp.recurringMonthlyEstimate).coerceAtLeast(0L)
                 "activeRecurringTemplates=${dp.activeRecurringCount} (estFixedDaily=NT$${fmt.format(dp.recurringMonthlyEstimate)}/mo, " +
                     "fixedShare=${recurringSharePct}%, discretionarySpend=NT$${fmt.format(discretionaryEst)})"
             } else {
@@ -391,7 +391,7 @@ object SpriteLedgerContextBuilder {
 
             sb.appendLine(
                 "Daily Living Expenses (Non-installment daily spend — do NOT classify as installment debt): " +
-                    "currentMonthTotal=NT$${fmt.format(dp.monthTotal)} (${dp.monthExpenseCount} items, nonCreditCard=NT$${fmt.format(dp.nonCreditCardTotal)}), " +
+                    "currentMonthTotal=NT$${fmt.format(dp.monthDailyExpenseTotal)} (${dp.monthDailyExpenseCount} items, nonCreditCard=NT$${fmt.format(dp.nonCreditCardTotal)}), " +
                     "$budgetPart, $recurringPart"
             )
 
@@ -566,7 +566,7 @@ object SpriteLedgerContextBuilder {
             )
             sb.appendLine(
                 "Total Monthly Outflow Including Daily Expenses: NT$${fmt.format(snapshot.totalMonthlyOutflowWithDaily)} " +
-                    "(Fixed=NT$${fmt.format(snapshot.totalMonthlyOutflow)} + Daily=NT$${fmt.format(dp.monthTotal)}) | " +
+                    "(Fixed=NT$${fmt.format(snapshot.totalMonthlyOutflow)} + Daily=NT$${fmt.format(dp.monthDailyExpenseTotal)}) | " +
                     "Total Burden Ratio (with Daily): ${String.format(Locale.US, "%.1f", totalRatioWithDaily)}% | " +
                     "Est. Monthly Net Surplus: $surplusFormatted (Savings Rate: ${String.format(Locale.US, "%.1f", savingsRate)}%)"
             )
@@ -575,8 +575,8 @@ object SpriteLedgerContextBuilder {
                 "Monthly Income/Budget: Not provided by user yet | " +
                     "Fixed Monthly Outflow: NT$${fmt.format(snapshot.totalMonthlyOutflow)} " +
                     "(Installments=NT$${fmt.format(snapshot.installmentMonthlyDue)}, DreamNest=NT$${fmt.format(mp.totalMonthlyPayment)}$charityPart)" +
-                    if (dp.monthTotal > 0L) {
-                        " | Total Outflow Including Daily Expenses: NT$${fmt.format(snapshot.totalMonthlyOutflowWithDaily)} (Daily=NT$${fmt.format(dp.monthTotal)})"
+                    if (dp.monthDailyExpenseTotal > 0L) {
+                        " | Total Outflow Including Daily Expenses: NT$${fmt.format(snapshot.totalMonthlyOutflowWithDaily)} (Daily=NT$${fmt.format(dp.monthDailyExpenseTotal)})"
                     } else {
                         ""
                     }

@@ -21,6 +21,9 @@ import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillKind
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillMonthlyOverride
+import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.SpriteStyleGuard
 import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
 import io.github.bojiunwang.dreambar.domain.model.BibleVerseHistoryStore
@@ -90,6 +93,8 @@ class PreferencesRepository(private val context: Context) :
         val STATEMENT_RULES_CLOUD_SYNC_ENABLED = booleanPreferencesKey("statement_rules_cloud_sync_enabled")
         val DISMISSED_UNCONFIGURED_BANK_KEYS_JSON = stringPreferencesKey("dismissed_unconfigured_bank_keys_json")
         val FIXED_INCOME_DATE_OVERRIDES_JSON = stringPreferencesKey("fixed_income_date_overrides_json")
+        val SCHEDULED_BILL_OVERRIDES_JSON = stringPreferencesKey("scheduled_bill_overrides_json")
+        val AUTO_BILL_DEDUCTION_BASELINE_MONTH = stringPreferencesKey("auto_bill_deduction_baseline_month")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.appPreferencesDataStore.data.map { prefs ->
@@ -133,6 +138,11 @@ class PreferencesRepository(private val context: Context) :
         val statementRulesCloudSyncEnabled = prefs[Keys.STATEMENT_RULES_CLOUD_SYNC_ENABLED] ?: false
         val dismissedUnconfiguredBankKeys = decodeDismissedBankKeys(prefs[Keys.DISMISSED_UNCONFIGURED_BANK_KEYS_JSON])
         val fixedIncomeDateOverrides = decodeFixedIncomeDateOverrides(prefs[Keys.FIXED_INCOME_DATE_OVERRIDES_JSON])
+        val scheduledBillOverrides = decodeScheduledBillOverrides(prefs[Keys.SCHEDULED_BILL_OVERRIDES_JSON])
+        val autoBillDeductionBaselineMonth = prefs[Keys.AUTO_BILL_DEDUCTION_BASELINE_MONTH]
+            ?.trim()
+            ?.takeIf { it.matches(FIXED_INCOME_CYCLE_REGEX) }
+            .orEmpty()
         AppPreferences(
             themeMode = theme,
             dynamicColorEnabled = dynamicColor,
@@ -163,7 +173,9 @@ class PreferencesRepository(private val context: Context) :
             cloudSyncEnabled = cloudSyncEnabled,
             statementRulesCloudSyncEnabled = statementRulesCloudSyncEnabled,
             dismissedUnconfiguredBankKeys = dismissedUnconfiguredBankKeys,
-            fixedIncomeDateOverrides = fixedIncomeDateOverrides
+            fixedIncomeDateOverrides = fixedIncomeDateOverrides,
+            scheduledBillOverrides = scheduledBillOverrides,
+            autoBillDeductionBaselineMonth = autoBillDeductionBaselineMonth
         )
     }
 
@@ -996,6 +1008,153 @@ class PreferencesRepository(private val context: Context) :
             }
         }.getOrDefault(emptyMap())
     }
+
+    /**
+     * 確保自動帳單扣減活存的起始基準月份已鎖定（僅於首次尚未設定時寫入當月），
+     * 防止既有使用者啟用此功能時，過去數年的舊房貸或分期一次性回溯扣爆現有活存餘額。
+     */
+    suspend fun ensureAutoBillDeductionBaselineMonth(currentMonthKey: String) {
+        val cleanMonth = currentMonthKey.trim().take(7)
+        if (!cleanMonth.matches(FIXED_INCOME_CYCLE_REGEX)) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val existing = prefs[Keys.AUTO_BILL_DEDUCTION_BASELINE_MONTH]?.trim().orEmpty()
+            if (!existing.matches(FIXED_INCOME_CYCLE_REGEX)) {
+                prefs[Keys.AUTO_BILL_DEDUCTION_BASELINE_MONTH] = cleanMonth
+            }
+        }
+    }
+
+    /**
+     * 設定或清除單筆自動帳單於指定月份（`KIND|sourceId|yyyy-MM`）的單月編輯覆寫。
+     * 若傳入 null 或覆寫內容皆已回復預設，則自動刪除該鍵值以維持設定檔精簡。
+     */
+    suspend fun setScheduledBillOverride(
+        overrideKey: String,
+        override: ScheduledBillMonthlyOverride?
+    ) {
+        val cleanKey = overrideKey.trim()
+        if (!isValidScheduledBillOverrideKey(cleanKey)) return
+        val sanitized = override?.let(::sanitizeScheduledBillOverride)
+        context.appPreferencesDataStore.edit { prefs ->
+            val next = decodeScheduledBillOverrides(prefs[Keys.SCHEDULED_BILL_OVERRIDES_JSON])
+                .toMutableMap()
+            if (sanitized == null || sanitized.isEmpty) {
+                next.remove(cleanKey)
+            } else {
+                next[cleanKey] = sanitized
+            }
+            prefs[Keys.SCHEDULED_BILL_OVERRIDES_JSON] = encodeScheduledBillOverrides(next)
+        }
+    }
+
+    /** 刪除房貸／分期／愛心捐款主資料時，一併清除對應來源的各月份覆寫紀錄，避免殘留孤兒鍵。 */
+    suspend fun removeScheduledBillOverridesForSource(
+        kind: ScheduledBillKind,
+        sourceId: String
+    ) {
+        val cleanId = sourceId.trim()
+        if (cleanId.isEmpty()) return
+        val prefix = "${kind.name}|$cleanId|"
+        context.appPreferencesDataStore.edit { prefs ->
+            val current = decodeScheduledBillOverrides(prefs[Keys.SCHEDULED_BILL_OVERRIDES_JSON])
+            val filtered = current.filterKeys { !it.startsWith(prefix) }
+            if (filtered.size != current.size) {
+                prefs[Keys.SCHEDULED_BILL_OVERRIDES_JSON] = encodeScheduledBillOverrides(filtered)
+            }
+        }
+    }
+
+    /** 還原 JSON 備份時合併各月份自動帳單編輯覆寫。 */
+    suspend fun mergeScheduledBillOverrides(overrides: Map<String, ScheduledBillMonthlyOverride>) {
+        if (overrides.isEmpty()) return
+        context.appPreferencesDataStore.edit { prefs ->
+            val next = decodeScheduledBillOverrides(prefs[Keys.SCHEDULED_BILL_OVERRIDES_JSON])
+                .toMutableMap()
+            overrides.forEach { (rawKey, rawOverride) ->
+                val cleanKey = rawKey.trim()
+                val sanitized = sanitizeScheduledBillOverride(rawOverride)
+                if (isValidScheduledBillOverrideKey(cleanKey) && !sanitized.isEmpty) {
+                    next[cleanKey] = sanitized
+                }
+            }
+            prefs[Keys.SCHEDULED_BILL_OVERRIDES_JSON] = encodeScheduledBillOverrides(next)
+        }
+    }
+
+    private fun isValidScheduledBillOverrideKey(key: String): Boolean {
+        val parts = key.trim().split("|")
+        if (parts.size != 3) return false
+        val validKind = ScheduledBillKind.entries.any { it.name == parts[0] }
+        return validKind && parts[1].isNotBlank() && parts[2].matches(FIXED_INCOME_CYCLE_REGEX)
+    }
+
+    private fun sanitizeScheduledBillOverride(
+        raw: ScheduledBillMonthlyOverride
+    ): ScheduledBillMonthlyOverride {
+        val validDate = raw.overrideDateIso?.trim()?.take(10)?.takeIf {
+            DailyExpenseEngine.parseLocalDate(it) != null
+        }
+        val validAmount = raw.overrideAmount?.takeIf { it in 1L..DailyExpenseEngine.MAX_AMOUNT }
+        val validAccountId = raw.overrideAccountId?.trim()?.take(64)?.ifEmpty { null }
+        val validNote = raw.overrideNote?.trim()?.take(200)?.ifEmpty { null }
+        return ScheduledBillMonthlyOverride(
+            overrideDateIso = validDate,
+            overrideAmount = validAmount,
+            overrideAccountId = validAccountId,
+            overrideNote = validNote,
+            skipped = raw.skipped
+        )
+    }
+
+    private fun decodeScheduledBillOverrides(raw: String?): Map<String, ScheduledBillMonthlyOverride> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next().trim()
+                    if (!isValidScheduledBillOverrideKey(k)) continue
+                    val itemObj = obj.optJSONObject(k) ?: continue
+                    val parsed = sanitizeScheduledBillOverride(
+                        ScheduledBillMonthlyOverride(
+                            overrideDateIso = itemObj.optString("overrideDateIso", "").ifBlank { null },
+                            overrideAmount = if (itemObj.has("overrideAmount") && !itemObj.isNull("overrideAmount")) {
+                                itemObj.optLong("overrideAmount", -1L).takeIf { it in 1L..DailyExpenseEngine.MAX_AMOUNT }
+                            } else {
+                                null
+                            },
+                            overrideAccountId = itemObj.optString("overrideAccountId", "").ifBlank { null },
+                            overrideNote = itemObj.optString("overrideNote", "").ifBlank { null },
+                            skipped = itemObj.optBoolean("skipped", false)
+                        )
+                    )
+                    if (!parsed.isEmpty) {
+                        put(k, parsed)
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeScheduledBillOverrides(overrides: Map<String, ScheduledBillMonthlyOverride>): String =
+        JSONObject().apply {
+            overrides.forEach { (k, v) ->
+                val sanitized = sanitizeScheduledBillOverride(v)
+                if (isValidScheduledBillOverrideKey(k) && !sanitized.isEmpty) {
+                    put(
+                        k,
+                        JSONObject().apply {
+                            sanitized.overrideDateIso?.let { put("overrideDateIso", it) }
+                            sanitized.overrideAmount?.let { put("overrideAmount", it) }
+                            sanitized.overrideAccountId?.let { put("overrideAccountId", it) }
+                            sanitized.overrideNote?.let { put("overrideNote", it) }
+                            if (sanitized.skipped) put("skipped", true)
+                        }
+                    )
+                }
+            }
+        }.toString()
 
     private fun encodeFixedIncomeDateOverrides(overrides: Map<String, String>): String =
         JSONObject().apply {

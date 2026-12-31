@@ -429,6 +429,25 @@ sealed interface DailyLedgerEntry {
         override val dateIso: String get() = income.receivedDate.take(10)
         override val updatedAt: Long get() = income.updatedAt
     }
+
+    /**
+     * 自動帶入的週期帳單項目（房貸月付金、信用卡分期、愛心定期扣款、銀行信用卡帳單扣款）。
+     * 比照固定薪資投影顯示於明細與月曆，點擊可針對單月調整扣款日、金額、扣款帳戶或略過。
+     */
+    @Immutable
+    data class ScheduledBillEntry(
+        val bill: ProjectedScheduledBill
+    ) : DailyLedgerEntry {
+        override val id: String get() = "sbill_${bill.overrideKey}"
+        override val dateIso: String get() = bill.dateIso.take(10)
+        override val updatedAt: Long
+            get() = when (bill.kind) {
+                ScheduledBillKind.CREDIT_CARD_BILL -> 4L
+                ScheduledBillKind.MORTGAGE -> 3L
+                ScheduledBillKind.INSTALLMENT -> 2L
+                ScheduledBillKind.CHARITY -> 1L
+            }
+    }
 }
 
 /**
@@ -660,10 +679,19 @@ data class DailyExpensePortfolioSummary(
     val allUsedTags: List<String> = emptyList(),
     val monthlyTrend: List<DailyExpenseMonthlyTrendPoint> = emptyList(),
     val activeRecurringCount: Int = 0,
-    val recurringMonthlyEstimate: Long = 0L
+    val recurringMonthlyEstimate: Long = 0L,
+    /** 純日常消費支出小計（不含房貸／分期／愛心自動帶入帳單），供總覽日常小帳卡與日常預算防重複計算。 */
+    val monthDailyExpenseTotal: Long = monthTotal,
+    /** 純日常消費筆數（不含房貸／分期／愛心自動帶入帳單），供總覽日常小帳卡與精靈上下文使用。 */
+    val monthDailyExpenseCount: Int = monthExpenseCount,
+    /** 本月自動帶入帳單支出小計（房貸＋信用卡分期＋愛心定期，不含卡費扣款轉帳）。 */
+    val monthScheduledBillExpenseTotal: Long = 0L,
+    /** 本月投影之全部自動帶入帳單清單（含已略過項目以便使用者重新開啟）。 */
+    val projectedScheduledBills: List<ProjectedScheduledBill> = emptyList()
 ) {
     val hasBudget: Boolean get() = monthlyBudget != null && monthlyBudget > 0L
-    val hasExpensesInMonth: Boolean get() = monthExpenseCount > 0
+    val hasExpensesInMonth: Boolean get() = monthExpenseCount > 0 || monthScheduledBillExpenseTotal > 0L
+    val hasDailyExpensesInMonth: Boolean get() = monthDailyExpenseCount > 0
 }
 
 /**

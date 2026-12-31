@@ -1,5 +1,7 @@
 package io.github.bojiunwang.dreambar.domain.engine
 
+import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.DailyBudgetStatus
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
@@ -10,7 +12,12 @@ import io.github.bojiunwang.dreambar.domain.model.DailyExpenseMonthlyTrendPoint
 import io.github.bojiunwang.dreambar.domain.model.DailyExpensePortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.DonutSlice
+import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.ProjectedScheduledBill
 import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillKind
+import io.github.bojiunwang.dreambar.domain.model.ScheduledBillMonthlyOverride
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
@@ -327,7 +334,14 @@ object DailyExpenseEngine {
         categoryBudgets: Map<String, Long> = emptyMap(),
         accountFilter: String? = null,
         tagFilter: String? = null,
-        fixedIncomeDateOverrides: Map<String, String> = emptyMap()
+        fixedIncomeDateOverrides: Map<String, String> = emptyMap(),
+        includeScheduledBills: Boolean = false,
+        installments: List<InstallmentItem> = emptyList(),
+        mortgages: List<MortgageLoan> = emptyList(),
+        charityDonations: List<CharityDonation> = emptyList(),
+        bankSettings: List<BankSetting> = emptyList(),
+        scheduledBillOverrides: Map<String, ScheduledBillMonthlyOverride> = emptyMap(),
+        autoBillDeductionBaselineMonth: YearMonth? = null
     ): DailyExpensePortfolioSummary {
         val monthKey = formatYearMonth(selectedMonth)
         val monthExpenses = allExpenses.filter { exp ->
@@ -343,6 +357,22 @@ object DailyExpenseEngine {
             selectedMonth = selectedMonth,
             overrides = fixedIncomeDateOverrides
         )
+        val projectedScheduledBills = if (includeScheduledBills) {
+            ScheduledBillProjectionEngine.projectBillsForMonth(
+                selectedMonth = selectedMonth,
+                installments = installments,
+                mortgages = mortgages,
+                charityDonations = charityDonations,
+                bankSettings = bankSettings,
+                allExpenses = allExpenses,
+                allTransfers = allTransfers,
+                accounts = accounts,
+                overrides = scheduledBillOverrides,
+                referenceDate = referenceDate
+            )
+        } else {
+            emptyList()
+        }
 
         // 本月收入：含當月實際落帳的固定月收入（支援跨月改日期）+ 落在選定月份的單筆收入／獎金
         val monthIncomeTotal = projectedFixedIncomeEntries.sumOf { it.income.amount.coerceAtLeast(0L) } +
@@ -361,28 +391,34 @@ object DailyExpenseEngine {
 
         val monthTransferFeeTotal = monthTransfers.sumOf { it.fee.coerceAtLeast(0L) } +
             monthExpenses.sumOf { it.safeTransferFee }
-        // 允許負數消費折抵／現金回饋直接扣減本月日常淨支出；對外轉帳手續費依口徑 A 計入 monthTransferFeeTotal
-        val monthTotal = monthExpenses.sumOf { it.amount }
+        // 允許負數消費折抵／現金回饋直接扣減本月日常淨支出；自動帶入帳單僅將房貸／分期／愛心計入本月支出，
+        // 銀行信用卡帳單扣款（CREDIT_CARD_BILL）屬活存→信用卡清償負債，絕不重複計入本月支出。
+        val monthDailyExpenseTotal = monthExpenses.sumOf { it.amount }
+        val monthScheduledBillExpenseTotal = projectedScheduledBills
+            .filter { it.countsAsExpense }
+            .sumOf { it.amount }
+        val monthTotal = monthDailyExpenseTotal + monthScheduledBillExpenseTotal
         val monthNetBalance = monthIncomeTotal - monthTotal - monthTransferFeeTotal
         val normalizedBudget = monthlyBudget?.takeIf { it > 0L }
+        // 每月安心額度僅衡量純日常消費（monthDailyExpenseTotal），避免月初即被房貸／分期／愛心固定帳單灌爆預算
         val budgetUsageRatio = if (normalizedBudget != null) {
-            (monthTotal.toFloat() / normalizedBudget.toFloat()).coerceAtLeast(0f)
+            (monthDailyExpenseTotal.toFloat() / normalizedBudget.toFloat()).coerceAtLeast(0f)
         } else {
             0f
         }
         val budgetStatus = when {
             normalizedBudget == null -> DailyBudgetStatus.UNSET
-            monthTotal >= normalizedBudget -> DailyBudgetStatus.EXCEEDED
+            monthDailyExpenseTotal >= normalizedBudget -> DailyBudgetStatus.EXCEEDED
             budgetUsageRatio >= 0.8f -> DailyBudgetStatus.WARNING
             else -> DailyBudgetStatus.HEALTHY
         }
         val remainingBudget = if (normalizedBudget != null) {
-            (normalizedBudget - monthTotal).coerceAtLeast(0L)
+            (normalizedBudget - monthDailyExpenseTotal).coerceAtLeast(0L)
         } else {
             0L
         }
         val overBudgetAmount = if (normalizedBudget != null) {
-            (monthTotal - normalizedBudget).coerceAtLeast(0L)
+            (monthDailyExpenseTotal - normalizedBudget).coerceAtLeast(0L)
         } else {
             0L
         }
@@ -510,10 +546,33 @@ object DailyExpenseEngine {
                 )
             }
 
+        val filteredScheduledBillEntries: List<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.ScheduledBillEntry> =
+            if (!categoryFilter.isNullOrBlank() || paymentMethodFilter != null || normalizedTagFilter.isNotEmpty()) {
+                emptyList()
+            } else {
+                projectedScheduledBills
+                    .filter { bill ->
+                        val payAcctName = accountNameMap[bill.paymentAccountId].orEmpty()
+                        val cardAcctName = accountNameMap[bill.targetCreditCardAccountId].orEmpty()
+                        val matchQuery = trimmedQuery.isEmpty() ||
+                            bill.title.contains(trimmedQuery, ignoreCase = true) ||
+                            bill.bankName.contains(trimmedQuery, ignoreCase = true) ||
+                            bill.notes.contains(trimmedQuery, ignoreCase = true) ||
+                            payAcctName.contains(trimmedQuery, ignoreCase = true) ||
+                            cardAcctName.contains(trimmedQuery, ignoreCase = true)
+                        val matchAccount = trimmedAccountFilter.isEmpty() ||
+                            bill.paymentAccountId == trimmedAccountFilter ||
+                            bill.targetCreditCardAccountId == trimmedAccountFilter
+                        matchQuery && matchAccount
+                    }
+                    .map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.ScheduledBillEntry(it) }
+            }
+
         val allEntries: List<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry> =
             filteredExpenses.map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.ExpenseEntry(it) } +
                 filteredTransfers.map { io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.TransferEntry(it) } +
-                filteredIncomeEntries
+                filteredIncomeEntries +
+                filteredScheduledBillEntries
 
         val ledgerDayGroups = allEntries
             .groupBy { it.dateIso }
@@ -523,10 +582,18 @@ object DailyExpenseEngine {
                 val sortedEntries = entries.sortedByDescending { it.updatedAt }
                 val expSum = sortedEntries
                     .filterIsInstance<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.ExpenseEntry>()
-                    .sumOf { it.expense.amount }
+                    .sumOf { it.expense.amount } +
+                    sortedEntries
+                        .filterIsInstance<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.ScheduledBillEntry>()
+                        .filter { it.bill.countsAsExpense }
+                        .sumOf { it.bill.amount }
                 val trSum = sortedEntries
                     .filterIsInstance<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.TransferEntry>()
-                    .sumOf { it.transfer.amount.coerceAtLeast(0L) }
+                    .sumOf { it.transfer.amount.coerceAtLeast(0L) } +
+                    sortedEntries
+                        .filterIsInstance<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.ScheduledBillEntry>()
+                        .filter { !it.bill.isSkipped && it.bill.kind == ScheduledBillKind.CREDIT_CARD_BILL }
+                        .sumOf { it.bill.amount.coerceAtLeast(0L) }
                 val incSum = sortedEntries
                     .filterIsInstance<io.github.bojiunwang.dreambar.domain.model.DailyLedgerEntry.IncomeEntry>()
                     .sumOf { it.income.amount.coerceAtLeast(0L) }
@@ -607,8 +674,8 @@ object DailyExpenseEngine {
                     tag = tag,
                     totalAmount = pair.first,
                     count = pair.second,
-                    ratio = if (monthTotal > 0L && pair.first > 0L) {
-                        (pair.first.toFloat() / monthTotal.toFloat()).coerceIn(0f, 1f)
+                    ratio = if (monthDailyExpenseTotal > 0L && pair.first > 0L) {
+                        (pair.first.toFloat() / monthDailyExpenseTotal.toFloat()).coerceIn(0f, 1f)
                     } else {
                         0f
                     }
@@ -630,6 +697,7 @@ object DailyExpenseEngine {
             monthExpenses = monthExpenses,
             allIncomes = allIncomes,
             projectedFixedIncomes = projectedFixedIncomeEntries.map { it.income },
+            projectedScheduledBills = projectedScheduledBills,
             monthTransfers = monthTransfers,
             referenceDate = referenceDate
         )
@@ -655,16 +723,35 @@ object DailyExpenseEngine {
                     .take(8)
             }
 
-        // 多帳戶即時餘額彙算
+        // 多帳戶即時餘額彙算（含已到期之自動帳單活存扣款與信用卡待繳沖銷）
+        val effectiveBaselineMonth = autoBillDeductionBaselineMonth ?: YearMonth.from(referenceDate)
+        val dueScheduledBills = if (includeScheduledBills) {
+            ScheduledBillProjectionEngine.collectDueBillsThroughReferenceDate(
+                baselineMonth = effectiveBaselineMonth,
+                referenceDate = referenceDate,
+                installments = installments,
+                mortgages = mortgages,
+                charityDonations = charityDonations,
+                bankSettings = bankSettings,
+                allExpenses = allExpenses,
+                allTransfers = allTransfers,
+                accounts = accounts,
+                overrides = scheduledBillOverrides
+            )
+        } else {
+            emptyList()
+        }
         val accountsSnapshot = AccountBalanceEngine.calculateSummaries(
             accounts = accounts,
             allExpenses = allExpenses,
             allIncomes = allIncomes,
             allTransfers = allTransfers,
-            selectedMonth = selectedMonth
+            selectedMonth = selectedMonth,
+            dueScheduledBills = dueScheduledBills,
+            autoBillBaselineMonth = effectiveBaselineMonth
         )
 
-        // 近 6 個月趨勢（以 selectedMonth 為最後一個月往回推 5 個月；保留負數折抵扣減）
+        // 近 6 個月趨勢（以 selectedMonth 為最後一個月往回推 5 個月；保留負數折抵扣減並同步計入自動帳單支出）
         val byMonthMap = allExpenses
             .mapNotNull { exp ->
                 val ym = parseLocalDate(exp.expenseDate)?.let { YearMonth.from(it) } ?: return@mapNotNull null
@@ -675,11 +762,27 @@ object DailyExpenseEngine {
         val monthlyTrend = (5 downTo 0).map { offset ->
             val ym = selectedMonth.minusMonths(offset.toLong())
             val list = byMonthMap[ym].orEmpty()
+            val monthBills = when {
+                !includeScheduledBills -> emptyList()
+                ym == selectedMonth -> projectedScheduledBills
+                else -> ScheduledBillProjectionEngine.projectBillsForMonth(
+                    selectedMonth = ym,
+                    installments = installments,
+                    mortgages = mortgages,
+                    charityDonations = charityDonations,
+                    bankSettings = bankSettings,
+                    allExpenses = allExpenses,
+                    allTransfers = allTransfers,
+                    accounts = accounts,
+                    overrides = scheduledBillOverrides,
+                    referenceDate = referenceDate
+                )
+            }.filter { it.countsAsExpense }
             DailyExpenseMonthlyTrendPoint(
                 yearMonthKey = formatYearMonth(ym),
                 axisLabel = ym.format(AXIS_YM_FMT),
-                totalAmount = list.sumOf { it.amount },
-                expenseCount = list.size,
+                totalAmount = list.sumOf { it.amount } + monthBills.sumOf { it.amount },
+                expenseCount = list.size + monthBills.size,
                 isSelectedMonth = ym == selectedMonth
             )
         }
@@ -689,10 +792,10 @@ object DailyExpenseEngine {
         return DailyExpensePortfolioSummary(
             selectedMonthKey = monthKey,
             monthTotal = monthTotal,
-            monthExpenseCount = monthExpenses.size,
+            monthExpenseCount = monthExpenses.size + projectedScheduledBills.count { it.countsAsExpense },
             monthIncomeTotal = monthIncomeTotal,
             monthNetBalance = monthNetBalance,
-            monthTransferCount = monthTransfers.size,
+            monthTransferCount = monthTransfers.size + projectedScheduledBills.count { !it.isSkipped && it.kind == ScheduledBillKind.CREDIT_CARD_BILL },
             monthTransferFeeTotal = monthTransferFeeTotal,
             monthlyBudget = normalizedBudget,
             budgetUsageRatio = budgetUsageRatio,
@@ -720,23 +823,29 @@ object DailyExpenseEngine {
             allUsedTags = allUsedTags,
             monthlyTrend = monthlyTrend,
             activeRecurringCount = activeTemplates.size,
-            recurringMonthlyEstimate = activeTemplates.sumOf { it.amount.coerceAtLeast(0L) }
+            recurringMonthlyEstimate = activeTemplates.sumOf { it.amount.coerceAtLeast(0L) },
+            monthDailyExpenseTotal = monthDailyExpenseTotal,
+            monthDailyExpenseCount = monthExpenses.size,
+            monthScheduledBillExpenseTotal = monthScheduledBillExpenseTotal,
+            projectedScheduledBills = projectedScheduledBills
         )
     }
 
     /**
-     * 產生 7 欄（日～六）對齊的月曆矩陣（35 或 42 格），帶入每日支出總額、單筆與固定收入及筆數。
+     * 產生 7 欄（日～六）對齊的月曆矩陣（35 或 42 格），帶入每日支出總額、單筆與固定收入、自動帳單及筆數。
      */
     private fun buildCalendarCells(
         selectedMonth: YearMonth,
         monthExpenses: List<DailyExpense>,
         allIncomes: List<io.github.bojiunwang.dreambar.domain.model.IncomeRecord>,
         projectedFixedIncomes: List<io.github.bojiunwang.dreambar.domain.model.IncomeRecord>,
+        projectedScheduledBills: List<ProjectedScheduledBill>,
         monthTransfers: List<io.github.bojiunwang.dreambar.domain.model.AccountTransfer>,
         referenceDate: LocalDate
     ): List<io.github.bojiunwang.dreambar.domain.model.DailyCalendarCell> {
         val expenseByDate = monthExpenses.groupBy { it.expenseDate.take(10) }
         val transferByDate = monthTransfers.groupBy { it.transferDate.take(10) }
+        val billByDate = projectedScheduledBills.groupBy { it.dateIso.take(10) }
         val oneTimeIncomes = allIncomes
             .filter { it.kind == io.github.bojiunwang.dreambar.domain.model.IncomeKind.ONE_TIME_BONUS }
             .filter { inc ->
@@ -760,15 +869,18 @@ object DailyExpenseEngine {
             val dayExps = if (inMonth) expenseByDate[iso].orEmpty() else emptyList()
             val dayIncs = if (inMonth) incomeByDate[iso].orEmpty() else emptyList()
             val dayTrs = if (inMonth) transferByDate[iso].orEmpty() else emptyList()
+            val dayBills = if (inMonth) billByDate[iso].orEmpty() else emptyList()
+            val dayExpenseBills = dayBills.filter { it.countsAsExpense }
+            val dayCardBills = dayBills.filter { !it.isSkipped && it.kind == ScheduledBillKind.CREDIT_CARD_BILL }
             io.github.bojiunwang.dreambar.domain.model.DailyCalendarCell(
                 dateIso = iso,
                 dayOfMonth = date.dayOfMonth,
                 inSelectedMonth = inMonth,
                 isToday = date == referenceDate,
-                expenseTotal = dayExps.sumOf { it.amount },
+                expenseTotal = dayExps.sumOf { it.amount } + dayExpenseBills.sumOf { it.amount },
                 incomeTotal = dayIncs.sumOf { it.amount.coerceAtLeast(0L) },
-                expenseCount = dayExps.size,
-                transferCount = dayTrs.size
+                expenseCount = dayExps.size + dayExpenseBills.size,
+                transferCount = dayTrs.size + dayCardBills.size
             )
         }
     }

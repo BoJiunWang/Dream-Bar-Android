@@ -671,20 +671,20 @@ fun DashboardScreen(
                     ExpressiveSectionHeader(
                         icon = Icons.AutoMirrored.Filled.ReceiptLong,
                         title = stringResource(R.string.daily_dashboard_card_title),
-                        subtitle = if (dpSummary.monthExpenseCount == 0) {
+                        subtitle = if (dpSummary.monthDailyExpenseCount == 0) {
                             stringResource(R.string.daily_dashboard_empty_hint)
                         } else {
                             stringResource(
                                 R.string.daily_dashboard_active_summary,
-                                dpSummary.monthExpenseCount,
-                                DailyExpenseEngine.formatSignedTwd(dpSummary.monthTotal)
+                                dpSummary.monthDailyExpenseCount,
+                                DailyExpenseEngine.formatSignedTwd(dpSummary.monthDailyExpenseTotal)
                             )
                         },
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconTint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
 
-                    if (dpSummary.monthExpenseCount > 0 || dpSummary.monthlyBudget != null) {
+                    if (dpSummary.monthDailyExpenseCount > 0 || dpSummary.monthlyBudget != null) {
                         Spacer(modifier = Modifier.height(12.dp))
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -694,7 +694,7 @@ fun DashboardScreen(
                             ExpressiveBadge(
                                 text = stringResource(
                                     R.string.daily_dashboard_this_month_badge,
-                                    DailyExpenseEngine.formatSignedTwd(dpSummary.monthTotal)
+                                    DailyExpenseEngine.formatSignedTwd(dpSummary.monthDailyExpenseTotal)
                                 ),
                                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,

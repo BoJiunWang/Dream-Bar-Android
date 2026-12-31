@@ -122,9 +122,9 @@ data class SpriteLedgerSnapshot(
             mortgagePortfolio.totalMonthlyPayment +
             charityPortfolio.monthlyEquivalentRecurringTotal
 
-    /** 全帳本月合計支出：固定承諾支出（分期＋築巢＋常態公益）＋ 本月日常小帳總花費 */
+    /** 全帳本月合計支出：固定承諾支出（分期＋築巢＋常態公益）＋ 本月純日常小帳總花費（不含自動帶入帳單避免重複計算） */
     val totalMonthlyOutflowWithDaily: Long
-        get() = totalMonthlyOutflow + dailyExpensePortfolio.monthTotal.coerceAtLeast(0L)
+        get() = totalMonthlyOutflow + dailyExpensePortfolio.monthDailyExpenseTotal.coerceAtLeast(0L)
 
     /** 實際用於計算負擔比的月收入（統一取自多元收入投資組合之有效月收入） */
     val effectiveMonthlyIncomeForBurden: Long?
