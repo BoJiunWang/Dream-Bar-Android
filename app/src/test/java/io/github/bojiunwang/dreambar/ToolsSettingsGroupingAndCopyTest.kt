@@ -161,7 +161,7 @@ class ToolsSettingsGroupingAndCopyTest {
         composeRule.onNodeWithTag("ai_model_config_sync_btn").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("tools_sprite_manage_income_btn").fetchSemanticsNodes().isEmpty())
 
-        // 切換至「個人化」群組：確認僅含主題、語言、字體與動效，不再夾帶桌面小工具卡片
+        // 切換至「個人化」群組：確認僅含主題、語言、字體與動畫，不再夾帶桌面小工具卡片
         composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("toolbox_cat_all"))
         composeRule.onNodeWithTag("toolbox_cat_personalization").performScrollTo().performClick()
         composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("theme_system"))
@@ -265,6 +265,9 @@ class ToolsSettingsGroupingAndCopyTest {
         assertTrue(enContext.getString(R.string.toolbox_group_system).contains("Widgets"))
         assertFalse(baseContext.getString(R.string.toolbox_group_personalization).contains("小工具"))
         assertFalse(enContext.getString(R.string.toolbox_group_personalization).contains("Widget", ignoreCase = true))
+        assertTrue(baseContext.getString(R.string.toolbox_group_personalization).contains("動畫"))
+        assertFalse(baseContext.getString(R.string.toolbox_group_personalization).contains("動效"))
+        assertTrue(enContext.getString(R.string.toolbox_group_personalization).contains("Animations"))
     }
 
     @Test

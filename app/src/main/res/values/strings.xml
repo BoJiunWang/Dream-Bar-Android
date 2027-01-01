@@ -519,7 +519,7 @@
     <string name="toolbox_group_ledger">帳務核心設定</string>
     <string name="toolbox_group_reminders">提醒與行事曆</string>
     <string name="toolbox_group_ai">AI 智慧功能</string>
-    <string name="toolbox_group_personalization">外觀、語言、字體與動效</string>
+    <string name="toolbox_group_personalization">外觀、語言、字體與動畫</string>
     <string name="toolbox_group_data_system">帳號同步與資料備份</string>
     <string name="toolbox_group_system">桌面小工具與系統更新</string>
 

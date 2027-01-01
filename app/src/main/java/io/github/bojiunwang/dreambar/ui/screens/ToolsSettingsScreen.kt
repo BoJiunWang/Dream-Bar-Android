@@ -1712,7 +1712,7 @@ private fun ToolsSettingsScreenContent(
             }
 
             // =========================================================================
-            // 群組四：個人化（外觀主題、動態取色、雙語切換、中英字體與慶祝動效預覽）
+            // 群組四：個人化（外觀主題、動態取色、雙語切換、中英字體與慶祝動畫預覽）
             // =========================================================================
             if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.PERSONALIZATION) {
                 item(key = "group_header_personalization") {
@@ -1723,7 +1723,7 @@ private fun ToolsSettingsScreenContent(
                     )
                 }
 
-                // 4-1. 外觀、語言與字體設定（主題 -> 動態取色 -> 語言 -> 中英字體 -> 動效預覽）
+                // 4-1. 外觀、語言與字體設定（主題 -> 動態取色 -> 語言 -> 中英字體 -> 動畫預覽）
                 item(key = "appearance_card") {
                     ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         ExpressiveSectionHeader(
