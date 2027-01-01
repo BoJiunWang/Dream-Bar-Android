@@ -897,6 +897,10 @@
 
     <!-- 日常小帳：主頁 Hero、月份、預算與氛圍鼓勵語 -->
     <string name="daily_add_fab_cd">記一筆日常小帳</string>
+    <string name="dashboard_fab_menu_open_cd">展開快速新增選單</string>
+    <string name="dashboard_fab_menu_close_cd">收合快速新增選單</string>
+    <string name="dashboard_fab_add_daily_expense">記一筆小帳</string>
+    <string name="dashboard_fab_add_installment">新增分期</string>
     <string name="daily_prev_month_cd">切換至上個月</string>
     <string name="daily_next_month_cd">切換至下個月</string>
     <string name="daily_back_to_this_month">回本月</string>
