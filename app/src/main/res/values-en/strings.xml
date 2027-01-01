@@ -467,7 +467,8 @@
     <string name="sprite_settings_toggle">Show floating Dream Sprite</string>
     <string name="sprite_settings_toggle_desc">Temporarily hide the floating sprite whenever you want a cleaner screen</string>
     <string name="sprite_settings_budget_saved">Updated Dream Sprite monthly budget! ✨</string>
-    <string name="ai_model_config_section_title">Cloud AI Templates</string>
+    <string name="ai_model_config_section_title">Cloud AI Engine &amp; Templates</string>
+    <string name="ai_model_config_card_desc">Shared cloud template routing and daily whisper allowance powering both Dream Sprite and AI statement parsing.</string>
     <string name="ai_model_config_source_remote">Cloud Templates Active</string>
     <string name="ai_model_config_source_default">Default Template Route</string>
     <string name="ai_model_config_source_uninitialized">Local Cozy Guard Mode</string>
@@ -511,16 +512,16 @@
     <string name="toolbox_cat_all">All</string>
     <string name="toolbox_cat_ledger">Ledger</string>
     <string name="toolbox_cat_reminders">Reminders</string>
+    <string name="toolbox_cat_ai">AI Features</string>
     <string name="toolbox_cat_personalization">Display</string>
-    <string name="toolbox_cat_ai">Dream Sprite</string>
     <string name="toolbox_cat_data_system">Account &amp; Data</string>
-    <string name="toolbox_cat_system">Updates</string>
+    <string name="toolbox_cat_system">Widgets &amp; System</string>
     <string name="toolbox_group_ledger">Core Ledger Settings</string>
     <string name="toolbox_group_reminders">Reminders &amp; Calendar</string>
-    <string name="toolbox_group_personalization">Appearance, Fonts, Language &amp; Widget</string>
-    <string name="toolbox_group_ai">Dream Sprite AI Advisor</string>
+    <string name="toolbox_group_ai">AI Smart Features</string>
+    <string name="toolbox_group_personalization">Appearance, Language, Fonts &amp; Motion</string>
     <string name="toolbox_group_data_system">Account Sync &amp; Data Backup</string>
-    <string name="toolbox_group_system">App Version &amp; Updates</string>
+    <string name="toolbox_group_system">Home Widgets &amp; App Updates</string>
 
     <!-- Dream Sprite 2.0 Interactive Analysis, 6 Personas, What-If Sandbox & Learning Memory -->
     <string name="sprite_style_sharp_realist">Tough Love</string>

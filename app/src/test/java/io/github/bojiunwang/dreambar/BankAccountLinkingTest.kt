@@ -1501,4 +1501,107 @@ class BankAccountLinkingTest {
             rowGapDp <= 12f
         )
     }
+
+    @Test
+    fun dailyQuickEntry_expenseCategoryIsSingleRowAndTitlePrecedesAccountRow() {
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                DailyQuickEntryContent(
+                    initialMode = DailyQuickEntryMode.EXPENSE,
+                    initialDateIso = "2026-12-20",
+                    editingExpense = null,
+                    editingTransfer = null,
+                    prefilledInvoice = null,
+                    accounts = listOf(
+                        BookkeepingAccount(id = "acct-cash", name = "現金錢包", type = BookkeepingAccountType.CASH),
+                        BookkeepingAccount(
+                            id = "acct-card",
+                            name = "台新信用卡",
+                            type = BookkeepingAccountType.CREDIT_CARD,
+                            linkedBankName = "台新銀行"
+                        )
+                    ),
+                    accountBalances = emptyMap(),
+                    lastAccountId = "acct-card",
+                    customExpenseCategories = emptyList(),
+                    customSubcategories = emptyMap(),
+                    customIncomeCategories = emptyList(),
+                    recentItemSuggestionsByCategory = mapOf(
+                        DailyExpenseCategory.FOOD.name to listOf("燒肉時光", "麥當勞")
+                    ),
+                    allUsedTags = emptyList(),
+                    isEnglish = false,
+                    onScanInvoiceClick = {},
+                    onAddCustomSubcategory = { _, _ -> },
+                    onSaveExpense = { _, _, _ -> },
+                    onSaveIncome = { _, _, _ -> },
+                    onSaveTransfer = { _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 驗證支出主分類已收斂為單列橫滑晶片（首尾分類同列、總高度 <= 60dp）
+        val categoryRowBounds = composeRule.onNodeWithTag("quick_entry_expense_category_row").getUnclippedBoundsInRoot()
+        val firstCatBounds = composeRule.onNodeWithTag("quick_cat_${DailyExpenseCategory.FOOD.name}")
+            .getUnclippedBoundsInRoot()
+        val lastCatBounds = composeRule.onNodeWithTag("quick_cat_${DailyExpenseCategory.OTHER.name}")
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected single-row category strip height <= 60dp, but was ${(categoryRowBounds.bottom - categoryRowBounds.top).value}dp",
+            (categoryRowBounds.bottom - categoryRowBounds.top).value <= 60f
+        )
+        assertTrue(
+            "Expected first and last expense categories on the same horizontal row",
+            kotlin.math.abs((firstCatBounds.top - lastCatBounds.top).value) <= 4f
+        )
+
+        // 驗證垂直順序：主分類 -> 品項輸入框 -> 歷史常用 -> 付款帳戶列
+        val titleBounds = composeRule.onNodeWithTag("quick_entry_title_input").getUnclippedBoundsInRoot()
+        val suggestionsBounds = composeRule.onNodeWithTag("quick_entry_suggestions_row").getUnclippedBoundsInRoot()
+        val accountRowBounds = composeRule.onNodeWithTag("quick_entry_account_row").getUnclippedBoundsInRoot()
+        assertTrue("品項輸入框應位於主分類下方", categoryRowBounds.bottom <= titleBounds.top)
+        assertTrue("歷史常用應緊接在品項輸入框下方", titleBounds.bottom <= suggestionsBounds.top)
+        assertTrue("付款帳戶列應位於品項與歷史常用下方", suggestionsBounds.bottom <= accountRowBounds.top)
+    }
+
+    @Test
+    fun dailyQuickEntry_incomeTitlePrecedesAccountRow() {
+        composeRule.setContent {
+            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+                DailyQuickEntryContent(
+                    initialMode = DailyQuickEntryMode.INCOME,
+                    initialDateIso = "2026-12-20",
+                    editingExpense = null,
+                    editingTransfer = null,
+                    prefilledInvoice = null,
+                    accounts = listOf(
+                        BookkeepingAccount(id = "acct-bank", name = "薪轉活存", type = BookkeepingAccountType.BANK)
+                    ),
+                    accountBalances = emptyMap(),
+                    lastAccountId = "acct-bank",
+                    customExpenseCategories = emptyList(),
+                    customSubcategories = emptyMap(),
+                    customIncomeCategories = emptyList(),
+                    recentItemSuggestionsByCategory = emptyMap(),
+                    allUsedTags = emptyList(),
+                    isEnglish = false,
+                    onScanInvoiceClick = {},
+                    onAddCustomSubcategory = { _, _ -> },
+                    onSaveExpense = { _, _, _ -> },
+                    onSaveIncome = { _, _, _ -> },
+                    onSaveTransfer = { _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val incomeCategoryBounds = composeRule.onNodeWithTag("quick_entry_income_category_row").getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithTag("quick_entry_title_input").getUnclippedBoundsInRoot()
+        val accountRowBounds = composeRule.onNodeWithTag("quick_entry_account_row").getUnclippedBoundsInRoot()
+        assertTrue("收入品項輸入框應緊接在收入分類下方", incomeCategoryBounds.bottom <= titleBounds.top)
+        assertTrue("入帳帳戶列應位於收入品項輸入框下方", titleBounds.bottom <= accountRowBounds.top)
+    }
 }
