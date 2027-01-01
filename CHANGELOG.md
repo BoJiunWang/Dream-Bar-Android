@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **重新排序設定頁（工具箱）六大分組、依功能拆分 AI 卡片並整合桌面小工具至系統更新區**（`ToolsSettingsScreen.kt`、`values*/strings.xml`、`ToolsSettingsGroupingAndCopyTest.kt`）：
   - 頂部分類篩選列與全部視圖同步調整為「帳務設定 → 提醒與行事曆 → AI 功能 → 個人化 → 帳號與資料 → 小工具與系統」。
   - 將「AI 智慧功能」依職責拆分為 3 張獨立 M3 Expressive 卡片：「圓夢小精靈（含說話風格與陪跑學習）」「AI 帳單記憶規則」與獨立抽出的「雲端 AI 引擎與模板」（並將長句說明自 `ExpressiveSectionHeader.subtitle` 移至卡片全寬 `Text`，消除 360dp 窄螢幕雙語截斷）。
-  - 將「夢想儀表板桌面小工具」與「日常記帳快手桌面小工具」自個人化區塊移至「小工具與系統（桌面小工具與系統更新）」並排於版本更新卡片上方，更新個人化群組標題為「外觀、語言、字體與動效」及對應雙語文案與測試，同時修正 `app_update_card` 縮排並補齊 AI 與小工具／系統分組中英文 360dp `@Preview`。
+  - 將「夢想儀表板桌面小工具」與「日常記帳快手桌面小工具」自個人化區塊移至「小工具與系統（桌面小工具與系統更新）」並排於版本更新卡片上方，更新個人化群組標題為「外觀、語言、字體與動畫」及對應雙語文案與測試，同時修正 `app_update_card` 縮排並補齊 AI 與小工具／系統分組中英文 360dp `@Preview`。
 
 ## [1.1.7.1] - 2026-12-31
 

@@ -519,7 +519,7 @@
     <string name="toolbox_group_ledger">Core Ledger Settings</string>
     <string name="toolbox_group_reminders">Reminders &amp; Calendar</string>
     <string name="toolbox_group_ai">AI Smart Features</string>
-    <string name="toolbox_group_personalization">Appearance, Language, Fonts &amp; Motion</string>
+    <string name="toolbox_group_personalization">Appearance, Language, Fonts &amp; Animations</string>
     <string name="toolbox_group_data_system">Account Sync &amp; Data Backup</string>
     <string name="toolbox_group_system">Home Widgets &amp; App Updates</string>
 
