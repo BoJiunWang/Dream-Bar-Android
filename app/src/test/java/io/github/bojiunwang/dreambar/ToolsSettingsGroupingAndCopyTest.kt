@@ -52,8 +52,9 @@ import org.robolectric.annotation.Config
  * 套用模式：Robolectric Compose UI Verification + String Resource Consistency Audit
  *
  * 為什麼這樣設計（Why）：
- * 驗證工具箱依「帳務設定 → 提醒與行事曆 → 個人化 → AI 小精靈 → 帳號與資料 → 系統更新」6 大優先群組分類、
- * 原生 FilterChip 選取狀態正確更新、移除 AI 卡片重複收入與提醒卡片重複銀行入口，以及 App 與小工具文案維持正向統一。
+ * 驗證工具箱依「帳務設定 → 提醒與行事曆 → AI 功能 → 個人化 → 帳號與資料 → 小工具與系統」6 大優先群組分類、
+ * AI 區依功能拆分為 3 張獨立卡片、兩張桌面小工具整合至小工具與系統區上方、
+ * 原生 FilterChip 選取狀態正確更新，以及 App 與小工具文案維持正向統一。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "zh-rTW")
@@ -98,48 +99,77 @@ class ToolsSettingsGroupingAndCopyTest {
             }
         }
 
-        // 預設選取 ALL；驗證 6 個分類 FilterChip 皆具原生 selected 語意
+        // 預設選取 ALL；驗證 6 個分類 FilterChip 依新順序（帳務 → 提醒 → AI → 個人化 → 帳號資料 → 小工具與系統）具備原生 selected 語意
         composeRule.onNodeWithTag("toolbox_cat_all").assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithTag("toolbox_cat_ledger").assertIsNotSelected()
         composeRule.onNodeWithTag("toolbox_cat_reminders").assertIsNotSelected()
-        composeRule.onNodeWithTag("toolbox_cat_personalization").assertIsNotSelected()
         composeRule.onNodeWithTag("toolbox_cat_ai_sprite").performScrollTo().assertIsNotSelected()
+        composeRule.onNodeWithTag("toolbox_cat_personalization").performScrollTo().assertIsNotSelected()
         composeRule.onNodeWithTag("toolbox_cat_data_system").performScrollTo().assertIsNotSelected()
         composeRule.onNodeWithTag("toolbox_cat_system").performScrollTo().assertIsNotSelected()
 
-        // 切換至「帳號與資料」群組：不應再夾帶 App 系統更新卡片
+        // 驗證頂部篩選列「AI 功能」確實排在「個人化」之前
+        val aiChipLeft = composeRule.onNodeWithTag("toolbox_cat_ai_sprite")
+            .performScrollTo()
+            .fetchSemanticsNode().boundsInRoot.left
+        val personalizationChipLeft = composeRule.onNodeWithTag("toolbox_cat_personalization")
+            .performScrollTo()
+            .fetchSemanticsNode().boundsInRoot.left
+        assertTrue("AI 功能分類應排在個人化之前", aiChipLeft < personalizationChipLeft)
+
+        // 切換至「帳號與資料」群組：不應再夾帶 App 系統更新或桌面小工具卡片
         composeRule.onNodeWithTag("toolbox_cat_data_system").performScrollTo().performClick()
         composeRule.onNodeWithTag("toolbox_cat_data_system").assertIsSelected()
         composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("settings_auth_badge"))
         composeRule.onNodeWithTag("settings_auth_badge").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("check_update_btn").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("widget_customize_button").fetchSemanticsNodes().isEmpty())
 
-        // 切換至獨立的「系統更新」群組：僅顯示系統更新卡片並帶出 1.1.5.1 版號
+        // 切換至「小工具與系統」群組：兩張桌面小工具排在上方、版本與系統更新卡片排在下方
         composeRule.onNodeWithTag("toolbox_cat_system").performScrollTo().performClick()
         composeRule.onNodeWithTag("toolbox_cat_system").assertIsSelected()
-        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("check_update_btn"))
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("tools_home_widget_card"))
+        composeRule.onNodeWithTag("widget_customize_button").assertIsDisplayed()
+        val homeWidgetTop = composeRule.onNodeWithTag("tools_home_widget_card").fetchSemanticsNode().boundsInRoot.top
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("tools_bookkeeping_widget_card"))
+        composeRule.onNodeWithTag("bk_widget_customize_button").assertIsDisplayed()
+        val bookkeepingWidgetTop = composeRule.onNodeWithTag("tools_bookkeeping_widget_card").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("夢想桌面小工具應位於記帳桌面小工具上方", homeWidgetTop < bookkeepingWidgetTop)
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("tools_app_update_card"))
         composeRule.onNodeWithTag("check_update_btn").assertIsDisplayed()
         composeRule.onNodeWithTag("auto_check_updates_switch", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("v${BuildConfig.VERSION_NAME}").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("settings_auth_badge").fetchSemanticsNodes().isEmpty())
 
-        // 切換至「AI 小精靈」群組：確認重複的收入管理面板已移除，說話風格 Chip 使用原生 selected 狀態
+        // 切換至「AI 功能」群組：確認已依功能拆分為 3 張獨立卡片（小精靈與學習／帳單規則／雲端引擎）
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("toolbox_cat_all"))
         composeRule.onNodeWithTag("toolbox_cat_ai_sprite").performScrollTo().performClick()
+        composeRule.onNodeWithTag("tools_dream_sprite_card").assertIsDisplayed()
         composeRule.onNodeWithTag("dream_sprite_toggle_switch", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("tools_settings_list")
             .performScrollToNode(hasTestTag("sprite_style_${SpriteVoiceStyle.WARM_HUMOR.name.lowercase()}"))
         composeRule.onNodeWithTag("sprite_style_${SpriteVoiceStyle.WARM_HUMOR.name.lowercase()}")
             .assertIsSelected()
+        composeRule.onNodeWithTag("tools_settings_list")
+            .performScrollToNode(hasTestTag("tools_manage_ai_learning_btn"))
+        composeRule.onNodeWithTag("tools_manage_ai_learning_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("tools_settings_list")
+            .performScrollToNode(hasTestTag("tools_statement_rules_card"))
+        composeRule.onNodeWithTag("tools_manage_statement_rules_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("tools_settings_list")
+            .performScrollToNode(hasTestTag("tools_ai_model_config_card"))
+        composeRule.onNodeWithTag("ai_model_config_sync_btn").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("tools_sprite_manage_income_btn").fetchSemanticsNodes().isEmpty())
 
-        // 切換至「個人化」群組：確認主題與語言、桌面小工具位於同一群組
+        // 切換至「個人化」群組：確認僅含主題、語言、字體與動效，不再夾帶桌面小工具卡片
+        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("toolbox_cat_all"))
         composeRule.onNodeWithTag("toolbox_cat_personalization").performScrollTo().performClick()
         composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("theme_system"))
         composeRule.onNodeWithTag("theme_system").assertIsDisplayed()
         composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("lang_zh_tw_chip"))
         composeRule.onNodeWithTag("lang_zh_tw_chip").assertIsDisplayed()
-        composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("widget_customize_button"))
-        composeRule.onNodeWithTag("widget_customize_button").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("tools_home_widget_card").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("tools_bookkeeping_widget_card").fetchSemanticsNodes().isEmpty())
 
         // 切換至「提醒與行事曆」群組（先捲回頂部分類列再切換）
         composeRule.onNodeWithTag("tools_settings_list").performScrollToNode(hasTestTag("toolbox_cat_all"))
@@ -151,8 +181,8 @@ class ToolsSettingsGroupingAndCopyTest {
 
     @Test
     fun versionAndPositiveDreamBarStringsStayUnified() {
-        assertEquals("1.1.7.1", BuildConfig.VERSION_NAME)
-        assertEquals(21, BuildConfig.VERSION_CODE)
+        assertEquals("1.1.7.2", BuildConfig.VERSION_NAME)
+        assertEquals(22, BuildConfig.VERSION_CODE)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val enConfig = android.content.res.Configuration(context.resources.configuration).apply {
@@ -198,7 +228,6 @@ class ToolsSettingsGroupingAndCopyTest {
             baseContext.getString(R.string.sprite_thinking_hint),
             baseContext.getString(R.string.sprite_settings_title),
             baseContext.getString(R.string.sprite_settings_toggle),
-            baseContext.getString(R.string.toolbox_group_ai),
             baseContext.getString(R.string.widget_sprite_playground_cd)
         )
         zhSpriteStrings.forEach { text ->
@@ -217,7 +246,6 @@ class ToolsSettingsGroupingAndCopyTest {
             enContext.getString(R.string.sprite_thinking_hint),
             enContext.getString(R.string.sprite_settings_title),
             enContext.getString(R.string.sprite_settings_toggle),
-            enContext.getString(R.string.toolbox_group_ai),
             enContext.getString(R.string.widget_sprite_playground_cd)
         )
         enSpriteStrings.forEach { text ->
@@ -225,6 +253,18 @@ class ToolsSettingsGroupingAndCopyTest {
             assertFalse("英文小精靈文案不應殘留 castle Dream Sprite：$text", text.contains("castle Dream Sprite", ignoreCase = true))
             assertTrue("英文小精靈文案應統一使用 Dream Sprite：$text", text.contains("Dream Sprite"))
         }
+
+        // 驗證新分組雙語名稱（AI 涵蓋三張功能卡、小工具與系統合併、個人化不再含小工具）
+        assertEquals("AI 功能", baseContext.getString(R.string.toolbox_cat_ai))
+        assertEquals("AI Features", enContext.getString(R.string.toolbox_cat_ai))
+        assertEquals("AI 智慧功能", baseContext.getString(R.string.toolbox_group_ai))
+        assertEquals("AI Smart Features", enContext.getString(R.string.toolbox_group_ai))
+        assertEquals("小工具與系統", baseContext.getString(R.string.toolbox_cat_system))
+        assertEquals("Widgets & System", enContext.getString(R.string.toolbox_cat_system))
+        assertTrue(baseContext.getString(R.string.toolbox_group_system).contains("小工具"))
+        assertTrue(enContext.getString(R.string.toolbox_group_system).contains("Widgets"))
+        assertFalse(baseContext.getString(R.string.toolbox_group_personalization).contains("小工具"))
+        assertFalse(enContext.getString(R.string.toolbox_group_personalization).contains("Widget", ignoreCase = true))
     }
 
     @Test
@@ -410,6 +450,7 @@ class ToolsSettingsGroupingAndCopyTest {
         val enNegativeWords = listOf("failed", "offline", "rate limit")
         val allConfigKeys = listOf(
             R.string.ai_model_config_section_title,
+            R.string.ai_model_config_card_desc,
             R.string.ai_model_config_source_remote,
             R.string.ai_model_config_source_default,
             R.string.ai_model_config_source_uninitialized,

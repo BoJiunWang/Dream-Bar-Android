@@ -2,7 +2,6 @@ package io.github.bojiunwang.dreambar.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -12,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,8 +31,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -59,6 +55,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,13 +64,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -112,15 +108,14 @@ import java.util.UUID
  * 檔案層級：UI / 主流 3 秒快速記帳計算機面板（ModalBottomSheet）
  * 套用模式：Stateless Content + ModalBottomSheet Wrapper + State Hoisting
  * 原生 API：Material 3 ModalBottomSheet、M3 Expressive Connected Button Group、
- *           M3 Expressive Shape Morphing、Material 3 DatePickerDialog
+ *           M3 Expressive FilterChip、Material 3 DatePickerDialog
  *
  * 為什麼這樣設計（Why）：
- * 1. 借鏡 CWMoney／MOZE 主流記帳手感並以 Dream Bar Pure Frost White / Deep Frost Night
- *    美學呈現：上半部「支出／收入／轉帳」三合一 + 圓形彩繪主分類網格 + 子分類晶片 + 帳戶與標籤列，
- *    下半部停駐預設收合的四則計算機金額條與「再記一筆／完成儲存」，點擊金額條才展開鍵盤並與系統軟鍵盤互斥，
- *    把上方空間完整讓給分類、帳戶、銀行與日期表單，同時兼顧編輯／掃發票預填金額的一鍵儲存體驗。
- * 2. 自動帶入上次使用帳戶（[lastAccountId]）、支援常用消費快捷模板與歷史品項建議、
- *    支援掃描台灣電子發票 QR Code 自動回填金額／日期／品項與字軌號碼。
+ * 1. 上半部採「支出／收入／轉帳」三合一 + 單列橫滑彩色圖示分類晶片（避免多列網格佔用首屏篇幅）+
+ *    緊接分類正下方的品項輸入框與歷史常用建議，再承接帳戶、銀行、日期與信用卡進階選項，
+ *    讓使用者開啟快記頁後無須捲動即可順暢完成「選分類 → 填品項 → 輸金額存檔」。
+ * 2. 下半部停駐預設收合的四則計算機金額條與「再記一筆／完成儲存」，點擊金額條才展開鍵盤並與系統軟鍵盤互斥；
+ *    自動帶入上次使用帳戶（[lastAccountId]）、支援歷史品項建議與掃描台灣電子發票 QR Code 自動回填。
  */
 private const val UNLINKED_CREDIT_CARD_SENTINEL = "__unlinked_credit_card__"
 
@@ -869,82 +864,56 @@ internal fun DailyQuickEntryContent(
             ) { activeMode ->
                 when (activeMode) {
                     DailyQuickEntryMode.EXPENSE -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            // 4~6 欄彩繪圓形主分類網格（M3 Expressive 選中形變圓角）
-                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                                val cols = if (maxWidth >= 500.dp) 6 else 4
-                                val rows = allExpenseCategories.chunked(cols)
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    rows.forEach { rowCats ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            rowCats.forEach { catKey ->
-                                                val isSel = DailyExpenseCategory.isSameCategory(selectedCategory, catKey)
-                                                val catColor = dailyCategoryAccentColor(catKey)
-                                                val cornerRadius by animateDpAsState(
-                                                    targetValue = if (isSel) 14.dp else 24.dp,
-                                                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                                                    label = "cat_shape_morph"
-                                                )
-                                                val selectedContentColor = if (
-                                                    (catColor.red * 0.299f + catColor.green * 0.587f + catColor.blue * 0.114f) > 0.55f
-                                                ) {
-                                                    io.github.bojiunwang.dreambar.ui.theme.LightOnBackground
-                                                } else {
-                                                    io.github.bojiunwang.dreambar.ui.theme.DarkOnBackground
-                                                }
-                                                Column(
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .clip(MaterialTheme.shapes.medium)
-                                                        .selectable(
-                                                            selected = isSel,
-                                                            role = Role.RadioButton,
-                                                            onClick = {
-                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                if (!isSel) {
-                                                                    selectedCategory = catKey
-                                                                    selectedSubcategory = ""
-                                                                }
-                                                            }
-                                                        )
-                                                        .padding(vertical = 4.dp)
-                                                        .testTag("quick_cat_$catKey")
-                                                ) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(cornerRadius),
-                                                        color = if (isSel) catColor else catColor.copy(alpha = 0.14f),
-                                                        contentColor = if (isSel) selectedContentColor else catColor,
-                                                        modifier = Modifier.size(44.dp)
-                                                    ) {
-                                                        Box(contentAlignment = Alignment.Center) {
-                                                            Icon(
-                                                                imageVector = dailyCategoryIcon(catKey),
-                                                                contentDescription = null,
-                                                                modifier = Modifier.size(22.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                    Spacer(modifier = Modifier.height(3.dp))
-                                                    Text(
-                                                        text = dailyCategoryDisplayLabel(catKey, isEnglish),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                                        color = if (isSel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        textAlign = TextAlign.Center
-                                                    )
-                                                }
-                                            }
-                                            repeat(cols - rowCats.size) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            }
-                                        }
+                        val expenseCategoryScrollState = rememberScrollState()
+                        val expenseCategoryChipOffsets = remember { mutableStateMapOf<String, Int>() }
+                        // 編輯既有紀錄或掃描發票自動帶入後段分類時，平滑將選中分類捲入視口
+                        LaunchedEffect(selectedCategory, expenseCategoryChipOffsets[selectedCategory]) {
+                            val offsetX = expenseCategoryChipOffsets[selectedCategory]
+                            if (offsetX != null && offsetX > 0) {
+                                expenseCategoryScrollState.animateScrollTo((offsetX - 24).coerceAtLeast(0))
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // 單列橫滑彩色圖示主分類晶片：複用 ExpressiveSelectChip 保留各分類色彩與圖示辨識度，只佔 1 行高度
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(expenseCategoryScrollState)
+                                    .testTag("quick_entry_expense_category_row"),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                allExpenseCategories.forEach { catKey ->
+                                    val isSel = DailyExpenseCategory.isSameCategory(selectedCategory, catKey)
+                                    val catColor = dailyCategoryAccentColor(catKey)
+                                    val selectedContentColor = if (
+                                        (catColor.red * 0.299f + catColor.green * 0.587f + catColor.blue * 0.114f) > 0.55f
+                                    ) {
+                                        io.github.bojiunwang.dreambar.ui.theme.LightOnBackground
+                                    } else {
+                                        io.github.bojiunwang.dreambar.ui.theme.DarkOnBackground
                                     }
+                                    ExpressiveSelectChip(
+                                        label = dailyCategoryDisplayLabel(catKey, isEnglish),
+                                        selected = isSel,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            if (!isSel) {
+                                                selectedCategory = catKey
+                                                selectedSubcategory = ""
+                                            }
+                                        },
+                                        showCheckmark = false,
+                                        leadingIcon = dailyCategoryIcon(catKey),
+                                        leadingIconTint = catColor,
+                                        selectedContainerColor = catColor,
+                                        selectedContentColor = selectedContentColor,
+                                        modifier = Modifier
+                                            .onGloballyPositioned { coords ->
+                                                expenseCategoryChipOffsets[catKey] = coords.positionInParent().x.toInt()
+                                            }
+                                            .testTag("quick_cat_$catKey")
+                                    )
                                 }
                             }
 
@@ -1005,30 +974,77 @@ internal fun DailyQuickEntryContent(
                                     }
                                 }
                             }
+
+                            // 品項輸入框與歷史常用建議緊接分類正下方，選完分類立即可填寫或一鍵點選歷史品項
+                            ExpressiveTextField(
+                                value = title,
+                                onValueChange = { title = it.take(120) },
+                                placeholder = stringResource(R.string.quick_entry_title_placeholder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("quick_entry_title_input")
+                            )
+                            if (categorySuggestions.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .testTag("quick_entry_suggestions_row"),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.quick_entry_suggestions_label),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    categorySuggestions.take(6).forEach { suggestion ->
+                                        ExpressiveBadge(
+                                            text = suggestion,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = MaterialTheme.colorScheme.onSurface,
+                                            onClick = { title = suggestion }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
                     DailyQuickEntryMode.INCOME -> {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.quick_entry_category_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            allIncomeCategories.forEach { catKey ->
-                                ExpressiveSelectChip(
-                                    label = IncomeCategory.displayLabel(catKey, isEnglish),
-                                    selected = IncomeCategory.isSameCategory(selectedIncomeCategory, catKey),
-                                    onClick = { selectedIncomeCategory = catKey },
-                                    modifier = Modifier.testTag("quick_inc_cat_$catKey")
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .testTag("quick_entry_income_category_row"),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.quick_entry_category_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                allIncomeCategories.forEach { catKey ->
+                                    ExpressiveSelectChip(
+                                        label = IncomeCategory.displayLabel(catKey, isEnglish),
+                                        selected = IncomeCategory.isSameCategory(selectedIncomeCategory, catKey),
+                                        onClick = { selectedIncomeCategory = catKey },
+                                        modifier = Modifier.testTag("quick_inc_cat_$catKey")
+                                    )
+                                }
                             }
+
+                            // 收入模式同步讓品項名稱輸入框緊接在分類列正下方
+                            ExpressiveTextField(
+                                value = title,
+                                onValueChange = { title = it.take(120) },
+                                placeholder = stringResource(R.string.quick_entry_title_placeholder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("quick_entry_title_input")
+                            )
                         }
                     }
 
@@ -1263,7 +1279,8 @@ internal fun DailyQuickEntryContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("quick_entry_account_row"),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1859,40 +1876,8 @@ internal fun DailyQuickEntryContent(
                         }
                     }
 
-                    // 品項 / 備註輸入框 + 歷史常買品項建議晶片
-                    if (mode != DailyQuickEntryMode.TRANSFER) {
-                        ExpressiveTextField(
-                            value = title,
-                            onValueChange = { title = it.take(120) },
-                            placeholder = stringResource(R.string.quick_entry_title_placeholder),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("quick_entry_title_input")
-                        )
-                        if (mode == DailyQuickEntryMode.EXPENSE && categorySuggestions.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.quick_entry_suggestions_label),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                categorySuggestions.take(6).forEach { suggestion ->
-                                    ExpressiveBadge(
-                                        text = suggestion,
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                        onClick = { title = suggestion }
-                                    )
-                                }
-                            }
-                        }
-                    } else {
+                    // 轉帳備註輸入框（支出與收入之品項輸入框與歷史建議已移至分類正下方）
+                    if (mode == DailyQuickEntryMode.TRANSFER) {
                         ExpressiveTextField(
                             value = notes,
                             onValueChange = { notes = it.take(500) },
@@ -2188,7 +2173,9 @@ private fun DailyQuickEntryPreviewEn() {
             customExpenseCategories = emptyList(),
             customSubcategories = emptyMap(),
             customIncomeCategories = emptyList(),
-            recentItemSuggestionsByCategory = emptyMap(),
+            recentItemSuggestionsByCategory = mapOf(
+                DailyExpenseCategory.FOOD.name to listOf("Ramen", "Coffee", "Bento")
+            ),
             allUsedTags = listOf("Travel", "Reimburse"),
             existingBanks = listOf("Cathay United", "E.SUN Bank", "CTBC Bank"),
             bankSettings = listOf(
@@ -2239,7 +2226,9 @@ private fun DailyQuickEntryPreviewZh() {
             customExpenseCategories = emptyList(),
             customSubcategories = emptyMap(),
             customIncomeCategories = emptyList(),
-            recentItemSuggestionsByCategory = emptyMap(),
+            recentItemSuggestionsByCategory = mapOf(
+                DailyExpenseCategory.FOOD.name to listOf("燒肉時光", "麥當勞", "星巴克")
+            ),
             allUsedTags = listOf("旅遊", "公司報帳"),
             existingBanks = listOf("國泰世華", "玉山銀行", "中國信託"),
             bankSettings = listOf(
@@ -2553,6 +2542,92 @@ private fun DailyQuickEntryFixedIncomePreviewZh() {
             allUsedTags = emptyList(),
             existingBanks = listOf("中國信託", "台新銀行"),
             isEnglish = false,
+            onScanInvoiceClick = {},
+            onAddCustomSubcategory = { _, _ -> },
+            onSaveExpense = { _, _, _ -> },
+            onSaveIncome = { _, _, _ -> },
+            onSaveTransfer = { _, _, _ -> },
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "QuickEntry Income ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 360)
+@Composable
+private fun DailyQuickEntryIncomePreviewZh() {
+    InstallmentLedgerTheme {
+        val sampleAccounts = listOf(
+            BookkeepingAccount(
+                id = "acct-bank",
+                name = "薪轉活存",
+                type = BookkeepingAccountType.BANK,
+                linkedBankName = "中國信託"
+            ),
+            BookkeepingAccount(
+                id = "acct-cash",
+                name = "現金",
+                type = BookkeepingAccountType.CASH
+            )
+        )
+        DailyQuickEntryContent(
+            initialMode = DailyQuickEntryMode.INCOME,
+            initialDateIso = "2026-12-27",
+            editingExpense = null,
+            editingTransfer = null,
+            prefilledInvoice = null,
+            accounts = sampleAccounts,
+            accountBalances = emptyMap(),
+            lastAccountId = "acct-bank",
+            customExpenseCategories = emptyList(),
+            customSubcategories = emptyMap(),
+            customIncomeCategories = emptyList(),
+            recentItemSuggestionsByCategory = emptyMap(),
+            allUsedTags = emptyList(),
+            existingBanks = listOf("中國信託", "台新銀行"),
+            isEnglish = false,
+            onScanInvoiceClick = {},
+            onAddCustomSubcategory = { _, _ -> },
+            onSaveExpense = { _, _, _ -> },
+            onSaveIncome = { _, _, _ -> },
+            onSaveTransfer = { _, _, _ -> },
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "QuickEntry Income EN", locale = "en", showBackground = true, widthDp = 360)
+@Composable
+private fun DailyQuickEntryIncomePreviewEn() {
+    InstallmentLedgerTheme {
+        val sampleAccounts = listOf(
+            BookkeepingAccount(
+                id = "acct-bank",
+                name = "Checking",
+                type = BookkeepingAccountType.BANK,
+                linkedBankName = "CTBC Bank"
+            ),
+            BookkeepingAccount(
+                id = "acct-cash",
+                name = "Cash",
+                type = BookkeepingAccountType.CASH
+            )
+        )
+        DailyQuickEntryContent(
+            initialMode = DailyQuickEntryMode.INCOME,
+            initialDateIso = "2026-12-27",
+            editingExpense = null,
+            editingTransfer = null,
+            prefilledInvoice = null,
+            accounts = sampleAccounts,
+            accountBalances = emptyMap(),
+            lastAccountId = "acct-bank",
+            customExpenseCategories = emptyList(),
+            customSubcategories = emptyMap(),
+            customIncomeCategories = emptyList(),
+            recentItemSuggestionsByCategory = emptyMap(),
+            allUsedTags = emptyList(),
+            existingBanks = listOf("CTBC Bank", "Taishin Bank"),
+            isEnglish = true,
             onScanInvoiceClick = {},
             onAddCustomSubcategory = { _, _ -> },
             onSaveExpense = { _, _, _ -> },

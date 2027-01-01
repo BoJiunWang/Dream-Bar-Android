@@ -356,6 +356,12 @@ fun ExpressiveFab(
 /**
  * 官方 Material 3 FilterChip（收斂最小觸控高度至 36dp，避免多行換列時垂直間距過度留白）。
  * 未選取外框依深淺色調整 `outlineVariant` 透明度，讓動態配色下的多顆篩選膠囊保持輕盈易讀。
+ *
+ * @param showCheckmark 未指定 [leadingIcon] 且選中時是否顯示預設勾選圖示
+ * @param leadingIcon 選配的前置圖示，指定時會取代預設勾選圖示（適合彩色分類晶片列等場景）
+ * @param leadingIconTint 未選取狀態下 [leadingIcon] 的著色；為 `null` 時退回預設 `onSurfaceVariant`
+ * @param selectedContainerColor 選取狀態背景色（預設為主題 `primary`；自訂分類色時請搭配高對比 [selectedContentColor]）
+ * @param selectedContentColor 選取狀態文字與前置圖示著色（預設為主題 `onPrimary`）
  */
 @Composable
 fun ExpressiveSelectChip(
@@ -363,7 +369,11 @@ fun ExpressiveSelectChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    showCheckmark: Boolean = true
+    showCheckmark: Boolean = true,
+    leadingIcon: ImageVector? = null,
+    leadingIconTint: Color? = null,
+    selectedContainerColor: Color = MaterialTheme.colorScheme.primary,
+    selectedContentColor: Color = MaterialTheme.colorScheme.onPrimary
 ) {
     val currentMinTouch = LocalMinimumInteractiveComponentSize.current
     val compactMinTouch = if (currentMinTouch == Dp.Unspecified) {
@@ -372,6 +382,27 @@ fun ExpressiveSelectChip(
         minOf(currentMinTouch, 36.dp)
     }
     val unselectedBorderAlpha = if (LocalIsDarkTheme.current) 0.78f else 0.58f
+    val resolvedLeadingIcon: (@Composable () -> Unit)? = when {
+        leadingIcon != null -> {
+            {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize)
+                )
+            }
+        }
+        selected && showCheckmark -> {
+            {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(FilterChipDefaults.IconSize)
+                )
+            }
+        }
+        else -> null
+    }
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides compactMinTouch) {
         FilterChip(
             selected = selected,
@@ -383,28 +414,20 @@ fun ExpressiveSelectChip(
                     overflow = TextOverflow.Ellipsis
                 )
             },
-            leadingIcon = if (selected && showCheckmark) {
-                {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(FilterChipDefaults.IconSize)
-                    )
-                }
-            } else null,
+            leadingIcon = resolvedLeadingIcon,
             colors = FilterChipDefaults.filterChipColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                iconColor = leadingIconTint ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                selectedContainerColor = selectedContainerColor,
+                selectedLabelColor = selectedContentColor,
+                selectedLeadingIconColor = selectedContentColor
             ),
             border = FilterChipDefaults.filterChipBorder(
                 enabled = true,
                 selected = selected,
                 borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = unselectedBorderAlpha),
-                selectedBorderColor = MaterialTheme.colorScheme.primary
+                selectedBorderColor = selectedContainerColor
             ),
             modifier = modifier
         )

@@ -95,9 +95,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.BuildConfig
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
 import io.github.bojiunwang.dreambar.data.remote.UpdateErrorType
 import io.github.bojiunwang.dreambar.domain.engine.ExportImportCodec
@@ -169,12 +171,13 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * 檔案層級：UI / 匯出、繳款提醒、Google 帳號同步與外觀雙語設定畫面（ToolsSettingsScreen - M3 Expressive 版本）
- * 套用模式：Stateless Settings & Tools Screen
+ * 檔案層級：UI / 匯出、繳款提醒、AI 智慧功能、個人化、帳號同步與桌面小工具／系統更新畫面（ToolsSettingsScreen - M3 Expressive 版本）
+ * 套用模式：Stateless Settings & Tools Screen（單向資料流 UDF）
  *
  * 為什麼這樣設計（Why）：
- * 全頁面套用 M3 Expressive 五階 Tonal 卡片、Connected Button Groups（主題三段切換、雙語切換）、
- * Shape-Morphing 按鈕群組與高對比區段徽章，打造一致且活潑的原生 Android 操作手感。
+ * 全頁面依日常使用優先度劃分為 6 大分組（帳務設定 → 提醒與行事曆 → AI 功能 → 個人化 → 帳號與資料 → 小工具與系統），
+ * 並將 AI 區塊依職責拆分為「圓夢小精靈顧問與學習」「AI 帳單記憶規則」「雲端 AI 引擎與模板」三張獨立卡片，
+ * 同時把兩張桌面小工具收整於小工具與系統區上方，避免單張卡片過長並降低跨區尋找設定的認知負擔。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -244,6 +247,136 @@ fun ToolsSettingsScreen(
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    ToolsSettingsScreenContent(
+        uiState = uiState,
+        preferences = preferences,
+        userEmail = userEmail,
+        userName = userName,
+        isSigningIn = isSigningIn,
+        onGoogleSignInClick = onGoogleSignInClick,
+        onSignOutClick = onSignOutClick,
+        onMigrateGuestClick = onMigrateGuestClick,
+        onThemeChange = onThemeChange,
+        onDynamicColorToggle = onDynamicColorToggle,
+        onLatinFontChange = onLatinFontChange,
+        onCjkFontChange = onCjkFontChange,
+        onLanguageChange = onLanguageChange,
+        onGlobalReminderToggle = onGlobalReminderToggle,
+        onReminderLeadDaysChange = onReminderLeadDaysChange,
+        onReminderTimeChange = onReminderTimeChange,
+        onManageBanksClick = onManageBanksClick,
+        onEditBankClick = onEditBankClick,
+        onDeleteBank = onDeleteBank,
+        onAddCustomCategory = onAddCustomCategory,
+        onDeleteCustomCategory = onDeleteCustomCategory,
+        updateState = updateState,
+        onAutoCheckUpdatesToggle = onAutoCheckUpdatesToggle,
+        onCheckForUpdate = onCheckForUpdate,
+        onOpenUpdateDialog = onOpenUpdateDialog,
+        onPreviewCelebration = onPreviewCelebration,
+        onImportInstallments = onImportInstallments,
+        onImportBanks = onImportBanks,
+        onImportMortgages = onImportMortgages,
+        onImportCharityDonations = onImportCharityDonations,
+        onImportIncomeRecords = onImportIncomeRecords,
+        onImportDailyExpenses = onImportDailyExpenses,
+        onImportBookkeepingExtras = onImportBookkeepingExtras,
+        onToggleIncludeDonations = onToggleIncludeDonations,
+        onToggleIncludeDailyExpenses = onToggleIncludeDailyExpenses,
+        onOpenDailyBudgetDialog = onOpenDailyBudgetDialog,
+        onOpenRecurringExpensesDialog = onOpenRecurringExpensesDialog,
+        onOpenCustomExpenseCategoriesDialog = onOpenCustomExpenseCategoriesDialog,
+        onOpenIncomeSheet = onOpenIncomeSheet,
+        onToggleIncludeBonusInBurden = onToggleIncludeBonusInBurden,
+        onDreamSpriteToggle = onDreamSpriteToggle,
+        aiModelConfigSnapshot = aiModelConfigSnapshot,
+        onSyncAiModelConfigClick = onSyncAiModelConfigClick,
+        onSpriteVoiceStyleChange = onSpriteVoiceStyleChange,
+        onSaveCustomSpriteStyleNote = onSaveCustomSpriteStyleNote,
+        coachProfile = coachProfile,
+        onResetAiLearningClick = onResetAiLearningClick,
+        onToggleCloudSync = onToggleCloudSync,
+        onToggleStatementRulesCloudSync = onToggleStatementRulesCloudSync,
+        onSyncNowToCloud = onSyncNowToCloud,
+        onDeleteStatementRule = onDeleteStatementRule,
+        onClearAllStatementRules = onClearAllStatementRules,
+        onImportStatementRules = onImportStatementRules,
+        onImportMonthlyOverrides = onImportMonthlyOverrides,
+        onShowMessage = onShowMessage,
+        modifier = modifier,
+        initialCategory = ToolboxCategory.ALL
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ToolsSettingsScreenContent(
+    uiState: LedgerUiState,
+    preferences: AppPreferences,
+    userEmail: String?,
+    userName: String?,
+    isSigningIn: Boolean,
+    onGoogleSignInClick: () -> Unit,
+    onSignOutClick: () -> Unit,
+    onMigrateGuestClick: () -> Unit,
+    onThemeChange: (ThemeMode) -> Unit,
+    onDynamicColorToggle: (Boolean) -> Unit,
+    onLatinFontChange: (LatinFontOption) -> Unit,
+    onCjkFontChange: (CjkFontOption) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onGlobalReminderToggle: (Boolean) -> Unit,
+    onReminderLeadDaysChange: (Set<ReminderLeadDay>) -> Unit = {},
+    onReminderTimeChange: (Int, Int) -> Unit = { _, _ -> },
+    onManageBanksClick: () -> Unit,
+    onEditBankClick: (String) -> Unit = { onManageBanksClick() },
+    onDeleteBank: (String, String) -> Unit,
+    onAddCustomCategory: (String) -> Unit,
+    onDeleteCustomCategory: (String) -> Unit,
+    updateState: AppUpdateState,
+    onAutoCheckUpdatesToggle: (Boolean) -> Unit,
+    onCheckForUpdate: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
+    onPreviewCelebration: (CelebrationMode) -> Unit,
+    onImportInstallments: (List<InstallmentItem>) -> Unit,
+    onImportBanks: (List<BankSetting>) -> Unit,
+    onImportMortgages: (List<MortgageLoan>) -> Unit = {},
+    onImportCharityDonations: (List<CharityDonation>) -> Unit = {},
+    onImportIncomeRecords: (List<IncomeRecord>, List<String>) -> Unit = { _, _ -> },
+    onImportDailyExpenses: (List<DailyExpense>, List<RecurringExpenseTemplate>, List<String>, Long?) -> Unit = { _, _, _, _ -> },
+    onImportBookkeepingExtras: (
+        List<BookkeepingAccount>,
+        List<AccountTransfer>,
+        Map<String, Long>,
+        Map<String, List<String>>
+    ) -> Unit = { _, _, _, _ -> },
+    onToggleIncludeDonations: (Boolean) -> Unit = {},
+    onToggleIncludeDailyExpenses: (Boolean) -> Unit = {},
+    onOpenDailyBudgetDialog: () -> Unit = {},
+    onOpenRecurringExpensesDialog: () -> Unit = {},
+    onOpenCustomExpenseCategoriesDialog: () -> Unit = {},
+    onOpenIncomeSheet: (IncomeSheetTab) -> Unit = {},
+    onToggleIncludeBonusInBurden: (Boolean) -> Unit = {},
+    onDreamSpriteToggle: (Boolean) -> Unit = {},
+    aiModelConfigSnapshot: AiModelConfigSnapshot = AiModelConfigSnapshot(),
+    onSyncAiModelConfigClick: () -> Unit = {},
+    onSpriteVoiceStyleChange: (SpriteVoiceStyle) -> Unit = {},
+    onSaveCustomSpriteStyleNote: (String, (StyleValidationResult) -> Unit) -> Unit = { _, cb -> cb(StyleValidationResult.Valid("")) },
+    coachProfile: UserFinancialCoachProfile = UserFinancialCoachProfile(),
+    onResetAiLearningClick: () -> Unit = {},
+    onToggleCloudSync: (Boolean) -> Unit = {},
+    onToggleStatementRulesCloudSync: (Boolean) -> Unit = {},
+    onSyncNowToCloud: () -> Unit = {},
+    onDeleteStatementRule: (String) -> Unit = {},
+    onClearAllStatementRules: () -> Unit = {},
+    onImportStatementRules: (List<StatementImportRule>) -> Unit = {},
+    onImportMonthlyOverrides: (
+        Map<String, String>,
+        Map<String, ScheduledBillMonthlyOverride>
+    ) -> Unit = { _, _ -> },
+    onShowMessage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    initialCategory: ToolboxCategory = ToolboxCategory.ALL
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
@@ -261,7 +394,7 @@ fun ToolsSettingsScreen(
     }
     var customStyleRejection by remember { mutableStateOf<StyleRejectionReason?>(null) }
     var hasNotifPerm by remember { mutableStateOf(NotificationHelper.hasNotificationPermission(context)) }
-    var selectedCategory by rememberSaveable { mutableStateOf(ToolboxCategory.ALL) }
+    var selectedCategory by rememberSaveable { mutableStateOf(initialCategory) }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -1137,17 +1270,460 @@ fun ToolsSettingsScreen(
             }
 
             // =========================================================================
-            // 群組三：個人化（外觀主題、動態取色、雙語切換、中英字體、慶祝動畫預覽與桌面小工具）
+            // 群組三：AI 智慧功能（依功能拆分為 3 張獨立卡片：圓夢小精靈與學習／帳單記憶規則／雲端 AI 引擎與模板）
+            // =========================================================================
+            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.AI_SPRITE) {
+                item(key = "group_header_ai") {
+                    ToolboxGroupHeader(
+                        icon = Icons.Default.AutoAwesome,
+                        title = stringResource(R.string.toolbox_group_ai),
+                        modifier = Modifier.testTag("toolbox_group_header_ai")
+                    )
+                }
+
+                // 3-1. 圓夢小精靈 AI 顧問與財務陪跑學習歷程（開關、說話風格、自訂語氣、陪跑學習）
+                item(key = "dream_sprite_settings_card") {
+                    ExpressiveCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.testTag("tools_dream_sprite_card")
+                    ) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.AutoAwesome,
+                            title = stringResource(R.string.sprite_settings_title),
+                            subtitle = stringResource(R.string.sprite_settings_desc),
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.sprite_settings_toggle),
+                            subtitle = stringResource(R.string.sprite_settings_toggle_desc),
+                            checked = preferences.dreamSpriteEnabled,
+                            onCheckedChange = onDreamSpriteToggle,
+                            switchModifier = Modifier.testTag("dream_sprite_toggle_switch")
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // 小精靈說話風格設定（原生 M3 FilterChip + 嚴格防濫用自訂語氣補充）
+                        Text(
+                            text = stringResource(R.string.sprite_style_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.sprite_style_section_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ExpressiveSelectChipRow(
+                            items = SpriteVoiceStyle.entries,
+                            isSelected = { preferences.spriteVoiceStyle == it },
+                            labelProvider = { style -> stringResource(spriteStyleLabelRes(style)) },
+                            onItemClick = onSpriteVoiceStyleChange,
+                            showCheckmark = true,
+                            tagProvider = { style -> "sprite_style_${style.name.lowercase()}" }
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val rejectionText = when (customStyleRejection) {
+                            StyleRejectionReason.TOO_LONG -> stringResource(
+                                R.string.sprite_style_error_too_long,
+                                SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH
+                            )
+                            StyleRejectionReason.PROMPT_INJECTION -> stringResource(R.string.sprite_style_error_injection)
+                            StyleRejectionReason.CODING_OR_OFF_TOPIC -> stringResource(R.string.sprite_style_error_offtopic)
+                            null -> null
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sprite_style_custom_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ExpressiveTextField(
+                                    value = customStyleInput,
+                                    onValueChange = { raw ->
+                                        customStyleInput = raw.take(SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH)
+                                        customStyleRejection = null
+                                    },
+                                    placeholder = stringResource(R.string.sprite_style_custom_placeholder),
+                                    isError = rejectionText != null,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("sprite_custom_style_input")
+                                )
+                                ExpressiveButton(
+                                    onClick = {
+                                        onSaveCustomSpriteStyleNote(customStyleInput) { result ->
+                                            when (result) {
+                                                is StyleValidationResult.Valid -> {
+                                                    customStyleInput = result.sanitizedText
+                                                    customStyleRejection = null
+                                                    onShowMessage(context.getString(R.string.sprite_style_saved_toast))
+                                                }
+                                                is StyleValidationResult.Rejected -> {
+                                                    customStyleRejection = result.reason
+                                                }
+                                            }
+                                        }
+                                    },
+                                    variant = ExpressiveButtonVariant.TONAL,
+                                    size = ExpressiveButtonSize.SMALL,
+                                    modifier = Modifier.testTag("sprite_custom_style_save_btn")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.action_save),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                            Text(
+                                text = rejectionText ?: stringResource(R.string.sprite_style_guard_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (rejectionText != null) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(start = 12.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // AI 財務陪跑學習歷程檢視與一鍵重設區
+                        var showCoachLearningDialog by remember { mutableStateOf(false) }
+                        Text(
+                            text = stringResource(R.string.sprite_learning_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.sprite_learning_section_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ExpressiveBadge(
+                                text = stringResource(R.string.sprite_learning_count_badge, coachProfile.totalInteractions),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                leadingIcon = Icons.Default.Psychology
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            ExpressiveButton(
+                                onClick = { showCoachLearningDialog = true },
+                                variant = ExpressiveButtonVariant.OUTLINED,
+                                size = ExpressiveButtonSize.SMALL,
+                                modifier = Modifier.testTag("tools_manage_ai_learning_btn")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.sprite_learning_manage_btn),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                        if (showCoachLearningDialog) {
+                            CoachLearningDialog(
+                                profile = coachProfile,
+                                onResetLearning = onResetAiLearningClick,
+                                onDismiss = { showCoachLearningDialog = false }
+                            )
+                        }
+                    }
+                }
+
+                // 3-2. AI 帳單記憶規則管理（支援檢視、搜尋、單筆忘記與獨立雲端同步開關）
+                item(key = "statement_rules_card") {
+                    val ruleCount = uiState.statementImportRules.size
+                    val isRulesSynced = userEmail != null && preferences.statementRulesCloudSyncEnabled
+                    ExpressiveCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.testTag("tools_statement_rules_card")
+                    ) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.AutoAwesome,
+                            title = stringResource(R.string.statement_rules_manager_title),
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            trailing = {
+                                ExpressiveBadge(
+                                    text = stringResource(R.string.statement_rules_count_badge_fmt, ruleCount),
+                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    horizontalPadding = 10.dp,
+                                    verticalPadding = 5.dp,
+                                    modifier = Modifier.testTag("tools_statement_rules_count_badge")
+                                )
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.statement_rules_card_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (isRulesSynced) {
+                                    R.string.statement_rules_status_cloud_synced
+                                } else {
+                                    R.string.statement_rules_status_local_only
+                                }
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isRulesSynced) {
+                                MaterialTheme.semanticColors.paidOff
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ExpressiveButton(
+                            onClick = { showStatementRulesSheet = true },
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL,
+                            hasStartIcon = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tools_manage_statement_rules_btn")
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.statement_rules_manage_btn),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // 3-3. 雲端 AI 引擎與模板設定（獨立成卡，統一呈現小精靈與帳單辨識共用之 Firebase Server Prompt Templates 路由、額度與手動同步）
+                item(key = "ai_model_config_card") {
+                    val isRemoteConfigActive = aiModelConfigSnapshot.source == AiModelConfigSource.REMOTE
+                    val sourceLabelRes = when (aiModelConfigSnapshot.source) {
+                        AiModelConfigSource.REMOTE -> R.string.ai_model_config_source_remote
+                        AiModelConfigSource.BUNDLED_DEFAULT -> R.string.ai_model_config_source_default
+                        AiModelConfigSource.UNINITIALIZED -> R.string.ai_model_config_source_uninitialized
+                    }
+                    val formattedSyncTime = remember(aiModelConfigSnapshot.lastFetchTimeMillis) {
+                        if (aiModelConfigSnapshot.lastFetchTimeMillis > 0L) {
+                            DateTimeFormatter.ofPattern("MM/dd HH:mm", Locale.getDefault())
+                                .withZone(ZoneId.systemDefault())
+                                .format(Instant.ofEpochMilli(aiModelConfigSnapshot.lastFetchTimeMillis))
+                        } else {
+                            null
+                        }
+                    }
+                    val activeAiConfig = aiModelConfigSnapshot.config
+                    val primaryTimeoutSeconds = (activeAiConfig.primaryTimeoutMs / 1000L).toInt()
+                    val fetchMetaText = when (aiModelConfigSnapshot.lastFetchStatus) {
+                        AiModelFetchStatus.SUCCESS -> if (formattedSyncTime != null) {
+                            stringResource(
+                                R.string.ai_model_config_last_sync_time,
+                                formattedSyncTime,
+                                primaryTimeoutSeconds
+                            )
+                        } else {
+                            stringResource(
+                                R.string.ai_model_config_status_not_fetched,
+                                primaryTimeoutSeconds
+                            )
+                        }
+                        AiModelFetchStatus.NO_FETCH_YET -> stringResource(
+                            R.string.ai_model_config_status_not_fetched,
+                            primaryTimeoutSeconds
+                        )
+                        AiModelFetchStatus.THROTTLED -> stringResource(
+                            R.string.ai_model_config_status_throttled,
+                            primaryTimeoutSeconds
+                        )
+                        AiModelFetchStatus.FAILURE -> stringResource(R.string.ai_model_config_status_failure)
+                        AiModelFetchStatus.UNAVAILABLE -> stringResource(
+                            R.string.ai_model_config_status_unavailable,
+                            primaryTimeoutSeconds
+                        )
+                    }
+
+                    ExpressiveCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.testTag("tools_ai_model_config_card")
+                    ) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.CloudDone,
+                            title = stringResource(R.string.ai_model_config_section_title),
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        // 說明文字置於標頭下方全寬排版，避免 360dp 窄螢幕在 ExpressiveSectionHeader 內被兩行截斷
+                        Text(
+                            text = stringResource(R.string.ai_model_config_card_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // 以 ExpressiveSurfacePanel 統一巢狀面板層級，並以 Polite LiveRegion 群組狀態文字，
+                        // 讓非同步更新完成時由無障礙服務溫和播報且不移動焦點；備援模板已各自換行避免截斷
+                        ExpressiveSurfacePanel(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = MaterialTheme.shapes.large,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite }
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                ExpressiveBadge(
+                                    text = stringResource(sourceLabelRes),
+                                    leadingIcon = if (isRemoteConfigActive) {
+                                        Icons.Default.CloudDone
+                                    } else {
+                                        Icons.Default.CloudOff
+                                    },
+                                    containerColor = if (isRemoteConfigActive) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    contentColor = if (isRemoteConfigActive) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    horizontalPadding = 10.dp,
+                                    verticalPadding = 5.dp,
+                                    modifier = Modifier.testTag("ai_model_config_source_badge")
+                                )
+                                if (!activeAiConfig.spriteAiEnabled || !activeAiConfig.statementParserAiEnabled) {
+                                    Row(
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (!activeAiConfig.spriteAiEnabled) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.ai_model_config_sprite_paused_badge),
+                                                leadingIcon = Icons.Default.Autorenew,
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                horizontalPadding = 10.dp,
+                                                verticalPadding = 5.dp,
+                                                modifier = Modifier.testTag("ai_model_config_sprite_paused_badge")
+                                            )
+                                        }
+                                        if (!activeAiConfig.statementParserAiEnabled) {
+                                            ExpressiveBadge(
+                                                text = stringResource(R.string.ai_model_config_statement_paused_badge),
+                                                leadingIcon = Icons.Default.Autorenew,
+                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                horizontalPadding = 10.dp,
+                                                verticalPadding = 5.dp,
+                                                modifier = Modifier.testTag("ai_model_config_statement_paused_badge")
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(
+                                        R.string.ai_model_config_active_summary,
+                                        activeAiConfig.spritePrimaryTemplateId,
+                                        activeAiConfig.spriteFallbackTemplateId,
+                                        activeAiConfig.statementPrimaryTemplateId,
+                                        activeAiConfig.statementFallbackTemplateId
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("ai_model_config_summary")
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.ai_model_config_quota_summary,
+                                        activeAiConfig.spriteMaxDailyWhispers
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("ai_model_config_quota_summary")
+                                )
+                                Text(
+                                    text = fetchMetaText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("ai_model_config_fetch_meta")
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ExpressiveButton(
+                            onClick = onSyncAiModelConfigClick,
+                            enabled = !aiModelConfigSnapshot.isRefreshing,
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL,
+                            hasStartIcon = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("ai_model_config_sync_btn")
+                        ) {
+                            if (aiModelConfigSnapshot.isRefreshing) {
+                                LoadingIndicator(modifier = Modifier.size(18.dp))
+                            } else {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.ai_model_config_sync_btn),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 群組四：個人化（外觀主題、動態取色、雙語切換、中英字體與慶祝動效預覽）
             // =========================================================================
             if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.PERSONALIZATION) {
                 item(key = "group_header_personalization") {
                     ToolboxGroupHeader(
                         icon = Icons.Default.Palette,
-                        title = stringResource(R.string.toolbox_group_personalization)
+                        title = stringResource(R.string.toolbox_group_personalization),
+                        modifier = Modifier.testTag("toolbox_group_header_personalization")
                     )
                 }
 
-                // 3-1. 外觀、語言與字體設定（主題 -> 動態取色 -> 語言 -> 中英字體 -> 動效預覽）
+                // 4-1. 外觀、語言與字體設定（主題 -> 動態取色 -> 語言 -> 中英字體 -> 動效預覽）
                 item(key = "appearance_card") {
                     ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         ExpressiveSectionHeader(
@@ -1368,593 +1944,6 @@ fun ToolsSettingsScreen(
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(stringResource(R.string.anim_preview_paidoff))
                             }
-                        }
-                    }
-                }
-
-                // 3-2. 夢想儀表板桌面小工具（自訂預設顯示項目與一鍵釘選至主畫面）
-                item(key = "home_widget_card") {
-                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        ExpressiveSectionHeader(
-                            icon = Icons.Default.Widgets,
-                            title = stringResource(R.string.widget_tools_card_title),
-                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.widget_tools_card_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ExpressiveButton(
-                                onClick = {
-                                    context.startActivity(
-                                        DreamWidgetConfigActivity.createTemplateModeIntent(context)
-                                    )
-                                },
-                                variant = ExpressiveButtonVariant.TONAL,
-                                size = ExpressiveButtonSize.SMALL,
-                                hasStartIcon = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("widget_customize_button")
-                            ) {
-                                Icon(
-                                    Icons.Default.Widgets,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.widget_tools_customize_btn),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            ExpressiveButton(
-                                onClick = {
-                                    scope.launch {
-                                        val pinned = DreamDashboardWidgetUpdater.requestPinWidget(context)
-                                        onShowMessage(
-                                            context.getString(
-                                                if (pinned) R.string.widget_pin_requested
-                                                else R.string.widget_pin_unsupported
-                                            )
-                                        )
-                                    }
-                                },
-                                variant = ExpressiveButtonVariant.FILLED,
-                                size = ExpressiveButtonSize.SMALL,
-                                hasStartIcon = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("widget_pin_button")
-                            ) {
-                                Icon(
-                                    Icons.Default.PushPin,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.widget_pin_to_home_btn),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 3-3. 第二種獨立「日常記帳快手」桌面小工具（自訂預設模板與一鍵釘選至主畫面）
-                item(key = "bookkeeping_home_widget_card") {
-                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        ExpressiveSectionHeader(
-                            icon = Icons.Default.Widgets,
-                            title = stringResource(R.string.bookkeeping_widget_tools_card_title),
-                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.bookkeeping_widget_tools_card_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ExpressiveButton(
-                                onClick = {
-                                    context.startActivity(
-                                        DailyBookkeepingWidgetConfigActivity.createTemplateModeIntent(context)
-                                    )
-                                },
-                                variant = ExpressiveButtonVariant.TONAL,
-                                size = ExpressiveButtonSize.SMALL,
-                                hasStartIcon = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("bk_widget_customize_button")
-                            ) {
-                                Icon(
-                                    Icons.Default.Widgets,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.widget_tools_customize_btn),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            ExpressiveButton(
-                                onClick = {
-                                    scope.launch {
-                                        val pinned = DailyBookkeepingWidgetUpdater.requestPinWidget(context)
-                                        onShowMessage(
-                                            context.getString(
-                                                if (pinned) R.string.widget_pin_requested
-                                                else R.string.widget_pin_unsupported
-                                            )
-                                        )
-                                    }
-                                },
-                                variant = ExpressiveButtonVariant.FILLED,
-                                size = ExpressiveButtonSize.SMALL,
-                                hasStartIcon = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("bk_widget_pin_button")
-                            ) {
-                                Icon(
-                                    Icons.Default.PushPin,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.widget_pin_to_home_btn),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // =========================================================================
-            // 群組四：圓夢小精靈 AI 顧問（開關、安全說話風格、AI 學習歷程、GitHub Prompt 熱更新）
-            // =========================================================================
-            if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.AI_SPRITE) {
-                item(key = "group_header_ai") {
-                    ToolboxGroupHeader(
-                        icon = Icons.Default.AutoAwesome,
-                        title = stringResource(R.string.toolbox_group_ai)
-                    )
-                }
-
-                // 4-1. 圓夢小精靈 AI 帳務顧問設定
-                item(key = "dream_sprite_settings_card") {
-                    ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        ExpressiveSectionHeader(
-                            icon = Icons.Default.AutoAwesome,
-                            title = stringResource(R.string.sprite_settings_title),
-                            subtitle = stringResource(R.string.sprite_settings_desc),
-                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        ExpressiveSwitchRow(
-                            title = stringResource(R.string.sprite_settings_toggle),
-                            subtitle = stringResource(R.string.sprite_settings_toggle_desc),
-                            checked = preferences.dreamSpriteEnabled,
-                            onCheckedChange = onDreamSpriteToggle,
-                            switchModifier = Modifier.testTag("dream_sprite_toggle_switch")
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // 小精靈說話風格設定（原生 M3 FilterChip + 嚴格防濫用自訂語氣補充）
-                        Text(
-                            text = stringResource(R.string.sprite_style_section_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.sprite_style_section_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        ExpressiveSelectChipRow(
-                            items = SpriteVoiceStyle.entries,
-                            isSelected = { preferences.spriteVoiceStyle == it },
-                            labelProvider = { style -> stringResource(spriteStyleLabelRes(style)) },
-                            onItemClick = onSpriteVoiceStyleChange,
-                            showCheckmark = true,
-                            tagProvider = { style -> "sprite_style_${style.name.lowercase()}" }
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        val rejectionText = when (customStyleRejection) {
-                            StyleRejectionReason.TOO_LONG -> stringResource(
-                                R.string.sprite_style_error_too_long,
-                                SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH
-                            )
-                            StyleRejectionReason.PROMPT_INJECTION -> stringResource(R.string.sprite_style_error_injection)
-                            StyleRejectionReason.CODING_OR_OFF_TOPIC -> stringResource(R.string.sprite_style_error_offtopic)
-                            null -> null
-                        }
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.sprite_style_custom_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ExpressiveTextField(
-                                    value = customStyleInput,
-                                    onValueChange = { raw ->
-                                        customStyleInput = raw.take(SpriteStyleGuard.MAX_CUSTOM_STYLE_LENGTH)
-                                        customStyleRejection = null
-                                    },
-                                    placeholder = stringResource(R.string.sprite_style_custom_placeholder),
-                                    isError = rejectionText != null,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("sprite_custom_style_input")
-                                )
-                                ExpressiveButton(
-                                    onClick = {
-                                        onSaveCustomSpriteStyleNote(customStyleInput) { result ->
-                                            when (result) {
-                                                is StyleValidationResult.Valid -> {
-                                                    customStyleInput = result.sanitizedText
-                                                    customStyleRejection = null
-                                                    onShowMessage(context.getString(R.string.sprite_style_saved_toast))
-                                                }
-                                                is StyleValidationResult.Rejected -> {
-                                                    customStyleRejection = result.reason
-                                                }
-                                            }
-                                        }
-                                    },
-                                    variant = ExpressiveButtonVariant.TONAL,
-                                    size = ExpressiveButtonSize.SMALL,
-                                    modifier = Modifier.testTag("sprite_custom_style_save_btn")
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.action_save),
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                            Text(
-                                text = rejectionText ?: stringResource(R.string.sprite_style_guard_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (rejectionText != null) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.padding(start = 12.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // AI 財務陪跑學習歷程檢視與一鍵重設區
-                        var showCoachLearningDialog by remember { mutableStateOf(false) }
-                        Text(
-                            text = stringResource(R.string.sprite_learning_section_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.sprite_learning_section_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ExpressiveBadge(
-                                text = stringResource(R.string.sprite_learning_count_badge, coachProfile.totalInteractions),
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                leadingIcon = Icons.Default.Psychology
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            ExpressiveButton(
-                                onClick = { showCoachLearningDialog = true },
-                                variant = ExpressiveButtonVariant.OUTLINED,
-                                size = ExpressiveButtonSize.SMALL,
-                                modifier = Modifier.testTag("tools_manage_ai_learning_btn")
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.sprite_learning_manage_btn),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                        if (showCoachLearningDialog) {
-                            CoachLearningDialog(
-                                profile = coachProfile,
-                                onResetLearning = onResetAiLearningClick,
-                                onDismiss = { showCoachLearningDialog = false }
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Firebase Server Prompt Templates 雲端模板路由來源狀態與立即同步（複用既有 ExpressiveBadge / ExpressiveButton）
-                        Text(
-                            text = stringResource(R.string.ai_model_config_section_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        val isRemoteConfigActive = aiModelConfigSnapshot.source == AiModelConfigSource.REMOTE
-                        val sourceLabelRes = when (aiModelConfigSnapshot.source) {
-                            AiModelConfigSource.REMOTE -> R.string.ai_model_config_source_remote
-                            AiModelConfigSource.BUNDLED_DEFAULT -> R.string.ai_model_config_source_default
-                            AiModelConfigSource.UNINITIALIZED -> R.string.ai_model_config_source_uninitialized
-                        }
-                        val formattedSyncTime = remember(aiModelConfigSnapshot.lastFetchTimeMillis) {
-                            if (aiModelConfigSnapshot.lastFetchTimeMillis > 0L) {
-                                DateTimeFormatter.ofPattern("MM/dd HH:mm", Locale.getDefault())
-                                    .withZone(ZoneId.systemDefault())
-                                    .format(Instant.ofEpochMilli(aiModelConfigSnapshot.lastFetchTimeMillis))
-                            } else {
-                                null
-                            }
-                        }
-                        val activeAiConfig = aiModelConfigSnapshot.config
-                        val primaryTimeoutSeconds = (activeAiConfig.primaryTimeoutMs / 1000L).toInt()
-                        val fetchMetaText = when (aiModelConfigSnapshot.lastFetchStatus) {
-                            AiModelFetchStatus.SUCCESS -> if (formattedSyncTime != null) {
-                                stringResource(
-                                    R.string.ai_model_config_last_sync_time,
-                                    formattedSyncTime,
-                                    primaryTimeoutSeconds
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.ai_model_config_status_not_fetched,
-                                    primaryTimeoutSeconds
-                                )
-                            }
-                            AiModelFetchStatus.NO_FETCH_YET -> stringResource(
-                                R.string.ai_model_config_status_not_fetched,
-                                primaryTimeoutSeconds
-                            )
-                            AiModelFetchStatus.THROTTLED -> stringResource(
-                                R.string.ai_model_config_status_throttled,
-                                primaryTimeoutSeconds
-                            )
-                            AiModelFetchStatus.FAILURE -> stringResource(R.string.ai_model_config_status_failure)
-                            AiModelFetchStatus.UNAVAILABLE -> stringResource(
-                                R.string.ai_model_config_status_unavailable,
-                                primaryTimeoutSeconds
-                            )
-                        }
-
-                        // 以 ExpressiveSurfacePanel 統一巢狀面板層級，並以 Polite LiveRegion 群組狀態文字，
-                        // 讓非同步更新完成時由無障礙服務溫和播報且不移動焦點；備援模板已各自換行避免截斷
-                        ExpressiveSurfacePanel(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = MaterialTheme.shapes.large,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { liveRegion = LiveRegionMode.Polite }
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                ExpressiveBadge(
-                                    text = stringResource(sourceLabelRes),
-                                    leadingIcon = if (isRemoteConfigActive) {
-                                        Icons.Default.CloudDone
-                                    } else {
-                                        Icons.Default.CloudOff
-                                    },
-                                    containerColor = if (isRemoteConfigActive) {
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                    contentColor = if (isRemoteConfigActive) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    horizontalPadding = 10.dp,
-                                    verticalPadding = 5.dp,
-                                    modifier = Modifier.testTag("ai_model_config_source_badge")
-                                )
-                                if (!activeAiConfig.spriteAiEnabled || !activeAiConfig.statementParserAiEnabled) {
-                                    Row(
-                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        if (!activeAiConfig.spriteAiEnabled) {
-                                            ExpressiveBadge(
-                                                text = stringResource(R.string.ai_model_config_sprite_paused_badge),
-                                                leadingIcon = Icons.Default.Autorenew,
-                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                horizontalPadding = 10.dp,
-                                                verticalPadding = 5.dp,
-                                                modifier = Modifier.testTag("ai_model_config_sprite_paused_badge")
-                                            )
-                                        }
-                                        if (!activeAiConfig.statementParserAiEnabled) {
-                                            ExpressiveBadge(
-                                                text = stringResource(R.string.ai_model_config_statement_paused_badge),
-                                                leadingIcon = Icons.Default.Autorenew,
-                                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                horizontalPadding = 10.dp,
-                                                verticalPadding = 5.dp,
-                                                modifier = Modifier.testTag("ai_model_config_statement_paused_badge")
-                                            )
-                                        }
-                                    }
-                                }
-                                Text(
-                                    text = stringResource(
-                                        R.string.ai_model_config_active_summary,
-                                        activeAiConfig.spritePrimaryTemplateId,
-                                        activeAiConfig.spriteFallbackTemplateId,
-                                        activeAiConfig.statementPrimaryTemplateId,
-                                        activeAiConfig.statementFallbackTemplateId
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.testTag("ai_model_config_summary")
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.ai_model_config_quota_summary,
-                                        activeAiConfig.spriteMaxDailyWhispers
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.testTag("ai_model_config_quota_summary")
-                                )
-                                Text(
-                                    text = fetchMetaText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.testTag("ai_model_config_fetch_meta")
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        ExpressiveButton(
-                            onClick = onSyncAiModelConfigClick,
-                            enabled = !aiModelConfigSnapshot.isRefreshing,
-                            variant = ExpressiveButtonVariant.TONAL,
-                            size = ExpressiveButtonSize.SMALL,
-                            hasStartIcon = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("ai_model_config_sync_btn")
-                        ) {
-                            if (aiModelConfigSnapshot.isRefreshing) {
-                                LoadingIndicator(modifier = Modifier.size(18.dp))
-                            } else {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.ai_model_config_sync_btn),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 4-2. AI 帳單記憶規則管理（支援檢視、搜尋、單筆忘記與獨立雲端同步開關）
-                item(key = "statement_rules_card") {
-                    val ruleCount = uiState.statementImportRules.size
-                    val isRulesSynced = userEmail != null && preferences.statementRulesCloudSyncEnabled
-                    ExpressiveCard(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.testTag("tools_statement_rules_card")
-                    ) {
-                        ExpressiveSectionHeader(
-                            icon = Icons.Default.AutoAwesome,
-                            title = stringResource(R.string.statement_rules_manager_title),
-                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            trailing = {
-                                ExpressiveBadge(
-                                    text = stringResource(R.string.statement_rules_count_badge_fmt, ruleCount),
-                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    horizontalPadding = 10.dp,
-                                    verticalPadding = 5.dp,
-                                    modifier = Modifier.testTag("tools_statement_rules_count_badge")
-                                )
-                            }
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.statement_rules_card_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(
-                                if (isRulesSynced) {
-                                    R.string.statement_rules_status_cloud_synced
-                                } else {
-                                    R.string.statement_rules_status_local_only
-                                }
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isRulesSynced) {
-                                MaterialTheme.semanticColors.paidOff
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        ExpressiveButton(
-                            onClick = { showStatementRulesSheet = true },
-                            variant = ExpressiveButtonVariant.TONAL,
-                            size = ExpressiveButtonSize.SMALL,
-                            hasStartIcon = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("tools_manage_statement_rules_btn")
-                        ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.statement_rules_manage_btn),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
                 }
@@ -2444,165 +2433,335 @@ fun ToolsSettingsScreen(
             }
 
             // =========================================================================
-            // 群組六：版本與系統更新（GitHub Releases 自動偵測與手動更新）
+            // 群組六：桌面小工具與系統更新（夢想／記帳小工具排於上方，GitHub Releases 版本更新排於下方）
             // =========================================================================
             if (selectedCategory == ToolboxCategory.ALL || selectedCategory == ToolboxCategory.SYSTEM) {
                 item(key = "group_header_system") {
                     ToolboxGroupHeader(
-                        icon = Icons.Default.SystemUpdate,
-                        title = stringResource(R.string.toolbox_group_system)
+                        icon = Icons.Default.Widgets,
+                        title = stringResource(R.string.toolbox_group_system),
+                        modifier = Modifier.testTag("toolbox_group_header_system")
                     )
                 }
 
-                // 6-1. GitHub Releases 版本檢查與更新卡片
-                item(key = "app_update_card") {
-                ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ExpressiveSectionHeader(
-                        icon = Icons.Default.SystemUpdate,
-                        title = stringResource(R.string.section_app_update),
-                        subtitle = stringResource(R.string.section_app_update_desc),
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        trailing = {
-                            ExpressiveBadge(
-                                text = "v${BuildConfig.VERSION_NAME}",
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                horizontalPadding = 10.dp,
-                                verticalPadding = 4.dp
-                            )
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    ExpressiveSwitchRow(
-                        title = stringResource(R.string.update_auto_check_switch),
-                        checked = preferences.autoCheckUpdates,
-                        onCheckedChange = onAutoCheckUpdatesToggle,
-                        switchModifier = Modifier.testTag("auto_check_updates_switch")
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    val isChecking = updateState is AppUpdateState.Checking
-                    ExpressiveButton(
-                        onClick = onCheckForUpdate,
-                        enabled = !isChecking,
-                        variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.SMALL,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("check_update_btn")
+                // 6-1. 夢想儀表板桌面小工具（自訂預設顯示項目與一鍵釘選至主畫面）
+                item(key = "home_widget_card") {
+                    ExpressiveCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.testTag("tools_home_widget_card")
                     ) {
-                        if (isChecking) {
-                            LoadingIndicator(
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.update_checking))
-                        } else {
-                            Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.update_check_btn))
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.Widgets,
+                            title = stringResource(R.string.widget_tools_card_title),
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.widget_tools_card_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ExpressiveButton(
+                                onClick = {
+                                    context.startActivity(
+                                        DreamWidgetConfigActivity.createTemplateModeIntent(context)
+                                    )
+                                },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("widget_customize_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.Widgets,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.widget_tools_customize_btn),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            ExpressiveButton(
+                                onClick = {
+                                    scope.launch {
+                                        val pinned = DreamDashboardWidgetUpdater.requestPinWidget(context)
+                                        onShowMessage(
+                                            context.getString(
+                                                if (pinned) R.string.widget_pin_requested
+                                                else R.string.widget_pin_unsupported
+                                            )
+                                        )
+                                    }
+                                },
+                                variant = ExpressiveButtonVariant.FILLED,
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("widget_pin_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.PushPin,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.widget_pin_to_home_btn),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
+                }
 
-                    when (updateState) {
-                        is AppUpdateState.UpToDate -> {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            ExpressiveSurfacePanel(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                shape = MaterialTheme.shapes.large,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                // 6-2. 第二種獨立「日常記帳快手」桌面小工具（自訂預設模板與一鍵釘選至主畫面）
+                item(key = "bookkeeping_home_widget_card") {
+                    ExpressiveCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.testTag("tools_bookkeeping_widget_card")
+                    ) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.Widgets,
+                            title = stringResource(R.string.bookkeeping_widget_tools_card_title),
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.bookkeeping_widget_tools_card_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ExpressiveButton(
+                                onClick = {
+                                    context.startActivity(
+                                        DailyBookkeepingWidgetConfigActivity.createTemplateModeIntent(context)
+                                    )
+                                },
+                                variant = ExpressiveButtonVariant.TONAL,
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("bk_widget_customize_button")
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.update_up_to_date, updateState.latestTag),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
+                                Icon(
+                                    Icons.Default.Widgets,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.widget_tools_customize_btn),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            ExpressiveButton(
+                                onClick = {
+                                    scope.launch {
+                                        val pinned = DailyBookkeepingWidgetUpdater.requestPinWidget(context)
+                                        onShowMessage(
+                                            context.getString(
+                                                if (pinned) R.string.widget_pin_requested
+                                                else R.string.widget_pin_unsupported
+                                            )
+                                        )
+                                    }
+                                },
+                                variant = ExpressiveButtonVariant.FILLED,
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("bk_widget_pin_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.PushPin,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.widget_pin_to_home_btn),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 6-3. GitHub Releases 版本檢查與更新卡片
+                item(key = "app_update_card") {
+                    ExpressiveCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.testTag("tools_app_update_card")
+                    ) {
+                        ExpressiveSectionHeader(
+                            icon = Icons.Default.SystemUpdate,
+                            title = stringResource(R.string.section_app_update),
+                            subtitle = stringResource(R.string.section_app_update_desc),
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            trailing = {
+                                ExpressiveBadge(
+                                    text = "v${BuildConfig.VERSION_NAME}",
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    horizontalPadding = 10.dp,
+                                    verticalPadding = 4.dp
+                                )
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        ExpressiveSwitchRow(
+                            title = stringResource(R.string.update_auto_check_switch),
+                            checked = preferences.autoCheckUpdates,
+                            onCheckedChange = onAutoCheckUpdatesToggle,
+                            switchModifier = Modifier.testTag("auto_check_updates_switch")
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val isChecking = updateState is AppUpdateState.Checking
+                        ExpressiveButton(
+                            onClick = onCheckForUpdate,
+                            enabled = !isChecking,
+                            variant = ExpressiveButtonVariant.FILLED,
+                            size = ExpressiveButtonSize.SMALL,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("check_update_btn")
+                        ) {
+                            if (isChecking) {
+                                LoadingIndicator(
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.update_checking))
+                            } else {
+                                Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.update_check_btn))
                             }
                         }
 
-                        is AppUpdateState.UpdateAvailable -> {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            ExpressiveSurfacePanel(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                shape = MaterialTheme.shapes.large,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        when (updateState) {
+                            is AppUpdateState.UpToDate -> {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                ExpressiveSurfacePanel(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    shape = MaterialTheme.shapes.large,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.update_available_banner,
-                                            updateState.release.tagName
-                                        ),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    ExpressiveButton(
-                                        onClick = onOpenUpdateDialog,
-                                        variant = ExpressiveButtonVariant.FILLED,
-                                        size = ExpressiveButtonSize.SMALL,
-                                        modifier = Modifier.testTag("open_update_dialog_btn")
-                                    ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = stringResource(R.string.update_view_btn),
-                                            maxLines = 1,
-                                            softWrap = false
+                                            text = stringResource(R.string.update_up_to_date, updateState.latestTag),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
                                         )
                                     }
                                 }
                             }
-                        }
 
-                        is AppUpdateState.Error -> {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            val errorRes = when (updateState.errorType) {
-                                UpdateErrorType.INVALID_REPO -> R.string.update_error_invalid_repo
-                                UpdateErrorType.REPO_OR_RELEASE_NOT_FOUND -> R.string.update_error_not_found
-                                UpdateErrorType.RATE_LIMITED -> R.string.update_error_rate_limit
-                                UpdateErrorType.NETWORK_ERROR -> R.string.update_error_network
-                            }
-                            ExpressiveSurfacePanel(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                shape = MaterialTheme.shapes.large,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.ErrorOutline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = stringResource(errorRes),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
+                            is AppUpdateState.UpdateAvailable -> {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                ExpressiveSurfacePanel(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    shape = MaterialTheme.shapes.large,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.update_available_banner,
+                                                updateState.release.tagName
+                                            ),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        ExpressiveButton(
+                                            onClick = onOpenUpdateDialog,
+                                            variant = ExpressiveButtonVariant.FILLED,
+                                            size = ExpressiveButtonSize.SMALL,
+                                            modifier = Modifier.testTag("open_update_dialog_btn")
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.update_view_btn),
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        }
 
-                        AppUpdateState.Idle, AppUpdateState.Checking -> Unit
+                            is AppUpdateState.Error -> {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                val errorRes = when (updateState.errorType) {
+                                    UpdateErrorType.INVALID_REPO -> R.string.update_error_invalid_repo
+                                    UpdateErrorType.REPO_OR_RELEASE_NOT_FOUND -> R.string.update_error_not_found
+                                    UpdateErrorType.RATE_LIMITED -> R.string.update_error_rate_limit
+                                    UpdateErrorType.NETWORK_ERROR -> R.string.update_error_network
+                                }
+                                ExpressiveSurfacePanel(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    shape = MaterialTheme.shapes.large,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.ErrorOutline,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = stringResource(errorRes),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                    }
+                                }
+                            }
+
+                            AppUpdateState.Idle, AppUpdateState.Checking -> Unit
                         }
                     }
                 }
@@ -2640,8 +2799,8 @@ private enum class ToolboxCategory(val labelRes: Int) {
     ALL(R.string.toolbox_cat_all),
     LEDGER(R.string.toolbox_cat_ledger),
     REMINDERS(R.string.toolbox_cat_reminders),
-    PERSONALIZATION(R.string.toolbox_cat_personalization),
     AI_SPRITE(R.string.toolbox_cat_ai),
+    PERSONALIZATION(R.string.toolbox_cat_personalization),
     DATA_SYSTEM(R.string.toolbox_cat_data_system),
     SYSTEM(R.string.toolbox_cat_system)
 }
@@ -2649,10 +2808,11 @@ private enum class ToolboxCategory(val labelRes: Int) {
 @Composable
 private fun ToolboxGroupHeader(
     icon: ImageVector,
-    title: String
+    title: String,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(top = 6.dp, start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2677,4 +2837,84 @@ private fun ToolboxGroupHeader(
 }
 
 private fun spriteStyleLabelRes(style: SpriteVoiceStyle): Int = spriteVoiceStyleLabelRes(style)
+
+@Composable
+private fun ToolsSettingsPreviewHost(
+    initialCategory: ToolboxCategory,
+    language: AppLanguage
+) {
+    InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            ToolsSettingsScreenContent(
+                uiState = LedgerUiState(),
+                preferences = AppPreferences(
+                    language = language,
+                    dreamSpriteEnabled = true,
+                    spriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR
+                ),
+                userEmail = null,
+                userName = null,
+                isSigningIn = false,
+                onGoogleSignInClick = {},
+                onSignOutClick = {},
+                onMigrateGuestClick = {},
+                onThemeChange = {},
+                onDynamicColorToggle = {},
+                onLatinFontChange = {},
+                onCjkFontChange = {},
+                onLanguageChange = {},
+                onGlobalReminderToggle = {},
+                onManageBanksClick = {},
+                onDeleteBank = { _, _ -> },
+                onAddCustomCategory = {},
+                onDeleteCustomCategory = {},
+                updateState = AppUpdateState.Idle,
+                onAutoCheckUpdatesToggle = {},
+                onCheckForUpdate = {},
+                onOpenUpdateDialog = {},
+                onPreviewCelebration = {},
+                onImportInstallments = {},
+                onImportBanks = {},
+                onShowMessage = {},
+                initialCategory = initialCategory
+            )
+        }
+    }
+}
+
+@Preview(name = "Toolbox AI ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 360, heightDp = 960)
+@Composable
+private fun ToolsSettingsAiGroupPreviewZh() {
+    ToolsSettingsPreviewHost(
+        initialCategory = ToolboxCategory.AI_SPRITE,
+        language = AppLanguage.ZH_TW
+    )
+}
+
+@Preview(name = "Toolbox AI EN", locale = "en", showBackground = true, widthDp = 360, heightDp = 960)
+@Composable
+private fun ToolsSettingsAiGroupPreviewEn() {
+    ToolsSettingsPreviewHost(
+        initialCategory = ToolboxCategory.AI_SPRITE,
+        language = AppLanguage.EN
+    )
+}
+
+@Preview(name = "Toolbox System ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 360, heightDp = 960)
+@Composable
+private fun ToolsSettingsSystemGroupPreviewZh() {
+    ToolsSettingsPreviewHost(
+        initialCategory = ToolboxCategory.SYSTEM,
+        language = AppLanguage.ZH_TW
+    )
+}
+
+@Preview(name = "Toolbox System EN", locale = "en", showBackground = true, widthDp = 360, heightDp = 960)
+@Composable
+private fun ToolsSettingsSystemGroupPreviewEn() {
+    ToolsSettingsPreviewHost(
+        initialCategory = ToolboxCategory.SYSTEM,
+        language = AppLanguage.EN
+    )
+}
 
