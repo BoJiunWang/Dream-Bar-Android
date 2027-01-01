@@ -21,7 +21,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -41,6 +46,7 @@ import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.Menu
@@ -153,6 +159,8 @@ import io.github.bojiunwang.dreambar.ui.components.DailyBudgetDialog
 import io.github.bojiunwang.dreambar.ui.components.DailyQuickEntrySheet
 import io.github.bojiunwang.dreambar.ui.components.DreamSpriteOverlay
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveFab
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveFabMenu
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveFabMenuAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveIconButtonStyle
 import io.github.bojiunwang.dreambar.ui.components.IncomeManagementSheet
@@ -1154,11 +1162,15 @@ private fun MainAppScaffold(
         }
     }
 
+    // 總覽頁展開式快速新增選單狀態：切離總覽或進入工具箱時自動收合，避免返回時殘留展開態
+    var dashboardFabMenuExpanded by rememberSaveable { mutableStateOf(false) }
+
     // exitUntilCollapsed 為官方 Medium/Large Flexible 頂欄之建議行為；切頁或進出工具箱時重置，避免停在頂端卻帶著收合狀態
     val topBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     LaunchedEffect(currentDestination, showToolsSettings) {
         topBarScrollBehavior.state.heightOffset = 0f
         topBarScrollBehavior.state.contentOffset = 0f
+        dashboardFabMenuExpanded = false
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -1275,63 +1287,68 @@ private fun MainAppScaffold(
                 }
             },
             floatingActionButton = {
-                // 5 個一級主頁籤各自對應最常用新增動作；進入工具箱時由官方 animateFloatingActionButton 播放收合動畫
+                // 其餘 4 個專責主頁籤維持單鍵 ExpressiveFab；總覽頁因官方 FloatingActionButtonMenu 自帶 16dp 邊距，
+                // 改於內容層最上方（收合遮罩之上）以 Alignment.BottomEnd + innerPadding 精準對齊，避免與 Scaffold 槽位重複留白
+                val isDashboardTab = currentDestination == AppDestination.DASHBOARD
                 val isMortgageTab = currentDestination == AppDestination.MORTGAGE
                 val isCharityTab = currentDestination == AppDestination.CHARITY
                 val isBookkeepingTab = currentDestination == AppDestination.BOOKKEEPING
-                ExpressiveFab(
-                    onClick = {
-                        when {
-                            isMortgageTab -> {
-                                editingMortgage = null
-                                showMortgageForm = true
+                if (!isDashboardTab) {
+                    ExpressiveFab(
+                        onClick = {
+                            when {
+                                isMortgageTab -> {
+                                    editingMortgage = null
+                                    showMortgageForm = true
+                                }
+                                isCharityTab -> {
+                                    editingCharity = null
+                                    initialCharityKind = CharityDonationKind.RECURRING
+                                    showCharityForm = true
+                                }
+                                isBookkeepingTab -> {
+                                    openQuickEntry(
+                                        DailyQuickEntryMode.EXPENSE,
+                                        LocalDate.now().toString(),
+                                        null,
+                                        null,
+                                        null
+                                    )
+                                }
+                                else -> {
+                                    editingInstallment = null
+                                    showInstallmentForm = true
+                                }
                             }
-                            isCharityTab -> {
-                                editingCharity = null
-                                initialCharityKind = CharityDonationKind.RECURRING
-                                showCharityForm = true
+                        },
+                        icon = Icons.Default.Add,
+                        contentDescription = stringResource(
+                            when {
+                                isMortgageTab -> R.string.mortgage_add
+                                isCharityTab -> R.string.charity_add
+                                isBookkeepingTab -> R.string.daily_add_fab_cd
+                                else -> R.string.ledger_add
                             }
-                            isBookkeepingTab -> {
-                                openQuickEntry(
-                                    DailyQuickEntryMode.EXPENSE,
-                                    LocalDate.now().toString(),
-                                    null,
-                                    null,
-                                    null
-                                )
+                        ),
+                        visible = !showToolsSettings,
+                        modifier = Modifier.testTag(
+                            when {
+                                isMortgageTab -> "fab_add_mortgage"
+                                isCharityTab -> "fab_add_charity"
+                                isBookkeepingTab -> "fab_add_daily_expense"
+                                else -> "fab_add_installment"
                             }
-                            else -> {
-                                editingInstallment = null
-                                showInstallmentForm = true
-                            }
-                        }
-                    },
-                    icon = Icons.Default.Add,
-                    contentDescription = stringResource(
-                        when {
-                            isMortgageTab -> R.string.mortgage_add
-                            isCharityTab -> R.string.charity_add
-                            isBookkeepingTab -> R.string.daily_add_fab_cd
-                            else -> R.string.ledger_add
-                        }
-                    ),
-                    visible = !showToolsSettings,
-                    modifier = Modifier.testTag(
-                        when {
-                            isMortgageTab -> "fab_add_mortgage"
-                            isCharityTab -> "fab_add_charity"
-                            isBookkeepingTab -> "fab_add_daily_expense"
-                            else -> "fab_add_installment"
-                        }
+                        )
                     )
-                )
+                }
             }
         ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
                 if (useNavRail) {
                     val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
                     val railStateText = stringResource(
@@ -1949,6 +1966,71 @@ private fun MainAppScaffold(
                         }
                     }
                 }
+                }
+                // 總覽快速新增選單展開時覆蓋柔和半透明遮罩，使用 M3 Expressive fastEffectsSpec 淡入淡出
+                val scrimFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                AnimatedVisibility(
+                    visible = dashboardFabMenuExpanded &&
+                        currentDestination == AppDestination.DASHBOARD &&
+                        !showToolsSettings,
+                    enter = fadeIn(scrimFadeSpec),
+                    exit = fadeOut(scrimFadeSpec)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.24f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClickLabel = stringResource(R.string.dashboard_fab_menu_close_cd)
+                            ) {
+                                dashboardFabMenuExpanded = false
+                            }
+                            .testTag("dashboard_fab_menu_scrim")
+                    )
+                }
+                // 總覽頁官方 M3 Expressive FAB Menu：置於收合遮罩之上，上為「記一筆小帳」、下為「新增分期」方便單手點選
+                if (currentDestination == AppDestination.DASHBOARD) {
+                    val dailyExpenseLabel = stringResource(R.string.dashboard_fab_add_daily_expense)
+                    val installmentLabel = stringResource(R.string.dashboard_fab_add_installment)
+                    ExpressiveFabMenu(
+                        expanded = dashboardFabMenuExpanded,
+                        onExpandedChange = { dashboardFabMenuExpanded = it },
+                        actions = listOf(
+                            ExpressiveFabMenuAction(
+                                label = dailyExpenseLabel,
+                                icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                                testTag = "fab_menu_daily_expense",
+                                onClick = {
+                                    openQuickEntry(
+                                        DailyQuickEntryMode.EXPENSE,
+                                        LocalDate.now().toString(),
+                                        null,
+                                        null,
+                                        null
+                                    )
+                                }
+                            ),
+                            ExpressiveFabMenuAction(
+                                label = installmentLabel,
+                                icon = Icons.Default.CreditCard,
+                                testTag = "fab_menu_installment",
+                                onClick = {
+                                    editingInstallment = null
+                                    showInstallmentForm = true
+                                }
+                            )
+                        ),
+                        openContentDescription = stringResource(R.string.dashboard_fab_menu_open_cd),
+                        closeContentDescription = stringResource(R.string.dashboard_fab_menu_close_cd),
+                        visible = !showToolsSettings,
+                        toggleTestTag = "fab_dashboard_menu_toggle",
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(innerPadding)
+                    )
+                }
             }
         }
 
@@ -1957,7 +2039,10 @@ private fun MainAppScaffold(
             uiState = spriteUiState,
             snapshot = spriteSnapshot,
             enabled = preferences.dreamSpriteEnabled,
-            onSpriteTapped = { dreamSpriteViewModel.onSpriteTapped(spriteSnapshot) },
+            onSpriteTapped = {
+                dashboardFabMenuExpanded = false
+                dreamSpriteViewModel.onSpriteTapped(spriteSnapshot)
+            },
             onCloseBubble = dreamSpriteViewModel::closeBubble,
             onSelectLens = dreamSpriteViewModel::selectLens,
             onAnalyzeClick = { dreamSpriteViewModel.analyzeSelectedLens(spriteSnapshot) },

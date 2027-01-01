@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.7.3] - 2027-01-01
+
+### Added
+- **總覽頁右下角「+」升級為官方 M3 Expressive 展開式快速新增選單（FAB Menu）**（`ExpressiveComponents.kt`、`MainActivity.kt`、`values*/strings.xml`、`DashboardFabMenuTest.kt`）：
+  - 新增共用元件 `ExpressiveFabMenu` 與 `@Immutable` 模型 `ExpressiveFabMenuAction`，封裝官方 `FloatingActionButtonMenu`、`ToggleFloatingActionButton`、`FloatingActionButtonMenuItem`、物理形變動畫（`+` ↔ `×`、圓角方塊 ↔ 圓形）、無障礙遍歷順序（`traversalIndex = -1f`、`isTraversalGroup` 與自訂關閉動作）、觸覺回饋與系統返回鍵收合。
+  - 總覽頁點擊「+」原地展開 2 顆膠囊選項：**上方「記一筆小帳」**、**最下方（最靠近大拇指）「新增分期」**，背景遮罩使用 M3 Expressive `fastEffectsSpec` 淡入淡出，並支援點擊遮罩、按系統返回鍵、切換頁籤／開啟工具箱或點擊圓夢小精靈時自動收合。
+  - 補齊 360dp 繁中淺色／深色與英文淺色 3 組 `@Preview` 及 `DashboardFabMenuTest` 互動與對齊驗證。
+
+### Changed
+- **應用程式版號升級至 `1.1.7.3`（`versionCode = 23`）**（`app/build.gradle.kts`、`ToolsSettingsGroupingAndCopyTest.kt`）。
+
 ## [1.1.7.2] - 2027-01-01
 
 ### Changed

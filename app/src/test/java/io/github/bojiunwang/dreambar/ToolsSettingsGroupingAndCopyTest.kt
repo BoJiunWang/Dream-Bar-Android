@@ -181,8 +181,8 @@ class ToolsSettingsGroupingAndCopyTest {
 
     @Test
     fun versionAndPositiveDreamBarStringsStayUnified() {
-        assertEquals("1.1.7.2", BuildConfig.VERSION_NAME)
-        assertEquals(22, BuildConfig.VERSION_CODE)
+        assertEquals("1.1.7.3", BuildConfig.VERSION_NAME)
+        assertEquals(23, BuildConfig.VERSION_CODE)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val enConfig = android.content.res.Configuration(context.resources.configuration).apply {

@@ -897,6 +897,10 @@
 
     <!-- Daily Pocket: Hero, Month, Budget & Mood Copy -->
     <string name="daily_add_fab_cd">Log a daily expense</string>
+    <string name="dashboard_fab_menu_open_cd">Open quick add menu</string>
+    <string name="dashboard_fab_menu_close_cd">Close quick add menu</string>
+    <string name="dashboard_fab_add_daily_expense">Add Daily Expense</string>
+    <string name="dashboard_fab_add_installment">Add Installment</string>
     <string name="daily_prev_month_cd">Previous month</string>
     <string name="daily_next_month_cd">Next month</string>
     <string name="daily_back_to_this_month">This Month</string>

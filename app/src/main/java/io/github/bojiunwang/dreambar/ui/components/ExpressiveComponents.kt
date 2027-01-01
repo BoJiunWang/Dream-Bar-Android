@@ -1,5 +1,6 @@
 package io.github.bojiunwang.dreambar.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,8 +31,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +50,8 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -54,14 +62,20 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonColors
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,12 +85,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -97,7 +119,8 @@ import io.github.bojiunwang.dreambar.ui.theme.tabular
  * 套用模式：Facade Pattern（統一委派給官方 Material 3 Expressive 元件）
  * 原生 API：ButtonDefaults.shapesFor/contentPaddingFor/textStyleFor/iconSizeFor、IconButtonDefaults.shapes()、ToggleButton、
  *           ButtonGroupDefaults.connectedLeading/Middle/TrailingButtonShapes()、
- *           ButtonGroupDefaults.ConnectedSpaceBetween、FloatingActionButton、FilterChip、
+ *           ButtonGroupDefaults.ConnectedSpaceBetween、FloatingActionButton、FloatingActionButtonMenu、
+ *           ToggleFloatingActionButton、FloatingActionButtonMenuItem、FilterChip、
  *           DropdownMenuPopup、DropdownMenuGroup、MenuDefaults.DropdownMenuGroupLabel、
  *           SelectableDropdownMenuItem、CompatCapturedAnimatedVisibility
  */
@@ -350,6 +373,153 @@ fun ExpressiveFab(
             .semantics { if (!visible) hideFromAccessibility() }
     ) {
         Icon(imageVector = icon, contentDescription = contentDescription)
+    }
+}
+
+/**
+ * 展開式快速新增選單（M3 Expressive FAB Menu）單一膠囊動作項目。
+ *
+ * 為什麼這樣設計（Why）：
+ * 以 `@Immutable` 封裝圖示、文案、測試標籤與回呼，讓 [ExpressiveFabMenu] 以純資料驅動渲染，
+ * Compose 編譯器在展開彈簧動畫期間可略過未變動項目的多餘重組。
+ */
+@Immutable
+data class ExpressiveFabMenuAction(
+    val label: String,
+    val icon: ImageVector,
+    val testTag: String,
+    val onClick: () -> Unit
+)
+
+/**
+ * 官方 Material 3 Expressive 原地展開式膠囊選單（`FloatingActionButtonMenu` + `ToggleFloatingActionButton`）。
+ *
+ * 為什麼這樣設計（Why）：
+ * - 將 `FloatingActionButtonMenu`、`ToggleFloatingActionButton`、`FloatingActionButtonMenuItem`、
+ *   系統返回鍵收合（`BackHandler`）、無障礙遍歷順序與觸覺回饋集中封裝在共用元件層，避免各畫面各自手刻展開動畫。
+ * - 收合態按鈕沿用 `primaryContainer`／`onPrimaryContainer`，與其他單鍵頁籤的 [ExpressiveFab]
+ *   視覺語彙完全一致；展開態自動平滑變形為 `primary` 圓形「×」關閉按鈕。
+ * - [actions] 由上至下展開於主按鈕上方，因此清單最後一項會排在最下方、最靠近單手大拇指。
+ *
+ * @param expanded 目前是否為展開狀態（State Hoisting，供外層與點擊背景遮罩、切換頁籤自動收合連動）
+ * @param onExpandedChange 使用者點擊切換鈕、按系統返回鍵或選取任一項目時的展開狀態回呼
+ * @param actions 由上而下呈現於主按鈕上方的膠囊動作清單
+ * @param openContentDescription 收合時主按鈕的無障礙朗讀文字
+ * @param closeContentDescription 展開時關閉按鈕的無障礙朗讀文字
+ * @param visible false 時由官方 `Modifier.animateFloatingActionButton` 縮小淡出並對無障礙隱藏
+ * @param toggleTestTag 主按鈕的自動化測試標記
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveFabMenu(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    actions: List<ExpressiveFabMenuAction>,
+    openContentDescription: String,
+    closeContentDescription: String,
+    modifier: Modifier = Modifier,
+    visible: Boolean = true,
+    toggleTestTag: String = "fab_menu_toggle"
+) {
+    val haptic = LocalHapticFeedback.current
+    val effectiveExpanded = expanded && visible
+    val containerColorScheme = ToggleFloatingActionButtonDefaults.containerColor(
+        initialColor = MaterialTheme.colorScheme.primaryContainer,
+        finalColor = MaterialTheme.colorScheme.primary
+    )
+    val iconColorScheme = ToggleFloatingActionButtonDefaults.iconColor(
+        initialColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        finalColor = MaterialTheme.colorScheme.onPrimary
+    )
+
+    // 展開狀態下攔截系統返回鍵，優先收合選單而不離開主畫面
+    BackHandler(enabled = effectiveExpanded) {
+        onExpandedChange(false)
+    }
+
+    FloatingActionButtonMenu(
+        expanded = effectiveExpanded,
+        modifier = modifier,
+        button = {
+            ToggleFloatingActionButton(
+                checked = effectiveExpanded,
+                onCheckedChange = { next ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onExpandedChange(next)
+                },
+                containerColor = containerColorScheme,
+                modifier = Modifier
+                    .animateFloatingActionButton(
+                        visible = visible,
+                        alignment = Alignment.BottomEnd
+                    )
+                    .semantics {
+                        // 比照官方 M3 範例將展開切換鈕置於遍歷順序最前，方便螢幕閱讀器優先收合
+                        traversalIndex = -1f
+                        contentDescription = if (effectiveExpanded) {
+                            closeContentDescription
+                        } else {
+                            openContentDescription
+                        }
+                        if (!visible) hideFromAccessibility()
+                    }
+                    .testTag(toggleTestTag)
+            ) {
+                val imageVector by remember {
+                    derivedStateOf {
+                        if (checkedProgress > 0.5f) Icons.Default.Close else Icons.Default.Add
+                    }
+                }
+                Icon(
+                    painter = rememberVectorPainter(imageVector),
+                    contentDescription = null,
+                    modifier = Modifier.animateIcon(
+                        checkedProgress = { checkedProgress },
+                        color = iconColorScheme
+                    )
+                )
+            }
+        }
+    ) {
+        actions.forEachIndexed { index, action ->
+            FloatingActionButtonMenuItem(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onExpandedChange(false)
+                    action.onClick()
+                },
+                icon = {
+                    Icon(
+                        imageVector = action.icon,
+                        contentDescription = null
+                    )
+                },
+                text = {
+                    Text(
+                        text = action.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                modifier = Modifier
+                    .semantics {
+                        isTraversalGroup = true
+                        // 最後一項提供自訂無障礙關閉動作，讓鍵盤／TalkBack 使用者可直接收合選單
+                        if (index == actions.lastIndex) {
+                            customActions = listOf(
+                                CustomAccessibilityAction(
+                                    label = closeContentDescription,
+                                    action = {
+                                        onExpandedChange(false)
+                                        true
+                                    }
+                                )
+                            )
+                        }
+                    }
+                    .testTag(action.testTag)
+            )
+        }
     }
 }
 
@@ -1076,5 +1246,62 @@ private fun ExpressiveFilterSortBarPreviewDarkZh() {
 private fun ExpressiveFilterSortBarPreviewEn() {
     InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false, language = AppLanguage.EN) {
         ExpressiveFilterSortBarPreviewContent()
+    }
+}
+
+@Composable
+private fun ExpressiveFabMenuPreviewContent() {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(260.dp),
+            contentAlignment = Alignment.BottomEnd
+        ) {
+            ExpressiveFabMenu(
+                expanded = true,
+                onExpandedChange = {},
+                actions = listOf(
+                    ExpressiveFabMenuAction(
+                        label = stringResource(R.string.dashboard_fab_add_daily_expense),
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                        testTag = "fab_menu_daily_expense",
+                        onClick = {}
+                    ),
+                    ExpressiveFabMenuAction(
+                        label = stringResource(R.string.dashboard_fab_add_installment),
+                        icon = Icons.Default.CreditCard,
+                        testTag = "fab_menu_installment",
+                        onClick = {}
+                    )
+                ),
+                openContentDescription = stringResource(R.string.dashboard_fab_menu_open_cd),
+                closeContentDescription = stringResource(R.string.dashboard_fab_menu_close_cd)
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, locale = "zh-rTW")
+@Composable
+private fun ExpressiveFabMenuPreviewZh() {
+    InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false, language = AppLanguage.ZH_TW) {
+        ExpressiveFabMenuPreviewContent()
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, locale = "zh-rTW")
+@Composable
+private fun ExpressiveFabMenuPreviewDarkZh() {
+    InstallmentLedgerTheme(themeMode = ThemeMode.DARK, dynamicColor = false, language = AppLanguage.ZH_TW) {
+        ExpressiveFabMenuPreviewContent()
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, locale = "en")
+@Composable
+private fun ExpressiveFabMenuPreviewEn() {
+    InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false, language = AppLanguage.EN) {
+        ExpressiveFabMenuPreviewContent()
     }
 }
