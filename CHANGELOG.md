@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **修正圓夢小精靈鎖定範圍顯示與過期更新提示條 M3 Expressive 按鈕對比度**（`ExpressiveComponents.kt`、`DreamSpriteInteractiveSections.kt`、`DreamSpriteOverlay.kt`、`DreamSpriteUiTest.kt`）：
+  - 移除 `SpriteScopeManifestBar` 第二行原始 `Scope=...` 英文技術聲明（AI Prompt 仍保留 `scopeManifest`）。
+  - 新增 `formatLockedScopeLabel`，將繁中環境下鎖定範圍條與今日紀錄選單中的 `ALL` 在地化為「全部（含現金）」。
+  - `ExpressiveButton` 新增選配 `colors: ButtonColors?` 參數；`SpriteStaleLedgerBanner` 的「更新分析」改為 `FILLED` 並搭配 `onTertiaryContainer` / `tertiaryContainer` 反相成對 Token，確保深淺色與 Android Dynamic Color 皆達高對比度。
+
 ## [1.2.0] - 2027-01-02
 
 ### Added

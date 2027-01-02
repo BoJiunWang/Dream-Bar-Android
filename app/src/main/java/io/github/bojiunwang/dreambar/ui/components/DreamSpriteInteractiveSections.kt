@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.HomeWork
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -64,11 +65,10 @@ fun spriteVoiceStyleLabelRes(style: SpriteVoiceStyle): Int = when (style) {
     SpriteVoiceStyle.CRISP_COACH -> R.string.sprite_style_coach
 }
 
-/** 固定於討論串頂端的不可變範圍聲明條。 */
+/** 固定於討論串頂端的簡潔鎖定範圍聲明條（不曝露內部 `Scope=...` AI Prompt 技術明細）。 */
 @Composable
 fun SpriteScopeManifestBar(
     scopeLabel: String,
-    manifestText: String,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -80,32 +80,24 @@ fun SpriteScopeManifestBar(
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Info,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(16.dp)
+                modifier = Modifier.size(16.dp)
             )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.sprite_scope_locked_label, scopeLabel),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = manifestText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = stringResource(R.string.sprite_scope_locked_label, scopeLabel),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -134,11 +126,16 @@ fun SpriteStaleLedgerBanner(
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                 modifier = Modifier.weight(1f)
             )
+            // 使用與外層 tertiaryContainer 嚴格成對的 M3 Token 反相膠囊按鈕，確保動態配色下仍維持高對比度
             ExpressiveButton(
                 onClick = onRefreshWithLatest,
-                variant = ExpressiveButtonVariant.TEXT,
+                variant = ExpressiveButtonVariant.FILLED,
                 size = ExpressiveButtonSize.SMALL,
                 hasStartIcon = true,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.tertiaryContainer
+                ),
                 modifier = Modifier.testTag("sprite_stale_refresh_btn")
             ) {
                 Icon(

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuGroup
@@ -171,6 +172,8 @@ fun ExpressiveButtonSize.iconSpacing(): Dp = ButtonDefaults.iconSpacingFor(conta
  * 觸控目標：Button 內部的 Surface(onClick) 會自動補足 48dp 最小互動區（XS 32dp 亦然，未實機驗證）。
  *
  * @param hasStartIcon 內容是否以圖示開頭，官方 contentPaddingFor 會據此縮減起始內距
+ * @param colors 可選的配對色票（例如在 `tertiaryContainer` 提示條上明確傳入 `onTertiaryContainer` /
+ *               `tertiaryContainer` 配對，避免預設 `primary` 字色在 Dynamic Color 下對比度不足）
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -182,6 +185,7 @@ fun ExpressiveButton(
     enabled: Boolean = true,
     contentPadding: PaddingValues? = null,
     hasStartIcon: Boolean = false,
+    colors: ButtonColors? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     val height = size.containerHeight()
@@ -206,6 +210,7 @@ fun ExpressiveButton(
                 onClick = onClick,
                 enabled = enabled,
                 shapes = expressiveShapes,
+                colors = colors ?: ButtonDefaults.buttonColors(),
                 contentPadding = effectivePadding,
                 modifier = sizedModifier,
                 content = styledContent
@@ -215,6 +220,7 @@ fun ExpressiveButton(
                 onClick = onClick,
                 enabled = enabled,
                 shapes = expressiveShapes,
+                colors = colors ?: ButtonDefaults.filledTonalButtonColors(),
                 contentPadding = effectivePadding,
                 modifier = sizedModifier,
                 content = styledContent
@@ -224,6 +230,7 @@ fun ExpressiveButton(
                 onClick = onClick,
                 enabled = enabled,
                 shapes = expressiveShapes,
+                colors = colors ?: ButtonDefaults.outlinedButtonColors(),
                 contentPadding = effectivePadding,
                 modifier = sizedModifier,
                 content = styledContent
@@ -233,7 +240,7 @@ fun ExpressiveButton(
                 onClick = onClick,
                 enabled = enabled,
                 shapes = expressiveShapes,
-                colors = ButtonDefaults.buttonColors(
+                colors = colors ?: ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
                 ),
@@ -246,6 +253,7 @@ fun ExpressiveButton(
                 onClick = onClick,
                 enabled = enabled,
                 shapes = expressiveShapes,
+                colors = colors ?: ButtonDefaults.textButtonColors(),
                 contentPadding = contentPadding ?: ButtonDefaults.TextButtonContentPadding,
                 modifier = sizedModifier,
                 content = styledContent
