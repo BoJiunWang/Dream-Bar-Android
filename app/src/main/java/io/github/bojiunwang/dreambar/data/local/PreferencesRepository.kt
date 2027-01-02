@@ -15,8 +15,6 @@ import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.CjkFontOption
 import io.github.bojiunwang.dreambar.domain.model.DailyExpenseCategory
-import io.github.bojiunwang.dreambar.domain.model.DailySpritePool
-import io.github.bojiunwang.dreambar.domain.model.DailySpriteWhisper
 import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.LatinFontOption
@@ -27,8 +25,6 @@ import io.github.bojiunwang.dreambar.domain.engine.DailyExpenseEngine
 import io.github.bojiunwang.dreambar.domain.engine.SpriteStyleGuard
 import io.github.bojiunwang.dreambar.domain.engine.StyleValidationResult
 import io.github.bojiunwang.dreambar.domain.model.BibleVerseHistoryStore
-import io.github.bojiunwang.dreambar.domain.model.SpriteDailyPoolStore
-import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.widget.BookkeepingWidgetDisplayConfig
@@ -55,7 +51,6 @@ private val Context.appPreferencesDataStore: DataStore<Preferences> by preferenc
 )
 
 class PreferencesRepository(private val context: Context) :
-    SpriteDailyPoolStore,
     BibleVerseHistoryStore {
 
     private object Keys {
@@ -655,102 +650,11 @@ class PreferencesRepository(private val context: Context) :
         return checked
     }
 
-    override suspend fun loadPool(dateKey: String, languageTag: String): DailySpritePool {
-        val raw = runCatching {
-            context.appPreferencesDataStore.data.first()[Keys.SPRITE_DAILY_POOL_JSON]
-        }.getOrNull()
-        if (raw.isNullOrBlank()) {
-            return DailySpritePool(dateKey = dateKey, languageTag = languageTag)
-        }
-        return runCatching {
-            val root = JSONObject(raw)
-            val savedDate = root.optString("dateKey", "")
-            val savedLang = root.optString("languageTag", "")
-            if (savedDate != dateKey || !savedLang.equals(languageTag, ignoreCase = true)) {
-                DailySpritePool(dateKey = dateKey, languageTag = languageTag)
-            } else {
-                val arr = root.optJSONArray("whispers") ?: JSONArray()
-                val items = buildList {
-                    for (i in 0 until arr.length()) {
-                        // 單筆隔離解析，避免單一異常項目讓整天已累積的分析與配額全部遺失
-                        try {
-                            val obj = arr.optJSONObject(i) ?: continue
-                            val text = obj.optString("text", "").trim()
-                            if (text.isEmpty()) continue
-                            val lensName = obj.optString("lens", SpriteInsightLens.HOLISTIC_DEEP.name)
-                            val lens = SpriteInsightLens.entries.firstOrNull { it.name == lensName }
-                                ?: SpriteInsightLens.HOLISTIC_DEEP
-                            val voiceStyleName = obj.optString("voiceStyle", SpriteVoiceStyle.WARM_HUMOR.name)
-                            val voiceStyle = SpriteVoiceStyle.entries.firstOrNull { it.name == voiceStyleName }
-                                ?: SpriteVoiceStyle.WARM_HUMOR
-                            val structuredObj = obj.optJSONObject("structuredInsight")
-                            val structured = if (structuredObj != null) {
-                                io.github.bojiunwang.dreambar.domain.model.StructuredSpriteInsight
-                                    .fromJsonObject(structuredObj)
-                            } else {
-                                null
-                            }
-                            val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
-                            val ledgerFingerprint = obj.optString("ledgerFingerprint", "")
-                            val learningVersion = obj.optInt("learningVersion", 0)
-                            add(
-                                DailySpriteWhisper(
-                                    lens = lens,
-                                    text = text,
-                                    createdAt = createdAt,
-                                    voiceStyle = voiceStyle,
-                                    structuredInsight = structured,
-                                    ledgerFingerprint = ledgerFingerprint,
-                                    learningVersion = learningVersion
-                                )
-                            )
-                        } catch (_: Throwable) {
-                            // 單筆損毀略過，保留其餘有效分析
-                        }
-                    }
-                }.take(MAX_PERSISTED_DAILY_WHISPERS)
-                DailySpritePool(dateKey = dateKey, languageTag = languageTag, whispers = items)
-            }
-        }.onFailure { err ->
-            try {
-                Log.w("PreferencesRepository", "Failed to parse SPRITE_DAILY_POOL_JSON", err)
-            } catch (_: Throwable) {
-            }
-        }.getOrDefault(DailySpritePool(dateKey = dateKey, languageTag = languageTag))
-    }
-
-    override suspend fun savePool(pool: DailySpritePool) {
-        val capped = pool.whispers.take(MAX_PERSISTED_DAILY_WHISPERS)
-        val arr = JSONArray().apply {
-            capped.forEach { w ->
-                put(
-                    JSONObject().apply {
-                        put("lens", w.lens.name)
-                        put("text", w.text)
-                        put("createdAt", w.createdAt)
-                        put("voiceStyle", w.voiceStyle.name)
-                        if (w.structuredInsight != null) {
-                            put("structuredInsight", w.structuredInsight.toJsonObject())
-                        }
-                        if (w.ledgerFingerprint.isNotEmpty()) {
-                            put("ledgerFingerprint", w.ledgerFingerprint)
-                        }
-                        put("learningVersion", w.learningVersion)
-                    }
-                )
-            }
-        }
-        val payload = JSONObject().apply {
-            put("dateKey", pool.dateKey)
-            put("languageTag", pool.languageTag)
-            put("whispers", arr)
-        }.toString()
-        context.appPreferencesDataStore.edit { prefs ->
-            prefs[Keys.SPRITE_DAILY_POOL_JSON] = payload
-        }
-    }
-
-    override suspend fun clearPool() {
+    /**
+     * 一次性移除遺留的 `SPRITE_DAILY_POOL_JSON` 偏好鍵；
+     * 當日對話已遷移至本機 Room 單表 `sprite_daily_sessions`（依 `ownerScope` 隔離）。
+     */
+    suspend fun clearLegacySpriteDailyPool() {
         context.appPreferencesDataStore.edit { prefs ->
             prefs.remove(Keys.SPRITE_DAILY_POOL_JSON)
         }

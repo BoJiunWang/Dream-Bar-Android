@@ -425,19 +425,19 @@ class LedgerViewModel(
             bookkeepingAccounts = effectiveAccounts,
             referenceDate = LocalDate.now()
         )
-        val availableBanks = (
-            items.map { it.bankName } +
-                banks.map { it.bankName } +
-                effectiveAccounts.map { it.linkedBankName } +
-                mortgages.map { it.bankName } +
-                charityDonations.map { it.bankName } +
-                dailyExpenses.map { it.bankName } +
-                recurringTemplates.map { it.bankName }
+        val availableBanks = io.github.bojiunwang.dreambar.domain.engine.SpriteScopeAggregationEngine
+            .listCanonicalAvailableBanks(
+                io.github.bojiunwang.dreambar.domain.model.SpriteRawLedgerInput(
+                    allInstallments = items,
+                    allDailyExpenses = dailyExpenses,
+                    bankSettings = banks,
+                    bookkeepingAccounts = effectiveAccounts,
+                    accountTransfers = accountTransfers,
+                    mortgages = mortgages,
+                    charityDonations = charityDonations,
+                    incomeRecords = incomeRecords
+                )
             )
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .sorted()
         // 僅將「進行中分期」與「啟用中信用卡帳戶」視為尚待設定結帳日的候選銀行，
         // 排除已設定別名銀行與使用者主動刪除過的銀行，避免刪掉後又自動冒出。
         val unconfiguredCycleBanks = computeUnconfiguredCycleBanks(

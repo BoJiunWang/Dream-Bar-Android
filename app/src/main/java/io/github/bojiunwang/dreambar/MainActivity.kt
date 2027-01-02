@@ -99,6 +99,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -112,6 +114,7 @@ import io.github.bojiunwang.dreambar.core.ThemeModeHelper
 import io.github.bojiunwang.dreambar.core.configureAppCheck
 import io.github.bojiunwang.dreambar.data.local.LedgerDatabase
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
+import io.github.bojiunwang.dreambar.data.local.RoomSpriteDailySessionStore
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
 import io.github.bojiunwang.dreambar.data.remote.FirebaseAiModelConfigProvider
 import io.github.bojiunwang.dreambar.data.remote.FirestoreLedgerDataSource
@@ -139,7 +142,9 @@ import io.github.bojiunwang.dreambar.domain.model.ScheduledBillKind
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
 import io.github.bojiunwang.dreambar.domain.model.ReminderEntryType
-import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
+import io.github.bojiunwang.dreambar.domain.engine.SpriteScopeAggregationEngine
+import io.github.bojiunwang.dreambar.domain.model.SpriteRawLedgerInput
+import io.github.bojiunwang.dreambar.domain.model.SpriteRuntimeConfig
 import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.system.InvoiceQrScanner
@@ -514,11 +519,15 @@ private fun InstallmentLedgerRoot(
     val credentialManager = remember(baseContext) { CredentialManager.create(baseContext) }
 
     val preferencesRepository = remember(appContext) { PreferencesRepository(appContext) }
+    LaunchedEffect(preferencesRepository) {
+        preferencesRepository.clearLegacySpriteDailyPool()
+    }
+    val ledgerDatabase = remember(appContext) { LedgerDatabase.getInstance(appContext) }
     // 自主選擇雲端同步的即時閘門（主帳本與 AI 帳單記憶規則各自預設關閉，由使用者於工具箱決定是否上雲）
     val ledgerCloudSyncEnabledFlag = remember(appContext) { AtomicBoolean(false) }
     val statementRulesCloudSyncEnabledFlag = remember(appContext) { AtomicBoolean(false) }
     val hybridRepository = remember(appContext) {
-        val dao = LedgerDatabase.getInstance(appContext).ledgerDao()
+        val dao = ledgerDatabase.ledgerDao()
         val remote = FirestoreLedgerDataSource.createOrNull(appContext)
         HybridLedgerRepository(
             dao = dao,
@@ -647,7 +656,10 @@ private fun InstallmentLedgerRoot(
                 factory = viewModelFactory {
                     initializer {
                         DreamSpriteViewModel(
-                            poolStore = preferencesRepository,
+                            sessionStore = RoomSpriteDailySessionStore(
+                                dao = ledgerDatabase.spriteSessionDao(),
+                                ownerScope = uid ?: LedgerDatabase.GUEST_SCOPE
+                            ),
                             bibleVerseHistoryStore = preferencesRepository,
                             learningStore = RepositoryCoachLearningStore(
                                 repository = hybridRepository,
@@ -657,6 +669,9 @@ private fun InstallmentLedgerRoot(
                     }
                 }
             )
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                dreamSpriteViewModel.onResumeCheckDateRollover()
+            }
             MainAppScaffold(
                 ledgerViewModel = ledgerViewModel,
                 dreamSpriteViewModel = dreamSpriteViewModel,
@@ -677,6 +692,7 @@ private fun InstallmentLedgerRoot(
                         scope = scope,
                         onAuthSuccess = {
                             isSigningIn = false
+                            dreamSpriteViewModel.onAccountSwitching()
                             currentUser = FirebaseStartupGuard.safeFirebaseAuth()?.currentUser
                         },
                         onAuthError = {
@@ -692,6 +708,7 @@ private fun InstallmentLedgerRoot(
                         credentialManager = credentialManager,
                         scope = scope,
                         beforeFirebaseSignOut = {
+                            dreamSpriteViewModel.onAccountSwitching()
                             ledgerViewModel.stopCloudSyncForSignOut()
                         },
                         onSignOutComplete = {
@@ -754,47 +771,54 @@ private fun MainAppScaffold(
     val coachProfile by ledgerViewModel.coachProfile.collectAsStateWithLifecycle()
     val spriteUiState by dreamSpriteViewModel.uiState.collectAsStateWithLifecycle()
 
-    // 獨立計算純分期摘要，並帶入銀行設定、築巢房貸、愛心公益、日常小帳、多元收入摘要、自訂語氣風格與學習畫像
-    val spriteSnapshot = remember(
+    val spriteTodayDate = remember { java.time.LocalDate.now() }
+    val spriteRefYm = remember(spriteTodayDate) { java.time.YearMonth.from(spriteTodayDate) }
+    val spriteRawInput = remember(
         uiState.installments,
+        uiState.dailyExpenses,
         uiState.bankSettings,
-        uiState.mortgagePortfolio,
-        uiState.charityPortfolio,
-        uiState.currentMonthDailyExpensePortfolio,
-        uiState.incomePortfolio,
+        uiState.bookkeepingAccounts,
+        uiState.accountTransfers,
+        uiState.mortgages,
+        uiState.charityDonations,
+        uiState.incomeRecords,
+        uiState.scheduledBillOverrides,
+        uiState.monthlyDailyBudget,
+        uiState.incomePortfolio.includeBonusInBurdenRatio
+    ) {
+        SpriteRawLedgerInput(
+            allInstallments = uiState.installments,
+            allDailyExpenses = uiState.dailyExpenses,
+            bankSettings = uiState.bankSettings,
+            bookkeepingAccounts = uiState.bookkeepingAccounts,
+            accountTransfers = uiState.accountTransfers,
+            mortgages = uiState.mortgages,
+            charityDonations = uiState.charityDonations,
+            incomeRecords = uiState.incomeRecords,
+            scheduledBillOverrides = uiState.scheduledBillOverrides,
+            dailyMonthlyBudget = uiState.monthlyDailyBudget ?: 0L,
+            includeBonusInBurdenRatio = uiState.incomePortfolio.includeBonusInBurdenRatio
+        )
+    }
+    val spriteRuntimeConfig = remember(
         preferences.language,
+        spriteTodayDate,
         preferences.spriteVoiceStyle,
         preferences.customSpriteStyleNote,
-        coachProfile,
         aiModelConfigSnapshot.config.spriteMaxDailyWhispers,
         aiModelConfigSnapshot.config.spriteAiEnabled
     ) {
-        val installmentOnlySummary = FinancialSummaryCalculator.calculateSummary(
-            items = uiState.installments,
-            bankSettings = uiState.bankSettings,
-            includeMortgages = false
-        )
-        SpriteLedgerSnapshot(
-            installmentMonthlyDue = installmentOnlySummary.monthlyDueTotal,
-            installmentRemainingDebt = installmentOnlySummary.remainingDebtTotal,
-            installmentActiveCount = installmentOnlySummary.activeCount,
-            installmentPaidOffCount = installmentOnlySummary.paidOffCount,
-            installmentOverallProgress = installmentOnlySummary.overallProgress,
-            installmentNextMonthFreed = installmentOnlySummary.nextMonthFreedAmount,
-            installmentEstimatedPayoffMonth = installmentOnlySummary.estimatedPayoffMonth,
-            activeInstallments = uiState.installments.filter { !it.isPaidOff },
-            bankSettings = uiState.bankSettings,
-            mortgagePortfolio = uiState.mortgagePortfolio,
-            charityPortfolio = uiState.charityPortfolio,
-            dailyExpensePortfolio = uiState.currentMonthDailyExpensePortfolio,
-            incomePortfolio = uiState.incomePortfolio,
+        SpriteRuntimeConfig(
             language = preferences.language,
+            todayDate = spriteTodayDate,
             voiceStyle = preferences.spriteVoiceStyle,
             customStyleNote = preferences.customSpriteStyleNote,
-            coachProfile = coachProfile,
             maxDailyWhispersOverride = aiModelConfigSnapshot.config.spriteMaxDailyWhispers,
             spriteAiEnabled = aiModelConfigSnapshot.config.spriteAiEnabled
         )
+    }
+    val spriteMinYearMonth = remember(spriteRawInput, spriteRefYm) {
+        SpriteScopeAggregationEngine.resolveMinYearMonth(spriteRawInput, spriteRefYm)
     }
 
     val isEnglish = preferences.language == AppLanguage.EN
@@ -1028,12 +1052,11 @@ private fun MainAppScaffold(
 
     val handleResetAiLearning: () -> Unit = {
         ledgerViewModel.resetAiLearning()
-        dreamSpriteViewModel.resetAiLearning {
-            scope.launch {
-                snackbarHostState.showSnackbar(
-                    context.getString(R.string.sprite_learning_reset_toast)
-                )
-            }
+        dreamSpriteViewModel.resetAiLearning()
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                context.getString(R.string.sprite_learning_reset_toast)
+            )
         }
     }
 
@@ -1576,17 +1599,17 @@ private fun MainAppScaffold(
                                             snap.source == AiModelConfigSource.REMOTE && result.activatedNewConfig ->
                                                 context.getString(
                                                     R.string.ai_model_config_sync_updated_toast,
-                                                    snap.config.spritePrimaryTemplateId,
+                                                    snap.config.spriteScopedPrimaryTemplateId,
                                                     snap.config.statementPrimaryTemplateId
                                                 )
                                             snap.source == AiModelConfigSource.REMOTE -> context.getString(
                                                 R.string.ai_model_config_sync_remote_uptodate_toast,
-                                                snap.config.spritePrimaryTemplateId,
+                                                snap.config.spriteScopedPrimaryTemplateId,
                                                 snap.config.statementPrimaryTemplateId
                                             )
                                             else -> context.getString(
                                                 R.string.ai_model_config_sync_default_toast,
-                                                snap.config.spritePrimaryTemplateId,
+                                                snap.config.spriteScopedPrimaryTemplateId,
                                                 snap.config.statementPrimaryTemplateId
                                             )
                                         }
@@ -2035,67 +2058,92 @@ private fun MainAppScaffold(
             }
         }
 
-        // 圓夢小精靈 2.0 可拖曳懸浮層與「結構化互動財務陪跑面板」
+        // 圓夢小精靈可拖曳懸浮層與「區間／銀行範圍分析＋多輪追問工作表」
         DreamSpriteOverlay(
             uiState = spriteUiState,
-            snapshot = spriteSnapshot,
             enabled = preferences.dreamSpriteEnabled,
+            referenceYearMonth = spriteRefYm,
+            minYearMonth = spriteMinYearMonth,
+            availableBanks = uiState.availableBanks,
             onSpriteTapped = {
                 dashboardFabMenuExpanded = false
-                dreamSpriteViewModel.onSpriteTapped(spriteSnapshot)
+                dreamSpriteViewModel.onSpriteTapped(spriteRawInput, spriteRuntimeConfig)
             },
-            onCloseBubble = dreamSpriteViewModel::closeBubble,
-            onSelectLens = dreamSpriteViewModel::selectLens,
-            onAnalyzeClick = { dreamSpriteViewModel.analyzeSelectedLens(spriteSnapshot) },
-            onPreviousWhisper = { dreamSpriteViewModel.showPreviousWhisper(spriteSnapshot) },
-            onNextCachedWhisper = { dreamSpriteViewModel.showNextCachedWhisper(spriteSnapshot) },
-            onRetryInsight = { dreamSpriteViewModel.retryCurrentInsight(spriteSnapshot) },
-            onOpenIncomeSheet = {
-                initialIncomeSheetTab = IncomeSheetTab.RECORDS
-                showIncomeSheet = true
+            onCloseSheet = dreamSpriteViewModel::closeSheet,
+            onOpenScopePicker = dreamSpriteViewModel::openScopePicker,
+            onCloseScopePicker = dreamSpriteViewModel::closeScopePicker,
+            onScopePickerDirtyChange = dreamSpriteViewModel::setScopePickerDirty,
+            onApplyScopeAndAnalyze = { nextScope ->
+                dreamSpriteViewModel.applyScopeAndAnalyze(nextScope, spriteRawInput, spriteRuntimeConfig)
+            },
+            onStartAnalysisClick = {
+                dreamSpriteViewModel.applyScopeAndAnalyze(
+                    spriteUiState.selectedScope,
+                    spriteRawInput,
+                    spriteRuntimeConfig
+                )
+            },
+            onSelectThread = { threadId ->
+                dreamSpriteViewModel.selectThread(threadId, spriteRawInput, spriteTodayDate)
             },
             onSelectVoiceStyle = { style ->
                 ledgerViewModel.setSpriteVoiceStyle(style)
-                dreamSpriteViewModel.selectVoiceStyle(style, spriteSnapshot)
+                dreamSpriteViewModel.selectVoiceStyle(style)
             },
-            onFollowUpChipClick = { chip ->
-                dreamSpriteViewModel.onFollowUpChipClicked(
-                    chip = chip,
-                    snapshot = spriteSnapshot,
-                    onFocusRecord = handleFocusRecord
-                )
+            onComposerDraftChange = dreamSpriteViewModel::updateComposerDraft,
+            onSendFollowUp = { question ->
+                dreamSpriteViewModel.sendFollowUp(question, spriteRawInput, spriteRuntimeConfig)
             },
             onFocusRecord = { type, id ->
-                dreamSpriteViewModel.closeBubble()
+                dreamSpriteViewModel.closeSheet()
                 handleFocusRecord(type, id)
             },
-            onMicroDecisionSelect = { decision, isOptionA ->
-                dreamSpriteViewModel.onMicroDecisionSelected(decision, isOptionA)
-            },
             onGapFillAnswer = { gapPrompt, choiceIdx ->
-                dreamSpriteViewModel.onGapFillAnswered(
-                    gapPrompt = gapPrompt,
-                    choiceIndex = choiceIdx,
-                    onPersistMortgageLockIn = ledgerViewModel::updateMortgageLockIn,
-                    onPersistInstallmentZeroApr = ledgerViewModel::updateInstallmentZeroAprConfirmation
-                )
+                when (gapPrompt.gapType) {
+                    io.github.bojiunwang.dreambar.domain.model.GapFillType.MORTGAGE_LOCK_IN -> {
+                        val (months, rate) = when (choiceIdx) {
+                            1 -> 24 to 1.0
+                            2 -> 36 to 1.0
+                            else -> 0 to 0.0
+                        }
+                        ledgerViewModel.updateMortgageLockIn(gapPrompt.targetRecordId, months, rate)
+                    }
+
+                    io.github.bojiunwang.dreambar.domain.model.GapFillType.INSTALLMENT_ZERO_APR -> {
+                        ledgerViewModel.updateInstallmentZeroAprConfirmation(
+                            gapPrompt.targetRecordId,
+                            choiceIdx == 0
+                        )
+                    }
+                }
+                dreamSpriteViewModel.markGapFillAnswered(gapPrompt)
                 scope.launch {
                     snackbarHostState.showSnackbar(
                         context.getString(R.string.sprite_gap_saved_toast)
                     )
                 }
             },
+            onOpenIncomeSheet = {
+                dreamSpriteViewModel.closeSheet()
+                initialIncomeSheetTab = IncomeSheetTab.RECORDS
+                showIncomeSheet = true
+            },
+            onOpenWhatIfSandbox = {
+                dreamSpriteViewModel.openWhatIfSandbox(spriteRawInput, spriteTodayDate)
+            },
+            onSelectWhatIfMode = { mode ->
+                dreamSpriteViewModel.selectWhatIfMode(mode, spriteRawInput, spriteTodayDate)
+            },
             onWhatIfMortgagePrepayChange = { extra, strategy ->
-                dreamSpriteViewModel.updateWhatIfMortgagePrepay(extra, strategy, spriteSnapshot)
+                dreamSpriteViewModel.updateWhatIfMortgagePrepay(extra, strategy, spriteRawInput, spriteTodayDate)
             },
             onWhatIfNewInstallmentChange = { total, periods ->
-                dreamSpriteViewModel.updateWhatIfNewInstallment(total, periods, spriteSnapshot)
+                dreamSpriteViewModel.updateWhatIfNewInstallment(total, periods, spriteRawInput, spriteTodayDate)
             },
             onWhatIfConfirmAskAi = {
-                dreamSpriteViewModel.confirmWhatIfForAi(spriteSnapshot)
+                dreamSpriteViewModel.submitWhatIfToAi(spriteRawInput, spriteRuntimeConfig)
             },
-            onCloseWhatIfSandbox = dreamSpriteViewModel::closeWhatIfSandbox,
-            onResetAiLearning = handleResetAiLearning
+            onCloseWhatIfSandbox = dreamSpriteViewModel::closeWhatIfSandbox
         )
     }
 

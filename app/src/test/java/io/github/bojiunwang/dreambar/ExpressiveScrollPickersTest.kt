@@ -15,9 +15,11 @@ import androidx.compose.ui.test.performScrollToNode
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveDayOfMonthField
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveYearMonthScrollPickerContent
 import io.github.bojiunwang.dreambar.ui.screens.ToolsSettingsScreen
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.viewmodel.LedgerUiState
+import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -158,5 +160,25 @@ class ExpressiveScrollPickersTest {
         composeRule.runOnIdle { locked = true }
         composeRule.onNodeWithTag("test_day_field").performClick()
         composeRule.onNodeWithTag("day_picker_preview_text").assertDoesNotExist()
+    }
+
+    @Test
+    fun yearMonthScrollPickerContent_clampsInitialOutOfBoundsAndConfirms() {
+        var confirmed: YearMonth? = null
+        composeRule.setContent {
+            InstallmentLedgerTheme {
+                ExpressiveYearMonthScrollPickerContent(
+                    initialYearMonth = YearMonth.of(2027, 5),
+                    minYearMonth = YearMonth.of(2025, 6),
+                    maxYearMonth = YearMonth.of(2026, 12),
+                    onDismiss = {},
+                    onConfirm = { confirmed = it }
+                )
+            }
+        }
+        composeRule.onNodeWithTag("year_month_picker_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("year_month_picker_preview").assertIsDisplayed()
+        composeRule.onNodeWithTag("year_month_picker_confirm_btn").performClick()
+        assertEquals(YearMonth.of(2026, 12), confirmed)
     }
 }

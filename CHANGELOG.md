@@ -7,69 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- **全專案選項群組與雙欄操作按鈕改採「完整文案優先」最多 2 行置中顯示，消除 `...` 截斷**（`ExpressiveComponents.kt`、`MortgageModals.kt`、`DreamSpriteWhatIfSandbox.kt`、`CharityScreen.kt`、`CreditCardAccountDetailSheet.kt`、`BankReminderChecklistDialog.kt`、`InstallmentModals.kt`、`InvoiceScanIntroDialog.kt`、`StatementImportIntroDialog.kt`、`StatementImportSheet.kt`、`StatementReviewSection.kt`、`ToolsSettingsScreen.kt`、`values*/strings.xml`、`docs/DESIGN_AND_UX_GUIDELINES.md`）：
-  - `ExpressiveConnectedButtonGroup` 與 `ExpressiveMultiSelectButtonGroup` 在 `equalWeights = true` 時放寬水平內距、啟用 `maxLines = 2` 置中換行並透過 `IntrinsicSize.Max`＋`fillMaxHeight()` 齊平同排按鈕高度（保留 `equalWeights = false` 橫向捲動列原行為）。
-  - 保留 `mortgage_strategy_shorten`／`mortgage_strategy_reduce` 完整說明文案並於分段按鈕中依 `・` 自然換行（如 `暴擊縮期\n提早拿權狀 🚀` / `減壓護盾\n每月更輕鬆 🛡️`）。
-  - 將全專案 9 處雙欄／長文案操作按鈕從 `maxLines = 1` 調整為 `maxLines = 2, textAlign = TextAlign.Center`，避免窄螢幕與英文模式出現省略號。
-  - 對齊詞彙表將銀行設定彈窗 `bank_field_due` 從 `扣款日 (1–31)` 修正為 `繳款日 (1–31)`。
+## [1.2.0] - 2027-01-02
 
 ### Added
+- **圓夢小精靈支援自訂月份區間／單一銀行分析與自由打字多輪追問**（`SpriteScopeAggregationEngine.kt`、`SpriteFollowUpGuard.kt`、`RoomSpriteDailySessionStore.kt`、`LedgerDatabase.kt` v15、`DreamSpriteScopePickerPanel.kt`、`ExpressiveYearMonthScrollPickerDialog`、`dream-sprite-scoped-v2*.prompt`、`dream-sprite-followup-v1*.prompt`）：
+  - 預設維持「當月＋全帳（含現金與未綁定項目）」，並可透過單一 `ExpressiveAdaptiveFormSheet` 內子面板設定 1–12 個月起迄區間與單選正規化銀行，排除內部轉帳與繳卡費轉帳。
+  - 新增本機 Room 單表 `sprite_daily_sessions`（`MIGRATION_14_15`，僅存本機、依 `ownerScope` 隔離、跨午夜重置）保存當日討論串、`aliasLookup` 與共享對話額度。
+  - 新增獨立 Remote Config 鍵 `ai_sprite_scoped_primary_template_id` / `ai_sprite_scoped_fallback_template_id` 與 `ai_sprite_followup_primary_template_id` / `ai_sprite_followup_fallback_template_id`（總數由 9 組增為 11 組）。
+  - 新增跨模組共用 `ExpressiveYearMonthScrollPickerDialog`（含動態月份夾限與雙語 `@Preview`）。
+  - 擴充 `ExpressiveTextField.enabled`、`ExpressiveModalHeader` 選配 `leadingContent`/`trailingActions` 與寬螢幕 `ExpressiveAdaptiveFormSheet` `imePadding()`。
 - **新增跨層文字封裝模型 `UiText` 並接回全部 9 個未接線多語系錯誤與預覽字串**（`UiText.kt`、`DreamSpriteViewModel.kt`、`DreamSpriteOverlay.kt`、`LedgerViewModel.kt`、`MainActivity.kt`、`InAppUpdateManager.kt`、`AppUpdateDialog.kt`、`PayoffCelebrationModal.kt`）：
   - 接回 `sprite_err_incomplete`、`sprite_err_timeout`、`sprite_err_connection`、`sprite_err_recaptcha_limit`（支援 `%1$d` 冷卻秒數）、`sprite_err_recaptcha_failed`、`sync_err_cloud_generic`、`sync_err_migration_generic`、`update_err_launch_installer` 與 `celebrate_preview_default_bank`，不再將原始 `e.localizedMessage` 曝露給使用者。
-
-### Changed
-- **六個次要表單全面遷移至共用 `ExpressiveAdaptiveFormSheet`（統一防誤關與 `ExpressiveModalHeader`）**（`IncomeManagementSheet.kt`、`BookkeepingAccountModals.kt`、`InstallmentModals.kt`、`ScheduledBillOverrideSheet.kt`、`MortgageModals.kt`、`DailyExpenseModals.kt`、`docs/DESIGN_AND_UX_GUIDELINES.md`）：
-  - 涵蓋 `IncomeRecordFormDialog`、`BookkeepingAccountFormDialog`、`BankSettingsDialog`（以 baseline snapshot 避免預設帶入銀行時誤判 dirty）、`ScheduledBillOverrideSheet`、`MortgagePrepaymentDialog` 與 `RecurringExpenseFormDialog`。
-  - 抽離 `IncomeRecordFormContent` 與 `MortgagePrepaymentContent` 並補齊 Pixel 8 Pro `412dp` 雙語 `@Preview`。
-
-### Removed
-- **移除孤立的 `DailyExpenseFormDialog` 與全部 50 個未使用字串資源**（`DailyExpenseModals.kt`、`DailyExpenseUiTest.kt`、`values*/strings.xml`）：
-  - 移除舊版未使用之 `DailyExpenseFormDialog`（已統一由 `DailyQuickEntrySheet` 承擔）及對應過時測試案例。
-  - 同步自 `values`、`values-zh-rTW`、`values-en` 清理 38 個歷史未使用 key 與 12 個因移除 `DailyExpenseFormDialog` 而孤立的 `daily_form_*` key（三檔 key 集合一致、`values` 與 `values-zh-rTW` 維持位元組同步、未使用 key 歸零）。
-
-### Changed
-- **依官方 Material Color Utilities（MCU）「金白水清」原則重算 Light/Dark 色系並手動鎖定 Tertiary 安全區**（`Color.kt`、`ShareCardRenderer.kt`、`ShareCardDialog.kt`、`DailyQuickEntrySheet.kt`、`ExpressiveComponents.kt`、`ColorSchemeMcuAuditTest.kt`）：
-  - 以使用者指定品牌主色 **Light `#1953D6`** 與 **Dark `#B6C8FF`**，避開 `SchemeExpressive` 預設色相漂移（防飄出綠／紫紅），改以官方 `@material/material-color-utilities@0.3.0` 之 `TonalPalette` + `Hct` 精算單調 5 階 Surface Ladder（修復 `surfaceDim > surfaceContainerHighest` 與 `Lowest == Low`）並將 `Tertiary` 與圖表補充色鎖定於「金、水、微冷土」安全區。
-  - 弱化紅綠語意色：成功／已圓夢狀態改採高明度冰藍／銀白水色替代鮮綠，警告紅壓低彩度（C=44）克制面積；所有文字與容器對比達 WCAG AA/AAA（6.46:1～12.74:1），圖表補充色對比 ≥ 5.3:1。
-  - 強化 `OUTLINED` 按鈕與 `ExpressiveSelectChip` 邊框對比（改用 `outline`）；`ShareCardRenderer` 支援接收 `CardPalette` 消除硬寫 hex；`DailyQuickEntrySheet` 分類晶片改用線性 `luminance()`。
-  - 新增 `ColorSchemeMcuAuditTest` 守護主色鎖定值、5 階 Surface 單調性、`inversePrimary` 對稱性與 WCAG 對比度。
-- **補齊 `reducedMotion` 與 `MotionScheme.expressive()` 一致性並收斂裸 `FilterChip`**（`DreamSpriteMascot.kt`、`FinancialCharts.kt`、`ExpressiveSurfaces.kt`、`InvoiceScanIntroDialog.kt`、`DreamSpriteInteractiveSections.kt`、`DailyExpenseChartsCard.kt`、`MortgageScreen.kt`、`PayoffCelebrationModal.kt`、`DreamSpriteOverlay.kt`）：
-  - `DreamSpriteMascot` 在系統啟用減少動態時略過 5 組無限迴圈動畫並改讀 `LocalIsDarkTheme.current`。
-  - `ExpressiveDonutChartContent`、`ExpressiveMonthlyBarChart` 與新增之 `ExpressiveIndeterminateProgressBar` 皆遵守 `MaterialTheme.reducedMotion`。
-  - `CoachPersonaSwitcherRow` 改用共用 `ExpressiveSelectChip`（新增 `enabled`／色票可選參數）。
-
-### Added
 - **新增 4 個共用 M3 Expressive UI 元件（金水形狀規範：正圓圖示容器＋膠囊按鈕）**（`ExpressiveSurfaces.kt`）：
   - `ExpressiveModalHeader`、`ExpressiveFormFooter`（固定 `liveRegion` 錯誤槽）、`ExpressiveConfirmDialog`（含 `ExpressiveConfirmDialogContent`）與 `ExpressiveEmptyStateCard`。
-
-### Changed
-- **全站 UI/UX 響應式、防誤觸、無障礙與預覽一致化**（`ExpressiveSurfaces.kt`、`DashboardScreen.kt`、`LedgerScreen.kt`、`MortgageScreen.kt`、`CharityScreen.kt`、`DailyQuickEntrySheet.kt`、`DailyExpenseLedgerSection.kt`、`MainActivity.kt`、`BankReminderChecklistDialog.kt`）：
-  - `ExpressiveDialogSurface` 新增預設 `maxWidth = 560.dp`，解決平板／摺疊機彈窗全寬爆版；`ExpressiveSectionHeader` 有 `trailing` 時允許標題 2 行避免 360dp 英文截斷。
-  - `DashboardScreen`、`LedgerScreen`、`MortgageScreen` 底部留白統一提升為 `88.dp` 避免 FAB 遮擋；`DashboardScreen` 公益徽章改用 `FlowRow`、`CharityHeroCard` 左側補齊 `weight(1f)`。
-  - `DailyQuickEntrySheet` 編輯模式刪除鈕移至頂部左側、改用 `DANGER_TONAL` 並加上 `ExpressiveConfirmDialog` 二次確認。
-  - 導覽列圖示 `contentDescription = null` 消除 TalkBack 重複播報；負擔比與預算徽章補上色弱友善語意圖示；子分類選單改用 `Icons.Default.AccountTree`。
-  - `BankReminderChecklistDialog` 抽離 `BankReminderChecklistContent` 修復靜態預覽黑圖，並對齊 Pixel 8 Pro（`412dp`）雙語預覽基準。
-
-### Added
 - **建立全專案設計、色彩、UI/UX 與雙語規範文件**（`docs/DESIGN_AND_UX_GUIDELINES.md`、`AGENTS.md`）：完整收錄 Pixel 8 Pro（`412dp`）基準、官方 MCU「金白水清」色系（Light `#1953D6`／Dark `#B6C8FF`）、共用 M3 Expressive 元件庫清冊、表單／刪除／空狀態 UX、無障礙／`reducedMotion`、雙語詞彙表與同版號重打包 APK 更新規格，並由 `AGENTS.md` 統一指向。
-
-### Changed
-- **全站雙語正向趣味文案打磨與名詞統一**（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`、`DailyExpenseModels.kt`、`BankSummarySortTest.kt`）：
-  - 信用卡日期統一為「結帳日／繳款日」（房貸與愛心自動扣款保留「扣款日」）；日常預算統一「安心額度／Cozy Target」與「自由節奏／Free Pace」；`E-Wallet` 統一為 `Mobile Pay`。
-  - 精簡 14+ 組 360dp 易截斷英文文案（如 `Bank Statements` → `Bank Bills`、`Billing Dates` → `Bill Dates`），並將約 28 處偏冷硬或焦慮之驗證／錯誤提示改寫為溫暖正向語氣；確保 `values` 與 `values-zh-rTW` 100% 位元組同步。
-
-### Fixed
-- **修復 `values-en/strings.xml` 10 處未跳脫雙引號 `"`**：全面改為 `\"` 避免 AAPT2 編譯時靜默吃掉引號。
-- **消除 `BankSummarySortTest` 棄用警告**：改用 `androidx.compose.ui.test.junit4.v2.createComposeRule`（`StandardTestDispatcher`）。
-
-### Added
 - **支援偵測同版號 GitHub 重新打包 APK 更新與下載 SHA-256 完整性校驗**（`release-apk.yml`、`InAppUpdateManager.kt`、`GitHubReleaseUpdateChecker.kt`、`LedgerViewModel.kt`、`AppUpdateDialog.kt`、`ToolsSettingsScreen.kt`、`MainActivity.kt`、`values*/strings.xml`、`GitHubReleaseUpdateCheckerTest.kt`）：
   - GitHub Actions `workflow_dispatch` 新增 `force_republish` 選項可覆蓋發布同 tag APK 與 `latest.json`，並於 `latest.json` 寫入 `apk_sha256`、`signing_cert_sha256` 與 `published_at_utc`。
   - App 端透過 `applicationInfo.sourceDir` 串流計算已安裝 APK 的 SHA-256 與簽章憑證指紋（進程內快取），同版號且內容不同、簽章相符時觸發友善的「重新打包更新」提示（顯示前 8 碼 SHA-256），同時對下載完成檔進行完整性校驗。
   - `AppUpdateDialog` 抽離 `AppUpdateDialogContent` 並補齊 Pixel 8 Pro（`412dp`）雙語 `@Preview`。
-
-### Added
 - **總覽頁「各銀行本期帳單」新增 M3 Expressive 排序功能（扣款日／結帳日／金額）**（`Models.kt`、`FinancialSummaryCalculator.kt`、`LedgerViewModel.kt`、`DashboardScreen.kt`、`MainActivity.kt`、`values*/strings.xml`、`BankSummarySortTest.kt`）：
   - 新增 `BankSummarySortOption` 與純函式 `FinancialSummaryCalculator.sortBankSummaryRows`，支援依**本期金額（由高到低／由低到高）**、**扣款日（由早到晚）**、**結帳日（由早到晚）**與**待解鎖金額（由高到低）**即時重排，未設定結帳日或扣款日的銀行自動排至清單尾端。
   - 複用全站一致的共用元件 `ExpressiveSortIconButton` 與三態視覺回饋（預設外框、非預設 Tonal＋雙環原點、展開填滿＋官方 `SelectableDropdownMenuItem`），搭配獨立排序狀態列避免窄螢幕擠壓標題。
@@ -79,11 +34,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - 全四表單支援完整欄位異動偵測（`isDirty`）：尚無輸入時可自由下滑與單擊關閉；一旦有未儲存資料即自動停用下滑手勢並隱藏拖曳手把，按下系統返回、點外部遮罩或按「×／取消」時改彈出正向的「還沒儲存這筆紀錄喔（繼續編輯／放棄離開）」確認框。
 
 ### Changed
+- **應用程式版號升級至 `1.2.0`（`versionCode = 24`）**（`app/build.gradle.kts`、`ToolsSettingsGroupingAndCopyTest.kt`）。
+- **重構 `DreamSpriteOverlay` 與 `DreamSpriteWhatIfSandbox`**（`DreamSpriteOverlay.kt`、`DreamSpriteInteractiveSections.kt`、`DreamSpriteWhatIfSandbox.kt`、`ToolsSettingsScreen.kt`）：
+  - 移除固定 `height(320.dp)` 泡泡、常駐 4 維度列與微決策卡；改採 `ExpressiveAdaptiveFormSheet` + `AnimatedContent` 單一工作表與收折式語氣／紀錄下拉選單。
+  - 預設當月全帳保留單一本地 What-If 試算入口（支援模式切換與 `canAskAi` 控制，按「請小精靈解讀」改以一般追問送出）。
+  - `ToolsSettingsScreen` 新增 `ai_model_config_followup_summary` 顯示追問模板路由，額度文案統一對齊「分析與追問共用」。
+- **六個次要表單全面遷移至共用 `ExpressiveAdaptiveFormSheet`（統一防誤關與 `ExpressiveModalHeader`）**（`IncomeManagementSheet.kt`、`BookkeepingAccountModals.kt`、`InstallmentModals.kt`、`ScheduledBillOverrideSheet.kt`、`MortgageModals.kt`、`DailyExpenseModals.kt`、`docs/DESIGN_AND_UX_GUIDELINES.md`）：
+  - 涵蓋 `IncomeRecordFormDialog`、`BookkeepingAccountFormDialog`、`BankSettingsDialog`（以 baseline snapshot 避免預設帶入銀行時誤判 dirty）、`ScheduledBillOverrideSheet`、`MortgagePrepaymentDialog` 與 `RecurringExpenseFormDialog`。
+  - 抽離 `IncomeRecordFormContent` 與 `MortgagePrepaymentContent` 並補齊 Pixel 8 Pro `412dp` 雙語 `@Preview`。
+- **依官方 Material Color Utilities（MCU）「金白水清」原則重算 Light/Dark 色系並手動鎖定 Tertiary 安全區**（`Color.kt`、`ShareCardRenderer.kt`、`ShareCardDialog.kt`、`DailyQuickEntrySheet.kt`、`ExpressiveComponents.kt`、`ColorSchemeMcuAuditTest.kt`）：
+  - 以使用者指定品牌主色 **Light `#1953D6`** 與 **Dark `#B6C8FF`**，避開 `SchemeExpressive` 預設色相漂移（防飄出綠／紫紅），改以官方 `@material/material-color-utilities@0.3.0` 之 `TonalPalette` + `Hct` 精算單調 5 階 Surface Ladder（修復 `surfaceDim > surfaceContainerHighest` 與 `Lowest == Low`）並將 `Tertiary` 與圖表補充色鎖定於「金、水、微冷土」安全區。
+  - 弱化紅綠語意色：成功／已圓夢狀態改採高明度冰藍／銀白水色替代鮮綠，警告紅壓低彩度（C=44）克制面積；所有文字與容器對比達 WCAG AA/AAA（6.46:1～12.74:1），圖表補充色對比 ≥ 5.3:1。
+  - 強化 `OUTLINED` 按鈕與 `ExpressiveSelectChip` 邊框對比（改用 `outline`）；`ShareCardRenderer` 支援接收 `CardPalette` 消除硬寫 hex；`DailyQuickEntrySheet` 分類晶片改用線性 `luminance()`。
+  - 新增 `ColorSchemeMcuAuditTest` 守護主色鎖定值、5 階 Surface 單調性、`inversePrimary` 對稱性與 WCAG 對比度。
+- **補齊 `reducedMotion` 與 `MotionScheme.expressive()` 一致性並收斂裸 `FilterChip`**（`DreamSpriteMascot.kt`、`FinancialCharts.kt`、`ExpressiveSurfaces.kt`、`InvoiceScanIntroDialog.kt`、`DreamSpriteInteractiveSections.kt`、`DailyExpenseChartsCard.kt`、`MortgageScreen.kt`、`PayoffCelebrationModal.kt`、`DreamSpriteOverlay.kt`）：
+  - `DreamSpriteMascot` 在系統啟用減少動態時略過 5 組無限迴圈動畫並改讀 `LocalIsDarkTheme.current`。
+  - `ExpressiveDonutChartContent`、`ExpressiveMonthlyBarChart` 與新增之 `ExpressiveIndeterminateProgressBar` 皆遵守 `MaterialTheme.reducedMotion`。
+  - `CoachPersonaSwitcherRow` 改用共用 `ExpressiveSelectChip`（新增 `enabled`／色票可選參數）。
+- **全站 UI/UX 響應式、防誤觸、無障礙與預覽一致化**（`ExpressiveSurfaces.kt`、`DashboardScreen.kt`、`LedgerScreen.kt`、`MortgageScreen.kt`、`CharityScreen.kt`、`DailyQuickEntrySheet.kt`、`DailyExpenseLedgerSection.kt`、`MainActivity.kt`、`BankReminderChecklistDialog.kt`）：
+  - `ExpressiveDialogSurface` 新增預設 `maxWidth = 560.dp`，解決平板／摺疊機彈窗全寬爆版；`ExpressiveSectionHeader` 有 `trailing` 時允許標題 2 行避免 360dp 英文截斷。
+  - `DashboardScreen`、`LedgerScreen`、`MortgageScreen` 底部留白統一提升為 `88.dp` 避免 FAB 遮擋；`DashboardScreen` 公益徽章改用 `FlowRow`、`CharityHeroCard` 左側補齊 `weight(1f)`。
+  - `DailyQuickEntrySheet` 編輯模式刪除鈕移至頂部左側、改用 `DANGER_TONAL` 並加上 `ExpressiveConfirmDialog` 二次確認。
+  - 導覽列圖示 `contentDescription = null` 消除 TalkBack 重複播報；負擔比與預算徽章補上色弱友善語意圖示；子分類選單改用 `Icons.Default.AccountTree`。
+  - `BankReminderChecklistDialog` 抽離 `BankReminderChecklistContent` 修復靜態預覽黑圖，並對齊 Pixel 8 Pro（`412dp`）雙語預覽基準。
+- **全站雙語正向趣味文案打磨與名詞統一**（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`、`DailyExpenseModels.kt`、`BankSummarySortTest.kt`）：
+  - 信用卡日期統一為「結帳日／繳款日」（房貸與愛心自動扣款保留「扣款日」）；日常預算統一「安心額度／Cozy Target」與「自由節奏／Free Pace」；`E-Wallet` 統一為 `Mobile Pay`。
+  - 精簡 14+ 組 360dp 易截斷英文文案（如 `Bank Statements` → `Bank Bills`、`Billing Dates` → `Bill Dates`），並將約 28 處偏冷硬或焦慮之驗證／錯誤提示改寫為溫暖正向語氣；確保 `values` 與 `values-zh-rTW` 100% 位元組同步。
 - **優化「各銀行本期帳單」剩餘金額副標文案**（`DashboardScreen.kt`、`values*/strings.xml`）：將銀行帳單卡片的「還差 NT$...」調整為更符合夢想進度語境、不與本期未繳卡費混淆的「離圓夢還差 NT$...」（英文：`NT$... to unlock`），並於 `remainingTotal == 0L`（純日常刷卡無分期夢想）時自動隱藏副標避免顯示「離圓夢還差 NT$0」。
 
 ### Fixed
+- **修復圓夢小精靈多帳號隔離、切語系繞過配額、What-If 繞過配額、銀行別名分裂與歷史房貸倒填問題**（`ScheduledBillProjectionEngine.kt`、`StatementReconciliationEngine.kt`、`LedgerViewModel.kt`、`MainActivity.kt`、`PreferencesRepository.kt`）：
+  - `ScheduledBillProjectionEngine.canonicalBankName` 於無 `BankSetting` 時改退回 26 組別名群組標準名，並修正歷史房貸不倒填今日 `bankActualMonthlyPayment`。
+  - 登出／切換帳號時顯式呼叫 `onAccountSwitching()`；啟動時一次性清除遺留 `SPRITE_DAILY_POOL_JSON`。
+- **全專案選項群組與雙欄操作按鈕改採「完整文案優先」最多 2 行置中顯示，消除 `...` 截斷**（`ExpressiveComponents.kt`、`MortgageModals.kt`、`DreamSpriteWhatIfSandbox.kt`、`CharityScreen.kt`、`CreditCardAccountDetailSheet.kt`、`BankReminderChecklistDialog.kt`、`InstallmentModals.kt`、`InvoiceScanIntroDialog.kt`、`StatementImportIntroDialog.kt`、`StatementImportSheet.kt`、`StatementReviewSection.kt`、`ToolsSettingsScreen.kt`、`values*/strings.xml`、`docs/DESIGN_AND_UX_GUIDELINES.md`）：
+  - `ExpressiveConnectedButtonGroup` 與 `ExpressiveMultiSelectButtonGroup` 在 `equalWeights = true` 時放寬水平內距、啟用 `maxLines = 2` 置中換行並透過 `IntrinsicSize.Max`＋`fillMaxHeight()` 齊平同排按鈕高度（保留 `equalWeights = false` 橫向捲動列原行為）。
+  - 保留 `mortgage_strategy_shorten`／`mortgage_strategy_reduce` 完整說明文案並於分段按鈕中依 `・` 自然換行（如 `暴擊縮期\n提早拿權狀 🚀` / `減壓護盾\n每月更輕鬆 🛡️`）。
+  - 將全專案 9 處雙欄／長文案操作按鈕從 `maxLines = 1` 調整為 `maxLines = 2, textAlign = TextAlign.Center`，避免窄螢幕與英文模式出現省略號。
+  - 對齊詞彙表將銀行設定彈窗 `bank_field_due` 從 `扣款日 (1–31)` 修正為 `繳款日 (1–31)`。
+- **修復 `values-en/strings.xml` 10 處未跳脫雙引號 `"`**：全面改為 `\"` 避免 AAPT2 編譯時靜默吃掉引號。
+- **消除 `BankSummarySortTest` 棄用警告**：改用 `androidx.compose.ui.test.junit4.v2.createComposeRule`（`StandardTestDispatcher`）。
 - **補齊轉帳備註於明細與月曆卡片顯示**（`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`）：同步於記帳明細列與月曆日卡片呈現 `AccountTransfer.notes`。
 - **統一夢想分期表單標題列關閉鈕並修正卡片快選 `isDirty` 誤判**（`InstallmentModals.kt`、`ExpressiveSurfaces.kt`）：補齊與愛心／房貸表單一致的右上角關閉鈕（`installment_form_close_btn`）、移除不會持久化之 `selectedCreditCardId != null` 髒表單條件，並將 `DiscardFormChangesDialog` 改以 `BasicAlertDialog` + `ExpressiveDialogSurface` 拆分共用內容以支援雙語 `@Preview`。
+
+### Removed
+- **移除舊版 `dream-sprite-structured-v1` / `-fallback-v1` 模板、舊 Remote Config 鍵與遺留 `v1` 領域型別**（`AiModelConfig.kt`、`FirebaseAiModelConfigProvider.kt`、`DreamSpriteModels.kt`、`InteractiveAiModels.kt`、`remoteconfig.template.json`、`remote_config_defaults.xml`）。
+- **移除孤立的 `DailyExpenseFormDialog` 與全部 50 個未使用字串資源**（`DailyExpenseModals.kt`、`DailyExpenseUiTest.kt`、`values*/strings.xml`）：
+  - 移除舊版未使用之 `DailyExpenseFormDialog`（已統一由 `DailyQuickEntrySheet` 承擔）及對應過時測試案例。
+  - 同步自 `values`、`values-zh-rTW`、`values-en` 清理 38 個歷史未使用 key 與 12 個因移除 `DailyExpenseFormDialog` 而孤立的 `daily_form_*` key（三檔 key 集合一致、`values` 與 `values-zh-rTW` 維持位元組同步、未使用 key 歸零）。
 
 ## [1.1.7.3] - 2027-01-01
 

@@ -1,12 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <defaultsMap>
     <entry>
-        <key>ai_sprite_primary_template_id</key>
-        <value>dream-sprite-structured-v1</value>
+        <key>ai_sprite_scoped_primary_template_id</key>
+        <value>dream-sprite-scoped-v2</value>
     </entry>
     <entry>
-        <key>ai_sprite_fallback_template_id</key>
-        <value>dream-sprite-structured-fallback-v1</value>
+        <key>ai_sprite_scoped_fallback_template_id</key>
+        <value>dream-sprite-scoped-fallback-v2</value>
+    </entry>
+    <entry>
+        <key>ai_sprite_followup_primary_template_id</key>
+        <value>dream-sprite-followup-v1</value>
+    </entry>
+    <entry>
+        <key>ai_sprite_followup_fallback_template_id</key>
+        <value>dream-sprite-followup-fallback-v1</value>
     </entry>
     <entry>
         <key>ai_statement_primary_template_id</key>

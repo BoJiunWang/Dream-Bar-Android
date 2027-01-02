@@ -109,111 +109,9 @@ data class DebtAnalysisBundle(
     }
 }
 
-enum class FollowUpActionType {
-    /** 本地預覽此分期繳完後的月支出降幅 */
-    PREVIEW_PAYOFF_CASHFLOW,
-
-    /** 展開原生 Slider：房貸提前還本省息沙盒 */
-    OPEN_WHAT_IF_PREPAY,
-
-    /** 展開原生 Slider：模擬新增一筆分期的壓力測試 */
-    OPEN_WHAT_IF_NEW_ITEM,
-
-    /** 跳轉並高亮帳本對應分期／房貸卡片 */
-    FOCUS_RECORD,
-
-    /** 切換下一個深度剖析視角再聽一段 */
-    ASK_NEXT_ANGLE,
-
-    /** 收合泡泡並一鍵跳轉至「帳本 → 日常小帳」檢視本月明細與預算 */
-    OPEN_DAILY_EXPENSES
-}
-
 enum class GapFillType {
     MORTGAGE_LOCK_IN,
     INSTALLMENT_ZERO_APR
-}
-
-@Immutable
-data class SpriteFollowUpChip(
-    val chipId: String,
-    val label: String,
-    val actionType: FollowUpActionType,
-    val targetRecordId: String? = null,
-    val targetRecordType: TargetRecordType = TargetRecordType.NONE
-) {
-    fun toJsonObject(): JSONObject = JSONObject().apply {
-        put("chipId", chipId)
-        put("label", label)
-        put("actionType", actionType.name)
-        if (!targetRecordId.isNullOrBlank()) put("targetRecordId", targetRecordId)
-        put("targetRecordType", targetRecordType.name)
-    }
-
-    companion object {
-        fun fromJsonObject(obj: JSONObject): SpriteFollowUpChip? {
-            val label = obj.optString("label", "").trim().take(40)
-            if (label.isEmpty()) return null
-            val actionRaw = obj.optString("actionType", "").trim()
-            val action = FollowUpActionType.entries.firstOrNull { it.name == actionRaw }
-                ?: FollowUpActionType.ASK_NEXT_ANGLE
-            val targetId = obj.optString("targetRecordId", "").trim().ifEmpty { null }
-            val typeRaw = obj.optString("targetRecordType", TargetRecordType.NONE.name).trim()
-            val targetType = TargetRecordType.entries.firstOrNull { it.name == typeRaw }
-                ?: TargetRecordType.NONE
-            val chipId = obj.optString("chipId", "").trim().ifEmpty { "chip_${label.hashCode()}" }
-            return SpriteFollowUpChip(
-                chipId = chipId,
-                label = label,
-                actionType = action,
-                targetRecordId = targetId,
-                targetRecordType = targetType
-            )
-        }
-    }
-}
-
-@Immutable
-data class SpriteMicroDecision(
-    val questionKey: String,
-    val prompt: String,
-    val optionAKey: String,
-    val optionALabel: String,
-    val optionAFeedback: String,
-    val optionBKey: String,
-    val optionBLabel: String,
-    val optionBFeedback: String
-) {
-    fun toJsonObject(): JSONObject = JSONObject().apply {
-        put("questionKey", questionKey)
-        put("prompt", prompt)
-        put("optionAKey", optionAKey)
-        put("optionALabel", optionALabel)
-        put("optionAFeedback", optionAFeedback)
-        put("optionBKey", optionBKey)
-        put("optionBLabel", optionBLabel)
-        put("optionBFeedback", optionBFeedback)
-    }
-
-    companion object {
-        fun fromJsonObject(obj: JSONObject?): SpriteMicroDecision? {
-            if (obj == null) return null
-            val prompt = obj.optString("prompt", "").trim()
-            val aLabel = obj.optString("optionALabel", "").trim()
-            val bLabel = obj.optString("optionBLabel", "").trim()
-            if (prompt.isEmpty() || aLabel.isEmpty() || bLabel.isEmpty()) return null
-            return SpriteMicroDecision(
-                questionKey = obj.optString("questionKey", "decision_general").trim().ifEmpty { "decision_general" },
-                prompt = prompt,
-                optionAKey = obj.optString("optionAKey", "option_a").trim().ifEmpty { "option_a" },
-                optionALabel = aLabel,
-                optionAFeedback = obj.optString("optionAFeedback", "").trim(),
-                optionBKey = obj.optString("optionBKey", "option_b").trim().ifEmpty { "option_b" },
-                optionBLabel = bLabel,
-                optionBFeedback = obj.optString("optionBFeedback", "").trim()
-            )
-        }
-    }
 }
 
 @Immutable
@@ -272,9 +170,8 @@ data class StructuredSpriteInsight(
     val highlightRecordId: String? = null,
     val highlightRecordName: String? = null,
     val highlightCtaLabel: String? = null,
-    val followUpChips: List<SpriteFollowUpChip> = emptyList(),
-    val microDecision: SpriteMicroDecision? = null,
     val gapFillPrompt: SpriteGapFillPrompt? = null,
+    val suggestedFollowUps: List<String> = emptyList(),
     val isOfflineLocalFallback: Boolean = false
 ) {
     /** 供避重與聖經章節擷取使用的純文字摘要 */
@@ -289,9 +186,8 @@ data class StructuredSpriteInsight(
         if (!highlightRecordId.isNullOrBlank()) put("highlightRecordId", highlightRecordId)
         if (!highlightRecordName.isNullOrBlank()) put("highlightRecordName", highlightRecordName)
         if (!highlightCtaLabel.isNullOrBlank()) put("highlightCtaLabel", highlightCtaLabel)
-        put("followUpChips", JSONArray().apply { followUpChips.forEach { put(it.toJsonObject()) } })
-        if (microDecision != null) put("microDecision", microDecision.toJsonObject())
         if (gapFillPrompt != null) put("gapFillPrompt", gapFillPrompt.toJsonObject())
+        put("suggestedFollowUps", JSONArray().apply { suggestedFollowUps.forEach { put(it) } })
         put("isOfflineLocalFallback", isOfflineLocalFallback)
     }
 
@@ -352,35 +248,6 @@ data class StructuredSpriteInsight(
             val finalHighlightName = resolvedHighlight?.displayName
                 ?: obj.optString("highlightRecordName", "").trim().ifEmpty { null }
 
-            val chipsArr = obj.optJSONArray("followUpChips")
-            val chips = buildList {
-                if (chipsArr != null) {
-                    for (i in 0 until chipsArr.length()) {
-                        val chipObj = chipsArr.optJSONObject(i) ?: continue
-                        val parsedChip = SpriteFollowUpChip.fromJsonObject(chipObj) ?: continue
-                        val resolvedChipTarget = if (bundle != null && parsedChip.targetRecordId != null) {
-                            bundle.resolveAlias(parsedChip.targetRecordId)
-                        } else {
-                            null
-                        }
-                        val resolvedChipType = when {
-                            resolvedChipTarget != null -> resolvedChipTarget.recordType
-                            parsedChip.actionType == FollowUpActionType.OPEN_DAILY_EXPENSES ->
-                                TargetRecordType.DAILY_EXPENSE
-                            else -> parsedChip.targetRecordType
-                        }
-                        add(
-                            parsedChip.copy(
-                                targetRecordId = resolvedChipTarget?.realRecordId
-                                    ?: if (bundle == null) parsedChip.targetRecordId else null,
-                                targetRecordType = resolvedChipType
-                            )
-                        )
-                    }
-                }
-            }.take(3)
-
-            val microDecision = SpriteMicroDecision.fromJsonObject(obj.optJSONObject("microDecision"))
             val rawGap = SpriteGapFillPrompt.fromJsonObject(obj.optJSONObject("gapFillPrompt"))
             val resolvedGap = rawGap?.let { gap ->
                 if (bundle != null) {
@@ -394,6 +261,16 @@ data class StructuredSpriteInsight(
                 }
             }
 
+            val suggestedFollowUpsArr = obj.optJSONArray("suggestedFollowUps")
+            val suggestedFollowUps = buildList {
+                if (suggestedFollowUpsArr != null) {
+                    for (i in 0 until suggestedFollowUpsArr.length()) {
+                        val item = suggestedFollowUpsArr.optString(i, "").trim()
+                        if (item.isNotEmpty()) add(item)
+                    }
+                }
+            }.take(3)
+
             return StructuredSpriteInsight(
                 headline = headline.ifEmpty { body.take(22) },
                 body = body.ifEmpty { headline },
@@ -402,10 +279,117 @@ data class StructuredSpriteInsight(
                 highlightRecordId = finalHighlightId,
                 highlightRecordName = finalHighlightName,
                 highlightCtaLabel = obj.optString("highlightCtaLabel", "").trim().ifEmpty { null },
-                followUpChips = chips,
-                microDecision = microDecision,
                 gapFillPrompt = resolvedGap,
+                suggestedFollowUps = suggestedFollowUps,
                 isOfflineLocalFallback = obj.optBoolean("isOfflineLocalFallback", false)
+            )
+        }
+    }
+}
+
+/**
+ * 輕量多輪追問模板（`dream-sprite-followup-v1`）回傳的結構化回覆模型。
+ * 與 [StructuredSpriteInsight] 同檔宣告，共用相同的 JSON 提取與別名白名單校驗模式。
+ */
+@Immutable
+data class SpriteFollowUpReply(
+    val reply: String,
+    val mood: SpriteMood = SpriteMood.HAPPY,
+    val referencedRecordType: TargetRecordType = TargetRecordType.NONE,
+    val referencedRecordId: String? = null,
+    val referencedCtaLabel: String? = null,
+    val suggestedFollowUps: List<String> = emptyList(),
+    val isOffTopic: Boolean = false
+) {
+    fun toJsonObject(): JSONObject = JSONObject().apply {
+        put("reply", reply)
+        put("mood", mood.name)
+        put("referencedRecordType", referencedRecordType.name)
+        if (!referencedRecordId.isNullOrBlank()) put("referencedRecordId", referencedRecordId)
+        if (!referencedCtaLabel.isNullOrBlank()) put("referencedCtaLabel", referencedCtaLabel)
+        put("suggestedFollowUps", JSONArray().apply { suggestedFollowUps.forEach { put(it) } })
+        put("isOffTopic", isOffTopic)
+    }
+
+    companion object {
+        private fun resolveAlias(aliasLookup: List<RecordAliasEntry>, aliasOrId: String): RecordAliasEntry? {
+            val cleaned = aliasOrId.trim()
+            return aliasLookup.firstOrNull { it.alias.equals(cleaned, ignoreCase = true) }
+                ?: aliasLookup.firstOrNull { it.realRecordId == cleaned }
+        }
+
+        fun fromJsonString(
+            rawJson: String,
+            aliasLookup: List<RecordAliasEntry> = emptyList()
+        ): SpriteFollowUpReply? {
+            if (rawJson.isBlank()) return null
+            val trimmed = rawJson.trim()
+            val candidate = if (trimmed.startsWith("{")) {
+                trimmed
+            } else {
+                val start = trimmed.indexOf('{')
+                val end = trimmed.lastIndexOf('}')
+                if (start in 0 until end) trimmed.substring(start, end + 1) else return null
+            }
+            return runCatching {
+                fromJsonObject(JSONObject(candidate), aliasLookup)
+            }.getOrNull()
+        }
+
+        fun fromJsonObject(
+            obj: JSONObject,
+            aliasLookup: List<RecordAliasEntry> = emptyList()
+        ): SpriteFollowUpReply? {
+            val reply = obj.optString("reply", "").trim()
+            if (reply.isEmpty()) return null
+
+            val moodRaw = obj.optString("mood", SpriteMood.HAPPY.name).trim().uppercase()
+            val mood = when (moodRaw) {
+                "GENTLE_CARE", "ALERT" -> SpriteMood.GENTLE_CARE
+                "THINKING" -> SpriteMood.THINKING
+                "IDLE" -> SpriteMood.IDLE
+                else -> SpriteMood.HAPPY
+            }
+
+            val rawType = TargetRecordType.entries.firstOrNull {
+                it.name == obj.optString("referencedRecordType", TargetRecordType.NONE.name).trim().uppercase()
+            } ?: TargetRecordType.NONE
+            val rawId = obj.optString("referencedRecordId", "").trim().ifEmpty { null }
+            val resolved = if (rawId != null && aliasLookup.isNotEmpty()) resolveAlias(aliasLookup, rawId) else null
+            val isOverallDaily = rawType == TargetRecordType.DAILY_EXPENSE &&
+                (rawId == null || rawId.equals("NONE", ignoreCase = true))
+
+            val finalType = when {
+                resolved != null -> resolved.recordType
+                isOverallDaily -> TargetRecordType.DAILY_EXPENSE
+                aliasLookup.isEmpty() && rawId != null -> rawType
+                else -> TargetRecordType.NONE
+            }
+            val finalId = when {
+                resolved != null -> resolved.realRecordId
+                isOverallDaily -> null
+                aliasLookup.isEmpty() -> rawId
+                else -> null
+            }
+
+            val followArr = obj.optJSONArray("suggestedFollowUps")
+            val followUps = buildList {
+                if (followArr != null) {
+                    for (i in 0 until followArr.length()) {
+                        val s = followArr.optString(i, "").trim()
+                        if (s.isNotEmpty()) add(s)
+                    }
+                }
+            }.take(2)
+
+            return SpriteFollowUpReply(
+                reply = reply,
+                mood = mood,
+                referencedRecordType = finalType,
+                referencedRecordId = finalId,
+                referencedCtaLabel = obj.optString("referencedCtaLabel", "").trim().ifEmpty { null },
+                suggestedFollowUps = followUps,
+                isOffTopic = obj.optBoolean("isOffTopic", false)
             )
         }
     }

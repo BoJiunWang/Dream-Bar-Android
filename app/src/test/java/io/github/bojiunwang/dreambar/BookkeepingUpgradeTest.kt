@@ -585,7 +585,8 @@ class BookkeepingUpgradeTest {
                     io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_10_11,
                     io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_11_12,
                     io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_12_13,
-                    io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_13_14
+                    io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_13_14,
+                    io.github.bojiunwang.dreambar.data.local.LedgerDatabase.MIGRATION_14_15
                 )
                 .allowMainThreadQueries()
                 .build()

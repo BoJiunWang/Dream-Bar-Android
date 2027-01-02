@@ -10,6 +10,7 @@ import io.github.bojiunwang.dreambar.domain.model.DailyExpense
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.MortgageLoan
+import io.github.bojiunwang.dreambar.domain.model.MortgageScheduleSummary
 import io.github.bojiunwang.dreambar.domain.model.ProjectedScheduledBill
 import io.github.bojiunwang.dreambar.domain.model.ScheduledBillKind
 import io.github.bojiunwang.dreambar.domain.model.ScheduledBillMonthlyOverride
@@ -38,11 +39,23 @@ object ScheduledBillProjectionEngine {
     private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     private val YM_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM", Locale.US)
 
+    /** 單筆分期於指定期別 [YearMonth] 的投影金額與略過狀態（供本引擎與範圍聚合引擎共用）。 */
+    data class ProjectedInstallmentCycleAmount(
+        val canonicalBank: String,
+        val periodNumber: Int,
+        val amount: Long,
+        val defaultAmount: Long,
+        val isSkipped: Boolean
+    )
+
     /** 產生穩定單月覆寫鍵（格式 `"${kind.name}|${sourceId}|${yyyy-MM}"`）。 */
     fun overrideKey(kind: ScheduledBillKind, sourceId: String, cycle: YearMonth): String =
         "${kind.name}|${sourceId.trim()}|${cycle.format(YM_FMT)}"
 
-    /** 將銀行名稱對齊既有 [BankSetting] 主名稱，確保「玉山」與「玉山銀行」合併為同一張帳單。 */
+    /**
+     * 將銀行名稱對齊既有 [BankSetting] 主名稱，確保「玉山」與「玉山銀行」合併為同一張帳單；
+     * 若尚未建立任何 [BankSetting]，改退回 [StatementReconciliationEngine.canonicalAliasGroupName] 維持別名一致。
+     */
     fun canonicalBankName(rawName: String, bankSettings: List<BankSetting>): String {
         val trimmed = rawName.trim()
         if (trimmed.isEmpty()) return ""
@@ -50,7 +63,55 @@ object ScheduledBillProjectionEngine {
             ?.bankName
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
+            ?: StatementReconciliationEngine.canonicalAliasGroupName(trimmed)
             ?: trimmed
+    }
+
+    /**
+     * 計算單筆分期在指定期別 [cycle] 的排程與覆寫金額（純函式）。
+     *
+     * 為什麼這樣設計（Why）：
+     * 將分期期數對齊、首期金額與單月覆寫抽成單一 helper，讓帳單投影與圓夢小精靈跨月聚合共用同一套規則，
+     * 避免出現兩套分期金額口徑。
+     */
+    fun projectInstallmentForCycle(
+        item: InstallmentItem,
+        cycle: YearMonth,
+        bankSettings: List<BankSetting>,
+        overrides: Map<String, ScheduledBillMonthlyOverride> = emptyMap(),
+        referenceDate: LocalDate = LocalDate.now(),
+        excludePaidOffInRefMonth: Boolean = false
+    ): ProjectedInstallmentCycleAmount? {
+        if (item.totalPeriods <= 0) return null
+        val refMonth = YearMonth.from(referenceDate)
+        // 已提前清償完畢之分期不對未來月份產生假扣款；預設當月總覽可視需求同步排除
+        if (item.isPaidOff && (cycle.isAfter(refMonth) || (excludePaidOffInRefMonth && cycle == refMonth))) {
+            return null
+        }
+
+        val canonicalBank = canonicalBankName(item.bankName, bankSettings)
+        val setting = AutoSettlementEngine.findBankSetting(item.bankName, bankSettings)
+        val purchaseDate = DailyExpenseEngine.parseLocalDate(item.purchaseDate) ?: referenceDate
+        val firstDueYm = AutoSettlementEngine.firstDueYearMonth(purchaseDate, setting)
+        val periodNumber = ChronoUnit.MONTHS.between(firstDueYm, cycle).toInt() + 1
+        if (periodNumber !in 1..item.totalPeriods) return null
+
+        val defaultAmount = (if (periodNumber == 1) item.effectiveFirstPeriodAmount else item.amountPerPeriod)
+            .coerceAtLeast(0L)
+        if (defaultAmount <= 0L) return null
+
+        val ov = overrides[overrideKey(ScheduledBillKind.INSTALLMENT, item.id, cycle)]
+        val finalAmount = ov?.overrideAmount
+            ?.takeIf { it > 0L }
+            ?.coerceIn(1L, DailyExpenseEngine.MAX_AMOUNT)
+            ?: defaultAmount
+        return ProjectedInstallmentCycleAmount(
+            canonicalBank = canonicalBank,
+            periodNumber = periodNumber,
+            amount = finalAmount,
+            defaultAmount = defaultAmount,
+            isSkipped = ov?.skipped == true
+        )
     }
 
     /**
@@ -145,7 +206,8 @@ object ScheduledBillProjectionEngine {
         allTransfers: List<AccountTransfer>,
         accounts: List<BookkeepingAccount>,
         overrides: Map<String, ScheduledBillMonthlyOverride> = emptyMap(),
-        referenceDate: LocalDate = LocalDate.now()
+        referenceDate: LocalDate = LocalDate.now(),
+        precomputedMortgageSchedules: Map<String, MortgageScheduleSummary> = emptyMap()
     ): List<ProjectedScheduledBill> {
         val candidateCycles = listOf(
             selectedMonth.minusMonths(1),
@@ -165,7 +227,8 @@ object ScheduledBillProjectionEngine {
                     allTransfers = allTransfers,
                     accounts = accounts,
                     overrides = overrides,
-                    referenceDate = referenceDate
+                    referenceDate = referenceDate,
+                    precomputedMortgageSchedules = precomputedMortgageSchedules
                 )
                 cycleBills.forEach { bill ->
                     val resolvedDate = DailyExpenseEngine.parseLocalDate(bill.dateIso) ?: return@forEach
@@ -191,7 +254,8 @@ object ScheduledBillProjectionEngine {
         allExpenses: List<DailyExpense>,
         allTransfers: List<AccountTransfer>,
         accounts: List<BookkeepingAccount>,
-        overrides: Map<String, ScheduledBillMonthlyOverride> = emptyMap()
+        overrides: Map<String, ScheduledBillMonthlyOverride> = emptyMap(),
+        precomputedMortgageSchedules: Map<String, MortgageScheduleSummary> = emptyMap()
     ): List<ProjectedScheduledBill> {
         if (installments.isEmpty() && mortgages.isEmpty() && charityDonations.isEmpty() && allExpenses.isEmpty()) {
             return emptyList()
@@ -219,7 +283,8 @@ object ScheduledBillProjectionEngine {
                 allTransfers = allTransfers,
                 accounts = accounts,
                 overrides = overrides,
-                referenceDate = referenceDate
+                referenceDate = referenceDate,
+                precomputedMortgageSchedules = precomputedMortgageSchedules
             )
             cycleBills.forEach { bill ->
                 if (bill.isSkipped || !seenKeys.add(bill.overrideKey)) return@forEach
@@ -246,7 +311,8 @@ object ScheduledBillProjectionEngine {
         allTransfers: List<AccountTransfer>,
         accounts: List<BookkeepingAccount>,
         overrides: Map<String, ScheduledBillMonthlyOverride> = emptyMap(),
-        referenceDate: LocalDate = LocalDate.now()
+        referenceDate: LocalDate = LocalDate.now(),
+        precomputedMortgageSchedules: Map<String, MortgageScheduleSummary> = emptyMap()
     ): List<ProjectedScheduledBill> {
         val cycleKey = cycle.format(YM_FMT)
         val refMonth = YearMonth.from(referenceDate)
@@ -257,12 +323,17 @@ object ScheduledBillProjectionEngine {
 
         val bills = mutableListOf<ProjectedScheduledBill>()
 
-        // 1. 房貸月付金扣款
+        // 1. 房貸月付金扣款（歷史月份不倒填今日 bankActualMonthlyPayment）
         mortgages.forEach { loan ->
-            val summary = MortgageAmortizationEngine.calculateSchedule(loan, referenceDate)
+            val summary = precomputedMortgageSchedules[loan.id]
+                ?: MortgageAmortizationEngine.calculateSchedule(loan, referenceDate)
             val row = summary.schedule.firstOrNull { it.yearMonth == cycleKey } ?: return@forEach
-            val defaultAmount = (row.actualBankPayment ?: loan.bankActualMonthlyPayment?.takeIf { it > 0L } ?: row.scheduledPayment)
-                .coerceAtLeast(0L)
+            val defaultAmount = if (cycle.isBefore(refMonth)) {
+                (row.actualBankPayment ?: row.scheduledPayment).coerceAtLeast(0L)
+            } else {
+                (row.actualBankPayment ?: loan.bankActualMonthlyPayment?.takeIf { it > 0L } ?: row.scheduledPayment)
+                    .coerceAtLeast(0L)
+            }
             if (defaultAmount <= 0L) return@forEach
 
             val startDate = DailyExpenseEngine.parseLocalDate(loan.startDate)
@@ -310,23 +381,18 @@ object ScheduledBillProjectionEngine {
         // 2. 信用卡分期扣款
         val cycleInstallmentsByBank = LinkedHashMap<String, Long>()
         installments.forEach { item ->
-            if (item.totalPeriods <= 0) return@forEach
-            // 已提前清償完畢之分期不再對未來月份產生假扣款
-            if (item.isPaidOff && cycle.isAfter(refMonth)) return@forEach
+            val projectedInst = projectInstallmentForCycle(
+                item = item,
+                cycle = cycle,
+                bankSettings = bankSettings,
+                overrides = overrides,
+                referenceDate = referenceDate
+            ) ?: return@forEach
 
-            val canonicalBank = canonicalBankName(item.bankName, bankSettings)
+            val canonicalBank = projectedInst.canonicalBank
             val setting = bankSettingMap[canonicalBank]
                 ?: AutoSettlementEngine.findBankSetting(item.bankName, bankSettings)
             val dueDay = AutoSettlementEngine.effectiveDueDay(item.billingDay, setting)
-            val purchaseDate = DailyExpenseEngine.parseLocalDate(item.purchaseDate) ?: referenceDate
-            val firstDueYm = AutoSettlementEngine.firstDueYearMonth(purchaseDate, setting)
-            val periodNumber = ChronoUnit.MONTHS.between(firstDueYm, cycle).toInt() + 1
-            if (periodNumber !in 1..item.totalPeriods) return@forEach
-
-            val defaultAmount = (if (periodNumber == 1) item.effectiveFirstPeriodAmount else item.amountPerPeriod)
-                .coerceAtLeast(0L)
-            if (defaultAmount <= 0L) return@forEach
-
             val defaultDate = AutoSettlementEngine.dueDateInMonth(cycle, dueDay)
             val targetCardId = resolveTargetCreditCardAccountId(canonicalBank, accounts)
             val defaultPaymentAcctId = resolveDefaultPaymentAccountId(canonicalBank, accounts)
@@ -334,7 +400,7 @@ object ScheduledBillProjectionEngine {
             val ov = overrides[key]
             val applied = applyOverride(
                 defaultDate = defaultDate,
-                defaultAmount = defaultAmount,
+                defaultAmount = projectedInst.defaultAmount,
                 defaultAccountId = defaultPaymentAcctId,
                 override = ov,
                 accountMap = accountMap
@@ -347,14 +413,14 @@ object ScheduledBillProjectionEngine {
                 title = item.itemName.trim(),
                 bankName = canonicalBank,
                 amount = applied.amount,
-                defaultAmount = defaultAmount,
+                defaultAmount = projectedInst.defaultAmount,
                 dateIso = applied.dateIso,
                 defaultDateIso = defaultDate.format(DATE_FMT),
                 paymentAccountId = applied.accountId,
                 defaultPaymentAccountId = defaultPaymentAcctId,
                 targetCreditCardAccountId = targetCardId,
                 isViaCreditCard = true,
-                periodIndex = periodNumber,
+                periodIndex = projectedInst.periodNumber,
                 totalPeriods = item.totalPeriods,
                 notes = applied.note,
                 isDateOverridden = applied.isDateOverridden,

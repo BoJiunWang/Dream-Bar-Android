@@ -3,18 +3,32 @@
     "AI Prompt Templates": {
       "description": "Firebase AI Logic Server Prompt Templates 主／備援版本路由（修改後即可免發版切換新版本模板）",
       "parameters": {
-        "ai_sprite_primary_template_id": {
+        "ai_sprite_scoped_primary_template_id": {
           "defaultValue": {
-            "value": "dream-sprite-structured-v1"
+            "value": "dream-sprite-scoped-v2"
           },
-          "description": "圓夢小精靈主模板 Template ID（建議對應已 Lock 的正式版模板）",
+          "description": "圓夢小精靈區間／銀行範圍首輪分析主模板 Template ID",
           "valueType": "STRING"
         },
-        "ai_sprite_fallback_template_id": {
+        "ai_sprite_scoped_fallback_template_id": {
           "defaultValue": {
-            "value": "dream-sprite-structured-fallback-v1"
+            "value": "dream-sprite-scoped-fallback-v2"
           },
-          "description": "圓夢小精靈備援模板 Template ID（主模板逾時、限流或 404 時自動接手）",
+          "description": "圓夢小精靈區間／銀行範圍首輪分析備援模板 Template ID",
+          "valueType": "STRING"
+        },
+        "ai_sprite_followup_primary_template_id": {
+          "defaultValue": {
+            "value": "dream-sprite-followup-v1"
+          },
+          "description": "圓夢小精靈多輪追問主模板 Template ID",
+          "valueType": "STRING"
+        },
+        "ai_sprite_followup_fallback_template_id": {
+          "defaultValue": {
+            "value": "dream-sprite-followup-fallback-v1"
+          },
+          "description": "圓夢小精靈多輪追問備援模板 Template ID",
           "valueType": "STRING"
         },
         "ai_statement_primary_template_id": {
@@ -54,7 +68,7 @@
           "defaultValue": {
             "value": "10"
           },
-          "description": "圓夢小精靈每日雲端 AI 點按分析額度（App 會自動限制在 1–50 次之間）",
+          "description": "圓夢小精靈每日雲端對話額度（首輪分析與多輪追問共用，App 夾限在 1–50 次之間）",
           "valueType": "NUMBER"
         }
       }

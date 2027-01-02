@@ -26,19 +26,23 @@ import kotlinx.coroutines.flow.StateFlow
  */
 @Immutable
 data class AiModelConfig(
-    val spritePrimaryTemplateId: String,
-    val spriteFallbackTemplateId: String,
-    val statementPrimaryTemplateId: String,
-    val statementFallbackTemplateId: String,
-    val primaryTimeoutMs: Long,
-    val fallbackTimeoutMs: Long,
+    val spriteScopedPrimaryTemplateId: String = DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID,
+    val spriteScopedFallbackTemplateId: String = DEFAULT_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID,
+    val spriteFollowUpPrimaryTemplateId: String = DEFAULT_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID,
+    val spriteFollowUpFallbackTemplateId: String = DEFAULT_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID,
+    val statementPrimaryTemplateId: String = DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID,
+    val statementFallbackTemplateId: String = DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID,
+    val primaryTimeoutMs: Long = DEFAULT_PRIMARY_TIMEOUT_MS,
+    val fallbackTimeoutMs: Long = DEFAULT_FALLBACK_TIMEOUT_MS,
     val spriteMaxDailyWhispers: Int = DEFAULT_SPRITE_MAX_DAILY_WHISPERS,
     val spriteAiEnabled: Boolean = DEFAULT_SPRITE_AI_ENABLED,
     val statementParserAiEnabled: Boolean = DEFAULT_STATEMENT_PARSER_AI_ENABLED
 ) {
     companion object {
-        const val DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID = "dream-sprite-structured-v1"
-        const val DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID = "dream-sprite-structured-fallback-v1"
+        const val DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID = "dream-sprite-scoped-v2"
+        const val DEFAULT_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID = "dream-sprite-scoped-fallback-v2"
+        const val DEFAULT_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID = "dream-sprite-followup-v1"
+        const val DEFAULT_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID = "dream-sprite-followup-fallback-v1"
         const val DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID = "statement-parser-v1"
         const val DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID = "statement-parser-fallback-v1"
         const val DEFAULT_PRIMARY_TIMEOUT_MS = 25_000L
@@ -57,8 +61,10 @@ data class AiModelConfig(
 
         /** 出廠預設模板路由與控制參數（離線啟動、無 `google-services.json` 或遠端值不合法時皆回退至此）。 */
         val DEFAULT = AiModelConfig(
-            spritePrimaryTemplateId = DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
-            spriteFallbackTemplateId = DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID,
+            spriteScopedPrimaryTemplateId = DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID,
+            spriteScopedFallbackTemplateId = DEFAULT_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID,
+            spriteFollowUpPrimaryTemplateId = DEFAULT_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID,
+            spriteFollowUpFallbackTemplateId = DEFAULT_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID,
             statementPrimaryTemplateId = DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID,
             statementFallbackTemplateId = DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID,
             primaryTimeoutMs = DEFAULT_PRIMARY_TIMEOUT_MS,
@@ -71,14 +77,16 @@ data class AiModelConfig(
         /**
          * 清理並驗證來自遠端的原始參數，產出保證可用的 [AiModelConfig]。
          *
-         * 關鍵防呆：
+         * 關鍵防護：
          * - Template ID 必須符合安全格式（無空白、無路徑斜線或特殊符號），避免誤填導致所有 AI 呼叫 404。
          * - 逾時毫秒數若為空值或小於等於 0，回退至預設值；其餘限制在 5～120 秒合理區間內。
-         * - 每日小精靈點按額度若為空值或小於等於 0，回退至預設 10 次；其餘限制在 1～50 次避免極端值。
+         * - 每日小精靈對話額度若為空值或小於等於 0，回退至預設 10 次；其餘限制在 1～50 次避免極端值。
          */
         fun resolve(
-            spritePrimaryTemplateId: String?,
-            spriteFallbackTemplateId: String?,
+            spriteScopedPrimaryTemplateId: String?,
+            spriteScopedFallbackTemplateId: String?,
+            spriteFollowUpPrimaryTemplateId: String?,
+            spriteFollowUpFallbackTemplateId: String?,
             statementPrimaryTemplateId: String?,
             statementFallbackTemplateId: String?,
             primaryTimeoutMs: Long?,
@@ -88,13 +96,21 @@ data class AiModelConfig(
             statementParserAiEnabled: Boolean? = null
         ): AiModelConfig {
             return AiModelConfig(
-                spritePrimaryTemplateId = sanitizeTemplateId(
-                    raw = spritePrimaryTemplateId,
-                    fallback = DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID
+                spriteScopedPrimaryTemplateId = sanitizeTemplateId(
+                    raw = spriteScopedPrimaryTemplateId,
+                    fallback = DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID
                 ),
-                spriteFallbackTemplateId = sanitizeTemplateId(
-                    raw = spriteFallbackTemplateId,
-                    fallback = DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID
+                spriteScopedFallbackTemplateId = sanitizeTemplateId(
+                    raw = spriteScopedFallbackTemplateId,
+                    fallback = DEFAULT_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID
+                ),
+                spriteFollowUpPrimaryTemplateId = sanitizeTemplateId(
+                    raw = spriteFollowUpPrimaryTemplateId,
+                    fallback = DEFAULT_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID
+                ),
+                spriteFollowUpFallbackTemplateId = sanitizeTemplateId(
+                    raw = spriteFollowUpFallbackTemplateId,
+                    fallback = DEFAULT_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID
                 ),
                 statementPrimaryTemplateId = sanitizeTemplateId(
                     raw = statementPrimaryTemplateId,

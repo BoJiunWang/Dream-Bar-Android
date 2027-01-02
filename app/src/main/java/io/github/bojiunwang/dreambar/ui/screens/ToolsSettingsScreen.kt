@@ -1659,14 +1659,24 @@ private fun ToolsSettingsScreenContent(
                                 Text(
                                     text = stringResource(
                                         R.string.ai_model_config_active_summary,
-                                        activeAiConfig.spritePrimaryTemplateId,
-                                        activeAiConfig.spriteFallbackTemplateId,
+                                        activeAiConfig.spriteScopedPrimaryTemplateId,
+                                        activeAiConfig.spriteScopedFallbackTemplateId,
                                         activeAiConfig.statementPrimaryTemplateId,
                                         activeAiConfig.statementFallbackTemplateId
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.testTag("ai_model_config_summary")
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.ai_model_config_followup_summary,
+                                        activeAiConfig.spriteFollowUpPrimaryTemplateId,
+                                        activeAiConfig.spriteFollowUpFallbackTemplateId
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("ai_model_config_followup_summary")
                                 )
                                 Text(
                                     text = stringResource(

@@ -150,8 +150,10 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
         val snapshot = runCatching {
             val remoteConfig = Firebase.remoteConfig
             val config = AiModelConfig.resolve(
-                spritePrimaryTemplateId = remoteConfig.getString(KEY_SPRITE_PRIMARY_TEMPLATE_ID),
-                spriteFallbackTemplateId = remoteConfig.getString(KEY_SPRITE_FALLBACK_TEMPLATE_ID),
+                spriteScopedPrimaryTemplateId = remoteConfig.getString(KEY_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID),
+                spriteScopedFallbackTemplateId = remoteConfig.getString(KEY_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID),
+                spriteFollowUpPrimaryTemplateId = remoteConfig.getString(KEY_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID),
+                spriteFollowUpFallbackTemplateId = remoteConfig.getString(KEY_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID),
                 statementPrimaryTemplateId = remoteConfig.getString(KEY_STATEMENT_PRIMARY_TEMPLATE_ID),
                 statementFallbackTemplateId = remoteConfig.getString(KEY_STATEMENT_FALLBACK_TEMPLATE_ID),
                 primaryTimeoutMs = remoteConfig.getLong(KEY_PRIMARY_TIMEOUT_MS),
@@ -221,8 +223,10 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
     companion object {
         private const val TAG = "AiModelConfigProvider"
 
-        const val KEY_SPRITE_PRIMARY_TEMPLATE_ID = "ai_sprite_primary_template_id"
-        const val KEY_SPRITE_FALLBACK_TEMPLATE_ID = "ai_sprite_fallback_template_id"
+        const val KEY_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID = "ai_sprite_scoped_primary_template_id"
+        const val KEY_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID = "ai_sprite_scoped_fallback_template_id"
+        const val KEY_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID = "ai_sprite_followup_primary_template_id"
+        const val KEY_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID = "ai_sprite_followup_fallback_template_id"
         const val KEY_STATEMENT_PRIMARY_TEMPLATE_ID = "ai_statement_primary_template_id"
         const val KEY_STATEMENT_FALLBACK_TEMPLATE_ID = "ai_statement_fallback_template_id"
         const val KEY_PRIMARY_TIMEOUT_MS = "ai_primary_timeout_ms"
@@ -232,8 +236,10 @@ class FirebaseAiModelConfigProvider : AiModelConfigProvider {
         const val KEY_STATEMENT_PARSER_AI_ENABLED = "ai_statement_parser_enabled"
 
         val ALL_KEYS: Set<String> = setOf(
-            KEY_SPRITE_PRIMARY_TEMPLATE_ID,
-            KEY_SPRITE_FALLBACK_TEMPLATE_ID,
+            KEY_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID,
+            KEY_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID,
+            KEY_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID,
+            KEY_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID,
             KEY_STATEMENT_PRIMARY_TEMPLATE_ID,
             KEY_STATEMENT_FALLBACK_TEMPLATE_ID,
             KEY_PRIMARY_TIMEOUT_MS,

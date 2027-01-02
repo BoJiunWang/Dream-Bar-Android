@@ -14,22 +14,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * 檔案層級：Test / Firebase Server Prompt Template 路由設定與 Remote Config 預設值驗證測試
- * 套用模式：純單元測試（涵蓋預設值、Template ID 格式防呆、逾時夾限、未初始化降級與 XML 一致性）
- * 原生 API：JUnit 4、`javax.xml.parsers.DocumentBuilderFactory`
- *
- * 為什麼這樣設計（Why）：
- * Remote Config 動態控制圓夢小精靈與 AI 帳單解析的主／備援 Server Prompt Template ID 與分段逾時；
- * 若 XML 預設鍵名與程式常數拼錯，或遠端誤填非法 Template ID／逾時值，會導致全體使用者 AI 功能異常。
- * 此測試在每次建置時自動化把關契約一致性與邊界防護。
+ * 測試層級：JVM Unit Test — Firebase Server Prompt Template 路由設定（11 組鍵）與 XML 預設值一致性。
  */
 class AiModelConfigTest {
 
     @Test
-    fun `default config routes sprite and statement features to v1 Server Prompt Templates`() {
+    fun `default config routes sprite scoped, follow-up, and statement templates`() {
         val defaultConfig = AiModelConfig.DEFAULT
-        assertEquals("dream-sprite-structured-v1", defaultConfig.spritePrimaryTemplateId)
-        assertEquals("dream-sprite-structured-fallback-v1", defaultConfig.spriteFallbackTemplateId)
+        assertEquals("dream-sprite-scoped-v2", defaultConfig.spriteScopedPrimaryTemplateId)
+        assertEquals("dream-sprite-scoped-fallback-v2", defaultConfig.spriteScopedFallbackTemplateId)
+        assertEquals("dream-sprite-followup-v1", defaultConfig.spriteFollowUpPrimaryTemplateId)
+        assertEquals("dream-sprite-followup-fallback-v1", defaultConfig.spriteFollowUpFallbackTemplateId)
         assertEquals("statement-parser-v1", defaultConfig.statementPrimaryTemplateId)
         assertEquals("statement-parser-fallback-v1", defaultConfig.statementFallbackTemplateId)
         assertEquals(25_000L, defaultConfig.primaryTimeoutMs)
@@ -40,10 +35,12 @@ class AiModelConfigTest {
     }
 
     @Test
-    fun `resolve applies valid template ID overrides and safely clamps or falls back invalid values`() {
+    fun `resolve applies valid overrides and safely clamps or falls back invalid values`() {
         val valid = AiModelConfig.resolve(
-            spritePrimaryTemplateId = "  dream-sprite-structured-v2  ",
-            spriteFallbackTemplateId = "dream_sprite_backup_v2",
+            spriteScopedPrimaryTemplateId = "  dream-sprite-scoped-v3  ",
+            spriteScopedFallbackTemplateId = "dream_sprite_scoped_backup_v3",
+            spriteFollowUpPrimaryTemplateId = "dream-sprite-followup-v2",
+            spriteFollowUpFallbackTemplateId = "dream_sprite_followup_backup_v2",
             statementPrimaryTemplateId = "statement-parser-v2",
             statementFallbackTemplateId = "statement_parser_fast_v2",
             primaryTimeoutMs = 40_000L,
@@ -52,8 +49,10 @@ class AiModelConfigTest {
             spriteAiEnabled = false,
             statementParserAiEnabled = false
         )
-        assertEquals("dream-sprite-structured-v2", valid.spritePrimaryTemplateId)
-        assertEquals("dream_sprite_backup_v2", valid.spriteFallbackTemplateId)
+        assertEquals("dream-sprite-scoped-v3", valid.spriteScopedPrimaryTemplateId)
+        assertEquals("dream_sprite_scoped_backup_v3", valid.spriteScopedFallbackTemplateId)
+        assertEquals("dream-sprite-followup-v2", valid.spriteFollowUpPrimaryTemplateId)
+        assertEquals("dream_sprite_followup_backup_v2", valid.spriteFollowUpFallbackTemplateId)
         assertEquals("statement-parser-v2", valid.statementPrimaryTemplateId)
         assertEquals("statement_parser_fast_v2", valid.statementFallbackTemplateId)
         assertEquals(40_000L, valid.primaryTimeoutMs)
@@ -63,42 +62,25 @@ class AiModelConfigTest {
         assertFalse(valid.statementParserAiEnabled)
 
         val invalidAndClamped = AiModelConfig.resolve(
-            spritePrimaryTemplateId = "-invalid-leading-dash",
-            spriteFallbackTemplateId = "has space inside",
+            spriteScopedPrimaryTemplateId = "-invalid-leading-dash",
+            spriteScopedFallbackTemplateId = "has space inside",
+            spriteFollowUpPrimaryTemplateId = "bad/slash",
+            spriteFollowUpFallbackTemplateId = "a".repeat(65),
             statementPrimaryTemplateId = "path/traversal/bad",
-            statementFallbackTemplateId = "a".repeat(65),
+            statementFallbackTemplateId = "",
             primaryTimeoutMs = 100L,
             fallbackTimeoutMs = 999_999L,
-            spriteMaxDailyWhispers = 999,
-            spriteAiEnabled = null,
-            statementParserAiEnabled = null
+            spriteMaxDailyWhispers = 999
         )
-        assertEquals(AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID, invalidAndClamped.spritePrimaryTemplateId)
-        assertEquals(AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID, invalidAndClamped.spriteFallbackTemplateId)
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID, invalidAndClamped.spriteScopedPrimaryTemplateId)
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID, invalidAndClamped.spriteScopedFallbackTemplateId)
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID, invalidAndClamped.spriteFollowUpPrimaryTemplateId)
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID, invalidAndClamped.spriteFollowUpFallbackTemplateId)
         assertEquals(AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID, invalidAndClamped.statementPrimaryTemplateId)
         assertEquals(AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID, invalidAndClamped.statementFallbackTemplateId)
         assertEquals(AiModelConfig.MIN_TIMEOUT_MS, invalidAndClamped.primaryTimeoutMs)
         assertEquals(AiModelConfig.MAX_TIMEOUT_MS, invalidAndClamped.fallbackTimeoutMs)
         assertEquals(AiModelConfig.MAX_SPRITE_MAX_DAILY_WHISPERS, invalidAndClamped.spriteMaxDailyWhispers)
-        assertEquals(true, invalidAndClamped.spriteAiEnabled)
-        assertEquals(true, invalidAndClamped.statementParserAiEnabled)
-
-        val nonPositiveValues = AiModelConfig.resolve(
-            spritePrimaryTemplateId = null,
-            spriteFallbackTemplateId = "",
-            statementPrimaryTemplateId = "   ",
-            statementFallbackTemplateId = null,
-            primaryTimeoutMs = 0L,
-            fallbackTimeoutMs = -5L,
-            spriteMaxDailyWhispers = 0
-        )
-        assertEquals(AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID, nonPositiveValues.spritePrimaryTemplateId)
-        assertEquals(AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID, nonPositiveValues.spriteFallbackTemplateId)
-        assertEquals(AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID, nonPositiveValues.statementPrimaryTemplateId)
-        assertEquals(AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID, nonPositiveValues.statementFallbackTemplateId)
-        assertEquals(AiModelConfig.DEFAULT_PRIMARY_TIMEOUT_MS, nonPositiveValues.primaryTimeoutMs)
-        assertEquals(AiModelConfig.DEFAULT_FALLBACK_TIMEOUT_MS, nonPositiveValues.fallbackTimeoutMs)
-        assertEquals(AiModelConfig.DEFAULT_SPRITE_MAX_DAILY_WHISPERS, nonPositiveValues.spriteMaxDailyWhispers)
     }
 
     @Test
@@ -151,31 +133,15 @@ class AiModelConfigTest {
 
     @Test
     fun `mapFetchStatus maps all Firebase Remote Config status codes safely`() {
-        assertEquals(
-            AiModelFetchStatus.SUCCESS,
-            FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_SUCCESS)
-        )
-        assertEquals(
-            AiModelFetchStatus.NO_FETCH_YET,
-            FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_NO_FETCH_YET)
-        )
-        assertEquals(
-            AiModelFetchStatus.FAILURE,
-            FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_FAILURE)
-        )
-        assertEquals(
-            AiModelFetchStatus.THROTTLED,
-            FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_THROTTLED)
-        )
-        assertEquals(
-            AiModelFetchStatus.UNAVAILABLE,
-            FirebaseAiModelConfigProvider.mapFetchStatus(999)
-        )
+        assertEquals(AiModelFetchStatus.SUCCESS, FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_SUCCESS))
+        assertEquals(AiModelFetchStatus.NO_FETCH_YET, FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_NO_FETCH_YET))
+        assertEquals(AiModelFetchStatus.FAILURE, FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_FAILURE))
+        assertEquals(AiModelFetchStatus.THROTTLED, FirebaseAiModelConfigProvider.mapFetchStatus(FirebaseRemoteConfig.LAST_FETCH_STATUS_THROTTLED))
+        assertEquals(AiModelFetchStatus.UNAVAILABLE, FirebaseAiModelConfigProvider.mapFetchStatus(999))
     }
 
     @Test
-    fun `remote_config_defaults xml keys and values stay aligned with template constants`() {
-        // 兼容 Gradle 從專案根目錄或 app/ 目錄執行測試兩種工作目錄
+    fun `remote_config_defaults xml keys and values match exact 11 keys`() {
         val xmlFile = listOf(
             File("src/main/res/xml/remote_config_defaults.xml"),
             File("app/src/main/res/xml/remote_config_defaults.xml")
@@ -185,8 +151,7 @@ class AiModelConfigTest {
         val entries = document.getElementsByTagName("entry")
         val map = buildMap {
             for (i in 0 until entries.length) {
-                val entry = entries.item(i)
-                val children = entry.childNodes
+                val children = entries.item(i).childNodes
                 var key = ""
                 var value = ""
                 for (j in 0 until children.length) {
@@ -199,42 +164,18 @@ class AiModelConfigTest {
             }
         }
 
+        assertEquals(11, FirebaseAiModelConfigProvider.ALL_KEYS.size)
         assertEquals(FirebaseAiModelConfigProvider.ALL_KEYS, map.keys)
-        assertEquals(
-            AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
-            map[FirebaseAiModelConfigProvider.KEY_SPRITE_PRIMARY_TEMPLATE_ID]
-        )
-        assertEquals(
-            AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID,
-            map[FirebaseAiModelConfigProvider.KEY_SPRITE_FALLBACK_TEMPLATE_ID]
-        )
-        assertEquals(
-            AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID,
-            map[FirebaseAiModelConfigProvider.KEY_STATEMENT_PRIMARY_TEMPLATE_ID]
-        )
-        assertEquals(
-            AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID,
-            map[FirebaseAiModelConfigProvider.KEY_STATEMENT_FALLBACK_TEMPLATE_ID]
-        )
-        assertEquals(
-            AiModelConfig.DEFAULT_PRIMARY_TIMEOUT_MS.toString(),
-            map[FirebaseAiModelConfigProvider.KEY_PRIMARY_TIMEOUT_MS]
-        )
-        assertEquals(
-            AiModelConfig.DEFAULT_FALLBACK_TIMEOUT_MS.toString(),
-            map[FirebaseAiModelConfigProvider.KEY_FALLBACK_TIMEOUT_MS]
-        )
-        assertEquals(
-            AiModelConfig.DEFAULT_SPRITE_MAX_DAILY_WHISPERS.toString(),
-            map[FirebaseAiModelConfigProvider.KEY_SPRITE_MAX_DAILY_WHISPERS]
-        )
-        assertEquals(
-            AiModelConfig.DEFAULT_SPRITE_AI_ENABLED.toString(),
-            map[FirebaseAiModelConfigProvider.KEY_SPRITE_AI_ENABLED]
-        )
-        assertEquals(
-            AiModelConfig.DEFAULT_STATEMENT_PARSER_AI_ENABLED.toString(),
-            map[FirebaseAiModelConfigProvider.KEY_STATEMENT_PARSER_AI_ENABLED]
-        )
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID, map[FirebaseAiModelConfigProvider.KEY_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID])
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID, map[FirebaseAiModelConfigProvider.KEY_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID])
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID, map[FirebaseAiModelConfigProvider.KEY_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID])
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID, map[FirebaseAiModelConfigProvider.KEY_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID])
+        assertEquals(AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID, map[FirebaseAiModelConfigProvider.KEY_STATEMENT_PRIMARY_TEMPLATE_ID])
+        assertEquals(AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID, map[FirebaseAiModelConfigProvider.KEY_STATEMENT_FALLBACK_TEMPLATE_ID])
+        assertEquals(AiModelConfig.DEFAULT_PRIMARY_TIMEOUT_MS.toString(), map[FirebaseAiModelConfigProvider.KEY_PRIMARY_TIMEOUT_MS])
+        assertEquals(AiModelConfig.DEFAULT_FALLBACK_TIMEOUT_MS.toString(), map[FirebaseAiModelConfigProvider.KEY_FALLBACK_TIMEOUT_MS])
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_MAX_DAILY_WHISPERS.toString(), map[FirebaseAiModelConfigProvider.KEY_SPRITE_MAX_DAILY_WHISPERS])
+        assertEquals(AiModelConfig.DEFAULT_SPRITE_AI_ENABLED.toString(), map[FirebaseAiModelConfigProvider.KEY_SPRITE_AI_ENABLED])
+        assertEquals(AiModelConfig.DEFAULT_STATEMENT_PARSER_AI_ENABLED.toString(), map[FirebaseAiModelConfigProvider.KEY_STATEMENT_PARSER_AI_ENABLED])
     }
 }

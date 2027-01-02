@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -493,6 +494,7 @@ fun ExpressiveTextField(
     labelPosition: TextFieldLabelPosition = TextFieldLabelPosition.Above(),
     singleLine: Boolean = true,
     readOnly: Boolean = false,
+    enabled: Boolean = true,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     textStyle: TextStyle = LocalTextStyle.current,
@@ -554,6 +556,7 @@ fun ExpressiveTextField(
             )
         },
         readOnly = readOnly,
+        enabled = enabled,
         textStyle = textStyle,
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onKeyboardAction,
@@ -927,7 +930,8 @@ fun ExpressiveAdaptiveFormSheet(
             ExpressiveDialogSurface(
                 modifier = Modifier
                     .padding(16.dp)
-                    .height(wideDialogHeight),
+                    .height(wideDialogHeight)
+                    .imePadding(),
                 contentPadding = if (fullBleedContent) PaddingValues(0.dp) else PaddingValues(24.dp)
             ) {
                 content(requestDismiss)
@@ -1052,7 +1056,9 @@ fun ExpressiveModalHeader(
     subtitle: String? = null,
     iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     iconTint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-    closeTestTag: String? = null
+    closeTestTag: String? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingActions: (@Composable RowScope.() -> Unit)? = null
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -1064,7 +1070,9 @@ fun ExpressiveModalHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (icon != null) {
+            if (leadingContent != null) {
+                leadingContent()
+            } else if (icon != null) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -1100,13 +1108,21 @@ fun ExpressiveModalHeader(
             }
         }
         Spacer(modifier = Modifier.width(8.dp))
-        ExpressiveIconButton(
-            onClick = onClose,
-            icon = Icons.Default.Close,
-            contentDescription = stringResource(R.string.action_close),
-            style = ExpressiveIconButtonStyle.STANDARD,
-            modifier = closeTestTag?.let { Modifier.testTag(it) } ?: Modifier
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (trailingActions != null) {
+                trailingActions()
+            }
+            ExpressiveIconButton(
+                onClick = onClose,
+                icon = Icons.Default.Close,
+                contentDescription = stringResource(R.string.action_close),
+                style = ExpressiveIconButtonStyle.STANDARD,
+                modifier = closeTestTag?.let { Modifier.testTag(it) } ?: Modifier
+            )
+        }
     }
 }
 
