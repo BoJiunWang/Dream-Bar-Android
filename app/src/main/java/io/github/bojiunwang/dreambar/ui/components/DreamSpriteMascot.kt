@@ -19,6 +19,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import io.github.bojiunwang.dreambar.ui.theme.LocalIsDarkTheme
+import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -52,7 +54,8 @@ fun DreamSpriteMascot(
     isStartled: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
-    val isLightSurface = (scheme.surface.red + scheme.surface.green + scheme.surface.blue) / 3f > 0.5f
+    val isLightSurface = !LocalIsDarkTheme.current
+    val reducedMotion = MaterialTheme.reducedMotion
 
     // 柔和繪本調色盤：保留動態主題色靈魂，但始終維持溫暖粉嫩可愛感
     val creamyBodyTop = if (isLightSurface) {
@@ -89,85 +92,104 @@ fun DreamSpriteMascot(
     val blushColor = Color(0xFFFF8FA3)
     val sparkleGold = Color(0xFFFFDC73)
 
-    val infinite = rememberInfiniteTransition(label = "castle_sprite_life")
+    val breathPhase: Float
+    val wingPhase: Float
+    val flagWave: Float
+    val eyeOpenness: Float
+    val orbitAngle: Float
+    if (reducedMotion) {
+        // 減少動態模式：停用 5 組無限迴圈動畫以節電並遵守系統無障礙偏好
+        breathPhase = 0.5f
+        wingPhase = 0f
+        flagWave = 0f
+        eyeOpenness = 1f
+        orbitAngle = 0f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "castle_sprite_life")
 
-    // 1. 軟萌彈性呼吸（浮動 + 微幅 Q 彈起伏）
-    val breathPhase by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = if (mood == SpriteMood.THINKING) 1150 else 2300,
-                easing = FastOutSlowInEasing
+        // 1. 軟萌彈性呼吸（浮動 + 微幅 Q 彈起伏）
+        val animBreath by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = if (mood == SpriteMood.THINKING) 1150 else 2300,
+                    easing = FastOutSlowInEasing
+                ),
+                repeatMode = RepeatMode.Reverse
             ),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "sprite_breath"
-    )
+            label = "sprite_breath"
+        )
+        breathPhase = animBreath
 
-    // 2. 雙瓣仙子翼輕拍
-    val wingPhase by infinite.animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = when (mood) {
-                    SpriteMood.THINKING -> 280
-                    SpriteMood.HAPPY -> 340
-                    else -> 680
+        // 2. 雙瓣仙子翼輕拍
+        val animWing by infinite.animateFloat(
+            initialValue = -1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = when (mood) {
+                        SpriteMood.THINKING -> 280
+                        SpriteMood.HAPPY -> 340
+                        else -> 680
+                    },
+                    easing = FastOutSlowInEasing
+                ),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "sprite_wings"
+        )
+        wingPhase = animWing
+
+        // 3. 城堡小旗幟迎風飄動
+        val animFlag by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "castle_flag_wave"
+        )
+        flagWave = animFlag
+
+        // 4. 自然俏皮眨眼（偶爾連眨兩下超可愛！）
+        val animEye by infinite.animateFloat(
+            initialValue = 1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = keyframes {
+                    durationMillis = 4800
+                    1f at 0
+                    1f at 3600
+                    0.06f at 3710
+                    1f at 3830
+                    1f at 4050
+                    0.08f at 4140
+                    1f at 4260
+                    1f at 4800
                 },
-                easing = FastOutSlowInEasing
+                repeatMode = RepeatMode.Restart
             ),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "sprite_wings"
-    )
+            label = "sprite_blink"
+        )
+        eyeOpenness = animEye
 
-    // 3. 城堡小旗幟迎風飄動
-    val flagWave by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "castle_flag_wave"
-    )
-
-    // 4. 自然俏皮眨眼（偶爾連眨兩下超可愛！）
-    val eyeOpenness by infinite.animateFloat(
-        initialValue = 1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = keyframes {
-                durationMillis = 4800
-                1f at 0
-                1f at 3600
-                0.06f at 3710
-                1f at 3830
-                1f at 4050
-                0.08f at 4140
-                1f at 4260
-                1f at 4800
-            },
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sprite_blink"
-    )
-
-    // 5. 星塵魔法粒子緩慢公轉
-    val orbitAngle by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(
-                durationMillis = if (mood == SpriteMood.THINKING) 2000 else 6500,
-                easing = LinearEasing
+        // 5. 星塵魔法粒子緩慢公轉
+        val animOrbit by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = if (mood == SpriteMood.THINKING) 2000 else 6500,
+                    easing = LinearEasing
+                ),
+                repeatMode = RepeatMode.Restart
             ),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sprite_sparkles"
-    )
+            label = "sprite_sparkles"
+        )
+        orbitAngle = animOrbit
+    }
 
     Canvas(modifier = modifier.size(size)) {
         val unit = this.size.minDimension

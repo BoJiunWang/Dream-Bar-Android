@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **依官方 Material Color Utilities（MCU）「金白水清」原則重算 Light/Dark 色系並手動鎖定 Tertiary 安全區**（`Color.kt`、`ShareCardRenderer.kt`、`ShareCardDialog.kt`、`DailyQuickEntrySheet.kt`、`ExpressiveComponents.kt`、`ColorSchemeMcuAuditTest.kt`）：
+  - 以使用者指定品牌主色 **Light `#1953D6`** 與 **Dark `#B6C8FF`**，避開 `SchemeExpressive` 預設色相漂移（防飄出綠／紫紅），改以官方 `@material/material-color-utilities@0.3.0` 之 `TonalPalette` + `Hct` 精算單調 5 階 Surface Ladder（修復 `surfaceDim > surfaceContainerHighest` 與 `Lowest == Low`）並將 `Tertiary` 與圖表補充色鎖定於「金、水、微冷土」安全區。
+  - 弱化紅綠語意色：成功／已圓夢狀態改採高明度冰藍／銀白水色替代鮮綠，警告紅壓低彩度（C=44）克制面積；所有文字與容器對比達 WCAG AA/AAA（6.46:1～12.74:1），圖表補充色對比 ≥ 5.3:1。
+  - 強化 `OUTLINED` 按鈕與 `ExpressiveSelectChip` 邊框對比（改用 `outline`）；`ShareCardRenderer` 支援接收 `CardPalette` 消除硬寫 hex；`DailyQuickEntrySheet` 分類晶片改用線性 `luminance()`。
+  - 新增 `ColorSchemeMcuAuditTest` 守護主色鎖定值、5 階 Surface 單調性、`inversePrimary` 對稱性與 WCAG 對比度。
+- **補齊 `reducedMotion` 與 `MotionScheme.expressive()` 一致性並收斂裸 `FilterChip`**（`DreamSpriteMascot.kt`、`FinancialCharts.kt`、`ExpressiveSurfaces.kt`、`InvoiceScanIntroDialog.kt`、`DreamSpriteInteractiveSections.kt`、`DailyExpenseChartsCard.kt`、`MortgageScreen.kt`、`PayoffCelebrationModal.kt`、`DreamSpriteOverlay.kt`）：
+  - `DreamSpriteMascot` 在系統啟用減少動態時略過 5 組無限迴圈動畫並改讀 `LocalIsDarkTheme.current`。
+  - `ExpressiveDonutChartContent`、`ExpressiveMonthlyBarChart` 與新增之 `ExpressiveIndeterminateProgressBar` 皆遵守 `MaterialTheme.reducedMotion`。
+  - `CoachPersonaSwitcherRow` 改用共用 `ExpressiveSelectChip`（新增 `enabled`／色票可選參數）。
+
 ### Added
 - **支援偵測同版號 GitHub 重新打包 APK 更新與下載 SHA-256 完整性校驗**（`release-apk.yml`、`InAppUpdateManager.kt`、`GitHubReleaseUpdateChecker.kt`、`LedgerViewModel.kt`、`AppUpdateDialog.kt`、`ToolsSettingsScreen.kt`、`MainActivity.kt`、`values*/strings.xml`、`GitHubReleaseUpdateCheckerTest.kt`）：
   - GitHub Actions `workflow_dispatch` 新增 `force_republish` 選項可覆蓋發布同 tag APK 與 `latest.json`，並於 `latest.json` 寫入 `apk_sha256`、`signing_cert_sha256` 與 `published_at_utc`。

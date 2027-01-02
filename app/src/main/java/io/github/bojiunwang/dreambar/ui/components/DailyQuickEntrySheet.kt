@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -986,12 +987,11 @@ internal fun DailyQuickEntryContent(
                                 allExpenseCategories.forEach { catKey ->
                                     val isSel = DailyExpenseCategory.isSameCategory(selectedCategory, catKey)
                                     val catColor = dailyCategoryAccentColor(catKey)
-                                    val selectedContentColor = if (
-                                        (catColor.red * 0.299f + catColor.green * 0.587f + catColor.blue * 0.114f) > 0.55f
-                                    ) {
-                                        io.github.bojiunwang.dreambar.ui.theme.LightOnBackground
+                                    // 以線性 WCAG luminance 決定深淺字色，確保 Dusty Berry 等中深色標籤達 AA 對比
+                                    val selectedContentColor = if (catColor.luminance() > 0.35f) {
+                                        Color(0xFF181C20)
                                     } else {
-                                        io.github.bojiunwang.dreambar.ui.theme.DarkOnBackground
+                                        Color.White
                                     }
                                     ExpressiveSelectChip(
                                         label = dailyCategoryDisplayLabel(catKey, isEnglish),

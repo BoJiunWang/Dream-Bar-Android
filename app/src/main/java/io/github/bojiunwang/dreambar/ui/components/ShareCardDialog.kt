@@ -26,6 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import io.github.bojiunwang.dreambar.ui.theme.DarkColors
+import io.github.bojiunwang.dreambar.ui.theme.LightColors
+import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -55,12 +59,40 @@ fun ShareCardDialog(
     val context = LocalContext.current
     var darkCard by remember { mutableStateOf(true) }
 
-    val previewBitmap = remember(item, bankSetting, darkCard, isEnglish) {
+    val semantic = MaterialTheme.semanticColors
+    val cardPalette = remember(darkCard, semantic) {
+        if (darkCard) {
+            ShareCardRenderer.CardPalette(
+                gradientStart = DarkColors.background.toArgb(),
+                gradientEnd = DarkColors.surfaceContainerHigh.toArgb(),
+                primary = DarkColors.primary.toArgb(),
+                primaryContainer = DarkColors.primaryContainer.toArgb(),
+                onSurface = DarkColors.onSurface.toArgb(),
+                onSurfaceVariant = DarkColors.onSurfaceVariant.toArgb(),
+                paidOff = semantic.paidOff.toArgb(),
+                almostDone = semantic.almostDone.toArgb()
+            )
+        } else {
+            ShareCardRenderer.CardPalette(
+                gradientStart = LightColors.surfaceContainerLowest.toArgb(),
+                gradientEnd = LightColors.background.toArgb(),
+                primary = LightColors.primary.toArgb(),
+                primaryContainer = LightColors.primaryContainer.toArgb(),
+                onSurface = LightColors.onSurface.toArgb(),
+                onSurfaceVariant = LightColors.onSurfaceVariant.toArgb(),
+                paidOff = semantic.paidOff.toArgb(),
+                almostDone = semantic.almostDone.toArgb()
+            )
+        }
+    }
+
+    val previewBitmap = remember(item, bankSetting, darkCard, isEnglish, cardPalette) {
         ShareCardRenderer.renderInstallmentCardBitmap(
             item = item,
             bankSetting = bankSetting,
             darkTheme = darkCard,
-            isEnglish = isEnglish
+            isEnglish = isEnglish,
+            palette = cardPalette
         )
     }
 

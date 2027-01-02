@@ -214,9 +214,12 @@ fun DailyExpenseChartsCard(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        val chartFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
         AnimatedContent(
             targetState = activeTab,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                fadeIn(chartFadeSpec) togetherWith fadeOut(chartFadeSpec)
+            },
             label = "daily_chart_content"
         ) { tab ->
             when (tab) {

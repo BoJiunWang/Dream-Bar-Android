@@ -181,15 +181,20 @@ fun ExpressiveDonutChartContent(
     legendLeadingIconProvider: ((index: Int, slice: DonutSlice) -> ImageVector?)? = null
 ) {
     val motion = MaterialTheme.motionScheme
+    val reducedMotion = MaterialTheme.reducedMotion
     val chartPalette = expressiveChartPalette()
     val haptics = LocalHapticFeedback.current
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     var selectedIndex by remember(animationKey) { mutableIntStateOf(-1) }
-    val sweepAnim = remember(animationKey) { Animatable(0f) }
+    val sweepAnim = remember(animationKey) { Animatable(if (reducedMotion) 1f else 0f) }
 
-    LaunchedEffect(animationKey) {
-        sweepAnim.snapTo(0f)
-        sweepAnim.animateTo(1f, animationSpec = motion.slowSpatialSpec())
+    LaunchedEffect(animationKey, reducedMotion) {
+        if (reducedMotion) {
+            sweepAnim.snapTo(1f)
+        } else {
+            sweepAnim.snapTo(0f)
+            sweepAnim.animateTo(1f, animationSpec = motion.slowSpatialSpec())
+        }
     }
 
     val sliceFocusProgress = slices.mapIndexed { idx, slice ->
@@ -474,11 +479,16 @@ fun ExpressiveMonthlyBarChart(
     onSelectPoint: ((ExpressiveMonthlyBarPoint) -> Unit)? = null
 ) {
     val motion = MaterialTheme.motionScheme
-    val barProgress = remember(points) { Animatable(0f) }
+    val reducedMotion = MaterialTheme.reducedMotion
+    val barProgress = remember(points) { Animatable(if (reducedMotion) 1f else 0f) }
 
-    LaunchedEffect(points) {
-        barProgress.snapTo(0f)
-        barProgress.animateTo(1f, animationSpec = motion.slowSpatialSpec())
+    LaunchedEffect(points, reducedMotion) {
+        if (reducedMotion) {
+            barProgress.snapTo(1f)
+        } else {
+            barProgress.snapTo(0f)
+            barProgress.animateTo(1f, animationSpec = motion.slowSpatialSpec())
+        }
     }
 
     val maxBarValue = remember(points, referenceLineAmount) {
