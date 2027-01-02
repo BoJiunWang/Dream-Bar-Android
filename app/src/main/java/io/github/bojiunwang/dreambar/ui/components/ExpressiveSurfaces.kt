@@ -790,6 +790,26 @@ fun ExpressiveLinearProgressBar(
 }
 
 /**
+ * 不確定進度版 M3 Expressive 線性進度條：遵守 `MaterialTheme.reducedMotion`（減少動態時收平波浪振幅）。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveIndeterminateProgressBar(
+    modifier: Modifier = Modifier,
+    activeColor: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest
+) {
+    val reducedMotion = MaterialTheme.reducedMotion
+    LinearWavyProgressIndicator(
+        modifier = modifier.fillMaxWidth(),
+        color = activeColor,
+        trackColor = trackColor,
+        amplitude = if (reducedMotion) 0f else 1f,
+        waveSpeed = if (reducedMotion) 0.dp else WavyProgressIndicatorDefaults.LinearIndeterminateWavelength
+    )
+}
+
+/**
  * 全站共用的自適應表單工作表容器（統一小帳、夢想分期、愛心公益與築巢房貸四大表單體驗）。
  *
  * 為什麼這樣設計（Why）：

@@ -306,8 +306,8 @@ fun ExpressiveIconButton(
         ExpressiveIconButtonStyle.OUTLINED -> {
             val borderAlpha = when {
                 !enabled -> 0.30f
-                LocalIsDarkTheme.current -> 0.80f
-                else -> 0.65f
+                LocalIsDarkTheme.current -> 0.72f
+                else -> 0.60f
             }
             OutlinedIconButton(
                 onClick = onClick,
@@ -319,7 +319,7 @@ fun ExpressiveIconButton(
                 ),
                 border = BorderStroke(
                     width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = borderAlpha)
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = borderAlpha)
                 ),
                 modifier = modifier,
                 content = iconContent
@@ -539,11 +539,14 @@ fun ExpressiveSelectChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     showCheckmark: Boolean = true,
     leadingIcon: ImageVector? = null,
     leadingIconTint: Color? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     selectedContainerColor: Color = MaterialTheme.colorScheme.primary,
-    selectedContentColor: Color = MaterialTheme.colorScheme.onPrimary
+    selectedContentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    selectedBorderColor: Color = selectedContainerColor
 ) {
     val currentMinTouch = LocalMinimumInteractiveComponentSize.current
     val compactMinTouch = if (currentMinTouch == Dp.Unspecified) {
@@ -551,7 +554,7 @@ fun ExpressiveSelectChip(
     } else {
         minOf(currentMinTouch, 36.dp)
     }
-    val unselectedBorderAlpha = if (LocalIsDarkTheme.current) 0.78f else 0.58f
+    val unselectedBorderAlpha = if (LocalIsDarkTheme.current) 0.72f else 0.58f
     val resolvedLeadingIcon: (@Composable () -> Unit)? = when {
         leadingIcon != null -> {
             {
@@ -576,6 +579,7 @@ fun ExpressiveSelectChip(
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides compactMinTouch) {
         FilterChip(
             selected = selected,
+            enabled = enabled,
             onClick = onClick,
             label = {
                 Text(
@@ -586,7 +590,7 @@ fun ExpressiveSelectChip(
             },
             leadingIcon = resolvedLeadingIcon,
             colors = FilterChipDefaults.filterChipColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                containerColor = containerColor,
                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 iconColor = leadingIconTint ?: MaterialTheme.colorScheme.onSurfaceVariant,
                 selectedContainerColor = selectedContainerColor,
@@ -594,10 +598,10 @@ fun ExpressiveSelectChip(
                 selectedLeadingIconColor = selectedContentColor
             ),
             border = FilterChipDefaults.filterChipBorder(
-                enabled = true,
+                enabled = enabled,
                 selected = selected,
-                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = unselectedBorderAlpha),
-                selectedBorderColor = selectedContainerColor
+                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = unselectedBorderAlpha),
+                selectedBorderColor = selectedBorderColor
             ),
             modifier = modifier
         )

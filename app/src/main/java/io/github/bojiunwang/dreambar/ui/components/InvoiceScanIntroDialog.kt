@@ -272,8 +272,8 @@ internal fun InvoiceScanIntroDialogContent(
                                 modifier = Modifier.fillMaxWidth()
                             )
                         } else {
-                            LinearWavyProgressIndicator(
-                                color = MaterialTheme.colorScheme.primary,
+                            ExpressiveIndeterminateProgressBar(
+                                activeColor = MaterialTheme.colorScheme.primary,
                                 trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                                 modifier = Modifier.fillMaxWidth()
                             )

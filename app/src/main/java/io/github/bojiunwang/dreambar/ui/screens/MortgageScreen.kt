@@ -450,6 +450,7 @@ private fun MortgageLoanCard(
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "mortgage_highlight_bg"
     )
     val highlightModifier = if (isHighlighted) {

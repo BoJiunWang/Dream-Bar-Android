@@ -14,9 +14,26 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 import androidx.core.content.FileProvider
+import androidx.compose.ui.graphics.toArgb
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
+import io.github.bojiunwang.dreambar.ui.theme.DarkBackground
+import io.github.bojiunwang.dreambar.ui.theme.DarkOnSurface
+import io.github.bojiunwang.dreambar.ui.theme.DarkOnSurfaceVariant
+import io.github.bojiunwang.dreambar.ui.theme.DarkPrimary
+import io.github.bojiunwang.dreambar.ui.theme.DarkPrimaryContainer
+import io.github.bojiunwang.dreambar.ui.theme.DarkSurfaceContainerHigh
+import io.github.bojiunwang.dreambar.ui.theme.LightBackground
+import io.github.bojiunwang.dreambar.ui.theme.LightOnSurface
+import io.github.bojiunwang.dreambar.ui.theme.LightOnSurfaceVariant
+import io.github.bojiunwang.dreambar.ui.theme.LightPrimary
+import io.github.bojiunwang.dreambar.ui.theme.LightPrimaryContainer
+import io.github.bojiunwang.dreambar.ui.theme.LightSurfaceContainerLowest
+import io.github.bojiunwang.dreambar.ui.theme.StatusAlmostDoneDark
+import io.github.bojiunwang.dreambar.ui.theme.StatusAlmostDoneLight
+import io.github.bojiunwang.dreambar.ui.theme.StatusPaidOffDark
+import io.github.bojiunwang.dreambar.ui.theme.StatusPaidOffLight
 import java.io.File
 import java.io.FileOutputStream
 import java.text.NumberFormat
@@ -37,13 +54,54 @@ import java.util.Locale
 object ShareCardRenderer {
 
     /**
+     * 分享卡片的色票封裝：預設直接衍生自官方 MCU `Color.kt`，呼叫端亦可傳入動態取色後的主題色。
+     */
+    data class CardPalette(
+        val gradientStart: Int,
+        val gradientEnd: Int,
+        val primary: Int,
+        val primaryContainer: Int,
+        val onSurface: Int,
+        val onSurfaceVariant: Int,
+        val paidOff: Int,
+        val almostDone: Int
+    ) {
+        companion object {
+            fun defaultFor(darkTheme: Boolean): CardPalette = if (darkTheme) {
+                CardPalette(
+                    gradientStart = DarkBackground.toArgb(),
+                    gradientEnd = DarkSurfaceContainerHigh.toArgb(),
+                    primary = DarkPrimary.toArgb(),
+                    primaryContainer = DarkPrimaryContainer.toArgb(),
+                    onSurface = DarkOnSurface.toArgb(),
+                    onSurfaceVariant = DarkOnSurfaceVariant.toArgb(),
+                    paidOff = StatusPaidOffDark.toArgb(),
+                    almostDone = StatusAlmostDoneDark.toArgb()
+                )
+            } else {
+                CardPalette(
+                    gradientStart = LightSurfaceContainerLowest.toArgb(),
+                    gradientEnd = LightBackground.toArgb(),
+                    primary = LightPrimary.toArgb(),
+                    primaryContainer = LightPrimaryContainer.toArgb(),
+                    onSurface = LightOnSurface.toArgb(),
+                    onSurfaceVariant = LightOnSurfaceVariant.toArgb(),
+                    paidOff = StatusPaidOffLight.toArgb(),
+                    almostDone = StatusAlmostDoneLight.toArgb()
+                )
+            }
+        }
+    }
+
+    /**
      * 將單筆分期進度繪製為 1080x640 高解析度無個資卡片 Bitmap。
      */
     fun renderInstallmentCardBitmap(
         item: InstallmentItem,
         bankSetting: BankSetting?,
         darkTheme: Boolean,
-        isEnglish: Boolean
+        isEnglish: Boolean,
+        palette: CardPalette = CardPalette.defaultFor(darkTheme)
     ): Bitmap {
         val width = 1080
         val height = 640
@@ -51,31 +109,26 @@ object ShareCardRenderer {
         val canvas = Canvas(bitmap)
         val numFmt = NumberFormat.getNumberInstance(Locale.US)
 
-        // 1. 漸層背景（對齊 #EFF2F6 純粹霜白 M3 Expressive 主題色）
+        // 1. 漸層背景（完全跟隨 MCU 主題或系統動態取色色票）
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = if (darkTheme) {
-                LinearGradient(
-                    0f, 0f, width.toFloat(), height.toFloat(),
-                    intArrayOf(Color.parseColor("#0D1117"), Color.parseColor("#1E2530")),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-            } else {
-                LinearGradient(
-                    0f, 0f, width.toFloat(), height.toFloat(),
-                    intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#EFF2F6")),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-            }
+            shader = LinearGradient(
+                0f, 0f, width.toFloat(), height.toFloat(),
+                intArrayOf(palette.gradientStart, palette.gradientEnd),
+                null,
+                Shader.TileMode.CLAMP
+            )
         }
         canvas.drawRoundRect(RectF(0f, 0f, width.toFloat(), height.toFloat()), 48f, 48f, bgPaint)
 
-        // 裝飾性純粹霜白冰藍光暈
-        val accentColor = Color.parseColor("#DCEBFF")
-        val primaryDark = Color.parseColor("#141D2B")
+        // 裝飾性主題光暈
+        val accentColor = palette.primary
         val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkTheme) Color.argb(38, 220, 235, 255) else Color.argb(115, 201, 219, 242)
+            color = Color.argb(
+                if (darkTheme) 38 else 115,
+                Color.red(palette.primaryContainer),
+                Color.green(palette.primaryContainer),
+                Color.blue(palette.primaryContainer)
+            )
         }
         canvas.drawCircle(width - 110f, 95f, 180f, glowPaint)
 
@@ -83,18 +136,28 @@ object ShareCardRenderer {
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 3f
-            color = if (darkTheme) Color.argb(80, 220, 235, 255) else Color.argb(110, 20, 29, 43)
+            color = Color.argb(
+                if (darkTheme) 80 else 95,
+                Color.red(accentColor),
+                Color.green(accentColor),
+                Color.blue(accentColor)
+            )
         }
         canvas.drawRoundRect(RectF(6f, 6f, width - 6f, height - 6f), 44f, 44f, borderPaint)
 
-        val textPrimary = if (darkTheme) Color.parseColor("#F2F5FA") else Color.parseColor("#11161F")
-        val textSecondary = if (darkTheme) Color.parseColor("#C3CBD9") else Color.parseColor("#434C5B")
-        val badgeBg = if (darkTheme) Color.argb(65, 31, 59, 92) else Color.argb(215, 201, 219, 242)
+        val textPrimary = palette.onSurface
+        val textSecondary = palette.onSurfaceVariant
+        val badgeBg = Color.argb(
+            if (darkTheme) 90 else 215,
+            Color.red(palette.primaryContainer),
+            Color.green(palette.primaryContainer),
+            Color.blue(palette.primaryContainer)
+        )
 
         // 2. 頂部銀行與分類標籤
         val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = badgeBg }
         val chipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkTheme) accentColor else primaryDark
+            color = accentColor
             textSize = 28f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
@@ -111,10 +174,9 @@ object ShareCardRenderer {
             else -> if (isEnglish) "IN PROGRESS" else "集氣中"
         }
         val statusColor = when {
-            // 對齊 Color.kt（StatusPaidOffLight/Dark、StatusAlmostDoneLight/Dark），確保深淺色高對比
-            item.isPaidOff -> Color.parseColor(if (darkTheme) "#66D99F" else "#1F7A4D")
-            item.isAlmostDone -> Color.parseColor(if (darkTheme) "#F6B75D" else "#8F5200")
-            else -> if (darkTheme) accentColor else primaryDark
+            item.isPaidOff -> palette.paidOff
+            item.isAlmostDone -> palette.almostDone
+            else -> accentColor
         }
         val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = statusColor
@@ -150,7 +212,7 @@ object ShareCardRenderer {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
         val accentMonoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkTheme) accentColor else primaryDark
+            color = accentColor
             textSize = 44f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
@@ -181,10 +243,15 @@ object ShareCardRenderer {
         val blockBottom = 426f
 
         val litPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (item.isPaidOff) Color.parseColor(if (darkTheme) "#66D99F" else "#1F7A4D") else if (darkTheme) accentColor else primaryDark
+            color = if (item.isPaidOff) palette.paidOff else accentColor
         }
         val unlitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (darkTheme) Color.argb(45, 255, 255, 255) else Color.argb(38, 32, 36, 43)
+            color = Color.argb(
+                if (darkTheme) 48 else 38,
+                Color.red(textSecondary),
+                Color.green(textSecondary),
+                Color.blue(textSecondary)
+            )
         }
         for (i in 0 until blockCount) {
             val left = barStartX + i * (blockW + gap)

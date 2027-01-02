@@ -3,159 +3,166 @@ package io.github.bojiunwang.dreambar.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * 檔案層級：UI / 完整 Material Design 3 Expressive 色彩系統（Seed: #EFF2F6 純粹霜白・高對比層級）
- * 套用模式：Design Token System（完整角色色、5 階 Tonal Surface Container、Inverse 與 Fixed Accent）
+ * 檔案層級：UI / 官方 Material Color Utilities（MCU）「金白水清」色彩系統
+ * 套用模式：Design Token System（TonalPalette / Hct 精算＋手動鎖定 Tertiary＋5 階單調 Surface Ladder）
  *
  * 為什麼這樣設計（Why）：
- * 以「純粹霜白（Pure Frost White）」為視覺基調，徹底消除黃綠／橄欖偏色，同時針對所有 M3 元件
- * 拉開清晰可辨的色階對比：
- * 1. 淺色模式以清透霜白畫布（#EFF2F6）托出純雪白主卡片（surfaceContainerLow = #FFFFFF），
- *    卡片內次級面板（#E6EBF2）與進度條底軌（#CFD7E3）逐階分明；
- * 2. 主／副／點綴容器（冰霜藍 #C9DBF2、霜銀藍 #D4DFEE、冰川青 #C0E8F2）與中性灰階容器拉開明確色差，
- *    讓 Hero 卡片、FAB、Tonal 按鈕、底部導覽選中膠囊、Switch 與圖示徽章皆具備高辨識度；
- * 3. 深色模式同步建構深邃寒霜夜（#0D1117）與清亮純粹霜白主色（#DCEBFF），所有文字與元件均達 WCAG AA／AAA。
+ * 1. **避開 `SchemeExpressive` 色相漂移**：原生 `SchemeExpressive` 會自動旋轉輔助色至綠（木）或紫紅（火）；
+ *    本色盤改以官方 `@material/material-color-utilities@0.3.0` 之 `TonalPalette` + `Hct` 計算（忠實／TonalSpot 思維），
+ *    並手動鎖定 `Tertiary` 與圖表色票於「金、水、微冷土」安全區，確保全站色調純粹穩定。
+ * 2. **Light 補金／Dark 養水**：
+ *    - Light Mode：Tone 98–90 冷調白與銀灰 Surface 搭配鈷藍主色 `#1953D6`（對比 6.46:1），頭腦清晰、果斷落地。
+ *    - Dark Mode：玄藍暗能 Surface 搭配冰銀藍光點主色 `#B6C8FF`（對比 8.45:1），專注沈靜。
+ * 3. **語意色弱化**：成功／已圓夢狀態改採高明度冰藍／銀白水色替代鮮綠，警告紅壓低彩度（C=44）且克制面積。
  */
-val SeedPureFrost = Color(0xFFEFF2F6)
+val SeedBrandBlue = Color(0xFF1953D6)
+val SeedPureFrost = SeedBrandBlue
 
-// ==================== Light Theme Tokens (M3 Expressive 純粹霜白・高對比) ====================
-val LightPrimary = Color(0xFF141D2B)
+// ==================== Light Theme Tokens (補金：Tone 98–90 冷白銀灰 Surface ＋ #1953D6) ====================
+val LightPrimary = Color(0xFF1953D6)
 val LightOnPrimary = Color(0xFFFFFFFF)
-val LightPrimaryContainer = Color(0xFFC9DBF2)
-val LightOnPrimaryContainer = Color(0xFF0A1726)
+val LightPrimaryContainer = Color(0xFFDFE4FF)
+val LightOnPrimaryContainer = Color(0xFF001E5E)
 
-val LightSecondary = Color(0xFF37495E)
+val LightSecondary = Color(0xFF545F71)
 val LightOnSecondary = Color(0xFFFFFFFF)
-val LightSecondaryContainer = Color(0xFFD4DFEE)
-val LightOnSecondaryContainer = Color(0xFF0F1F30)
+val LightSecondaryContainer = Color(0xFFD8E3F8)
+val LightOnSecondaryContainer = Color(0xFF192434)
 
-val LightTertiary = Color(0xFF186475)
+// 手動鎖定於水金冰川青藍（H=225°, C=30），零綠色、零紫紅偏移
+val LightTertiary = Color(0xFF2C6579)
 val LightOnTertiary = Color(0xFFFFFFFF)
-val LightTertiaryContainer = Color(0xFFC0E8F2)
-val LightOnTertiaryContainer = Color(0xFF052831)
+val LightTertiaryContainer = Color(0xFFC1ECFF)
+val LightOnTertiaryContainer = Color(0xFF002833)
 
-val LightBackground = Color(0xFFEFF2F6)
-val LightOnBackground = Color(0xFF11161F)
-val LightSurface = Color(0xFFEFF2F6)
-val LightOnSurface = Color(0xFF11161F)
-val LightSurfaceVariant = Color(0xFFDFE5EE)
-val LightOnSurfaceVariant = Color(0xFF434C5B)
+val LightBackground = Color(0xFFFAF9FD)
+val LightOnBackground = Color(0xFF1A1C1E)
+val LightSurface = Color(0xFFFAF9FD)
+val LightOnSurface = Color(0xFF1A1C1E)
+val LightSurfaceVariant = Color(0xFFDFE2EB)
+val LightOnSurfaceVariant = Color(0xFF43474E)
 
-// M3 Expressive 5-Tier Surface Container Ladder (Light: 霜白畫布 #EFF2F6 襯托純白卡片 #FFFFFF)
-val LightSurfaceDim = Color(0xFFD2D9E4)
-val LightSurfaceBright = Color(0xFFFFFFFF)
+// M3 Expressive 5-Tier Surface Container Ladder (Light: 嚴格單調遞減 T=100 → 98 → 96 → 94 → 92 → 90 → 87)
+val LightSurfaceDim = Color(0xFFDAD9DD)
+val LightSurfaceBright = Color(0xFFFAF9FD)
 val LightSurfaceContainerLowest = Color(0xFFFFFFFF)
-val LightSurfaceContainerLow = Color(0xFFFFFFFF)
-val LightSurfaceContainer = Color(0xFFE6EBF2)
-val LightSurfaceContainerHigh = Color(0xFFDCE2EC)
-val LightSurfaceContainerHighest = Color(0xFFCFD7E3)
+val LightSurfaceContainerLow = Color(0xFFF4F3F7)
+val LightSurfaceContainer = Color(0xFFEEEDF1)
+val LightSurfaceContainerHigh = Color(0xFFE8E8EB)
+val LightSurfaceContainerHighest = Color(0xFFE3E2E6)
 
-val LightOutline = Color(0xFF5B6575)
-val LightOutlineVariant = Color(0xFFB5BFCE)
-val LightInverseSurface = Color(0xFF1D232E)
-val LightInverseOnSurface = Color(0xFFF3F6FA)
-val LightInversePrimary = Color(0xFFC9DBF2)
+val LightOutline = Color(0xFF73777F)
+val LightOutlineVariant = Color(0xFFC3C6CF)
+val LightInverseSurface = Color(0xFF2F3033)
+val LightInverseOnSurface = Color(0xFFF1F0F4)
+val LightInversePrimary = Color(0xFFB6C8FF)
 val LightScrim = Color(0xFF000000)
 
 // M3 Expressive Fixed Accent Roles (Light & Dark Shared Semantic Tone)
-val PrimaryFixed = Color(0xFFC9DBF2)
-val PrimaryFixedDim = Color(0xFFA9C3E6)
-val OnPrimaryFixed = Color(0xFF0A1726)
-val OnPrimaryFixedVariant = Color(0xFF243952)
+val PrimaryFixed = Color(0xFFDFE4FF)
+val PrimaryFixedDim = Color(0xFFB6C8FF)
+val OnPrimaryFixed = Color(0xFF00174C)
+val OnPrimaryFixedVariant = Color(0xFF0039A1)
 
-val SecondaryFixed = Color(0xFFD4DFEE)
-val SecondaryFixedDim = Color(0xFFB7C7DD)
-val OnSecondaryFixed = Color(0xFF0F1F30)
-val OnSecondaryFixedVariant = Color(0xFF2D3E52)
+val SecondaryFixed = Color(0xFFD8E3F8)
+val SecondaryFixedDim = Color(0xFFBCC7DB)
+val OnSecondaryFixed = Color(0xFF111C2B)
+val OnSecondaryFixedVariant = Color(0xFF3D4758)
 
-val TertiaryFixed = Color(0xFFC0E8F2)
-val TertiaryFixedDim = Color(0xFF9AD5E4)
-val OnTertiaryFixed = Color(0xFF052831)
-val OnTertiaryFixedVariant = Color(0xFF104F5E)
+val TertiaryFixed = Color(0xFFC1ECFF)
+val TertiaryFixedDim = Color(0xFF9DD4EB)
+val OnTertiaryFixed = Color(0xFF001F29)
+val OnTertiaryFixedVariant = Color(0xFF00485C)
 
-// ==================== Dark Theme Tokens (M3 Expressive 深邃霜白・高對比) ====================
-val DarkPrimary = Color(0xFFDCEBFF)
-val DarkOnPrimary = Color(0xFF09182B)
-val DarkPrimaryContainer = Color(0xFF1F3B5C)
-val DarkOnPrimaryContainer = Color(0xFFE8F3FF)
+// ==================== Dark Theme Tokens (養水：玄藍暗能 Surface ＋ #B6C8FF 冰銀光點) ====================
+val DarkPrimary = Color(0xFFB6C8FF)
+val DarkOnPrimary = Color(0xFF002571)
+val DarkPrimaryContainer = Color(0xFF0039A1)
+val DarkOnPrimaryContainer = Color(0xFFDFE4FF)
 
-val DarkSecondary = Color(0xFFB9CCE3)
-val DarkOnSecondary = Color(0xFF112236)
-val DarkSecondaryContainer = Color(0xFF2B3E56)
-val DarkOnSecondaryContainer = Color(0xFFE4EFFC)
+val DarkSecondary = Color(0xFFBCC7DB)
+val DarkOnSecondary = Color(0xFF263141)
+val DarkSecondaryContainer = Color(0xFF3D4758)
+val DarkOnSecondaryContainer = Color(0xFFD8E3F8)
 
-val DarkTertiary = Color(0xFF8ADCEB)
-val DarkOnTertiary = Color(0xFF042A33)
-val DarkTertiaryContainer = Color(0xFF134C59)
-val DarkOnTertiaryContainer = Color(0xFFC8F3FC)
+val DarkTertiary = Color(0xFF9DD4EB)
+val DarkOnTertiary = Color(0xFF00313E)
+val DarkTertiaryContainer = Color(0xFF00485C)
+val DarkOnTertiaryContainer = Color(0xFFC1ECFF)
 
-val DarkBackground = Color(0xFF0D1117)
-val DarkOnBackground = Color(0xFFF2F5FA)
-val DarkSurface = Color(0xFF0D1117)
-val DarkOnSurface = Color(0xFFF2F5FA)
-val DarkSurfaceVariant = Color(0xFF343E4D)
-val DarkOnSurfaceVariant = Color(0xFFC3CBD9)
+val DarkBackground = Color(0xFF121316)
+val DarkOnBackground = Color(0xFFE3E2E6)
+val DarkSurface = Color(0xFF121316)
+val DarkOnSurface = Color(0xFFE3E2E6)
+val DarkSurfaceVariant = Color(0xFF43474E)
+val DarkOnSurfaceVariant = Color(0xFFC3C6CF)
 
-// M3 Expressive 5-Tier Surface Container Ladder (Dark: 深邃寒霜夜逐階提亮)
-val DarkSurfaceDim = Color(0xFF0D1117)
-val DarkSurfaceBright = Color(0xFF364152)
-val DarkSurfaceContainerLowest = Color(0xFF080B0F)
-val DarkSurfaceContainerLow = Color(0xFF161C24)
-val DarkSurfaceContainer = Color(0xFF1E2530)
-val DarkSurfaceContainerHigh = Color(0xFF262F3D)
-val DarkSurfaceContainerHighest = Color(0xFF303B4C)
+// M3 Expressive 5-Tier Surface Container Ladder (Dark: 嚴格單調遞增 T=4 → 6 → 10 → 12 → 17 → 22 → 24)
+val DarkSurfaceDim = Color(0xFF121316)
+val DarkSurfaceBright = Color(0xFF38393C)
+val DarkSurfaceContainerLowest = Color(0xFF0D0E11)
+val DarkSurfaceContainerLow = Color(0xFF1A1C1E)
+val DarkSurfaceContainer = Color(0xFF1E2022)
+val DarkSurfaceContainerHigh = Color(0xFF292A2D)
+val DarkSurfaceContainerHighest = Color(0xFF333538)
 
-val DarkOutline = Color(0xFF8894A8)
-val DarkOutlineVariant = Color(0xFF445063)
-val DarkInverseSurface = Color(0xFFF2F5FA)
-val DarkInverseOnSurface = Color(0xFF1D232E)
-val DarkInversePrimary = Color(0xFF141D2B)
+val DarkOutline = Color(0xFF8D9199)
+val DarkOutlineVariant = Color(0xFF43474E)
+val DarkInverseSurface = Color(0xFFE3E2E6)
+val DarkInverseOnSurface = Color(0xFF2F3033)
+val DarkInversePrimary = Color(0xFF1953D6)
 val DarkScrim = Color(0xFF000000)
 
-// ==================== Semantic Financial Status Colors (M3 Full Container Pairs) ====================
-val StatusPaidOffLight = Color(0xFF1F7A4D)
-val StatusPaidOffContainerLight = Color(0xFFC8F0DA)
-val StatusOnPaidOffContainerLight = Color(0xFF002112)
+// ==================== 弱化語意狀態色（金白水清：冰藍替代鮮綠、微冷淡金土、克制低彩度紅） ====================
+// Success / PaidOff：高明度冰藍／銀白水色（H=218°, C=34）取代鮮綠色
+val StatusPaidOffLight = Color(0xFF076274)
+val StatusPaidOffContainerLight = Color(0xFFC0F0FF)
+val StatusOnPaidOffContainerLight = Color(0xFF002831)
 
-val StatusPaidOffDark = Color(0xFF66D99F)
-val StatusPaidOffContainerDark = Color(0xFF0F5132)
-val StatusOnPaidOffContainerDark = Color(0xFFC8F0DA)
+val StatusPaidOffDark = Color(0xFF96DCF1)
+val StatusPaidOffContainerDark = Color(0xFF004451)
+val StatusOnPaidOffContainerDark = Color(0xFFC8F2FF)
 
-val StatusAlmostDoneLight = Color(0xFF8F5200)
-val StatusAlmostDoneContainerLight = Color(0xFFFFE0B8)
-val StatusOnAlmostDoneContainerLight = Color(0xFF331900)
+// AlmostDone：微冷淡金／微冷土（H=82°, C=24）
+val StatusAlmostDoneLight = Color(0xFF6D562A)
+val StatusAlmostDoneContainerLight = Color(0xFFFFE5BB)
+val StatusOnAlmostDoneContainerLight = Color(0xFF312100)
 
-val StatusAlmostDoneDark = Color(0xFFF6B75D)
-val StatusAlmostDoneContainerDark = Color(0xFF633B00)
-val StatusOnAlmostDoneContainerDark = Color(0xFFFFE0B8)
+val StatusAlmostDoneDark = Color(0xFFE8C891)
+val StatusAlmostDoneContainerDark = Color(0xFF543F15)
+val StatusOnAlmostDoneContainerDark = Color(0xFFFFE5BB)
 
-val StatusDangerLight = Color(0xFFBA1A1A)
+// Error / Danger：壓低彩度之克制警告紅（H=22°, C=44，縮小出現面積）
+val StatusDangerLight = Color(0xFF984441)
 val StatusOnDangerLight = Color(0xFFFFFFFF)
-val StatusDangerContainerLight = Color(0xFFFFDAD6)
-val StatusOnDangerContainerLight = Color(0xFF410002)
+val StatusDangerContainerLight = Color(0xFFFFE1DF)
+val StatusOnDangerContainerLight = Color(0xFF621C1B)
 
-val StatusDangerDark = Color(0xFFFFB4AB)
-val StatusOnDangerDark = Color(0xFF690005)
-val StatusDangerContainerDark = Color(0xFF93000A)
-val StatusOnDangerContainerDark = Color(0xFFFFDAD6)
+val StatusDangerDark = Color(0xFFFFB3AE)
+val StatusOnDangerDark = Color(0xFF5D1717)
+val StatusDangerContainerDark = Color(0xFF742927)
+val StatusOnDangerContainerDark = Color(0xFFFFE1DF)
 
+// ==================== Celebration & Mascot Illustration Tokens ====================
 val FireworkGold = Color(0xFFFFD54F)
+val CelebrationSparkleCream = Color(0xFFFFF8E1)
 
-// ==================== Harmonious Interactive Chart Palettes (Light & Dark Tuned) ====================
+// ==================== 圖表補充色票（100% 金、水、微冷土安全區，零鮮綠、零紫紅，對比 >= 5.3:1） ====================
 // 前兩色由 Theme.expressiveChartPalette() 動態注入 primary / tertiary，此處提供後續 6 色高對比補充色票
 val ChartSupplementalLight = listOf(
-    Color(0xFF3B7A72), // Sage Teal
-    Color(0xFFC4842D), // Warm Ochre
-    Color(0xFF2E7D5B), // Forest Emerald
-    Color(0xFF6C679E), // Muted Slate Violet
-    Color(0xFF4E7496), // Coastal Steel
-    Color(0xFFA45B77)  // Dusty Berry
+    Color(0xFF36678D), // Deep Sapphire Slate (水)
+    Color(0xFF236C78), // Glacier Cerulean (冰水)
+    Color(0xFF626875), // Cool Sterling Silver (金銀)
+    Color(0xFF786033), // Muted Cool Champagne-Earth (微冷土金)
+    Color(0xFF345464), // Midnight Steel Blue (玄水)
+    Color(0xFF7A644E)  // Cool Pewter Sand (微冷銀土)
 )
 
 val ChartSupplementalDark = listOf(
-    Color(0xFF7FD1C6), // Luminous Sage Teal
-    Color(0xFFF0BC6D), // Luminous Warm Ochre
-    Color(0xFF75D6A8), // Luminous Forest Emerald
-    Color(0xFFB6B1E8), // Luminous Slate Violet
-    Color(0xFF95BCE0), // Luminous Coastal Steel
-    Color(0xFFE59BB7)  // Luminous Dusty Berry
+    Color(0xFF9AC6ED), // Luminous Sapphire Slate
+    Color(0xFF88D2E1), // Luminous Glacier Cerulean
+    Color(0xFFB5BCCA), // Luminous Sterling Silver
+    Color(0xFFDEBC82), // Luminous Champagne-Earth
+    Color(0xFF88B1C7), // Luminous Steel Blue
+    Color(0xFFCFB193)  // Luminous Pewter Sand
 )

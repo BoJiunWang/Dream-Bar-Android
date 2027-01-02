@@ -120,61 +120,25 @@ fun CoachPersonaSwitcherRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val currentMinTouch = LocalMinimumInteractiveComponentSize.current
-        val compactMinTouch = if (currentMinTouch == Dp.Unspecified) {
-            Dp.Unspecified
-        } else {
-            minOf(currentMinTouch, 36.dp)
-        }
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides compactMinTouch) {
-            SpriteVoiceStyle.entries.forEach { style ->
-                val selected = style == selectedStyle
-                FilterChip(
-                    selected = selected,
-                    enabled = enabled,
-                    onClick = {
-                        if (!selected) {
-                            onSelectStyle(style)
-                        }
-                    },
-                    label = {
-                        Text(
-                            text = stringResource(spriteVoiceStyleLabelRes(style)),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    },
-                    leadingIcon = if (selected) {
-                        {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(FilterChipDefaults.IconSize)
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        selectedLeadingIconColor = MaterialTheme.colorScheme.onTertiaryContainer
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = enabled,
-                        selected = selected,
-                        borderColor = MaterialTheme.colorScheme.outlineVariant,
-                        selectedBorderColor = MaterialTheme.colorScheme.tertiary
-                    ),
-                    modifier = Modifier
-                        .semantics { role = Role.RadioButton }
-                        .testTag("sprite_persona_${style.name.lowercase()}")
-                )
-            }
+        SpriteVoiceStyle.entries.forEach { style ->
+            val selected = style == selectedStyle
+            ExpressiveSelectChip(
+                label = stringResource(spriteVoiceStyleLabelRes(style)),
+                selected = selected,
+                enabled = enabled,
+                onClick = {
+                    if (!selected) {
+                        onSelectStyle(style)
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                selectedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                selectedContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                selectedBorderColor = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier
+                    .semantics { role = Role.RadioButton }
+                    .testTag("sprite_persona_${style.name.lowercase()}")
+            )
         }
     }
 }

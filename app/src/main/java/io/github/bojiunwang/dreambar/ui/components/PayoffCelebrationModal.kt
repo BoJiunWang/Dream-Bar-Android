@@ -58,6 +58,7 @@ import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.domain.model.CelebrationEvent
 import io.github.bojiunwang.dreambar.domain.model.CelebrationMode
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
+import io.github.bojiunwang.dreambar.ui.theme.CelebrationSparkleCream
 import io.github.bojiunwang.dreambar.ui.theme.FireworkGold
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.LocalIsDarkTheme
@@ -445,7 +446,7 @@ private fun FiveBurstFireworksCanvas(
     val isDark = LocalIsDarkTheme.current
     val palette = expressiveChartPalette()
     val semantic = MaterialTheme.semanticColors
-    val sparkHighlight = if (isDark) Color(0xFFFFF8E1) else FireworkGold
+    val sparkHighlight = if (isDark) CelebrationSparkleCream else FireworkGold
     val bursts = remember(palette, semantic) {
         listOf(
             BurstSpec(0.18f, 0.20f, 0.00f, palette[1], semantic.almostDone),
