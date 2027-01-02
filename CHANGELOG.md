@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **支援偵測同版號 GitHub 重新打包 APK 更新與下載 SHA-256 完整性校驗**（`release-apk.yml`、`InAppUpdateManager.kt`、`GitHubReleaseUpdateChecker.kt`、`LedgerViewModel.kt`、`AppUpdateDialog.kt`、`ToolsSettingsScreen.kt`、`MainActivity.kt`、`values*/strings.xml`、`GitHubReleaseUpdateCheckerTest.kt`）：
+  - GitHub Actions `workflow_dispatch` 新增 `force_republish` 選項可覆蓋發布同 tag APK 與 `latest.json`，並於 `latest.json` 寫入 `apk_sha256`、`signing_cert_sha256` 與 `published_at_utc`。
+  - App 端透過 `applicationInfo.sourceDir` 串流計算已安裝 APK 的 SHA-256 與簽章憑證指紋（進程內快取），同版號且內容不同、簽章相符時觸發友善的「重新打包更新」提示（顯示前 8 碼 SHA-256），同時對下載完成檔進行完整性校驗。
+  - `AppUpdateDialog` 抽離 `AppUpdateDialogContent` 並補齊 Pixel 8 Pro（`412dp`）雙語 `@Preview`。
+
+### Added
 - **總覽頁「各銀行本期帳單」新增 M3 Expressive 排序功能（扣款日／結帳日／金額）**（`Models.kt`、`FinancialSummaryCalculator.kt`、`LedgerViewModel.kt`、`DashboardScreen.kt`、`MainActivity.kt`、`values*/strings.xml`、`BankSummarySortTest.kt`）：
   - 新增 `BankSummarySortOption` 與純函式 `FinancialSummaryCalculator.sortBankSummaryRows`，支援依**本期金額（由高到低／由低到高）**、**扣款日（由早到晚）**、**結帳日（由早到晚）**與**待解鎖金額（由高到低）**即時重排，未設定結帳日或扣款日的銀行自動排至清單尾端。
   - 複用全站一致的共用元件 `ExpressiveSortIconButton` 與三態視覺回饋（預設外框、非預設 Tonal＋雙環原點、展開填滿＋官方 `SelectableDropdownMenuItem`），搭配獨立排序狀態列避免窄螢幕擠壓標題。

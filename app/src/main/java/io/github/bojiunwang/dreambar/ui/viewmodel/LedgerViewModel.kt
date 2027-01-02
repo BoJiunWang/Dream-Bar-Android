@@ -2658,14 +2658,19 @@ class LedgerViewModel(
         }
     }
 
-    fun checkForAppUpdate(silent: Boolean = false) {
+    fun checkForAppUpdate(silent: Boolean = false, context: Context? = null) {
         viewModelScope.launch {
             if (!silent) {
                 _updateState.value = AppUpdateState.Checking
             }
+            val fingerprint = context?.applicationContext?.let { appCtx ->
+                InAppUpdateManager.computeInstalledApkFingerprint(appCtx)
+            }
             val result = GitHubReleaseUpdateChecker.checkLatestRelease(
                 rawRepoInput = GitHubReleaseUpdateChecker.DEFAULT_GITHUB_REPO,
-                currentVersion = BuildConfig.VERSION_NAME
+                currentVersion = BuildConfig.VERSION_NAME,
+                installedApkSha256 = fingerprint?.apkSha256,
+                installedSigningCertSha256 = fingerprint?.signingCertSha256
             )
             when (result) {
                 is AppUpdateState.UpdateAvailable -> {

@@ -2,6 +2,7 @@ package io.github.bojiunwang.dreambar.system
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
@@ -14,9 +15,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /**
  * 檔案層級：System / App 內更新下載與系統安裝管理層
@@ -29,6 +32,12 @@ import java.net.URL
  * 因此以串流下載至私有 cacheDir/updates/ 搭配即時進度回報、取消中斷與 FileProvider 安全授予安裝權限，
  * 實現免跳離瀏覽器的 App 內更新體驗，並在未授權未知來源安裝時引導使用者開啟系統權限頁。
  */
+@Immutable
+data class InstalledApkFingerprint(
+    val apkSha256: String?,
+    val signingCertSha256: String?
+)
+
 @Immutable
 sealed interface InAppUpdateDownloadState {
     data object Idle : InAppUpdateDownloadState
@@ -66,6 +75,69 @@ object InAppUpdateManager {
     private const val MAX_REDIRECTS = 5
     private const val BUFFER_SIZE = 16 * 1024
     private const val PROGRESS_EMIT_STEP_BYTES = 64 * 1024L
+    private val SHA256_REGEX = Regex("^[0-9a-f]{64}$")
+
+    @Volatile
+    private var cachedInstalledFingerprint: InstalledApkFingerprint? = null
+
+    /**
+     * 計算目前裝置上已安裝 APK 的 SHA-256 檔案指紋與簽章憑證 SHA-256（進程內快取）。
+     *
+     * 為什麼這樣設計（Why）：
+     * 同一版號（`versionName` 相同）在 GitHub 重新打包並覆蓋發布時，僅靠版號無法察覺內容已變動；
+     * 同時比對簽章憑證指紋可防止本機 debug APK 誤偵測到線上 release APK，避免下載後無法覆蓋安裝。
+     */
+    suspend fun computeInstalledApkFingerprint(appContext: Context): InstalledApkFingerprint {
+        cachedInstalledFingerprint?.let { return it }
+        return withContext(Dispatchers.IO) {
+            cachedInstalledFingerprint?.let { return@withContext it }
+            val apkPath = appContext.applicationInfo?.sourceDir
+                ?.takeIf { it.isNotBlank() }
+                ?: appContext.applicationInfo?.publicSourceDir?.takeIf { it.isNotBlank() }
+            val apkSha256 = apkPath?.let { path -> computeFileSha256(File(path)) }
+            val signingCertSha256 = computeInstalledSigningCertSha256(appContext)
+            InstalledApkFingerprint(
+                apkSha256 = apkSha256,
+                signingCertSha256 = signingCertSha256
+            ).also { cachedInstalledFingerprint = it }
+        }
+    }
+
+    internal fun computeFileSha256(file: File): String? {
+        if (!file.exists() || !file.isFile || !file.canRead()) return null
+        return runCatching {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(BUFFER_SIZE)
+            FileInputStream(file).use { input ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read == -1) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            digest.digest().toLowerHex()
+        }.getOrNull()
+    }
+
+    private fun computeInstalledSigningCertSha256(appContext: Context): String? {
+        return runCatching {
+            val pkgInfo = appContext.packageManager.getPackageInfo(
+                appContext.packageName,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+            )
+            val signerBytes = pkgInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+                ?: return@runCatching null
+            MessageDigest.getInstance("SHA-256").digest(signerBytes).toLowerHex()
+        }.getOrNull()
+    }
+
+    private fun ByteArray.toLowerHex(): String = buildString(size * 2) {
+        for (b in this@toLowerHex) {
+            val v = b.toInt() and 0xFF
+            append("0123456789abcdef"[v ushr 4])
+            append("0123456789abcdef"[v and 0x0F])
+        }
+    }
 
     /**
      * 在背景 IO 執行緒串流下載 GitHub Release APK 至 cacheDir/updates/，支援協程取消與進度回報。
@@ -156,6 +228,21 @@ object InAppUpdateManager {
             if (!partFile.renameTo(targetFile)) {
                 partFile.copyTo(targetFile, overwrite = true)
                 partFile.delete()
+            }
+
+            // 若遠端 manifest 提供有效 SHA-256，安裝前驗證下載檔完整性防止傳輸損毀或置換
+            val expectedSha = release.apkSha256?.trim()?.lowercase()?.takeIf { SHA256_REGEX.matches(it) }
+            if (expectedSha != null) {
+                val actualSha = computeFileSha256(targetFile)
+                if (actualSha == null || !actualSha.equals(expectedSha, ignoreCase = true)) {
+                    targetFile.delete()
+                    val mismatch = IllegalStateException(
+                        "APK SHA-256 mismatch (expected ${expectedSha.take(8)}, got ${actualSha?.take(8) ?: "null"})"
+                    )
+                    CrashReporter.recordNonFatal("InAppUpdateChecksumMismatch", mismatch)
+                    onStateChange(InAppUpdateDownloadState.Error("SHA-256 verification failed"))
+                    return@withContext null
+                }
             }
 
             onStateChange(

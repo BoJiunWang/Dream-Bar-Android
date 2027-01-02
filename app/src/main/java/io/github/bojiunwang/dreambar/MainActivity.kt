@@ -803,7 +803,7 @@ private fun MainAppScaffold(
     LaunchedEffect(preferences.autoCheckUpdates) {
         if (!hasCheckedUpdatesOnLaunch && preferences.autoCheckUpdates) {
             hasCheckedUpdatesOnLaunch = true
-            ledgerViewModel.checkForAppUpdate(silent = true)
+            ledgerViewModel.checkForAppUpdate(silent = true, context = context)
         }
     }
 
@@ -1503,7 +1503,7 @@ private fun MainAppScaffold(
                                 updateState = updateState,
                                 onAutoCheckUpdatesToggle = ledgerViewModel::setAutoCheckUpdates,
                                 onCheckForUpdate = {
-                                    ledgerViewModel.checkForAppUpdate(silent = false)
+                                    ledgerViewModel.checkForAppUpdate(silent = false, context = context)
                                 },
                                 onOpenUpdateDialog = ledgerViewModel::openUpdateDialog,
                                 onPreviewCelebration = ledgerViewModel::previewCelebration,
@@ -2882,6 +2882,7 @@ private fun MainAppScaffold(
             currentVersion = availableUpdate.currentVersion,
             release = availableUpdate.release,
             downloadState = inAppUpdateState,
+            isSameVersionRebuild = availableUpdate.isSameVersionRebuild,
             onStartInAppDownload = {
                 ledgerViewModel.startInAppUpdateDownload(context, availableUpdate.release)
             },

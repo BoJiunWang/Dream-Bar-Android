@@ -40,12 +40,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.data.remote.GitHubReleaseInfo
+import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.system.InAppUpdateDownloadState
 import io.github.bojiunwang.dreambar.system.InAppUpdateManager
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import java.util.Locale
 
@@ -70,10 +73,10 @@ fun AppUpdateDialog(
     onStartInAppDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstallReadyApk: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isSameVersionRebuild: Boolean = false
 ) {
     val context = LocalContext.current
-    val hasDirectApk = !release.apkDownloadUrl.isNullOrBlank()
     val isDownloading = downloadState is InAppUpdateDownloadState.Downloading
 
     BasicAlertDialog(
@@ -84,11 +87,47 @@ fun AppUpdateDialog(
             dismissOnClickOutside = !isDownloading
         )
     ) {
-        ExpressiveDialogSurface(
-            modifier = Modifier
-                .padding(20.dp)
-                .heightIn(max = 620.dp)
-        ) {
+        AppUpdateDialogContent(
+            currentVersion = currentVersion,
+            release = release,
+            downloadState = downloadState,
+            isSameVersionRebuild = isSameVersionRebuild,
+            onStartInAppDownload = onStartInAppDownload,
+            onCancelDownload = onCancelDownload,
+            onInstallReadyApk = onInstallReadyApk,
+            onOpenPermissionSettings = { InAppUpdateManager.openInstallPermissionSettings(context) },
+            onOpenReleasePage = { openExternalUrl(context, release.htmlUrl) },
+            onDismiss = onDismiss
+        )
+    }
+}
+
+/**
+ * 抽離無 Window 包裝的對話框內容，供正式 `BasicAlertDialog` 與 `layoutlib` `@Preview` 共用。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun AppUpdateDialogContent(
+    currentVersion: String,
+    release: GitHubReleaseInfo,
+    downloadState: InAppUpdateDownloadState,
+    isSameVersionRebuild: Boolean,
+    onStartInAppDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstallReadyApk: () -> Unit,
+    onOpenPermissionSettings: () -> Unit,
+    onOpenReleasePage: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hasDirectApk = !release.apkDownloadUrl.isNullOrBlank()
+    val isDownloading = downloadState is InAppUpdateDownloadState.Downloading
+
+    ExpressiveDialogSurface(
+        modifier = modifier
+            .padding(20.dp)
+            .heightIn(max = 620.dp)
+    ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -110,13 +149,23 @@ fun AppUpdateDialog(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.update_dialog_title),
+                        text = stringResource(
+                            if (isSameVersionRebuild) {
+                                R.string.update_rebuild_dialog_title
+                            } else {
+                                R.string.update_dialog_title
+                            }
+                        ),
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     ExpressiveBadge(
-                        text = "v$currentVersion → ${release.tagName}",
+                        text = if (isSameVersionRebuild) {
+                            stringResource(R.string.update_rebuild_version_badge, release.tagName)
+                        } else {
+                            "v$currentVersion → ${release.tagName}"
+                        },
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         textStyle = MaterialTheme.typography.labelMediumEmphasized.tabular(),
@@ -130,17 +179,19 @@ fun AppUpdateDialog(
 
             if (hasDirectApk && release.apkFileName != null) {
                 val sizeLabel = formatApkSize(release.apkSizeBytes)
+                val shortSha = release.apkSha256?.take(8)?.takeIf { it.length == 8 }
+                val infoParts = listOfNotNull(
+                    release.apkFileName,
+                    sizeLabel.takeIf { it.isNotEmpty() },
+                    shortSha?.let { "SHA-256: $it" }
+                )
                 ExpressiveSurfacePanel(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     shape = MaterialTheme.shapes.large,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
-                        text = if (sizeLabel.isNotEmpty()) {
-                            "${release.apkFileName} · $sizeLabel"
-                        } else {
-                            release.apkFileName
-                        },
+                        text = infoParts.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -319,7 +370,7 @@ fun AppUpdateDialog(
 
                 is InAppUpdateDownloadState.PermissionRequired -> {
                     ExpressiveButton(
-                        onClick = { InAppUpdateManager.openInstallPermissionSettings(context) },
+                        onClick = onOpenPermissionSettings,
                         variant = ExpressiveButtonVariant.FILLED,
                         size = ExpressiveButtonSize.SMALL,
                         hasStartIcon = true,
@@ -379,7 +430,7 @@ fun AppUpdateDialog(
                     ExpressiveButton(
                         onClick = {
                             if (hasDirectApk) onStartInAppDownload()
-                            else openExternalUrl(context, release.htmlUrl)
+                            else onOpenReleasePage()
                         },
                         variant = ExpressiveButtonVariant.FILLED,
                         size = ExpressiveButtonSize.SMALL,
@@ -404,7 +455,7 @@ fun AppUpdateDialog(
                             if (hasDirectApk) {
                                 onStartInAppDownload()
                             } else {
-                                openExternalUrl(context, release.htmlUrl)
+                                onOpenReleasePage()
                                 onDismiss()
                             }
                         },
@@ -433,7 +484,7 @@ fun AppUpdateDialog(
             if (hasDirectApk && release.htmlUrl.isNotBlank() && !isDownloading) {
                 Spacer(modifier = Modifier.height(8.dp))
                 ExpressiveButton(
-                    onClick = { openExternalUrl(context, release.htmlUrl) },
+                    onClick = onOpenReleasePage,
                     variant = ExpressiveButtonVariant.OUTLINED,
                     size = ExpressiveButtonSize.SMALL,
                     hasStartIcon = true,
@@ -466,7 +517,6 @@ fun AppUpdateDialog(
                 }
             }
         }
-    }
 }
 
 fun openExternalUrl(context: Context, url: String) {
@@ -483,4 +533,64 @@ private fun formatApkSize(bytes: Long): String {
     if (bytes <= 0L) return ""
     val mb = bytes / (1024.0 * 1024.0)
     return String.format(Locale.US, "%.1f MB", mb)
+}
+
+@Preview(name = "AppUpdate Rebuild ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 412)
+@Composable
+private fun AppUpdateDialogRebuildPreviewZh() {
+    InstallmentLedgerTheme(language = AppLanguage.ZH_TW, dynamicColor = false) {
+        AppUpdateDialogContent(
+            currentVersion = "1.1.7.3",
+            release = GitHubReleaseInfo(
+                tagName = "v1.1.7.3",
+                versionName = "1.1.7.3",
+                releaseTitle = "夢想進度條 Dream Bar v1.1.7.3",
+                releaseNotes = "重新打包修復了小細節與圖示顯示。",
+                htmlUrl = "https://github.com/BoJiunWang/Dream-Bar-Android/releases/tag/v1.1.7.3",
+                apkDownloadUrl = "https://github.com/BoJiunWang/Dream-Bar-Android/releases/download/v1.1.7.3/Dream-Bar-v1.1.7.3.apk",
+                apkFileName = "Dream-Bar-v1.1.7.3.apk",
+                apkSizeBytes = 16_200_000L,
+                publishedAt = "2027-01-02",
+                apkSha256 = "a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00"
+            ),
+            downloadState = InAppUpdateDownloadState.Idle,
+            isSameVersionRebuild = true,
+            onStartInAppDownload = {},
+            onCancelDownload = {},
+            onInstallReadyApk = {},
+            onOpenPermissionSettings = {},
+            onOpenReleasePage = {},
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "AppUpdate Rebuild EN", locale = "en", showBackground = true, widthDp = 412)
+@Composable
+private fun AppUpdateDialogRebuildPreviewEn() {
+    InstallmentLedgerTheme(language = AppLanguage.EN, dynamicColor = false) {
+        AppUpdateDialogContent(
+            currentVersion = "1.1.7.3",
+            release = GitHubReleaseInfo(
+                tagName = "v1.1.7.3",
+                versionName = "1.1.7.3",
+                releaseTitle = "Dream Bar v1.1.7.3",
+                releaseNotes = "Updated build with fresh polish and fixes.",
+                htmlUrl = "https://github.com/BoJiunWang/Dream-Bar-Android/releases/tag/v1.1.7.3",
+                apkDownloadUrl = "https://github.com/BoJiunWang/Dream-Bar-Android/releases/download/v1.1.7.3/Dream-Bar-v1.1.7.3.apk",
+                apkFileName = "Dream-Bar-v1.1.7.3.apk",
+                apkSizeBytes = 16_200_000L,
+                publishedAt = "2027-01-02",
+                apkSha256 = "a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00"
+            ),
+            downloadState = InAppUpdateDownloadState.Idle,
+            isSameVersionRebuild = true,
+            onStartInAppDownload = {},
+            onCancelDownload = {},
+            onInstallReadyApk = {},
+            onOpenPermissionSettings = {},
+            onOpenReleasePage = {},
+            onDismiss = {}
+        )
+    }
 }

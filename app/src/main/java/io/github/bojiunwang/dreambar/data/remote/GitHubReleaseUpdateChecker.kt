@@ -31,7 +31,10 @@ data class GitHubReleaseInfo(
     val apkDownloadUrl: String?,
     val apkFileName: String?,
     val apkSizeBytes: Long,
-    val publishedAt: String
+    val publishedAt: String,
+    val apkSha256: String? = null,
+    val signingCertSha256: String? = null,
+    val publishedAtUtc: String = ""
 )
 
 enum class UpdateErrorType {
@@ -45,7 +48,11 @@ sealed interface AppUpdateState {
     data object Idle : AppUpdateState
     data object Checking : AppUpdateState
     data class UpToDate(val currentVersion: String, val latestTag: String) : AppUpdateState
-    data class UpdateAvailable(val currentVersion: String, val release: GitHubReleaseInfo) : AppUpdateState
+    data class UpdateAvailable(
+        val currentVersion: String,
+        val release: GitHubReleaseInfo,
+        val isSameVersionRebuild: Boolean = false
+    ) : AppUpdateState
     data class Error(val errorType: UpdateErrorType, val detail: String = "") : AppUpdateState
 }
 
@@ -55,6 +62,7 @@ object GitHubReleaseUpdateChecker {
     const val MANIFEST_FILE_NAME = "latest.json"
 
     private val REPO_SLUG_REGEX = Regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+    private val SHA256_HEX_REGEX = Regex("^[0-9a-f]{64}$")
     private val ALLOWED_GITHUB_HOSTS = setOf(
         "github.com",
         "objects.githubusercontent.com",
@@ -108,20 +116,49 @@ object GitHubReleaseUpdateChecker {
     }
 
     /**
-     * 語意化版本號比對：遠端版本大於目前版本時回傳 true（例如 current=1.1.0, remote=v1.1.1 -> true）。
+     * 語意化版本號比對：回傳 `< 0` 表示遠端較舊、`0` 表示版號相同、`> 0` 表示遠端較新。
      */
-    fun isRemoteVersionNewer(currentVersion: String, remoteTag: String): Boolean {
+    fun compareVersions(currentVersion: String, remoteTag: String): Int {
         val currentParts = parseNumericVersion(currentVersion)
         val remoteParts = parseNumericVersion(remoteTag)
-        if (remoteParts.isEmpty()) return false
+        if (remoteParts.isEmpty()) return -1
         val maxLen = maxOf(currentParts.size, remoteParts.size)
         for (i in 0 until maxLen) {
             val cur = currentParts.getOrElse(i) { 0 }
             val rem = remoteParts.getOrElse(i) { 0 }
-            if (rem > cur) return true
-            if (rem < cur) return false
+            if (rem > cur) return 1
+            if (rem < cur) return -1
         }
-        return false
+        return 0
+    }
+
+    /**
+     * 語意化版本號比對：遠端版本大於目前版本時回傳 true（例如 current=1.1.0, remote=v1.1.1 -> true）。
+     */
+    fun isRemoteVersionNewer(currentVersion: String, remoteTag: String): Boolean =
+        compareVersions(currentVersion, remoteTag) > 0
+
+    /**
+     * 判斷相同版號的遠端 APK 是否為重新打包的新內容：
+     * 1. 雙方皆具備合法 64 碼 SHA-256 且不相等；
+     * 2. 若雙方皆提供簽章憑證 SHA-256，則必須一致（避免本機 debug APK 誤偵測線上 release APK）。
+     */
+    internal fun isSameVersionRebuild(
+        remoteInfo: GitHubReleaseInfo,
+        installedApkSha256: String?,
+        installedSigningCertSha256: String?
+    ): Boolean {
+        val remoteApkSha = remoteInfo.apkSha256?.trim()?.lowercase()?.takeIf { SHA256_HEX_REGEX.matches(it) }
+            ?: return false
+        val localApkSha = installedApkSha256?.trim()?.lowercase()?.takeIf { SHA256_HEX_REGEX.matches(it) }
+            ?: return false
+        if (remoteApkSha == localApkSha) return false
+
+        val remoteCert = remoteInfo.signingCertSha256?.trim()?.lowercase()?.takeIf { SHA256_HEX_REGEX.matches(it) }
+        val localCert = installedSigningCertSha256?.trim()?.lowercase()?.takeIf { SHA256_HEX_REGEX.matches(it) }
+        if (remoteCert != null && localCert != null && remoteCert != localCert) return false
+
+        return true
     }
 
     /**
@@ -149,20 +186,26 @@ object GitHubReleaseUpdateChecker {
 
     /**
      * 查詢指定 GitHub Public Repo 的最新正式 Release：
-     * 直接讀取無次數上限的靜態 `latest.json` 清單（搭配 ETag 條件快取）。
+     * 直接讀取無次數上限的靜態 `latest.json` 清單（搭配 ETag 條件快取與同版號 SHA-256 重打包偵測）。
      */
     suspend fun checkLatestRelease(
         rawRepoInput: String = DEFAULT_GITHUB_REPO,
-        currentVersion: String
+        currentVersion: String,
+        installedApkSha256: String? = null,
+        installedSigningCertSha256: String? = null
     ): AppUpdateState = checkLatestReleaseInternal(
         rawRepoInput = rawRepoInput,
         currentVersion = currentVersion,
+        installedApkSha256 = installedApkSha256,
+        installedSigningCertSha256 = installedSigningCertSha256,
         transport = DefaultTransport
     )
 
     internal suspend fun checkLatestReleaseInternal(
         rawRepoInput: String = DEFAULT_GITHUB_REPO,
         currentVersion: String,
+        installedApkSha256: String? = null,
+        installedSigningCertSha256: String? = null,
         transport: Transport
     ): AppUpdateState = withContext(Dispatchers.IO) {
         val slug = normalizeRepoSlug(rawRepoInput)
@@ -174,7 +217,12 @@ object GitHubReleaseUpdateChecker {
 
         when {
             manifestRes.code == HttpURLConnection.HTTP_NOT_MODIFIED && cachedEntry != null -> {
-                resolveVersionState(currentVersion = currentVersion, info = cachedEntry.info)
+                resolveVersionState(
+                    currentVersion = currentVersion,
+                    info = cachedEntry.info,
+                    installedApkSha256 = installedApkSha256,
+                    installedSigningCertSha256 = installedSigningCertSha256
+                )
             }
 
             manifestRes.code == HttpURLConnection.HTTP_OK -> {
@@ -184,7 +232,12 @@ object GitHubReleaseUpdateChecker {
                 manifestRes.etag?.takeIf { it.isNotBlank() }?.let { etag ->
                     etagCache[slug] = CachedReleaseEntry(etag = etag, info = info)
                 }
-                resolveVersionState(currentVersion = currentVersion, info = info)
+                resolveVersionState(
+                    currentVersion = currentVersion,
+                    info = info,
+                    installedApkSha256 = installedApkSha256,
+                    installedSigningCertSha256 = installedSigningCertSha256
+                )
             }
 
             manifestRes.code == HttpURLConnection.HTTP_NOT_FOUND -> {
@@ -207,12 +260,24 @@ object GitHubReleaseUpdateChecker {
 
     private fun resolveVersionState(
         currentVersion: String,
-        info: GitHubReleaseInfo
+        info: GitHubReleaseInfo,
+        installedApkSha256: String?,
+        installedSigningCertSha256: String?
     ): AppUpdateState {
-        return if (isRemoteVersionNewer(currentVersion, info.tagName)) {
-            AppUpdateState.UpdateAvailable(currentVersion = currentVersion, release = info)
-        } else {
-            AppUpdateState.UpToDate(currentVersion = currentVersion, latestTag = info.tagName)
+        val cmp = compareVersions(currentVersion, info.tagName)
+        return when {
+            cmp > 0 -> AppUpdateState.UpdateAvailable(
+                currentVersion = currentVersion,
+                release = info,
+                isSameVersionRebuild = false
+            )
+            cmp == 0 && isSameVersionRebuild(info, installedApkSha256, installedSigningCertSha256) ->
+                AppUpdateState.UpdateAvailable(
+                    currentVersion = currentVersion,
+                    release = info,
+                    isSameVersionRebuild = true
+                )
+            else -> AppUpdateState.UpToDate(currentVersion = currentVersion, latestTag = info.tagName)
         }
     }
 
@@ -233,6 +298,11 @@ object GitHubReleaseUpdateChecker {
         val apkFileName = json.optString("apk_file_name", "").trim().takeIf { it.isNotEmpty() }
         val apkSizeBytes = json.optLong("apk_size_bytes", 0L).coerceAtLeast(0L)
         val publishedAt = json.optString("published_at", "").trim().take(10)
+        val apkSha256 = json.optString("apk_sha256", "").trim().lowercase()
+            .takeIf { SHA256_HEX_REGEX.matches(it) }
+        val signingCertSha256 = json.optString("signing_cert_sha256", "").trim().lowercase()
+            .takeIf { SHA256_HEX_REGEX.matches(it) }
+        val publishedAtUtc = json.optString("published_at_utc", "").trim()
 
         return GitHubReleaseInfo(
             tagName = tagName,
@@ -243,7 +313,10 @@ object GitHubReleaseUpdateChecker {
             apkDownloadUrl = apkDownloadUrl,
             apkFileName = apkFileName,
             apkSizeBytes = apkSizeBytes,
-            publishedAt = publishedAt
+            publishedAt = publishedAt,
+            apkSha256 = apkSha256,
+            signingCertSha256 = signingCertSha256,
+            publishedAtUtc = publishedAtUtc
         )
     }
 
@@ -262,6 +335,7 @@ object GitHubReleaseUpdateChecker {
                     connectTimeout = 10_000
                     readTimeout = 10_000
                     setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Cache-Control", "no-cache")
                     setRequestProperty("User-Agent", "DreamBar-Android/$currentVersion")
                     if (!etag.isNullOrBlank()) {
                         setRequestProperty("If-None-Match", etag)

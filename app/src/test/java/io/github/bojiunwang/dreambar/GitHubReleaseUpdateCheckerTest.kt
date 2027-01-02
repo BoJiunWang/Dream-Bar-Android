@@ -136,4 +136,146 @@ class GitHubReleaseUpdateCheckerTest {
         )
         assertEquals(UpdateErrorType.REPO_OR_RELEASE_NOT_FOUND, (brokenResult as AppUpdateState.Error).errorType)
     }
+
+    @Test
+    fun checkLatestRelease_detectsSameVersionRebuildWhenShaDiffersAndCertMatches() = runTest {
+        val localApkSha = "a".repeat(64)
+        val remoteApkSha = "b".repeat(64)
+        val certSha = "c".repeat(64)
+        val manifestJson = """
+            {
+              "tag_name": "v1.1.7.3",
+              "version_name": "1.1.7.3",
+              "release_title": "夢想進度條 Dream Bar v1.1.7.3",
+              "release_notes": "同版號重新打包測試",
+              "apk_download_url": "https://github.com/BoJiunWang/Dream-Bar-Android/releases/download/v1.1.7.3/Dream-Bar-v1.1.7.3.apk",
+              "apk_file_name": "Dream-Bar-v1.1.7.3.apk",
+              "apk_size_bytes": 16000000,
+              "apk_sha256": "$remoteApkSha",
+              "signing_cert_sha256": "$certSha",
+              "published_at": "2027-01-02",
+              "published_at_utc": "2027-01-02T08:00:00Z"
+            }
+        """.trimIndent()
+        val transport = object : GitHubReleaseUpdateChecker.Transport {
+            override fun getManifest(urlString: String, currentVersion: String, etag: String?) =
+                GitHubReleaseUpdateChecker.HttpFetchResult(
+                    code = HttpURLConnection.HTTP_OK,
+                    body = manifestJson,
+                    etag = "\"etag-rebuild-1\""
+                )
+        }
+
+        val rebuildResult = GitHubReleaseUpdateChecker.checkLatestReleaseInternal(
+            currentVersion = "1.1.7.3",
+            installedApkSha256 = localApkSha,
+            installedSigningCertSha256 = certSha,
+            transport = transport
+        )
+        assertTrue(rebuildResult is AppUpdateState.UpdateAvailable)
+        val available = rebuildResult as AppUpdateState.UpdateAvailable
+        assertTrue(available.isSameVersionRebuild)
+        assertEquals(remoteApkSha, available.release.apkSha256)
+
+        // 相同 apk_sha256 -> 已是最新
+        val sameShaResult = GitHubReleaseUpdateChecker.checkLatestReleaseInternal(
+            currentVersion = "1.1.7.3",
+            installedApkSha256 = remoteApkSha,
+            installedSigningCertSha256 = certSha,
+            transport = transport
+        )
+        assertTrue(sameShaResult is AppUpdateState.UpToDate)
+
+        // 簽章憑證不同（例如本機 debug vs 線上 release）-> 不誤報
+        val diffCertResult = GitHubReleaseUpdateChecker.checkLatestReleaseInternal(
+            currentVersion = "1.1.7.3",
+            installedApkSha256 = localApkSha,
+            installedSigningCertSha256 = "d".repeat(64),
+            transport = transport
+        )
+        assertTrue(diffCertResult is AppUpdateState.UpToDate)
+
+        // 遠端版號較舊 -> 永不降版
+        val olderVersionResult = GitHubReleaseUpdateChecker.checkLatestReleaseInternal(
+            currentVersion = "1.1.8.0",
+            installedApkSha256 = localApkSha,
+            installedSigningCertSha256 = certSha,
+            transport = transport
+        )
+        assertTrue(olderVersionResult is AppUpdateState.UpToDate)
+    }
+
+    @Test
+    fun checkLatestRelease_sameVersionWithoutRemoteShaReturnsUpToDate() = runTest {
+        val manifestJson = """
+            {
+              "tag_name": "v1.1.7.3",
+              "version_name": "1.1.7.3",
+              "apk_file_name": "Dream-Bar-v1.1.7.3.apk",
+              "apk_size_bytes": 16000000
+            }
+        """.trimIndent()
+        val transport = object : GitHubReleaseUpdateChecker.Transport {
+            override fun getManifest(urlString: String, currentVersion: String, etag: String?) =
+                GitHubReleaseUpdateChecker.HttpFetchResult(code = HttpURLConnection.HTTP_OK, body = manifestJson)
+        }
+        val result = GitHubReleaseUpdateChecker.checkLatestReleaseInternal(
+            currentVersion = "1.1.7.3",
+            installedApkSha256 = "a".repeat(64),
+            installedSigningCertSha256 = "c".repeat(64),
+            transport = transport
+        )
+        assertTrue(result is AppUpdateState.UpToDate)
+    }
+
+    @Test
+    fun checkLatestRelease_replacesCachedEtagWhenSameTagRepublished() = runTest {
+        val oldSha = "1".repeat(64)
+        val newSha = "2".repeat(64)
+        val certSha = "3".repeat(64)
+        var callCount = 0
+        val transport = object : GitHubReleaseUpdateChecker.Transport {
+            override fun getManifest(urlString: String, currentVersion: String, etag: String?): GitHubReleaseUpdateChecker.HttpFetchResult {
+                callCount += 1
+                return when (callCount) {
+                    1 -> GitHubReleaseUpdateChecker.HttpFetchResult(
+                        code = HttpURLConnection.HTTP_OK,
+                        body = """{"tag_name":"v1.1.7.3","version_name":"1.1.7.3","apk_sha256":"$oldSha","signing_cert_sha256":"$certSha"}""",
+                        etag = "\"etag-1\""
+                    )
+                    2 -> GitHubReleaseUpdateChecker.HttpFetchResult(code = HttpURLConnection.HTTP_NOT_MODIFIED)
+                    else -> GitHubReleaseUpdateChecker.HttpFetchResult(
+                        code = HttpURLConnection.HTTP_OK,
+                        body = """{"tag_name":"v1.1.7.3","version_name":"1.1.7.3","apk_sha256":"$newSha","signing_cert_sha256":"$certSha"}""",
+                        etag = "\"etag-2\""
+                    )
+                }
+            }
+        }
+        val first = GitHubReleaseUpdateChecker.checkLatestReleaseInternal(
+            currentVersion = "1.1.7.3",
+            installedApkSha256 = oldSha,
+            installedSigningCertSha256 = certSha,
+            transport = transport
+        )
+        assertTrue(first is AppUpdateState.UpToDate)
+
+        val second = GitHubReleaseUpdateChecker.checkLatestReleaseInternal(
+            currentVersion = "1.1.7.3",
+            installedApkSha256 = oldSha,
+            installedSigningCertSha256 = certSha,
+            transport = transport
+        )
+        assertTrue(second is AppUpdateState.UpToDate)
+
+        val third = GitHubReleaseUpdateChecker.checkLatestReleaseInternal(
+            currentVersion = "1.1.7.3",
+            installedApkSha256 = oldSha,
+            installedSigningCertSha256 = certSha,
+            transport = transport
+        )
+        assertTrue(third is AppUpdateState.UpdateAvailable)
+        assertTrue((third as AppUpdateState.UpdateAvailable).isSameVersionRebuild)
+        assertEquals(newSha, third.release.apkSha256)
+    }
 }
