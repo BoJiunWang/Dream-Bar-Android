@@ -1,25 +1,26 @@
 package io.github.bojiunwang.dreambar.ui.components
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,122 +31,118 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.OfflinePin
-import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
-import androidx.compose.ui.unit.sp
 import io.github.bojiunwang.dreambar.R
-import io.github.bojiunwang.dreambar.domain.model.FollowUpActionType
+import io.github.bojiunwang.dreambar.domain.engine.SpriteFollowUpGuard
+import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.PrepaymentStrategy
-import io.github.bojiunwang.dreambar.domain.model.SpriteFollowUpChip
+import io.github.bojiunwang.dreambar.domain.model.SpriteAnalysisScope
+import io.github.bojiunwang.dreambar.domain.model.SpriteAnalysisThread
+import io.github.bojiunwang.dreambar.domain.model.SpriteChatMessage
+import io.github.bojiunwang.dreambar.domain.model.SpriteChatRole
 import io.github.bojiunwang.dreambar.domain.model.SpriteGapFillPrompt
-import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
-import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
-import io.github.bojiunwang.dreambar.domain.model.SpriteMicroDecision
+import io.github.bojiunwang.dreambar.domain.model.SpriteMood
+import io.github.bojiunwang.dreambar.domain.model.SpriteScopeMode
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.StructuredSpriteInsight
 import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
-import io.github.bojiunwang.dreambar.ui.theme.semanticColors
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
+import io.github.bojiunwang.dreambar.ui.theme.LocalReducedMotion
+import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
 import io.github.bojiunwang.dreambar.ui.viewmodel.DreamSpriteUiState
 import io.github.bojiunwang.dreambar.ui.viewmodel.SpriteWhatIfMode
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
-import java.util.Locale
+import java.time.YearMonth
 import kotlin.math.roundToInt
 
 /**
- * 檔案層級：UI / 圓夢小精靈 2.0 可拖曳懸浮層與「結構化互動財務陪跑面板」（DreamSpriteOverlay）
- * 套用模式：Floating Edge-Snapping Overlay + Interactive Structured Companion Panel
+ * 檔案層級：UI / 圓夢小精靈可拖曳懸浮層與展開式多輪對話工作表（DreamSpriteOverlay）
+ * 套用模式：Floating Mascot + Single `ExpressiveAdaptiveFormSheet` (In-Sheet `AnimatedContent`)
  *
  * 為什麼這樣設計（Why）：
- * 1. 保留自由拖曳與 Spring 貼邊懸浮手感，並將既有泡泡框原地升級為可點擊、可聯動帳本卡片、
- *    可一鍵切換 6 種教練人設、支援二選一微決策、原生 Slider What-If 即時試算與缺口補齊的財務陪跑面板。
- * 2. 離線或 AI 失敗時仍可呈現本地確定性觸發摘要與互動試算沙盒，確保絕無空洞畫面。
+ * 1. 將舊版固定 `height(320.dp)` 泡泡升級為共用 `ExpressiveAdaptiveFormSheet(fullBleedContent = true)`，
+ *    搭配 `navigationBarsPadding()` + `imePadding()` 與 `isDirty` 草稿保護。
+ * 2. 範圍選擇器（`DreamSpriteScopePickerPanel`）直接於同一個 Sheet 內透過 `AnimatedContent` 切換，
+ *    避免三層 Modal 疊加；6 種語氣與當日紀錄切換器複用 M3 `DropdownMenuPopup`。
+ * 3. 抽離無外層 Window 的 [DreamSpriteSheetContent]，供正式工作表、Robolectric 測試與雙語 `@Preview` 共用。
  */
 @Composable
 fun DreamSpriteOverlay(
     uiState: DreamSpriteUiState,
-    snapshot: SpriteLedgerSnapshot,
     enabled: Boolean,
+    referenceYearMonth: YearMonth,
+    minYearMonth: YearMonth,
+    availableBanks: List<String>,
     onSpriteTapped: () -> Unit,
-    onCloseBubble: () -> Unit,
-    onSelectLens: (SpriteInsightLens) -> Unit,
-    onAnalyzeClick: () -> Unit,
-    onPreviousWhisper: () -> Unit,
-    onNextCachedWhisper: () -> Unit,
-    onRetryInsight: () -> Unit,
-    onOpenIncomeSheet: () -> Unit = {},
-    onSelectVoiceStyle: (SpriteVoiceStyle) -> Unit = {},
-    onFollowUpChipClick: (SpriteFollowUpChip) -> Unit = {},
-    onFocusRecord: (TargetRecordType, String) -> Unit = { _, _ -> },
-    onMicroDecisionSelect: (SpriteMicroDecision, Boolean) -> Unit = { _, _ -> },
-    onGapFillAnswer: (SpriteGapFillPrompt, Int) -> Unit = { _, _ -> },
-    onWhatIfMortgagePrepayChange: (Long, PrepaymentStrategy) -> Unit = { _, _ -> },
-    onWhatIfNewInstallmentChange: (Long, Int) -> Unit = { _, _ -> },
-    onWhatIfConfirmAskAi: () -> Unit = {},
-    onCloseWhatIfSandbox: () -> Unit = {},
-    onResetAiLearning: () -> Unit = {},
+    onCloseSheet: () -> Unit,
+    onOpenScopePicker: () -> Unit,
+    onCloseScopePicker: () -> Unit,
+    onScopePickerDirtyChange: (Boolean) -> Unit,
+    onApplyScopeAndAnalyze: (SpriteAnalysisScope) -> Unit,
+    onStartAnalysisClick: () -> Unit,
+    onSelectThread: (String) -> Unit,
+    onSelectVoiceStyle: (SpriteVoiceStyle) -> Unit,
+    onComposerDraftChange: (String) -> Unit,
+    onSendFollowUp: (String) -> Unit,
+    onFocusRecord: (TargetRecordType, String) -> Unit,
+    onGapFillAnswer: (SpriteGapFillPrompt, Int) -> Unit,
+    onOpenIncomeSheet: () -> Unit,
+    onOpenWhatIfSandbox: () -> Unit,
+    onSelectWhatIfMode: (SpriteWhatIfMode) -> Unit,
+    onWhatIfMortgagePrepayChange: (Long, PrepaymentStrategy) -> Unit,
+    onWhatIfNewInstallmentChange: (Long, Int) -> Unit,
+    onWhatIfConfirmAskAi: () -> Unit,
+    onCloseWhatIfSandbox: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (!enabled) return
-
-    BackHandler(enabled = uiState.isExpanded) {
-        if (uiState.activeWhatIfMode != SpriteWhatIfMode.NONE) {
-            onCloseWhatIfSandbox()
-        } else {
-            onCloseBubble()
-        }
-    }
 
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -154,787 +151,894 @@ fun DreamSpriteOverlay(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val spriteSizeDp = 72.dp
         val edgePaddingDp = 10.dp
-
         val spriteSizePx = with(density) { spriteSizeDp.toPx() }
         val edgePaddingPx = with(density) { edgePaddingDp.toPx() }
         val topSafePx = safeInsets.getTop(density).toFloat() + with(density) { 64.dp.toPx() }
-        val bottomSafePx = safeInsets.getBottom(density).toFloat() + with(density) { 156.dp.toPx() }
+        val bottomSafePx = safeInsets.getBottom(density).toFloat() + with(density) { 104.dp.toPx() }
+        val maxXPx = (constraints.maxWidth.toFloat() - spriteSizePx - edgePaddingPx).coerceAtLeast(edgePaddingPx)
+        val maxYPx = (constraints.maxHeight.toFloat() - spriteSizePx - bottomSafePx).coerceAtLeast(topSafePx)
 
-        val minX = edgePaddingPx
-        val maxX = (constraints.maxWidth - spriteSizePx - edgePaddingPx).coerceAtLeast(minX)
-        val minY = topSafePx
-        val maxY = (constraints.maxHeight - spriteSizePx - bottomSafePx).coerceAtLeast(minY)
+        val offsetX = remember { Animatable(maxXPx) }
+        val offsetY = remember { Animatable((maxYPx * 0.72f).coerceIn(topSafePx, maxYPx)) }
 
-        val defaultX = maxX
-        val defaultY = (maxY * 0.80f).coerceIn(minY, maxY)
-
-        val offsetX = remember { Animatable(defaultX) }
-        val offsetY = remember { Animatable(defaultY) }
-        var initialized by remember { mutableStateOf(false) }
-        val haptic = LocalHapticFeedback.current
-        var startleNonce by remember { mutableIntStateOf(0) }
-        var isStartled by remember { mutableStateOf(false) }
-
-        LaunchedEffect(startleNonce) {
-            if (startleNonce > 0) {
-                isStartled = true
-                delay(720L)
-                isStartled = false
-            }
+        LaunchedEffect(maxXPx, maxYPx) {
+            offsetX.snapTo(offsetX.value.coerceIn(edgePaddingPx, maxXPx))
+            offsetY.snapTo(offsetY.value.coerceIn(topSafePx, maxYPx))
         }
 
-        LaunchedEffect(maxX, maxY) {
-            if (!initialized) {
-                offsetX.snapTo(defaultX)
-                offsetY.snapTo(defaultY)
-                initialized = true
-            } else {
-                val snappedX = if (offsetX.value < (minX + maxX) / 2f) minX else maxX
-                offsetX.snapTo(snappedX.coerceIn(minX, maxX))
-                offsetY.snapTo(offsetY.value.coerceIn(minY, maxY))
-            }
-        }
-
-        val motion = MaterialTheme.motionScheme
-        val reducedMotion = MaterialTheme.reducedMotion
-
-        // 展開時的柔焦背景遮罩（輕觸空白處即收合面板）
-        CompatCapturedAnimatedVisibility(
-            visible = uiState.isExpanded,
-            enter = fadeIn(animationSpec = motion.fastEffectsSpec()),
-            exit = fadeOut(animationSpec = motion.fastEffectsSpec())
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onCloseBubble
-                    )
-            )
-        }
-
-        // 展開的小精靈 2.0 互動財務陪跑面板
-        CompatCapturedAnimatedVisibility(
-            visible = uiState.isExpanded,
-            enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(
-                initialScale = 0.86f,
-                animationSpec = motion.defaultSpatialSpec()
-            ),
-            exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(
-                targetScale = 0.90f,
-                animationSpec = motion.fastEffectsSpec()
-            ),
+        val mascotCd = stringResource(R.string.sprite_mascot_cd)
+        Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            DreamSpriteWhisperBubble(
-                uiState = uiState,
-                snapshot = snapshot,
-                isStartled = isStartled,
-                onPokeHeaderMascot = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    startleNonce++
-                },
-                onClose = onCloseBubble,
-                onSelectLens = onSelectLens,
-                onAnalyzeClick = onAnalyzeClick,
-                onPreviousWhisper = onPreviousWhisper,
-                onNextCachedWhisper = onNextCachedWhisper,
-                onRetry = onRetryInsight,
-                onOpenIncomeSheet = onOpenIncomeSheet,
-                onSelectVoiceStyle = onSelectVoiceStyle,
-                onFollowUpChipClick = onFollowUpChipClick,
-                onFocusRecord = onFocusRecord,
-                onMicroDecisionSelect = onMicroDecisionSelect,
-                onGapFillAnswer = onGapFillAnswer,
-                onWhatIfMortgagePrepayChange = onWhatIfMortgagePrepayChange,
-                onWhatIfNewInstallmentChange = onWhatIfNewInstallmentChange,
-                onWhatIfConfirmAskAi = onWhatIfConfirmAskAi,
-                onCloseWhatIfSandbox = onCloseWhatIfSandbox,
-                onResetAiLearning = onResetAiLearning
-            )
-        }
-
-        // 可自由拖曳並貼齊邊緣的童話城堡小精靈
-        CompatCapturedAnimatedVisibility(
-            visible = !uiState.isExpanded,
-            enter = fadeIn(motion.fastEffectsSpec()) + scaleIn(initialScale = 0.82f, animationSpec = motion.fastSpatialSpec()),
-            exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(targetScale = 0.82f, animationSpec = motion.fastSpatialSpec())
-        ) {
-            val spriteCd = stringResource(R.string.sprite_fab_cd)
-            Box(
-                modifier = Modifier
-                    .offset {
-                        IntOffset(
-                            x = offsetX.value.roundToInt(),
-                            y = offsetY.value.roundToInt()
-                        )
-                    }
-                    .size(spriteSizeDp)
-                    // 改用無硬邊的極輕柔放射光暈取代實心圓底與 shadow，移除貼紙圓盤感並維持複雜背景上的柔和分離度
-                    .background(
-                        brush = Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0.0f to MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.56f),
-                                0.52f to MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.24f),
-                                0.78f to MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.08f),
-                                1.0f to Color.Transparent
-                            )
-                        )
-                    )
-                    .pointerInput(minX, maxX, minY, maxY) {
-                        detectDragGestures(
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                scope.launch {
-                                    offsetX.snapTo((offsetX.value + dragAmount.x).coerceIn(minX, maxX))
-                                    offsetY.snapTo((offsetY.value + dragAmount.y).coerceIn(minY, maxY))
-                                }
-                            },
-                            onDragEnd = {
-                                val targetX = if (offsetX.value + spriteSizePx / 2f < constraints.maxWidth / 2f) {
-                                    minX
-                                } else {
-                                    maxX
-                                }
-                                scope.launch {
-                                    if (reducedMotion) {
-                                        offsetX.snapTo(targetX)
-                                    } else {
-                                        offsetX.animateTo(
-                                            targetValue = targetX,
-                                            animationSpec = motion.defaultSpatialSpec()
-                                        )
-                                    }
-                                }
+                .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
+                .size(spriteSizeDp)
+                .pointerInput(maxXPx, maxYPx) {
+                    detectDragGestures(
+                        onDragEnd = {
+                            val targetX = if (offsetX.value + spriteSizePx / 2f < constraints.maxWidth / 2f) {
+                                edgePaddingPx
+                            } else {
+                                maxXPx
                             }
-                        )
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(bounded = false, radius = 36.dp),
-                        role = Role.Button,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            startleNonce++
-                            onSpriteTapped()
+                            scope.launch {
+                                offsetX.animateTo(targetX)
+                            }
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            scope.launch {
+                                offsetX.snapTo((offsetX.value + dragAmount.x).coerceIn(edgePaddingPx, maxXPx))
+                                offsetY.snapTo((offsetY.value + dragAmount.y).coerceIn(topSafePx, maxYPx))
+                            }
                         }
                     )
-                    .semantics { contentDescription = spriteCd }
-                    .testTag("dream_sprite_floating_button"),
-                contentAlignment = Alignment.Center
-            ) {
-                DreamSpriteMascot(
-                    mood = uiState.mood,
-                    size = 70.dp,
-                    isStartled = isStartled
-                )
+                }
+                .clickable(role = Role.Button, onClick = onSpriteTapped)
+                .semantics { contentDescription = mascotCd }
+                .testTag("dream_sprite_mascot"),
+            contentAlignment = Alignment.Center
+        ) {
+            DreamSpriteMascot(
+                mood = uiState.mood,
+                size = spriteSizeDp
+            )
+        }
+    }
+
+    if (uiState.isSheetExpanded) {
+        val reduceMotion = MaterialTheme.reducedMotion
+        ExpressiveAdaptiveFormSheet(
+            onDismiss = onCloseSheet,
+            isDirty = uiState.isDirty,
+            fullBleedContent = true,
+            sheetHeightFraction = 0.88f,
+            wideDialogHeight = 680.dp,
+            sheetTestTag = "dream_sprite_sheet"
+        ) { requestDismiss ->
+            AnimatedContent(
+                targetState = uiState.isScopePickerOpen,
+                transitionSpec = {
+                    if (reduceMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        fadeIn() togetherWith fadeOut()
+                    }
+                },
+                label = "sprite_sheet_panel_switch",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.88f)
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) { showPicker ->
+                if (showPicker) {
+                    DreamSpriteScopePickerPanel(
+                        initialScope = uiState.selectedScope,
+                        referenceYearMonth = referenceYearMonth,
+                        minYearMonth = minYearMonth,
+                        availableBanks = availableBanks,
+                        onDirtyChange = onScopePickerDirtyChange,
+                        onBack = onCloseScopePicker,
+                        onApplyScope = onApplyScopeAndAnalyze,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    DreamSpriteSheetContent(
+                        uiState = uiState,
+                        referenceYearMonth = referenceYearMonth,
+                        onClose = requestDismiss,
+                        onOpenScopePicker = onOpenScopePicker,
+                        onStartAnalysisClick = onStartAnalysisClick,
+                        onSelectThread = onSelectThread,
+                        onSelectVoiceStyle = onSelectVoiceStyle,
+                        onComposerDraftChange = onComposerDraftChange,
+                        onSendFollowUp = onSendFollowUp,
+                        onFocusRecord = onFocusRecord,
+                        onGapFillAnswer = onGapFillAnswer,
+                        onOpenIncomeSheet = onOpenIncomeSheet,
+                        onOpenWhatIfSandbox = onOpenWhatIfSandbox,
+                        onSelectWhatIfMode = onSelectWhatIfMode,
+                        onWhatIfMortgagePrepayChange = onWhatIfMortgagePrepayChange,
+                        onWhatIfNewInstallmentChange = onWhatIfNewInstallmentChange,
+                        onWhatIfConfirmAskAi = onWhatIfConfirmAskAi,
+                        onCloseWhatIfSandbox = onCloseWhatIfSandbox,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
     }
 }
 
+/**
+ * 圓夢小精靈展開工作表的無 Window 內層內容（供正式 Sheet、UI 測試與靜態 `@Preview` 共用）。
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DreamSpriteWhisperBubble(
+internal fun DreamSpriteSheetContent(
     uiState: DreamSpriteUiState,
-    snapshot: SpriteLedgerSnapshot,
-    isStartled: Boolean,
-    onPokeHeaderMascot: () -> Unit,
+    referenceYearMonth: YearMonth,
     onClose: () -> Unit,
-    onSelectLens: (SpriteInsightLens) -> Unit,
-    onAnalyzeClick: () -> Unit,
-    onPreviousWhisper: () -> Unit,
-    onNextCachedWhisper: () -> Unit,
-    onRetry: () -> Unit,
-    onOpenIncomeSheet: () -> Unit,
+    onOpenScopePicker: () -> Unit,
+    onStartAnalysisClick: () -> Unit,
+    onSelectThread: (String) -> Unit,
     onSelectVoiceStyle: (SpriteVoiceStyle) -> Unit,
-    onFollowUpChipClick: (SpriteFollowUpChip) -> Unit,
+    onComposerDraftChange: (String) -> Unit,
+    onSendFollowUp: (String) -> Unit,
     onFocusRecord: (TargetRecordType, String) -> Unit,
-    onMicroDecisionSelect: (SpriteMicroDecision, Boolean) -> Unit,
     onGapFillAnswer: (SpriteGapFillPrompt, Int) -> Unit,
+    onOpenIncomeSheet: () -> Unit,
+    onOpenWhatIfSandbox: () -> Unit,
+    onSelectWhatIfMode: (SpriteWhatIfMode) -> Unit,
     onWhatIfMortgagePrepayChange: (Long, PrepaymentStrategy) -> Unit,
     onWhatIfNewInstallmentChange: (Long, Int) -> Unit,
     onWhatIfConfirmAskAi: () -> Unit,
     onCloseWhatIfSandbox: () -> Unit,
-    onResetAiLearning: () -> Unit
+    modifier: Modifier = Modifier
 ) {
-    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
-    val scrollState = rememberScrollState()
-    var showLearningDialog by remember { mutableStateOf(false) }
-    var whatIfRevealNonce by remember { mutableIntStateOf(0) }
+    val activeThread = uiState.activeThread
+    val listState = rememberLazyListState()
+    var showVoiceMenu by remember { mutableStateOf(false) }
+    var showThreadMenu by remember { mutableStateOf(false) }
 
-    val bubbleScope = rememberCoroutineScope()
+    val displayMode = activeThread?.scopeMode ?: uiState.selectedScope.scopeMode(referenceYearMonth)
+    val scopePillText = formatScopePillLabel(uiState.selectedScope, referenceYearMonth)
 
-    LaunchedEffect(uiState.currentWhisperIndex, uiState.isStreaming) {
-        if (uiState.isStreaming) {
-            scrollState.animateScrollTo(0)
-        } else {
-            scrollState.scrollTo(0)
+    LaunchedEffect(uiState.activeThreadMessages.size, uiState.isStreaming) {
+        val total = listState.layoutInfo.totalItemsCount
+        if (total > 0) {
+            listState.animateScrollToItem(total - 1)
         }
     }
 
-    // 點擊「模擬新增分期壓力／房貸提前還本試算／預覽繳完後月支出」展開試算沙盒時，
-    // 自動平滑上拉捲動內容，讓整個 What-If 試算沙盒與確認按鈕完整呈現。
-    LaunchedEffect(uiState.activeWhatIfMode, whatIfRevealNonce) {
-        if (uiState.activeWhatIfMode != SpriteWhatIfMode.NONE) {
-            withFrameNanos { }
-            withFrameNanos { }
-            scrollState.animateScrollTo(scrollState.maxValue)
-            delay(120)
-            if (scrollState.value < scrollState.maxValue) {
-                scrollState.animateScrollTo(scrollState.maxValue)
-            }
-        }
-    }
-
-    val handleFollowUpChipClick: (SpriteFollowUpChip) -> Unit = { chip ->
-        if (chip.actionType == FollowUpActionType.OPEN_WHAT_IF_NEW_ITEM ||
-            chip.actionType == FollowUpActionType.OPEN_WHAT_IF_PREPAY ||
-            chip.actionType == FollowUpActionType.PREVIEW_PAYOFF_CASHFLOW
-        ) {
-            whatIfRevealNonce++
-        }
-        onFollowUpChipClick(chip)
-    }
-
-    val handleWhatIfConfirmAskAi: () -> Unit = {
-        // 點擊「請小精靈解讀這組試算」時立即平滑下拉回到頂部，露出思考動畫與對話回覆區
-        bubbleScope.launch {
-            scrollState.animateScrollTo(0)
-        }
-        onWhatIfConfirmAskAi()
-    }
-
-    val bubbleShape = RoundedCornerShape(
-        topStart = 28.dp,
-        topEnd = 28.dp,
-        bottomStart = 28.dp,
-        bottomEnd = 10.dp
-    )
-
-    Surface(
-        shape = bubbleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
-        border = BorderStroke(
-            width = 0.75.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        ),
-        modifier = Modifier
+    Column(
+        modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 520.dp)
-            .testTag("dream_sprite_bubble_dialog")
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .testTag("dream_sprite_sheet_content"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            // 1. 頂部標題列：可愛城堡小精靈頭像 + 配額徽章 + 學習歷程按鈕 + 關閉鍵
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 頂部小精靈頭像：剛被點開或再次戳它時都會彈跳驚嚇一下！
-                val motion = MaterialTheme.motionScheme
-                val startleJumpY by animateFloatAsState(
-                    targetValue = if (isStartled) -8f else 0f,
-                    animationSpec = motion.fastSpatialSpec(),
-                    label = "header_sprite_startle_jump"
-                )
-                val startleTilt by animateFloatAsState(
-                    targetValue = if (isStartled) -12f else 0f,
-                    animationSpec = motion.fastSpatialSpec(),
-                    label = "header_sprite_startle_tilt"
-                )
-                val startleScale by animateFloatAsState(
-                    targetValue = if (isStartled) 1.12f else 1f,
-                    animationSpec = motion.fastSpatialSpec(),
-                    label = "header_sprite_startle_scale"
-                )
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .graphicsLayer {
-                            translationY = startleJumpY
-                            rotationZ = startleTilt
-                            scaleX = startleScale
-                            scaleY = startleScale
-                        }
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onPokeHeaderMascot
-                        ),
-                    contentAlignment = Alignment.Center
+        // 1. 頂部標題列（小精靈頭像＋標題＋收折式 6 語氣下拉選單＋關閉）
+        ExpressiveModalHeader(
+            title = stringResource(R.string.sprite_sheet_title),
+            subtitle = stringResource(spriteVoiceStyleLabelRes(uiState.selectedVoiceStyle)),
+            onClose = onClose,
+            leadingContent = {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(38.dp)
                 ) {
-                    DreamSpriteMascot(
-                        mood = uiState.mood,
-                        size = 48.dp,
-                        isStartled = isStartled
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.sprite_name),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        val displayIndex = if (uiState.isStreaming) {
-                            (uiState.dailyGeneratedCount + 1).coerceAtMost(uiState.maxDailyCount)
-                        } else if (uiState.dailyGeneratedCount == 0) {
-                            0
-                        } else {
-                            (uiState.currentWhisperIndex + 1).coerceAtMost(uiState.dailyGeneratedCount)
-                        }
-                        val badgeLabel = if (uiState.isDailyLimitReached && !uiState.isStreaming) {
-                            stringResource(R.string.sprite_daily_carousel_badge, displayIndex, uiState.maxDailyCount)
-                        } else {
-                            stringResource(R.string.sprite_daily_quota_badge, displayIndex, uiState.maxDailyCount)
-                        }
-                        ExpressiveBadge(
-                            text = badgeLabel,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            horizontalPadding = 8.dp,
-                            verticalPadding = 3.dp
-                        )
+                    Box(contentAlignment = Alignment.Center) {
+                        DreamSpriteMascot(mood = uiState.mood, size = 34.dp)
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = when {
-                            uiState.isVerifyingSecurity -> stringResource(R.string.sprite_status_verifying_recaptcha)
-                            uiState.isStreaming -> stringResource(R.string.sprite_status_thinking)
-                            uiState.speechText.isBlank() -> stringResource(lensTitleRes(uiState.selectedLens))
-                            else -> stringResource(lensTitleRes(uiState.activeLens))
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
-
-                // 學習記憶歷程檢視／重設入口按鈕（>=48dp 原生觸控目標與 M3 Expressive 形變動畫）
-                ExpressiveIconButton(
-                    onClick = { showLearningDialog = true },
-                    icon = Icons.Default.Psychology,
-                    contentDescription = stringResource(R.string.sprite_learning_memory_cd),
-                    style = if (uiState.coachProfile.hasLearnedHistory) {
-                        ExpressiveIconButtonStyle.TONAL
-                    } else {
-                        ExpressiveIconButtonStyle.STANDARD
-                    },
-                    modifier = Modifier.testTag("sprite_learning_memory_btn")
-                )
-
-                ExpressiveIconButton(
-                    onClick = onClose,
-                    icon = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    style = ExpressiveIconButtonStyle.STANDARD,
-                    modifier = Modifier.testTag("sprite_close_btn")
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 1B. 頂部 6 種 AI 教練風格單選列（含「毒舌醒腦」，僅切換待套用風格，按下分析鈕才送出）
-            CoachPersonaSwitcherRow(
-                selectedStyle = uiState.selectedVoiceStyle,
-                enabled = !uiState.isStreaming,
-                onSelectStyle = onSelectVoiceStyle
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 2. 互動內容核心區：結構化金句＋鼓勵＋聯動卡片＋追問 Chips＋微決策＋缺口反問＋What-If 試算沙盒
-            Surface(
-                shape = ExpressiveCardShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                // 固定教練內容視口高度（小螢幕時自動受父容器上限約束），
-                // 避免切換 6 種語氣角色、4 個剖析維度或載入／結果狀態時造成整張懸浮面板上下跳動。
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(320.dp)
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 14.dp, vertical = 14.dp)
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+            },
+            trailingActions = {
+                Box {
+                    ExpressiveIconButton(
+                        onClick = { showVoiceMenu = true },
+                        icon = Icons.Default.AutoAwesome,
+                        contentDescription = stringResource(R.string.sprite_voice_menu_cd),
+                        style = ExpressiveIconButtonStyle.STANDARD,
+                        modifier = Modifier.testTag("sprite_voice_menu_btn")
+                    )
+                    DropdownMenuPopup(
+                        expanded = showVoiceMenu,
+                        onDismissRequest = { showVoiceMenu = false }
                     ) {
-                        when {
-                            uiState.errorMessage != null -> {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ErrorOutline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = uiState.errorMessage.asString(),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                ExpressiveButton(
-                                    onClick = onRetry,
-                                    variant = ExpressiveButtonVariant.FILLED,
-                                    size = ExpressiveButtonSize.SMALL,
-                                    modifier = Modifier.testTag("sprite_retry_btn")
-                                ) {
-                                    Text(stringResource(R.string.sprite_retry))
-                                }
-
-                                // 若離線降級精算結果可用，仍於下方提供零幻覺本地精算卡片與互動試算
-                                val offlineInsight = uiState.structuredInsight
-                                if (uiState.isUsingOfflineFallback && offlineInsight != null) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                    ExpressiveBadge(
-                                        text = stringResource(R.string.sprite_offline_local_badge),
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        leadingIcon = Icons.Default.OfflinePin
-                                    )
-                                    StructuredInsightBody(
-                                        insight = offlineInsight,
-                                        fallbackPlainText = offlineInsight.combinedPlainText,
-                                        uiState = uiState,
-                                        onFocusRecord = onFocusRecord,
-                                        onFollowUpChipClick = handleFollowUpChipClick,
-                                        onMicroDecisionSelect = onMicroDecisionSelect,
-                                        onGapFillAnswer = onGapFillAnswer
-                                    )
-                                }
-                            }
-
-                            uiState.isStreaming && uiState.speechText.isBlank() -> {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.padding(vertical = 8.dp)
-                                ) {
-                                    SpriteThinkingDots()
-                                    Text(
-                                        text = if (uiState.isVerifyingSecurity) {
-                                            stringResource(R.string.sprite_verifying_recaptcha_hint)
-                                        } else {
-                                            stringResource(R.string.sprite_thinking_deep_hint)
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            uiState.speechText.isBlank() && uiState.structuredInsight == null -> {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.padding(vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.sprite_ready_title),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.sprite_ready_desc),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.testTag("sprite_ready_hint")
-                                    )
-                                }
-                            }
-
-                            else -> {
-                                StructuredInsightBody(
-                                    insight = uiState.structuredInsight,
-                                    fallbackPlainText = uiState.speechText,
-                                    uiState = uiState,
-                                    onFocusRecord = onFocusRecord,
-                                    onFollowUpChipClick = handleFollowUpChipClick,
-                                    onMicroDecisionSelect = onMicroDecisionSelect,
-                                    onGapFillAnswer = onGapFillAnswer
+                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                            SpriteVoiceStyle.entries.forEachIndexed { idx, style ->
+                                val selected = style == uiState.selectedVoiceStyle
+                                SelectableDropdownMenuItem(
+                                    selected = selected,
+                                    onClick = {
+                                        showVoiceMenu = false
+                                        onSelectVoiceStyle(style)
+                                    },
+                                    shapes = MenuDefaults.itemShape(idx, SpriteVoiceStyle.entries.size),
+                                    text = { Text(stringResource(spriteVoiceStyleLabelRes(style))) },
+                                    modifier = Modifier.testTag("sprite_voice_item_${style.name.lowercase()}")
                                 )
                             }
                         }
+                    }
+                }
+            },
+            closeTestTag = "sprite_sheet_close_btn"
+        )
 
-                        // 原生 Slider What-If 即時試算沙盒（點選追問晶片即展開，純本地即時精算）
-                        val activeScenario = uiState.whatIfScenario
-                        if (activeScenario != null && uiState.activeWhatIfMode != SpriteWhatIfMode.NONE) {
+        // 2. 單列 FlowRow 控制項：範圍膠囊＋每日額度徽章＋當日紀錄切換器
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier
+                    .clickable(role = Role.Button, onClick = onOpenScopePicker)
+                    .testTag("sprite_scope_pill")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FilterList,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = scopePillText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            val shouldAnnounceQuota = uiState.isDailyLimitReached || uiState.errorMessage != null
+            ExpressiveBadge(
+                text = stringResource(
+                    R.string.sprite_quota_badge,
+                    uiState.aiCallsUsedToday,
+                    uiState.maxDailyCalls
+                ),
+                containerColor = if (uiState.isDailyLimitReached) {
+                    MaterialTheme.colorScheme.tertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                contentColor = if (uiState.isDailyLimitReached) {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                horizontalPadding = 10.dp,
+                verticalPadding = 6.dp,
+                modifier = Modifier
+                    .testTag("sprite_quota_badge")
+                    .then(
+                        if (shouldAnnounceQuota) {
+                            Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        } else {
+                            Modifier
+                        }
+                    )
+            )
+
+            if (uiState.todayThreads.size >= 2) {
+                val activeIdx = uiState.todayThreads.indexOfFirst { it.id == uiState.activeThreadId }
+                    .coerceAtLeast(0) + 1
+                Box {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .clickable(role = Role.Button, onClick = { showThreadMenu = true })
+                            .testTag("sprite_thread_switcher")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.sprite_thread_switcher_label,
+                                    activeIdx,
+                                    uiState.todayThreads.size
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                    DropdownMenuPopup(
+                        expanded = showThreadMenu,
+                        onDismissRequest = { showThreadMenu = false }
+                    ) {
+                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                            uiState.todayThreads.forEachIndexed { idx, thread ->
+                                SelectableDropdownMenuItem(
+                                    selected = thread.id == uiState.activeThreadId,
+                                    onClick = {
+                                        showThreadMenu = false
+                                        onSelectThread(thread.id)
+                                    },
+                                    shapes = MenuDefaults.itemShape(idx, uiState.todayThreads.size),
+                                    text = {
+                                        Text(
+                                            text = "${idx + 1}. ${thread.scopeLabel}",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("sprite_thread_option_$idx")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. 彈性中段對話時間軸
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("sprite_chat_timeline"),
+            contentPadding = PaddingValues(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (activeThread != null) {
+                item(key = "manifest") {
+                    SpriteScopeManifestBar(
+                        scopeLabel = activeThread.scopeLabel,
+                        manifestText = activeThread.scopeManifest
+                    )
+                }
+            }
+
+            if (uiState.isLedgerStale) {
+                item(key = "stale_banner") {
+                    SpriteStaleLedgerBanner(onRefreshWithLatest = onStartAnalysisClick)
+                }
+            }
+
+            if (uiState.isEmptyScope) {
+                item(key = "empty_scope") {
+                    ExpressiveEmptyStateCard(
+                        icon = Icons.Default.FilterList,
+                        title = stringResource(R.string.sprite_empty_scope_title),
+                        description = stringResource(R.string.sprite_empty_scope_message),
+                        primaryActionText = stringResource(R.string.sprite_scope_picker_title),
+                        onPrimaryAction = onOpenScopePicker,
+                        modifier = Modifier.testTag("sprite_empty_scope_card")
+                    )
+                }
+            } else {
+                val rootInsight = activeThread?.rootInsight ?: uiState.lastOfflineFallbackInsight
+                if (rootInsight != null) {
+                    item(key = "turn_0") {
+                        TurnZeroInsightCard(
+                            insight = rootInsight,
+                            canTapSuggestion = uiState.canSendFollowUp && activeThread != null,
+                            showSuggestions = uiState.activeThreadMessages.isEmpty(),
+                            onSuggestionClick = onSendFollowUp,
+                            onFocusRecord = onFocusRecord,
+                            onGapFillAnswer = onGapFillAnswer
+                        )
+                    }
+                } else {
+                    item(key = "start_card") {
+                        ExpressiveCard(modifier = Modifier.testTag("sprite_start_analysis_card")) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = stringResource(R.string.sprite_start_card_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.sprite_start_card_desc, scopePillText),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ExpressiveButton(
+                                        onClick = onStartAnalysisClick,
+                                        enabled = !uiState.isStreaming && !uiState.isDailyLimitReached && uiState.spriteAiEnabled,
+                                        variant = ExpressiveButtonVariant.FILLED,
+                                        size = ExpressiveButtonSize.SMALL,
+                                        hasStartIcon = true,
+                                        modifier = Modifier.testTag("sprite_start_analysis_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.AutoAwesome,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(stringResource(R.string.sprite_start_analysis_btn))
+                                    }
+                                    if (displayMode == SpriteScopeMode.DEFAULT_CURRENT_MONTH) {
+                                        ExpressiveButton(
+                                            onClick = onOpenIncomeSheet,
+                                            variant = ExpressiveButtonVariant.TONAL,
+                                            size = ExpressiveButtonSize.SMALL,
+                                            hasStartIcon = true,
+                                            modifier = Modifier.testTag("sprite_income_shortcut_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.AccountBalanceWallet,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(stringResource(R.string.sprite_income_shortcut_btn))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 預設當月全帳單一 What-If 本地試算入口（即使 10/10 亦可操作本地試算）
+                if (displayMode == SpriteScopeMode.DEFAULT_CURRENT_MONTH) {
+                    item(key = "whatif_entry") {
+                        if (uiState.activeWhatIfMode == SpriteWhatIfMode.NONE) {
+                            ExpressiveButton(
+                                onClick = onOpenWhatIfSandbox,
+                                variant = ExpressiveButtonVariant.OUTLINED,
+                                size = ExpressiveButtonSize.SMALL,
+                                hasStartIcon = true,
+                                modifier = Modifier.testTag("sprite_open_whatif_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Tune,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.sprite_whatif_entry_btn))
+                            }
+                        } else if (uiState.whatIfScenario != null) {
                             DreamSpriteWhatIfSandbox(
-                                scenario = activeScenario,
+                                scenario = uiState.whatIfScenario,
                                 isStreaming = uiState.isStreaming,
+                                availableModes = uiState.availableWhatIfModes,
+                                selectedMode = uiState.activeWhatIfMode,
+                                onSelectMode = onSelectWhatIfMode,
+                                canAskAi = uiState.canAskAiFromWhatIf,
                                 onMortgagePrepayChange = onWhatIfMortgagePrepayChange,
                                 onNewInstallmentChange = onWhatIfNewInstallmentChange,
-                                onConfirmAskAi = handleWhatIfConfirmAskAi,
+                                onConfirmAskAi = onWhatIfConfirmAskAi,
                                 onClose = onCloseWhatIfSandbox
                             )
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 3. 四大深度剖析維度選項（採用原生 M3 FilterChip 提供選取語意與無障礙角色）
-            ExpressiveSelectChipRow(
-                items = SpriteInsightLens.entries,
-                isSelected = { uiState.selectedLens == it },
-                labelProvider = { lens -> stringResource(lensChipRes(lens)) },
-                onItemClick = { lens ->
-                    if (!uiState.isStreaming) {
-                        onSelectLens(lens)
-                    }
-                },
-                showCheckmark = true,
-                tagProvider = { lens -> "sprite_lens_${lens.name.lowercase()}" }
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 4. 底部操作列：選填月預算徽章 + 已收藏上一句／下一句 + 開始分析／輪播按鈕
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                val ip = snapshot.incomePortfolio
-                val income = snapshot.effectiveMonthlyIncomeForBurden
-                val ratio = snapshot.monthlyBurdenRatioPercent
-                val budgetBadgeText = if (income != null && ratio != null) {
-                    val ratioStr = String.format(Locale.US, "%.0f", ratio)
-                    when {
-                        ip.hasCurrentMonthBonus && ip.includeBonusInBurdenRatio -> stringResource(
-                            R.string.sprite_budget_chip_with_bonus,
-                            "NT$${numFmt.format(income)}",
-                            ratioStr
-                        )
-                        ip.hasCurrentMonthBonus -> stringResource(
-                            R.string.sprite_budget_chip_fixed_plus_bonus,
-                            "NT$${numFmt.format(income)}",
-                            ratioStr
-                        )
-                        else -> stringResource(
-                            R.string.sprite_budget_chip_set,
-                            "NT$${numFmt.format(income)}",
-                            ratioStr
-                        )
-                    }
-                } else {
-                    stringResource(R.string.sprite_budget_chip_unset)
-                }
-                val budgetContainerColor = when {
-                    ratio == null -> MaterialTheme.colorScheme.surfaceContainerHigh
-                    ratio >= 50.0 -> MaterialTheme.semanticColors.almostDoneContainer
-                    else -> MaterialTheme.semanticColors.paidOffContainer
-                }
-                val budgetContentColor = when {
-                    ratio == null -> MaterialTheme.colorScheme.onSurfaceVariant
-                    ratio >= 50.0 -> MaterialTheme.semanticColors.onAlmostDoneContainer
-                    else -> MaterialTheme.semanticColors.onPaidOffContainer
+                // Turn 1+ 對話訊息
+                items(
+                    items = uiState.activeThreadMessages,
+                    key = { it.id }
+                ) { msg ->
+                    SpriteChatBubble(
+                        message = msg,
+                        onFocusRecord = onFocusRecord
+                    )
                 }
 
-                ExpressiveBadge(
-                    text = budgetBadgeText,
-                    containerColor = budgetContainerColor,
-                    contentColor = budgetContentColor,
-                    leadingIcon = Icons.Default.AccountBalanceWallet,
-                    onClick = onOpenIncomeSheet,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .testTag("sprite_budget_chip")
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    if (uiState.dailyGeneratedCount > 1) {
-                        ExpressiveIconButton(
-                            onClick = onPreviousWhisper,
-                            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = stringResource(R.string.sprite_prev_whisper_cd),
-                            style = ExpressiveIconButtonStyle.STANDARD,
-                            enabled = uiState.canBrowsePrevious,
-                            modifier = Modifier.testTag("sprite_prev_whisper_btn")
-                        )
-                        ExpressiveIconButton(
-                            onClick = onNextCachedWhisper,
-                            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = stringResource(R.string.sprite_next_whisper_cd),
-                            style = ExpressiveIconButtonStyle.STANDARD,
-                            enabled = uiState.canBrowseNext,
-                            modifier = Modifier.testTag("sprite_next_cached_btn")
+                // 最新回覆的建議追問 Chips
+                val lastModelSuggestions = uiState.activeThreadMessages
+                    .lastOrNull { it.role == SpriteChatRole.MODEL }
+                    ?.suggestedFollowUps
+                    .orEmpty()
+                if (lastModelSuggestions.isNotEmpty() && !uiState.isStreaming) {
+                    item(key = "latest_suggestions") {
+                        SpriteSuggestedFollowUpsRow(
+                            suggestions = lastModelSuggestions,
+                            enabled = uiState.canSendFollowUp,
+                            onSuggestionClick = onSendFollowUp
                         )
                     }
+                }
 
-                    ExpressiveButton(
-                        onClick = onAnalyzeClick,
-                        enabled = !uiState.isStreaming,
-                        variant = ExpressiveButtonVariant.FILLED,
-                        size = ExpressiveButtonSize.SMALL,
-                        hasStartIcon = true,
-                        modifier = Modifier.testTag("sprite_analyze_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = when {
-                                uiState.isDailyLimitReached -> stringResource(R.string.sprite_apply_rotate_btn)
-                                uiState.hasPendingSelectionChange -> stringResource(R.string.sprite_apply_analyze_btn)
-                                else -> stringResource(R.string.sprite_analyze_btn)
-                            },
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                // 串流進行中指示
+                if (uiState.isStreaming) {
+                    item(key = "streaming") {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                LoadingIndicator(modifier = Modifier.size(22.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (uiState.isVerifyingSecurity) {
+                                            R.string.sprite_status_verifying_recaptcha
+                                        } else {
+                                            R.string.sprite_thinking_status
+                                        }
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 錯誤與重試訊息（不覆蓋上方分析與歷史）
+                val err = uiState.followUpError ?: uiState.errorMessage
+                if (err != null && !uiState.isStreaming) {
+                    item(key = "error_notice") {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("sprite_error_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = err.asString(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (uiState.followUpError != null && uiState.composerDraft.isNotBlank() && uiState.canSendFollowUp) {
+                                    ExpressiveButton(
+                                        onClick = { onSendFollowUp(uiState.composerDraft) },
+                                        variant = ExpressiveButtonVariant.TEXT,
+                                        size = ExpressiveButtonSize.SMALL,
+                                        modifier = Modifier.testTag("sprite_retry_followup_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-
         }
-    }
 
-    if (showLearningDialog) {
-        CoachLearningDialog(
-            profile = uiState.coachProfile,
-            onResetLearning = onResetAiLearning,
-            onDismiss = { showLearningDialog = false }
-        )
+        // 4. 達額度正向提示條
+        if (uiState.isDailyLimitReached) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sprite_quota_reached_banner")
+            ) {
+                Text(
+                    text = stringResource(R.string.sprite_quota_reached_notice, uiState.maxDailyCalls),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+
+        // 5. 固定底部追問輸入列（支援 1–3 行與 280 字防護）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ExpressiveTextField(
+                value = uiState.composerDraft,
+                onValueChange = { next ->
+                    onComposerDraftChange(next.take(SpriteFollowUpGuard.MAX_FOLLOW_UP_LENGTH))
+                },
+                placeholder = stringResource(R.string.sprite_composer_placeholder, scopePillText),
+                singleLine = false,
+                minLines = 1,
+                maxLines = 3,
+                enabled = uiState.canSendFollowUp,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("sprite_composer_input")
+            )
+            ExpressiveIconButton(
+                onClick = { onSendFollowUp(uiState.composerDraft) },
+                enabled = uiState.canSendFollowUp && uiState.composerDraft.isNotBlank(),
+                icon = Icons.AutoMirrored.Filled.Send,
+                contentDescription = stringResource(R.string.sprite_composer_send_cd),
+                style = ExpressiveIconButtonStyle.FILLED,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("sprite_composer_send_btn")
+            )
+        }
     }
 }
 
 @Composable
-private fun StructuredInsightBody(
-    insight: StructuredSpriteInsight?,
-    fallbackPlainText: String,
-    uiState: DreamSpriteUiState,
+private fun TurnZeroInsightCard(
+    insight: StructuredSpriteInsight,
+    canTapSuggestion: Boolean,
+    showSuggestions: Boolean,
+    onSuggestionClick: (String) -> Unit,
     onFocusRecord: (TargetRecordType, String) -> Unit,
-    onFollowUpChipClick: (SpriteFollowUpChip) -> Unit,
-    onMicroDecisionSelect: (SpriteMicroDecision, Boolean) -> Unit,
     onGapFillAnswer: (SpriteGapFillPrompt, Int) -> Unit
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        if (insight != null && insight.headline.isNotBlank()) {
-            Text(
-                text = insight.headline,
-                style = MaterialTheme.typography.titleMediumEmphasized,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.testTag("sprite_headline_text")
-            )
+    ExpressiveCard(modifier = Modifier.testTag("sprite_turn_zero_card")) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = insight.headline,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
             Text(
                 text = insight.body,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag("sprite_whisper_text")
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        } else {
-            Text(
-                text = fallbackPlainText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag("sprite_whisper_text")
-            )
-        }
-
-        if (insight != null) {
-            val highlightId = insight.highlightRecordId
-            val highlightName = insight.highlightRecordName
-            val isDailyHighlight = insight.highlightRecordType == TargetRecordType.DAILY_EXPENSE
-            if ((!highlightId.isNullOrBlank() && !highlightName.isNullOrBlank()) || isDailyHighlight) {
-                val resolvedName = highlightName?.takeIf { it.isNotBlank() }
-                    ?: stringResource(R.string.sprite_highlight_daily_expense_tag)
+            if (insight.highlightRecordType == TargetRecordType.INSTALLMENT ||
+                insight.highlightRecordType == TargetRecordType.MORTGAGE ||
+                insight.highlightRecordType == TargetRecordType.DAILY_EXPENSE
+            ) {
                 HighlightedRecordLinkCard(
-                    recordName = resolvedName,
+                    recordName = insight.highlightRecordName ?: insight.highlightCtaLabel.orEmpty(),
                     recordType = insight.highlightRecordType,
                     ctaLabel = insight.highlightCtaLabel,
-                    onFocusClick = { onFocusRecord(insight.highlightRecordType, highlightId.orEmpty()) }
+                    onFocusClick = {
+                        onFocusRecord(insight.highlightRecordType, insight.highlightRecordId.orEmpty())
+                    }
                 )
             }
-
-            if (insight.followUpChips.isNotEmpty()) {
-                FollowUpChipsSection(
-                    chips = insight.followUpChips,
-                    enabled = !uiState.isStreaming,
-                    onChipClick = onFollowUpChipClick
-                )
-            }
-
-            insight.microDecision?.let { decision ->
-                MicroDecisionCard(
-                    decision = decision,
-                    selectedOptionKey = uiState.selectedDecisionOptionKey,
-                    feedbackText = uiState.selectedDecisionFeedback,
-                    onSelectOption = { isOptionA -> onMicroDecisionSelect(decision, isOptionA) }
-                )
-            }
-
-            insight.gapFillPrompt?.let { gapPrompt ->
+            if (insight.gapFillPrompt != null) {
                 GapFillQuickCard(
-                    gapPrompt = gapPrompt,
-                    onQuickChoiceClick = { idx -> onGapFillAnswer(gapPrompt, idx) }
+                    prompt = insight.gapFillPrompt,
+                    onSelectChoice = { idx -> onGapFillAnswer(insight.gapFillPrompt, idx) }
+                )
+            }
+            if (showSuggestions && insight.suggestedFollowUps.isNotEmpty()) {
+                SpriteSuggestedFollowUpsRow(
+                    suggestions = insight.suggestedFollowUps,
+                    enabled = canTapSuggestion,
+                    onSuggestionClick = onSuggestionClick
                 )
             }
         }
     }
 }
 
-private fun lensChipRes(lens: SpriteInsightLens): Int = when (lens) {
-    SpriteInsightLens.HOLISTIC_DEEP -> R.string.sprite_lens_holistic
-    SpriteInsightLens.NECESSITY_CHECK -> R.string.sprite_lens_necessity
-    SpriteInsightLens.PAYMENT_BURDEN -> R.string.sprite_lens_burden
-    SpriteInsightLens.DREAM_PROGRESS -> R.string.sprite_lens_dream
-}
-
-private fun lensTitleRes(lens: SpriteInsightLens): Int = when (lens) {
-    SpriteInsightLens.HOLISTIC_DEEP -> R.string.sprite_lens_holistic_title
-    SpriteInsightLens.NECESSITY_CHECK -> R.string.sprite_lens_necessity_title
-    SpriteInsightLens.PAYMENT_BURDEN -> R.string.sprite_lens_burden_title
-    SpriteInsightLens.DREAM_PROGRESS -> R.string.sprite_lens_dream_title
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SpriteThinkingDots() {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        LoadingIndicator(modifier = Modifier.size(28.dp))
-        Text(
-            text = stringResource(R.string.sprite_thinking_hint),
-            style = MaterialTheme.typography.labelLargeEmphasized,
-            color = MaterialTheme.colorScheme.primary
+private fun formatScopePillLabel(
+    scope: SpriteAnalysisScope,
+    referenceYearMonth: YearMonth
+): String {
+    val period = when {
+        scope.startYearMonth == referenceYearMonth && scope.endYearMonth == referenceYearMonth ->
+            stringResource(R.string.sprite_scope_preset_this_month)
+        scope.isMultiMonth -> "${scope.startYearMonth}–${scope.endYearMonth}"
+        else -> scope.startYearMonth.toString()
+    }
+    val bank = scope.canonicalBankName ?: stringResource(R.string.sprite_scope_bank_all)
+    return "$period · $bank"
+}
+
+private fun previewSampleState(): DreamSpriteUiState {
+    val ym = YearMonth.of(2026, 12)
+    val thread = SpriteAnalysisThread(
+        id = "thr_preview",
+        dateKey = "2026-12-15",
+        languageTag = "zh-TW",
+        scope = SpriteAnalysisScope.defaultCurrentMonth(ym),
+        scopeMode = SpriteScopeMode.DEFAULT_CURRENT_MONTH,
+        scopeLabel = "2026-12 · ALL",
+        scopeManifest = "Included: Dream Plan, Daily Pocket, Dream Nest, Charity · Excluded: Transfers",
+        voiceStyle = SpriteVoiceStyle.WARM_HUMOR,
+        ledgerFingerprint = "fp",
+        digestSnapshot = "DIGEST",
+        aliasLookup = emptyList(),
+        rootInsight = StructuredSpriteInsight(
+            headline = "本月現金流節奏穩健 ✨",
+            body = "固定承諾 NT$18,000，日常小帳 NT$8,500，安心額度還剩餘充裕空間，可以放心一步步推進夢想計畫！",
+            mood = SpriteMood.HAPPY,
+            suggestedFollowUps = listOf("幫我拆解本月美食充電", "哪間銀行帳單佔比最高？")
+        ),
+        messages = listOf(
+            SpriteChatMessage(
+                id = "m1",
+                turnIndex = 1,
+                role = SpriteChatRole.USER,
+                text = "幫我拆解本月美食充電為什麼比較高？"
+            ),
+            SpriteChatMessage(
+                id = "m2",
+                turnIndex = 1,
+                role = SpriteChatRole.MODEL,
+                text = "本月美食充電合計 NT$4,200（12 筆），主要集中在週末聚餐與咖啡充電。",
+                suggestedFollowUps = listOf("那下週日均怎麼抓？")
+            )
         )
+    )
+    return DreamSpriteUiState(
+        isSheetExpanded = true,
+        selectedScope = thread.scope,
+        todayThreads = listOf(thread),
+        activeThreadId = thread.id,
+        aiCallsUsedToday = 2,
+        maxDailyCalls = 10
+    )
+}
+
+@Preview(name = "DreamSprite Sheet ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 412, heightDp = 760)
+@Composable
+internal fun DreamSpriteSheetContentZhPreview() {
+    InstallmentLedgerTheme(language = AppLanguage.ZH_TW, dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            DreamSpriteSheetContent(
+                uiState = previewSampleState(),
+                referenceYearMonth = YearMonth.of(2026, 12),
+                onClose = {},
+                onOpenScopePicker = {},
+                onStartAnalysisClick = {},
+                onSelectThread = {},
+                onSelectVoiceStyle = {},
+                onComposerDraftChange = {},
+                onSendFollowUp = {},
+                onFocusRecord = { _, _ -> },
+                onGapFillAnswer = { _, _ -> },
+                onOpenIncomeSheet = {},
+                onOpenWhatIfSandbox = {},
+                onSelectWhatIfMode = {},
+                onWhatIfMortgagePrepayChange = { _, _ -> },
+                onWhatIfNewInstallmentChange = { _, _ -> },
+                onWhatIfConfirmAskAi = {},
+                onCloseWhatIfSandbox = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "DreamSprite Sheet EN", locale = "en", showBackground = true, widthDp = 412, heightDp = 760)
+@Composable
+internal fun DreamSpriteSheetContentEnPreview() {
+    InstallmentLedgerTheme(language = AppLanguage.EN, dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            DreamSpriteSheetContent(
+                uiState = previewSampleState(),
+                referenceYearMonth = YearMonth.of(2026, 12),
+                onClose = {},
+                onOpenScopePicker = {},
+                onStartAnalysisClick = {},
+                onSelectThread = {},
+                onSelectVoiceStyle = {},
+                onComposerDraftChange = {},
+                onSendFollowUp = {},
+                onFocusRecord = { _, _ -> },
+                onGapFillAnswer = { _, _ -> },
+                onOpenIncomeSheet = {},
+                onOpenWhatIfSandbox = {},
+                onSelectWhatIfMode = {},
+                onWhatIfMortgagePrepayChange = { _, _ -> },
+                onWhatIfNewInstallmentChange = { _, _ -> },
+                onWhatIfConfirmAskAi = {},
+                onCloseWhatIfSandbox = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "DreamSprite Sheet 360dp", locale = "zh-rTW", showBackground = true, widthDp = 360, heightDp = 740)
+@Composable
+internal fun DreamSpriteSheetNarrowPreview() {
+    InstallmentLedgerTheme(language = AppLanguage.ZH_TW, dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            DreamSpriteSheetContent(
+                uiState = previewSampleState(),
+                referenceYearMonth = YearMonth.of(2026, 12),
+                onClose = {},
+                onOpenScopePicker = {},
+                onStartAnalysisClick = {},
+                onSelectThread = {},
+                onSelectVoiceStyle = {},
+                onComposerDraftChange = {},
+                onSendFollowUp = {},
+                onFocusRecord = { _, _ -> },
+                onGapFillAnswer = { _, _ -> },
+                onOpenIncomeSheet = {},
+                onOpenWhatIfSandbox = {},
+                onSelectWhatIfMode = {},
+                onWhatIfMortgagePrepayChange = { _, _ -> },
+                onWhatIfNewInstallmentChange = { _, _ -> },
+                onWhatIfConfirmAskAi = {},
+                onCloseWhatIfSandbox = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "DreamSprite Sheet ReducedMotion", locale = "zh-rTW", showBackground = true, widthDp = 412, heightDp = 760)
+@Composable
+internal fun DreamSpriteSheetReducedMotionPreview() {
+    InstallmentLedgerTheme(language = AppLanguage.ZH_TW, dynamicColor = false) {
+        CompositionLocalProvider(LocalReducedMotion provides true) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                DreamSpriteSheetContent(
+                    uiState = previewSampleState(),
+                    referenceYearMonth = YearMonth.of(2026, 12),
+                    onClose = {},
+                    onOpenScopePicker = {},
+                    onStartAnalysisClick = {},
+                    onSelectThread = {},
+                    onSelectVoiceStyle = {},
+                    onComposerDraftChange = {},
+                    onSendFollowUp = {},
+                    onFocusRecord = { _, _ -> },
+                    onGapFillAnswer = { _, _ -> },
+                    onOpenIncomeSheet = {},
+                    onOpenWhatIfSandbox = {},
+                    onSelectWhatIfMode = {},
+                    onWhatIfMortgagePrepayChange = { _, _ -> },
+                    onWhatIfNewInstallmentChange = { _, _ -> },
+                    onWhatIfConfirmAskAi = {},
+                    onCloseWhatIfSandbox = {}
+                )
+            }
+        }
     }
 }

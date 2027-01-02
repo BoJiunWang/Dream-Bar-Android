@@ -3,11 +3,15 @@ package io.github.bojiunwang.dreambar.data.remote
 import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.TextPart
 import io.github.bojiunwang.dreambar.domain.model.AiModelConfig
+import io.github.bojiunwang.dreambar.domain.model.SpriteChatRole
+import io.github.bojiunwang.dreambar.domain.model.SpriteHistoryTurn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -61,6 +65,7 @@ class AiFeaturePausedException(
 
 /**
  * 執行 Firebase Server Prompt Template 並以串流回傳累積文字的純介面（DIP 隔離 SDK）。
+ * 維持 `fun interface` 以相容既有單抽象方法 lambda 測試假實作。
  */
 fun interface AiTemplateModelRunner {
     suspend fun streamTemplateText(
@@ -68,7 +73,27 @@ fun interface AiTemplateModelRunner {
         inputs: Map<String, Any>,
         onAccumulatedChunk: (String) -> Unit
     ): String
+
+    /** 執行多輪追問串流（`startChat`），預設拋出未實作例外供既有單輪 lambda 測試相容。 */
+    suspend fun streamTemplateChatTurn(
+        templateId: String,
+        inputs: Map<String, Any>,
+        history: List<SpriteHistoryTurn>,
+        userPrompt: String,
+        onAccumulatedChunk: (String) -> Unit
+    ): String {
+        throw UnsupportedOperationException("streamTemplateChatTurn is not implemented by this runner.")
+    }
 }
+
+/**
+ * 容錯執行器回傳結果（含最終文字、實際命中模板 ID 與容錯層級供非 PII 遙測記錄）。
+ */
+internal data class TemplateExecutionResult(
+    val text: String,
+    val templateId: String,
+    val failoverTier: String
+)
 
 /**
  * 正式環境實作：透過 `Firebase.ai.templateGenerativeModel()` 呼叫雲端 Server Prompt Template。
@@ -92,6 +117,34 @@ class FirebaseAiTemplateModelRunner : AiTemplateModelRunner {
             templateId = templateId,
             inputs = inputs
         ).collect { chunk ->
+            val delta = chunk.text
+            if (!delta.isNullOrEmpty()) {
+                accumulated.append(delta)
+                onAccumulatedChunk(accumulated.toString())
+            }
+        }
+        return accumulated.toString()
+    }
+
+    override suspend fun streamTemplateChatTurn(
+        templateId: String,
+        inputs: Map<String, Any>,
+        history: List<SpriteHistoryTurn>,
+        userPrompt: String,
+        onAccumulatedChunk: (String) -> Unit
+    ): String {
+        val historyContents = history.map { turn ->
+            Content(
+                role = if (turn.role == SpriteChatRole.USER) "user" else "model",
+                parts = listOf(TextPart(turn.text))
+            )
+        }
+        val accumulated = StringBuilder()
+        templateModel.startChat(
+            templateId = templateId,
+            inputs = inputs,
+            history = historyContents
+        ).sendMessageStream(userPrompt).collect { chunk ->
             val delta = chunk.text
             if (!delta.isNullOrEmpty()) {
                 accumulated.append(delta)
@@ -131,17 +184,15 @@ internal fun buildCandidateTemplateIds(
  * - 遇到不可恢復錯誤（`CancellationException`、400 / 401 / 403 / App Check 驗證失敗）立即快速失敗，不浪費重試。
  * - 若所有候選模板皆因 404 失敗，才統一拋出 [AiTemplateNotFoundException] 供 UI 引導排查。
  */
-internal suspend fun executeTemplateWithFailover(
+internal suspend fun executeTemplateWithFailoverResult(
     tag: String,
-    runner: AiTemplateModelRunner,
     primaryTemplateId: String,
     fallbackTemplateId: String,
     modelConfig: AiModelConfig,
-    inputs: Map<String, Any>,
     defaultPrimaryTemplateId: String = primaryTemplateId,
     defaultFallbackTemplateId: String = fallbackTemplateId,
-    onAccumulatedChunk: (String) -> Unit = {}
-): String {
+    invokeCandidate: suspend (String) -> String
+): TemplateExecutionResult {
     val candidates = buildCandidateTemplateIds(
         primaryTemplateId = primaryTemplateId,
         fallbackTemplateId = fallbackTemplateId,
@@ -156,15 +207,22 @@ internal suspend fun executeTemplateWithFailover(
     for ((index, candidateId) in candidates.withIndex()) {
         val timeoutMs = if (index == 0) modelConfig.primaryTimeoutMs else modelConfig.fallbackTimeoutMs
         val nextCandidateId = candidates.getOrNull(index + 1)
+        val tier = when (index) {
+            0 -> "PRIMARY"
+            1 -> "FALLBACK"
+            2 -> "DEFAULT_PRIMARY"
+            else -> "DEFAULT_FALLBACK"
+        }
 
         try {
-            return withTimeout(timeoutMs) {
-                runner.streamTemplateText(
-                    templateId = candidateId,
-                    inputs = inputs,
-                    onAccumulatedChunk = onAccumulatedChunk
-                )
+            val text = withTimeout(timeoutMs) {
+                invokeCandidate(candidateId)
             }
+            return TemplateExecutionResult(
+                text = text,
+                templateId = candidateId,
+                failoverTier = tier
+            )
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             lastError = e
@@ -220,6 +278,31 @@ internal suspend fun executeTemplateWithFailover(
     }
     throw lastError ?: IllegalStateException("Template execution exhausted all candidates without a result.")
 }
+
+internal suspend fun executeTemplateWithFailover(
+    tag: String,
+    runner: AiTemplateModelRunner,
+    primaryTemplateId: String,
+    fallbackTemplateId: String,
+    modelConfig: AiModelConfig,
+    inputs: Map<String, Any>,
+    defaultPrimaryTemplateId: String = primaryTemplateId,
+    defaultFallbackTemplateId: String = fallbackTemplateId,
+    onAccumulatedChunk: (String) -> Unit = {}
+): String = executeTemplateWithFailoverResult(
+    tag = tag,
+    primaryTemplateId = primaryTemplateId,
+    fallbackTemplateId = fallbackTemplateId,
+    modelConfig = modelConfig,
+    defaultPrimaryTemplateId = defaultPrimaryTemplateId,
+    defaultFallbackTemplateId = defaultFallbackTemplateId
+) { candidateId ->
+    runner.streamTemplateText(
+        templateId = candidateId,
+        inputs = inputs,
+        onAccumulatedChunk = onAccumulatedChunk
+    )
+}.text
 
 internal fun isTemplateNotFoundError(e: Throwable): Boolean {
     if (e is AiTemplateNotFoundException) return true

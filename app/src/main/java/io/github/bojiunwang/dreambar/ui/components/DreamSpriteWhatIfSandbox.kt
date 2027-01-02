@@ -33,6 +33,9 @@ import io.github.bojiunwang.dreambar.domain.model.PrepaymentStrategy
 import io.github.bojiunwang.dreambar.domain.model.WhatIfScenario
 import io.github.bojiunwang.dreambar.ui.theme.semanticColors
 import io.github.bojiunwang.dreambar.ui.theme.tabular
+import io.github.bojiunwang.dreambar.ui.viewmodel.SpriteWhatIfMode
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -45,6 +48,7 @@ import kotlin.math.roundToLong
  * 使用者拖拉房貸提前還本金額或模擬新增分期滑桿時，所有數字 100% 由 Kotlin 本地引擎即時重算，
  * 零延遲、零 Token 消耗；確認新情境後才可一鍵請小精靈給出針對性解讀與風險提醒。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DreamSpriteWhatIfSandbox(
     scenario: WhatIfScenario,
@@ -53,7 +57,11 @@ fun DreamSpriteWhatIfSandbox(
     onNewInstallmentChange: (totalAmount: Long, periods: Int) -> Unit,
     onConfirmAskAi: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    availableModes: List<SpriteWhatIfMode> = emptyList(),
+    selectedMode: SpriteWhatIfMode = SpriteWhatIfMode.NONE,
+    onSelectMode: (SpriteWhatIfMode) -> Unit = {},
+    canAskAi: Boolean = !isStreaming
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
 
@@ -111,6 +119,28 @@ fun DreamSpriteWhatIfSandbox(
                 )
             }
 
+            if (availableModes.size > 1) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    availableModes.forEach { mode ->
+                        val labelRes = when (mode) {
+                            SpriteWhatIfMode.MORTGAGE_PREPAY -> R.string.sprite_whatif_mode_mortgage
+                            SpriteWhatIfMode.INSTALLMENT_PAYOFF -> R.string.sprite_whatif_mode_payoff
+                            SpriteWhatIfMode.NEW_INSTALLMENT -> R.string.sprite_whatif_mode_new_item
+                            SpriteWhatIfMode.NONE -> return@forEach
+                        }
+                        ExpressiveSelectChip(
+                            label = stringResource(labelRes),
+                            selected = mode == selectedMode,
+                            onClick = { onSelectMode(mode) },
+                            modifier = Modifier.testTag("sprite_whatif_mode_${mode.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
             when (scenario) {
                 is WhatIfScenario.MortgageExtraPrepayment -> {
                     MortgagePrepaySandboxContent(
@@ -138,7 +168,7 @@ fun DreamSpriteWhatIfSandbox(
 
             ExpressiveButton(
                 onClick = onConfirmAskAi,
-                enabled = !isStreaming,
+                enabled = canAskAi && !isStreaming,
                 variant = ExpressiveButtonVariant.FILLED,
                 size = ExpressiveButtonSize.SMALL,
                 hasStartIcon = true,

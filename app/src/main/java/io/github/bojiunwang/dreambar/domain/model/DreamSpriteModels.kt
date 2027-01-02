@@ -2,18 +2,18 @@ package io.github.bojiunwang.dreambar.domain.model
 
 import androidx.compose.runtime.Immutable
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 /**
- * 檔案層級：Domain / 圓夢小精靈 AI 深度分析模型與每日 10 句輪播池契約
- * 套用模式：Dependency Inversion Principle（純 Kotlin 介面隔離 AI 與本地儲存實作）+ Immutable State Models
+ * 檔案層級：Domain / 圓夢小精靈區間／銀行範圍分析與多輪追問模型契約
+ * 套用模式：Dependency Inversion Principle（純 Kotlin 介面隔離 AI 與本機 Room 儲存實作）+ Immutable State Models
  *
  * 為什麼這樣設計（Why）：
- * 1. 使用者無須打字互動，點擊童話城堡小精靈即跳出一段基於真實帳本（含今日銀行結帳／繳款日、各銀行尚欠分期）
- *    的結構化深度財務分析悄悄話。
- * 2. 透過 `DailySpritePool` 與 `SpriteDailyPoolStore`，一天最多向 Gemini 產生 10 句不同角度深度語錄，
- *    滿額後自動於今日池內輪播（跨日歸零更新）。
- * 3. 所有提示詞、人設與輸出 Schema 已全面託管於 Firebase AI Logic Server Prompt Templates，
- *    Domain 層僅傳遞純淨的帳本快照、語氣代碼與安全驗證後的口吻偏好。
+ * 1. 使用者可預設檢視當月全帳，或自行指定過去至當月的 `YYYY-MM` 區間（1–12 個月）與單一正規化銀行，
+ *    並針對鎖定範圍進行多輪自由打字追問。
+ * 2. 所有提示詞、人設與輸出 Schema 託管於 Firebase AI Logic Server Prompt Templates
+ *    （`dream-sprite-scoped-v2` 與 `dream-sprite-followup-v1` 雙家族）。
  */
 
 const val MAX_DAILY_SPRITE_WHISPERS = 10
@@ -33,24 +33,7 @@ enum class SpriteMood {
 }
 
 /**
- * 每次點擊小精靈或切換焦點時的深度財務剖析維度。
- */
-enum class SpriteInsightLens {
-    /** 綜合深度財務解析（串聯必要消費、現金流壓力、銀行帳單與夢想進度） */
-    HOLISTIC_DEEP,
-
-    /** 消費結構與必要度剖析（剛需投資 vs. 犒賞享樂、分類集中度） */
-    NECESSITY_CHECK,
-
-    /** 每月繳款負擔與銀行帳單剖析（負擔比、今日結帳／繳款日、各銀行尚欠分期） */
-    PAYMENT_BURDEN,
-
-    /** 夢想達成率與築巢城堡進度剖析（分期畢業率、城堡權狀里程碑、省息成果） */
-    DREAM_PROGRESS
-}
-
-/**
- * 使用者於設定中可自由選擇的小精靈安全語氣風格預設（嚴格限定僅調整表達風格，不改變帳務分析範圍）。
+ * 使用者於設定或小精靈標頭選單可切換的安全語氣風格預設（僅調整表達風格，不改變帳務分析範圍）。
  */
 enum class SpriteVoiceStyle {
     /** 溫暖正向＋輕盈幽默（預設） */
@@ -72,118 +55,28 @@ enum class SpriteVoiceStyle {
     CRISP_COACH
 }
 
-@Immutable
-data class DailySpriteWhisper(
-    val lens: SpriteInsightLens,
-    val text: String,
-    val createdAt: Long = System.currentTimeMillis(),
-    val voiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
-    val structuredInsight: StructuredSpriteInsight? = null,
-    val ledgerFingerprint: String = "",
-    val learningVersion: Int = 0
-)
-
-@Immutable
-data class DailySpritePool(
-    val dateKey: String,
-    val languageTag: String,
-    val whispers: List<DailySpriteWhisper> = emptyList()
-)
-
-@Immutable
-data class SpriteLedgerSnapshot(
-    val installmentMonthlyDue: Long,
-    val installmentRemainingDebt: Long,
-    val installmentActiveCount: Int,
-    val installmentPaidOffCount: Int,
-    val installmentOverallProgress: Float,
-    val installmentNextMonthFreed: Long,
-    val installmentEstimatedPayoffMonth: String?,
-    val activeInstallments: List<InstallmentItem>,
-    val bankSettings: List<BankSetting> = emptyList(),
-    val mortgagePortfolio: MortgagePortfolioSummary,
-    val charityPortfolio: CharityPortfolioSummary = CharityPortfolioSummary(),
-    val incomePortfolio: IncomePortfolioSummary = IncomePortfolioSummary(),
-    val dailyExpensePortfolio: DailyExpensePortfolioSummary = DailyExpensePortfolioSummary(),
-    val language: AppLanguage,
-    val todayDate: LocalDate = LocalDate.now(),
-    val voiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
-    val customStyleNote: String = "",
-    val recentBibleRefs: List<String> = emptyList(),
-    val coachProfile: UserFinancialCoachProfile = UserFinancialCoachProfile(),
-    val microDecisionAnsweredToday: Boolean = false,
-    val recentAnsweredDecisionKeys: List<String> = emptyList(),
-    val maxDailyWhispersOverride: Int? = null,
-    val spriteAiEnabled: Boolean = AiModelConfig.DEFAULT_SPRITE_AI_ENABLED
-) {
-    /** 分期＋築巢＋常態愛心捐款（月均換算）每月合計固定承諾支出 */
-    val totalMonthlyOutflow: Long
-        get() = installmentMonthlyDue +
-            mortgagePortfolio.totalMonthlyPayment +
-            charityPortfolio.monthlyEquivalentRecurringTotal
-
-    /** 全帳本月合計支出：固定承諾支出（分期＋築巢＋常態公益）＋ 本月純日常小帳總花費（不含自動帶入帳單避免重複計算） */
-    val totalMonthlyOutflowWithDaily: Long
-        get() = totalMonthlyOutflow + dailyExpensePortfolio.monthDailyExpenseTotal.coerceAtLeast(0L)
-
-    /** 實際用於計算負擔比的月收入（統一取自多元收入投資組合之有效月收入） */
-    val effectiveMonthlyIncomeForBurden: Long?
-        get() = incomePortfolio.effectiveMonthlyIncome.takeIf { incomePortfolio.hasAnyIncome && it > 0L }
-
-    /** 固定負擔比（分期＋築巢＋常態公益 ÷ 有效月收入，百分比 0.0..999.0）；未填收入則回傳 null */
-    val monthlyBurdenRatioPercent: Double?
-        get() {
-            val income = effectiveMonthlyIncomeForBurden ?: return null
-            return (totalMonthlyOutflow.toDouble() / income.toDouble()) * 100.0
-        }
-
-    /** 含日常全支出負擔比（固定承諾＋本月日常小帳 ÷ 有效月收入，百分比）；未填收入則回傳 null */
-    val totalBurdenRatioWithDailyPercent: Double?
-        get() {
-            val income = effectiveMonthlyIncomeForBurden ?: return null
-            return (totalMonthlyOutflowWithDaily.toDouble() / income.toDouble()) * 100.0
-        }
-
-    /** 預估本月全帳淨結餘（有效月收入 − 含日常全支出；負值代表本月總花費已透支）；未填收入則回傳 null */
-    val estimatedMonthlyNetSurplus: Long?
-        get() {
-            val income = effectiveMonthlyIncomeForBurden ?: return null
-            return income - totalMonthlyOutflowWithDaily
-        }
-
-    /** 預估本月儲蓄率（預估淨結餘 ÷ 有效月收入 × 100%，透支時可為負值）；未填收入則回傳 null */
-    val estimatedSavingsRatePercent: Double?
-        get() {
-            val income = effectiveMonthlyIncomeForBurden ?: return null
-            val surplus = estimatedMonthlyNetSurplus ?: return null
-            return (surplus.toDouble() / income.toDouble()) * 100.0
-        }
-
-    /** 每日語錄額度（預設 10 句，支援 Firebase Remote Config 動態調整並限制於 1..50 安全區間） */
-    val effectiveMaxDailyWhispers: Int
-        get() = (maxDailyWhispersOverride ?: MAX_DAILY_SPRITE_WHISPERS)
-            .coerceIn(
-                AiModelConfig.MIN_SPRITE_MAX_DAILY_WHISPERS,
-                AiModelConfig.MAX_SPRITE_MAX_DAILY_WHISPERS
-            )
-}
-
 /**
- * 圓夢小精靈深度分析顧問介面（由 Data 層 FirebaseDreamSpriteAdvisor 透過 Server Prompt Templates 實作）。
- * 自 1.1.0 基準版本起全面採用結構化互動輸出（Structured Output），不再保留純文字串流舊介面。
+ * 圓夢小精靈分析顧問介面（由 Data 層 FirebaseDreamSpriteAdvisor 透過 Server Prompt Templates 實作）。
  */
 interface DreamSpriteAdvisor {
-    /**
-     * 產生可驅動互動 UI 的結構化財務洞察。
-     */
-    suspend fun generateStructuredInsight(
-        snapshot: SpriteLedgerSnapshot,
-        lens: SpriteInsightLens,
+    /** 執行首輪範圍結構化分析（`dream-sprite-scoped-v2` 家族）。 */
+    suspend fun generateScopedInsight(
+        analysis: ScopedLedgerAnalysis,
         analysisBundle: DebtAnalysisBundle,
-        previousSpeech: String?,
-        whatIfScenario: WhatIfScenario? = null,
+        runtimeConfig: SpriteRuntimeConfig,
+        recentBibleRefs: List<String> = emptyList(),
+        previousSpeechSummary: String? = null,
         onStatusChunk: (String) -> Unit = {}
-    ): StructuredSpriteInsight
+    ): SpriteScopedInsightResult
+
+    /** 執行多輪追問對談（`dream-sprite-followup-v1` 家族）。 */
+    suspend fun sendFollowUpTurn(
+        thread: SpriteAnalysisThread,
+        sanitizedQuestion: String,
+        runtimeConfig: SpriteRuntimeConfig,
+        recentBibleRefs: List<String> = emptyList(),
+        onStatusChunk: (String) -> Unit = {}
+    ): SpriteFollowUpResult
 }
 
 /**
@@ -196,19 +89,286 @@ interface SpriteSecurityVerifier {
 }
 
 /**
- * 今日小精靈語錄輪播池儲存介面（一天最多保存 10 句，跨日自動重置）。
- */
-interface SpriteDailyPoolStore {
-    suspend fun loadPool(dateKey: String, languageTag: String): DailySpritePool
-    suspend fun savePool(pool: DailySpritePool)
-    suspend fun clearPool() = Unit
-}
-
-/**
  * 聖經智慧模式「跨日已引用經文章節黑名單」儲存介面（由 Data 層 PreferencesRepository 實作）。
  * 每次 Gemini 回覆後自動擷取剛引用過的章節並跨日保存（最多保留近期 10 則），讓 AI 自由選經文同時避開近期重複。
  */
 interface BibleVerseHistoryStore {
     suspend fun loadRecentBibleRefs(): List<String>
     suspend fun saveRecentBibleRefs(refs: List<String>)
+}
+
+/**
+ * 圓夢小精靈分析範圍模式：
+ * - [DEFAULT_CURRENT_MONTH]：當月全帳（含現金與未綁定項目），完整顯示雙負擔比與安心額度日均建議。
+ * - [RANGE_FULL_LEDGER]：自訂 2–12 個月全帳區間，改報區間總額、月均支出與月對月趨勢。
+ * - [SINGLE_BANK]：指定單一正規化銀行（1–12 個月），改報該行項目組成與佔同期全帳比例。
+ */
+enum class SpriteScopeMode {
+    DEFAULT_CURRENT_MONTH,
+    RANGE_FULL_LEDGER,
+    SINGLE_BANK
+}
+
+/** 範圍選擇子面板提供的 5 組快捷月份區間。 */
+enum class SpriteScopePreset {
+    THIS_MONTH,
+    LAST_MONTH,
+    LAST_3_MONTHS,
+    LAST_6_MONTHS,
+    THIS_YEAR
+}
+
+/**
+ * 不可變的圓夢小精靈分析範圍值物件（純 Kotlin，不於 init 讀取系統時鐘以確保測試決定性）。
+ */
+@Immutable
+data class SpriteAnalysisScope(
+    val startYearMonth: YearMonth,
+    val endYearMonth: YearMonth,
+    val canonicalBankName: String? = null
+) {
+    val monthCount: Int
+        get() = ChronoUnit.MONTHS.between(startYearMonth, endYearMonth).toInt() + 1
+
+    val isMultiMonth: Boolean
+        get() = monthCount > 1
+
+    val isBankFiltered: Boolean
+        get() = !canonicalBankName.isNullOrBlank()
+
+    val scopeKey: String
+        get() = "${startYearMonth}_${endYearMonth}_${canonicalBankName?.trim()?.ifEmpty { null } ?: "ALL"}"
+
+    fun scopeMode(referenceYearMonth: YearMonth): SpriteScopeMode = when {
+        isBankFiltered -> SpriteScopeMode.SINGLE_BANK
+        startYearMonth == referenceYearMonth && endYearMonth == referenceYearMonth -> SpriteScopeMode.DEFAULT_CURRENT_MONTH
+        else -> SpriteScopeMode.RANGE_FULL_LEDGER
+    }
+
+    companion object {
+        const val MAX_RANGE_MONTHS = 12
+
+        fun defaultCurrentMonth(referenceYearMonth: YearMonth): SpriteAnalysisScope =
+            SpriteAnalysisScope(
+                startYearMonth = referenceYearMonth,
+                endYearMonth = referenceYearMonth,
+                canonicalBankName = null
+            )
+
+        /**
+         * 純函式工廠：驗證起迄順序、不可超過 [referenceYearMonth] 且跨度為 1..[MAX_RANGE_MONTHS] 個月。
+         */
+        fun create(
+            startYearMonth: YearMonth,
+            endYearMonth: YearMonth,
+            canonicalBankName: String? = null,
+            referenceYearMonth: YearMonth
+        ): SpriteAnalysisScope {
+            require(!startYearMonth.isAfter(endYearMonth)) {
+                "startYearMonth ($startYearMonth) must not be after endYearMonth ($endYearMonth)"
+            }
+            require(!endYearMonth.isAfter(referenceYearMonth)) {
+                "endYearMonth ($endYearMonth) must not be after referenceYearMonth ($referenceYearMonth)"
+            }
+            val months = ChronoUnit.MONTHS.between(startYearMonth, endYearMonth).toInt() + 1
+            require(months in 1..MAX_RANGE_MONTHS) {
+                "Scope range must be within 1..$MAX_RANGE_MONTHS months, got $months"
+            }
+            return SpriteAnalysisScope(
+                startYearMonth = startYearMonth,
+                endYearMonth = endYearMonth,
+                canonicalBankName = canonicalBankName?.trim()?.ifEmpty { null }
+            )
+        }
+    }
+}
+
+/**
+ * 由 `LedgerViewModel` 從 `LedgerUiState` 投影的純帳本原始輸入集合（不預先過濾已清償分期）。
+ */
+@Immutable
+data class SpriteRawLedgerInput(
+    val allInstallments: List<InstallmentItem>,
+    val allDailyExpenses: List<DailyExpense>,
+    val bankSettings: List<BankSetting>,
+    val bookkeepingAccounts: List<BookkeepingAccount>,
+    val accountTransfers: List<AccountTransfer>,
+    val mortgages: List<MortgageLoan>,
+    val charityDonations: List<CharityDonation>,
+    val incomeRecords: List<IncomeRecord>,
+    val scheduledBillOverrides: Map<String, ScheduledBillMonthlyOverride> = emptyMap(),
+    val dailyMonthlyBudget: Long = 0L,
+    val includeBonusInBurdenRatio: Boolean = false
+)
+
+/**
+ * 每次呼叫 AI 所需的執行期設定（與純帳本資料分離，避免變動語氣／開關影響帳本聚合快取）。
+ */
+@Immutable
+data class SpriteRuntimeConfig(
+    val language: AppLanguage,
+    val todayDate: LocalDate,
+    val voiceStyle: SpriteVoiceStyle = SpriteVoiceStyle.WARM_HUMOR,
+    val customStyleNote: String = "",
+    val maxDailyWhispersOverride: Int? = null,
+    val spriteAiEnabled: Boolean = AiModelConfig.DEFAULT_SPRITE_AI_ENABLED
+) {
+    val effectiveMaxDailyWhispers: Int
+        get() = (maxDailyWhispersOverride ?: MAX_DAILY_SPRITE_WHISPERS)
+            .coerceIn(
+                AiModelConfig.MIN_SPRITE_MAX_DAILY_WHISPERS,
+                AiModelConfig.MAX_SPRITE_MAX_DAILY_WHISPERS
+            )
+}
+
+@Immutable
+data class ScopedMonthlyRow(
+    val yearMonth: String,
+    val totalOutflow: Long,
+    val installmentOutflow: Long,
+    val cardDailyOutflow: Long,
+    val bankPayDailyOutflow: Long,
+    val mortgageOutflow: Long,
+    val charityOutflow: Long,
+    val cashDailyOutflow: Long,
+    val incomeTotal: Long
+)
+
+@Immutable
+data class ScopedCategoryBreakdown(
+    val category: String,
+    val totalAmount: Long,
+    val count: Int,
+    val topExamples: List<String> = emptyList()
+)
+
+@Immutable
+data class ScopedBankItemBreakdown(
+    val installmentTotal: Long = 0L,
+    val cardDailyTotal: Long = 0L,
+    val linkedAccountDailyTotal: Long = 0L,
+    val mortgageTotal: Long = 0L,
+    val charityTotal: Long = 0L
+)
+
+@Immutable
+data class ScopedDailyExpenseItem(
+    val expense: DailyExpense,
+    val canonicalBankName: String?,
+    val effectiveAmount: Long
+)
+
+/**
+ * 由 `SpriteScopeAggregationEngine` 確定性產出的單次範圍聚合結果，供摘要建置器、觸發引擎與 UI 共用。
+ */
+@Immutable
+data class ScopedLedgerAnalysis(
+    val scope: SpriteAnalysisScope,
+    val scopeMode: SpriteScopeMode,
+    val referenceDate: LocalDate,
+    val isEmptyScope: Boolean,
+    val scopeLabel: String,
+    val scopeManifest: String,
+    val totalOutflow: Long,
+    val monthlyAverageOutflow: Long,
+    val scopedIncomeTotal: Long,
+    val monthlyAverageNetSurplus: Long?,
+    val allLedgerOutflowInScope: Long,
+    val bankShareOfAllLedgerPercent: Double?,
+    val monthlyRows: List<ScopedMonthlyRow>,
+    val categoryBreakdown: List<ScopedCategoryBreakdown>,
+    val bankItemBreakdown: ScopedBankItemBreakdown,
+    val topDailyExpenses: List<ScopedDailyExpenseItem>,
+    val highFrequencyHotspots: List<String>,
+    val activeInstallmentsInScope: List<InstallmentItem>,
+    val mortgagesInScope: List<MortgageLoan>,
+    val excludedCardBillTransferTotal: Long,
+    val totalRecordCount: Int,
+    val ledgerFingerprint: String,
+    val currentMonthFixedOutflow: Long = 0L,
+    val currentMonthDailyBudget: Long = 0L,
+    val currentMonthDailySpent: Long = 0L,
+    val fixedBurdenRatioPercent: Double? = null,
+    val totalBurdenRatioWithDailyPercent: Double? = null,
+    val estimatedMonthlyNetSurplus: Long? = null,
+    val remainingDailyAllowance: Long? = null
+)
+
+enum class SpriteChatRole {
+    USER,
+    MODEL
+}
+
+@Immutable
+data class SpriteChatMessage(
+    val id: String,
+    val turnIndex: Int,
+    val role: SpriteChatRole,
+    val text: String,
+    val mood: SpriteMood = SpriteMood.HAPPY,
+    val referencedRecordType: TargetRecordType = TargetRecordType.NONE,
+    val referencedRecordId: String? = null,
+    val referencedCtaLabel: String? = null,
+    val suggestedFollowUps: List<String> = emptyList(),
+    val isOffTopic: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Immutable
+data class SpriteHistoryTurn(
+    val role: SpriteChatRole,
+    val text: String
+)
+
+/**
+ * 單一不可變範圍的當日對話討論串（隨單表 `sprite_daily_sessions` 原子保存）。
+ */
+@Immutable
+data class SpriteAnalysisThread(
+    val id: String,
+    val dateKey: String,
+    val languageTag: String,
+    val scope: SpriteAnalysisScope,
+    val scopeMode: SpriteScopeMode,
+    val scopeLabel: String,
+    val scopeManifest: String,
+    val voiceStyle: SpriteVoiceStyle,
+    val ledgerFingerprint: String,
+    val digestSnapshot: String,
+    val aliasLookup: List<RecordAliasEntry>,
+    val rootInsight: StructuredSpriteInsight,
+    val messages: List<SpriteChatMessage> = emptyList(),
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Immutable
+data class DailySpriteSessionSnapshot(
+    val dateKey: String,
+    val aiCallsUsedToday: Int = 0,
+    val threads: List<SpriteAnalysisThread> = emptyList()
+)
+
+@Immutable
+data class SpriteScopedInsightResult(
+    val insight: StructuredSpriteInsight,
+    val templateId: String,
+    val failoverTier: String,
+    val usedOfflineFallback: Boolean
+)
+
+@Immutable
+data class SpriteFollowUpResult(
+    val reply: SpriteFollowUpReply,
+    val templateId: String,
+    val failoverTier: String
+)
+
+/**
+ * 當日多輪對話與共享額度儲存介面（`ownerScope` 由 `RoomSpriteDailySessionStore` 建構子注入）。
+ */
+interface SpriteDailySessionStore {
+    suspend fun loadSession(todayDateKey: String): DailySpriteSessionSnapshot
+    suspend fun saveSession(snapshot: DailySpriteSessionSnapshot)
+    suspend fun purgeExpiredBefore(todayDateKey: String)
 }

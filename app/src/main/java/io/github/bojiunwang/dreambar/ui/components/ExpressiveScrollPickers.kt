@@ -35,6 +35,7 @@ import androidx.compose.material3.rememberScrollFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +65,7 @@ import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.tabular
 import kotlinx.coroutines.launch
+import java.time.YearMonth
 import java.util.Locale
 
 /**
@@ -634,6 +636,236 @@ fun ExpressiveDayOfMonthField(
                 showDialog = false
             }
         )
+    }
+}
+
+/**
+ * 年月雙輪選擇對話框（跨模組共用 M3 Expressive `ScrollField`），支援 `minYearMonth`／`maxYearMonth` 動態夾限。
+ *
+ * 為什麼拆出 [ExpressiveYearMonthScrollPickerContent]（Why）：
+ * `layoutlib` 靜態預覽無法合成 `Dialog` 獨立 Window；抽離無外框內容後可同時支援正式彈窗與雙語 `@Preview`。
+ */
+@Composable
+fun ExpressiveYearMonthScrollPickerDialog(
+    initialYearMonth: YearMonth,
+    minYearMonth: YearMonth,
+    maxYearMonth: YearMonth,
+    onDismiss: () -> Unit,
+    onConfirm: (YearMonth) -> Unit,
+    title: String = stringResource(R.string.year_month_picker_title),
+    subtitle: String = stringResource(R.string.year_month_picker_subtitle)
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        ExpressiveYearMonthScrollPickerContent(
+            initialYearMonth = initialYearMonth,
+            minYearMonth = minYearMonth,
+            maxYearMonth = maxYearMonth,
+            onDismiss = onDismiss,
+            onConfirm = onConfirm,
+            title = title,
+            subtitle = subtitle
+        )
+    }
+}
+
+/**
+ * [ExpressiveYearMonthScrollPickerDialog] 之無外層 Window 內容元件，供正式對話框與 `@Preview` 共用。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ExpressiveYearMonthScrollPickerContent(
+    initialYearMonth: YearMonth,
+    minYearMonth: YearMonth,
+    maxYearMonth: YearMonth,
+    onDismiss: () -> Unit,
+    onConfirm: (YearMonth) -> Unit,
+    title: String = stringResource(R.string.year_month_picker_title),
+    subtitle: String = stringResource(R.string.year_month_picker_subtitle),
+    modifier: Modifier = Modifier
+) {
+    val safeMax = if (maxYearMonth.isBefore(minYearMonth)) minYearMonth else maxYearMonth
+    val safeInitial = when {
+        initialYearMonth.isBefore(minYearMonth) -> minYearMonth
+        initialYearMonth.isAfter(safeMax) -> safeMax
+        else -> initialYearMonth
+    }
+    val years = remember(minYearMonth.year, safeMax.year) {
+        (minYearMonth.year..safeMax.year).toList()
+    }
+    val initialYearIndex = remember(years, safeInitial.year) {
+        years.indexOf(safeInitial.year).coerceAtLeast(0)
+    }
+    val yearState = rememberScrollFieldState(itemCount = years.size, index = initialYearIndex)
+    val selectedYear = years.getOrElse(yearState.selectedOption) { safeInitial.year }
+    val minMonth = if (selectedYear == minYearMonth.year) minYearMonth.monthValue else 1
+    val maxMonth = if (selectedYear == safeMax.year) safeMax.monthValue else 12
+    val months = remember(minMonth, maxMonth) { (minMonth..maxMonth).toList() }
+
+    var rememberedMonth by remember(safeInitial) { mutableStateOf(safeInitial.monthValue) }
+    val clampedMonth = rememberedMonth.coerceIn(minMonth, maxMonth)
+    val selectedYearMonth = YearMonth.of(selectedYear, clampedMonth)
+
+    val yearCd = stringResource(R.string.year_month_picker_year_cd)
+    val monthCd = stringResource(R.string.year_month_picker_month_cd)
+    val yearItemFmt = stringResource(R.string.year_month_picker_year_item_cd)
+    val monthItemFmt = stringResource(R.string.year_month_picker_month_item_cd)
+
+    ExpressiveDialogSurface(
+        modifier = modifier
+            .padding(horizontal = 20.dp, vertical = 24.dp)
+            .widthIn(max = 420.dp)
+            .testTag("year_month_picker_dialog")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CalendarMonth,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("year_month_picker_preview")
+            ) {
+                Box(
+                    modifier = Modifier.padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = selectedYearMonth.toString(),
+                        style = MaterialTheme.typography.headlineSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExpressiveScrollWheel(
+                    state = yearState,
+                    contentDescription = yearCd,
+                    labelFormatter = { idx -> years.getOrElse(idx) { selectedYear }.toString() },
+                    accessibilityFormatter = { idx -> String.format(yearItemFmt, years.getOrElse(idx) { selectedYear }) },
+                    width = 112.dp,
+                    modifier = Modifier.testTag("year_month_picker_year_wheel")
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                // 切換年份時重建月份滾輪，立即夾限至合法月份區間（不超出 min/max）
+                key(selectedYear, minMonth, maxMonth) {
+                    val monthIndex = months.indexOf(clampedMonth).coerceAtLeast(0)
+                    val monthState = rememberScrollFieldState(itemCount = months.size, index = monthIndex)
+                    LaunchedEffect(monthState.selectedOption) {
+                        rememberedMonth = months.getOrElse(monthState.selectedOption) { clampedMonth }
+                    }
+                    ExpressiveScrollWheel(
+                        state = monthState,
+                        contentDescription = monthCd,
+                        labelFormatter = { idx -> String.format(Locale.US, "%02d", months.getOrElse(idx) { clampedMonth }) },
+                        accessibilityFormatter = { idx -> String.format(monthItemFmt, months.getOrElse(idx) { clampedMonth }) },
+                        width = 88.dp,
+                        modifier = Modifier.testTag("year_month_picker_month_wheel")
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ExpressiveButton(
+                    onClick = onDismiss,
+                    variant = ExpressiveButtonVariant.TEXT,
+                    modifier = Modifier.testTag("year_month_picker_cancel_btn")
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                ExpressiveButton(
+                    onClick = { onConfirm(selectedYearMonth) },
+                    variant = ExpressiveButtonVariant.FILLED,
+                    modifier = Modifier.testTag("year_month_picker_confirm_btn")
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            }
+        }
+    }
+}
+
+@Preview(name = "YearMonth Picker ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 412)
+@Composable
+internal fun ExpressiveYearMonthScrollPickerContentZhPreview() {
+    InstallmentLedgerTheme(dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)) {
+            ExpressiveYearMonthScrollPickerContent(
+                initialYearMonth = YearMonth.of(2026, 10),
+                minYearMonth = YearMonth.of(2025, 1),
+                maxYearMonth = YearMonth.of(2026, 12),
+                onDismiss = {},
+                onConfirm = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "YearMonth Picker EN", locale = "en", showBackground = true, widthDp = 412)
+@Composable
+internal fun ExpressiveYearMonthScrollPickerContentEnPreview() {
+    InstallmentLedgerTheme(dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)) {
+            ExpressiveYearMonthScrollPickerContent(
+                initialYearMonth = YearMonth.of(2026, 10),
+                minYearMonth = YearMonth.of(2025, 1),
+                maxYearMonth = YearMonth.of(2026, 12),
+                onDismiss = {},
+                onConfirm = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "YearMonth Picker 360dp", locale = "zh-rTW", showBackground = true, widthDp = 360)
+@Composable
+internal fun ExpressiveYearMonthScrollPickerContentNarrowPreview() {
+    InstallmentLedgerTheme(dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)) {
+            ExpressiveYearMonthScrollPickerContent(
+                initialYearMonth = YearMonth.of(2026, 12),
+                minYearMonth = YearMonth.of(2025, 6),
+                maxYearMonth = YearMonth.of(2026, 12),
+                onDismiss = {},
+                onConfirm = {}
+            )
+        }
     }
 }
 

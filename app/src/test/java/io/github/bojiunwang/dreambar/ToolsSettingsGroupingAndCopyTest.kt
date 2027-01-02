@@ -181,8 +181,8 @@ class ToolsSettingsGroupingAndCopyTest {
 
     @Test
     fun versionAndPositiveDreamBarStringsStayUnified() {
-        assertEquals("1.1.7.3", BuildConfig.VERSION_NAME)
-        assertEquals(23, BuildConfig.VERSION_CODE)
+        assertEquals("1.2.0", BuildConfig.VERSION_NAME)
+        assertEquals(24, BuildConfig.VERSION_CODE)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val enConfig = android.content.res.Configuration(context.resources.configuration).apply {
@@ -386,7 +386,7 @@ class ToolsSettingsGroupingAndCopyTest {
             .performScrollToNode(hasTestTag("ai_model_config_sync_btn"))
         composeRule.onNodeWithTag("ai_model_config_sprite_paused_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_model_config_statement_paused_badge").assertIsDisplayed()
-        composeRule.onNodeWithText("小精靈每日悄悄話額度：15 次").assertIsDisplayed()
+        composeRule.onNodeWithText("小精靈每日對話額度（分析與追問共用）：15 次").assertIsDisplayed()
     }
 
     @Test
@@ -480,8 +480,8 @@ class ToolsSettingsGroupingAndCopyTest {
         val zhFormattedSamples = listOf(
             baseContext.getString(
                 R.string.ai_model_config_active_summary,
-                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
-                AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID
             ),
@@ -491,27 +491,32 @@ class ToolsSettingsGroupingAndCopyTest {
             baseContext.getString(R.string.ai_model_config_status_unavailable, 25),
             baseContext.getString(
                 R.string.ai_model_config_sync_updated_toast,
-                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
             ),
             baseContext.getString(
                 R.string.ai_model_config_sync_remote_uptodate_toast,
-                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
             ),
             baseContext.getString(
                 R.string.ai_model_config_sync_default_toast,
-                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
             ),
             baseContext.getString(R.string.ai_model_config_sync_error_toast, "network"),
-            baseContext.getString(R.string.ai_model_config_quota_summary, 10)
+            baseContext.getString(R.string.ai_model_config_quota_summary, 10),
+            baseContext.getString(
+                R.string.ai_model_config_followup_summary,
+                AiModelConfig.DEFAULT_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID
+            )
         )
         val enFormattedSamples = listOf(
             enContext.getString(
                 R.string.ai_model_config_active_summary,
-                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
-                AiModelConfig.DEFAULT_SPRITE_FALLBACK_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_SCOPED_FALLBACK_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_FALLBACK_TEMPLATE_ID
             ),
@@ -521,21 +526,26 @@ class ToolsSettingsGroupingAndCopyTest {
             enContext.getString(R.string.ai_model_config_status_unavailable, 25),
             enContext.getString(
                 R.string.ai_model_config_sync_updated_toast,
-                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
             ),
             enContext.getString(
                 R.string.ai_model_config_sync_remote_uptodate_toast,
-                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
             ),
             enContext.getString(
                 R.string.ai_model_config_sync_default_toast,
-                AiModelConfig.DEFAULT_SPRITE_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_SCOPED_PRIMARY_TEMPLATE_ID,
                 AiModelConfig.DEFAULT_STATEMENT_PRIMARY_TEMPLATE_ID
             ),
             enContext.getString(R.string.ai_model_config_sync_error_toast, "network"),
-            enContext.getString(R.string.ai_model_config_quota_summary, 10)
+            enContext.getString(R.string.ai_model_config_quota_summary, 10),
+            enContext.getString(
+                R.string.ai_model_config_followup_summary,
+                AiModelConfig.DEFAULT_SPRITE_FOLLOWUP_PRIMARY_TEMPLATE_ID,
+                AiModelConfig.DEFAULT_SPRITE_FOLLOWUP_FALLBACK_TEMPLATE_ID
+            )
         )
         zhFormattedSamples.forEach { text ->
             zhNegativeWords.forEach { word ->
@@ -547,10 +557,12 @@ class ToolsSettingsGroupingAndCopyTest {
                 assertFalse("英文 AI 設定文案應避免冷硬字眼「$word」：$text", text.contains(word, ignoreCase = true))
             }
         }
-        assertTrue(zhFormattedSamples[0].contains("小精靈：dream-sprite-structured-v1\n備援：dream-sprite-structured-fallback-v1"))
+        assertTrue(zhFormattedSamples[0].contains("小精靈：dream-sprite-scoped-v2\n備援：dream-sprite-scoped-fallback-v2"))
         assertTrue(zhFormattedSamples[0].contains("\n帳單解析：statement-parser-v1\n備援：statement-parser-fallback-v1"))
-        assertTrue(enFormattedSamples[0].contains("Sprite: dream-sprite-structured-v1\nBackup: dream-sprite-structured-fallback-v1"))
+        assertTrue(zhFormattedSamples[10].contains("追問對話：dream-sprite-followup-v1\n備援：dream-sprite-followup-fallback-v1"))
+        assertTrue(enFormattedSamples[0].contains("Sprite: dream-sprite-scoped-v2\nBackup: dream-sprite-scoped-fallback-v2"))
         assertTrue(enFormattedSamples[0].contains("\nStatement: statement-parser-v1\nBackup: statement-parser-fallback-v1"))
+        assertTrue(enFormattedSamples[10].contains("Follow-up: dream-sprite-followup-v1\nBackup: dream-sprite-followup-fallback-v1"))
         assertTrue(zhFormattedSamples[1].contains("25"))
         assertTrue(enFormattedSamples[1].contains("25s"))
         assertTrue(baseContext.getString(R.string.statement_err_ai_template_not_found).contains("Firebase Console"))

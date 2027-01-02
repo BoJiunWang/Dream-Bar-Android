@@ -26,7 +26,9 @@ import io.github.bojiunwang.dreambar.domain.model.ScheduledBillMonthlyOverride
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.CharityPortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.DailyBudgetStatus
-import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
+import io.github.bojiunwang.dreambar.domain.engine.SpriteScopeAggregationEngine
+import io.github.bojiunwang.dreambar.domain.model.SpriteAnalysisScope
+import io.github.bojiunwang.dreambar.domain.model.SpriteRawLedgerInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -494,24 +496,33 @@ class ScheduledBillProjectionEngineTest {
             mortgages = listOf(mortgage), // 25,000
             autoBillDeductionBaselineMonth = YearMonth.of(2026, 6)
         )
-        val snapshot = SpriteLedgerSnapshot(
-            installmentMonthlyDue = 5_000L,
-            installmentRemainingDebt = 50_000L,
-            installmentActiveCount = 1,
-            installmentPaidOffCount = 0,
-            installmentOverallProgress = 0.2f,
-            installmentNextMonthFreed = 0L,
-            installmentEstimatedPayoffMonth = "2027-03",
-            activeInstallments = listOf(installment),
-            mortgagePortfolio = mortgagePortfolio,
-            charityPortfolio = CharityPortfolioSummary(),
-            dailyExpensePortfolio = dailyPortfolio,
-            language = AppLanguage.ZH_TW
+        val input = SpriteRawLedgerInput(
+            allInstallments = listOf(installment),
+            allDailyExpenses = listOf(
+                DailyExpense(
+                    id = "d_pure",
+                    title = "午餐",
+                    amount = 800L,
+                    category = "FOOD",
+                    paymentMethod = DailyPaymentMethod.CASH,
+                    expenseDate = "2026-06-12"
+                )
+            ),
+            bankSettings = emptyList(),
+            bookkeepingAccounts = emptyList(),
+            accountTransfers = emptyList(),
+            mortgages = listOf(mortgage),
+            charityDonations = emptyList(),
+            incomeRecords = emptyList()
         )
-
-        // 固定承諾 5,000 + 25,000 = 30,000；含純日常 800 = 30,800（不可重複把房貸＋分期算成 60,800）
-        assertEquals(30_000L, snapshot.totalMonthlyOutflow)
-        assertEquals(30_800L, snapshot.totalMonthlyOutflowWithDaily)
+        val analysis = SpriteScopeAggregationEngine.aggregate(
+            input = input,
+            scope = SpriteAnalysisScope.defaultCurrentMonth(YearMonth.of(2026, 6)),
+            referenceDate = LocalDate.of(2026, 6, 20)
+        )
+        assertEquals(800L, analysis.currentMonthDailySpent)
+        assertTrue(analysis.totalOutflow > analysis.currentMonthFixedOutflow)
+        assertEquals(analysis.currentMonthFixedOutflow + 800L, analysis.totalOutflow)
     }
 
     @Test

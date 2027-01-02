@@ -10,7 +10,10 @@ import io.github.bojiunwang.dreambar.domain.model.IncomeCategory
 import io.github.bojiunwang.dreambar.domain.model.IncomeCategoryValidationResult
 import io.github.bojiunwang.dreambar.domain.model.IncomeKind
 import io.github.bojiunwang.dreambar.domain.model.IncomeRecord
-import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
+import io.github.bojiunwang.dreambar.domain.engine.SpriteScopeAggregationEngine
+import io.github.bojiunwang.dreambar.domain.model.SpriteAnalysisScope
+import io.github.bojiunwang.dreambar.domain.model.SpriteRawLedgerInput
+import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -284,40 +287,39 @@ class IncomeManagementEngineTest {
                 receivedDate = "2026-12-08"
             )
         )
-        val portfolioOff = IncomeEngine.summarize(records, includeBonusInBurdenRatio = false, referenceDate = refDate)
-        val portfolioOn = IncomeEngine.summarize(records, includeBonusInBurdenRatio = true, referenceDate = refDate)
-
-        val snapshotOff = SpriteLedgerSnapshot(
-            installmentMonthlyDue = 18_000L,
-            installmentRemainingDebt = 90_000L,
-            installmentActiveCount = 2,
-            installmentPaidOffCount = 1,
-            installmentOverallProgress = 0.4f,
-            installmentNextMonthFreed = 0L,
-            installmentEstimatedPayoffMonth = "2027-05",
-            activeInstallments = emptyList(),
-            mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(emptyList()),
-            incomePortfolio = portfolioOff,
-            language = AppLanguage.ZH_TW,
-            todayDate = refDate
+        val baseInput = SpriteRawLedgerInput(
+            allInstallments = emptyList(),
+            allDailyExpenses = emptyList(),
+            bankSettings = emptyList(),
+            bookkeepingAccounts = emptyList(),
+            accountTransfers = emptyList(),
+            mortgages = emptyList(),
+            charityDonations = emptyList(),
+            incomeRecords = records,
+            includeBonusInBurdenRatio = false
         )
-        val snapshotOn = snapshotOff.copy(
-            incomePortfolio = portfolioOn
+        val inputOn = baseInput.copy(includeBonusInBurdenRatio = true)
+        val scope = SpriteAnalysisScope.defaultCurrentMonth(YearMonth.from(refDate))
+
+        val analysisOff = SpriteScopeAggregationEngine.aggregate(baseInput, scope, refDate)
+        val analysisOn = SpriteScopeAggregationEngine.aggregate(inputOn, scope, refDate)
+
+        val ctxOff = SpriteLedgerContextBuilder.buildScopedDigest(
+            analysisOff,
+            DebtInsightTriggerEngine.analyze(analysisOff, baseInput, AppLanguage.ZH_TW),
+            AppLanguage.ZH_TW
         )
+        assertTrue(ctxOff.contains("Scoped Income: NT$60,000"))
 
-        val ctxOff = SpriteLedgerContextBuilder.buildLedgerDigest(snapshotOff)
-        assertTrue(ctxOff.contains("Multi-Source Income Portfolio"))
-        assertTrue(ctxOff.contains("fixedMonthlyTotal=NT$60,000"))
-        assertTrue(ctxOff.contains("currentMonthBonus=NT$18,000"))
-        assertTrue(ctxOff.contains("excluded from monthly burden ratio"))
-        assertTrue(ctxOff.contains("接案設計"))
+        val ctxOn = SpriteLedgerContextBuilder.buildScopedDigest(
+            analysisOn,
+            DebtInsightTriggerEngine.analyze(analysisOn, inputOn, AppLanguage.ZH_TW),
+            AppLanguage.ZH_TW
+        )
+        assertTrue(ctxOn.contains("Scoped Income: NT$78,000"))
 
-        val ctxOn = SpriteLedgerContextBuilder.buildLedgerDigest(snapshotOn)
-        assertTrue(ctxOn.contains("effectiveMonthlyIncome=NT$78,000"))
-        assertTrue(ctxOn.contains("included in current month burden ratio"))
-
-        val fpOff = DebtInsightTriggerEngine.computeLedgerFingerprint(snapshotOff)
-        val fpOn = DebtInsightTriggerEngine.computeLedgerFingerprint(snapshotOn)
+        val fpOff = DebtInsightTriggerEngine.computeLedgerFingerprint(analysisOff)
+        val fpOn = DebtInsightTriggerEngine.computeLedgerFingerprint(analysisOn)
         assertNotEquals(fpOff, fpOn)
         assertFalse(fpOff.isBlank())
     }

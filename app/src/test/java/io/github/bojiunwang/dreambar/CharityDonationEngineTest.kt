@@ -17,7 +17,10 @@ import io.github.bojiunwang.dreambar.domain.model.CharitySortOption
 import io.github.bojiunwang.dreambar.domain.model.InstallmentCategory
 import io.github.bojiunwang.dreambar.domain.model.InstallmentItem
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
-import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
+import io.github.bojiunwang.dreambar.domain.engine.DebtInsightTriggerEngine
+import io.github.bojiunwang.dreambar.domain.engine.SpriteScopeAggregationEngine
+import io.github.bojiunwang.dreambar.domain.model.SpriteAnalysisScope
+import io.github.bojiunwang.dreambar.domain.model.SpriteRawLedgerInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -400,44 +403,47 @@ class CharityDonationEngineTest {
             selectedYear = 2026,
             referenceDate = today
         )
-        val snapshot = SpriteLedgerSnapshot(
-            installmentMonthlyDue = 3000L,
-            installmentRemainingDebt = 18000L,
-            installmentActiveCount = 1,
-            installmentPaidOffCount = 0,
-            installmentOverallProgress = 0.5f,
-            installmentNextMonthFreed = 0L,
-            installmentEstimatedPayoffMonth = "2026-10",
-            activeInstallments = emptyList(),
-            bankSettings = emptyList(),
-            mortgagePortfolio = MortgageAmortizationEngine.calculatePortfolio(emptyList()),
-            charityPortfolio = charityPortfolio,
-            incomePortfolio = io.github.bojiunwang.dreambar.domain.engine.IncomeEngine.summarize(
-                records = listOf(
-                    io.github.bojiunwang.dreambar.domain.model.IncomeRecord(
-                        id = "inc-charity-test",
-                        title = "本業薪資",
-                        category = io.github.bojiunwang.dreambar.domain.model.IncomeCategory.SALARY.name,
-                        kind = io.github.bojiunwang.dreambar.domain.model.IncomeKind.FIXED_MONTHLY,
-                        amount = 50000L,
-                        receivedDate = "2026-04-01"
-                    )
-                ),
-                includeBonusInBurdenRatio = false,
-                referenceDate = today
+        val input = SpriteRawLedgerInput(
+            allInstallments = listOf(
+                io.github.bojiunwang.dreambar.domain.model.InstallmentItem(
+                    id = "inst-charity-test",
+                    itemName = "分期",
+                    bankName = "玉山銀行",
+                    totalAmount = 18000L,
+                    totalPeriods = 6,
+                    remainingPeriods = 6,
+                    amountPerPeriod = 3000L,
+                    billingDay = 25,
+                    purchaseDate = "2026-04-01",
+                    category = "OTHER"
+                )
             ),
-            language = AppLanguage.ZH_TW,
-            todayDate = today
+            allDailyExpenses = emptyList(),
+            bankSettings = emptyList(),
+            bookkeepingAccounts = emptyList(),
+            accountTransfers = emptyList(),
+            mortgages = emptyList(),
+            charityDonations = listOf(quarterly),
+            incomeRecords = listOf(
+                io.github.bojiunwang.dreambar.domain.model.IncomeRecord(
+                    id = "inc-charity-test",
+                    title = "本業薪資",
+                    category = io.github.bojiunwang.dreambar.domain.model.IncomeCategory.SALARY.name,
+                    kind = io.github.bojiunwang.dreambar.domain.model.IncomeKind.FIXED_MONTHLY,
+                    amount = 50000L,
+                    receivedDate = "2026-04-01"
+                )
+            )
         )
+        val scope = SpriteAnalysisScope.defaultCurrentMonth(YearMonth.from(today))
+        val analysis = SpriteScopeAggregationEngine.aggregate(input, scope, today)
+        val bundle = DebtInsightTriggerEngine.analyze(analysis, input, AppLanguage.ZH_TW)
+        val digest = SpriteLedgerContextBuilder.buildScopedDigest(analysis, bundle, AppLanguage.ZH_TW)
 
-        // 總月現金流 = 分期 3000 + 房貸 0 + 季繳愛心折算月均 500 = 3500
-        assertEquals(3500L, snapshot.totalMonthlyOutflow)
-
-        val digest = SpriteLedgerContextBuilder.buildLedgerDigest(snapshot)
-        assertTrue(digest.contains("Charity Donations"))
-        assertTrue(digest.contains("台灣世界展望會"))
-        assertTrue(digest.contains("in 2 days"))
-        assertTrue(digest.contains("500"))
+        // 2026-04 季繳愛心應於 4/15 落帳 1,500；確認有納入本月總支出與摘要
+        assertTrue(analysis.monthlyRows.first().charityOutflow == 1500L)
+        assertTrue(digest.contains("1,500"))
+        assertTrue(digest.contains("[Tier 1: Scope KPIs & Accounting Manifest]"))
     }
 
     @Test

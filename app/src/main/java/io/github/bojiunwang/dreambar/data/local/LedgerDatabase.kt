@@ -33,13 +33,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecurringExpenseEntity::class,
         BookkeepingAccountEntity::class,
         AccountTransferEntity::class,
-        StatementImportRuleEntity::class
+        StatementImportRuleEntity::class,
+        SpriteDailySessionEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class LedgerDatabase : RoomDatabase() {
     abstract fun ledgerDao(): LedgerDao
+    abstract fun spriteSessionDao(): SpriteSessionDao
 
     companion object {
         const val GUEST_SCOPE = "guest"
@@ -252,6 +254,27 @@ abstract class LedgerDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 顯式非破壞性遷移（v14 -> v15）：
+         * 新增僅存本機的單表 `sprite_daily_sessions`，以 `ownerScope` 隔離當日圓夢小精靈多輪對話與共享額度。
+         */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sprite_daily_sessions` (
+                        `ownerScope` TEXT NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `aiCallsUsed` INTEGER NOT NULL,
+                        `threadsJson` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`ownerScope`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: LedgerDatabase? = null
 
@@ -268,9 +291,10 @@ abstract class LedgerDatabase : RoomDatabase() {
                         MIGRATION_10_11,
                         MIGRATION_11_12,
                         MIGRATION_12_13,
-                        MIGRATION_13_14
+                        MIGRATION_13_14,
+                        MIGRATION_14_15
                     )
-                    // 僅在遇無法相容之極舊版本時安全重建，v8->v9->v10->v11->v12->v13->v14 永遠走顯式非破壞性遷移
+                    // 僅在遇無法相容之極舊版本時安全重建，v8->v15 永遠走顯式非破壞性遷移
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

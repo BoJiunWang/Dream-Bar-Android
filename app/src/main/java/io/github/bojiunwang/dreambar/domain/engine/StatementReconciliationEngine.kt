@@ -632,6 +632,17 @@ object StatementReconciliationEngine {
     }
 
     /**
+     * 依台灣銀行別名群組回傳穩定標準名稱（例如「esun」／「玉山銀行」皆回傳「玉山」）；
+     * 若未命中已知別名群組則回傳 null，交由呼叫端保留原始名稱。
+     */
+    fun canonicalAliasGroupName(raw: String?): String? {
+        val key = normalizeBankKey(raw)
+        if (key.isEmpty()) return null
+        val idx = resolveBankAliasGroupIndex(key)
+        return if (idx >= 0) BANK_ALIAS_GROUPS[idx].first() else null
+    }
+
+    /**
      * 判斷帳戶名稱（如「台新信用卡」、「玉山活存」）是否明確指涉與 [targetBankName] 不同的另一家已知發卡銀行。
      * 供 [ScheduledBillProjectionEngine] 篩選通用未綁定帳戶時使用，避免把已改名為他行的預設帳戶誤配給無專屬卡片的銀行。
      */
