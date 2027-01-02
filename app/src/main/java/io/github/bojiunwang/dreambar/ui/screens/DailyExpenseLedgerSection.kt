@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -341,7 +342,7 @@ fun DailyExpenseLedgerSection(
                                                 onOpenSubcategoriesDialog()
                                             },
                                             text = { Text(stringResource(R.string.bookkeeping_menu_subcategories)) },
-                                            leadingIcon = { Icon(Icons.Default.Category, contentDescription = null) },
+                                            leadingIcon = { Icon(Icons.Default.AccountTree, contentDescription = null) },
                                             shape = MenuDefaults.itemShape(4, totalItems).shape
                                         )
                                         DropdownMenuItem(

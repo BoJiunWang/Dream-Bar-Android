@@ -497,6 +497,7 @@ internal fun DailyQuickEntryContent(
     }
 
     var showDatePicker by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddSubcatInput by remember { mutableStateOf(false) }
     var newSubcatText by remember { mutableStateOf("") }
     var showTagPanel by remember { mutableStateOf(selectedTags.isNotEmpty()) }
@@ -885,44 +886,48 @@ internal fun DailyQuickEntryContent(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                if (mode == DailyQuickEntryMode.EXPENSE && !isEditing) {
-                    ExpressiveIconButton(
-                        onClick = onScanInvoiceClick,
-                        icon = Icons.Default.QrCodeScanner,
-                        contentDescription = stringResource(R.string.quick_entry_scan_invoice_cd),
-                        style = ExpressiveIconButtonStyle.TONAL,
-                        modifier = Modifier.testTag("quick_entry_scan_invoice_btn")
-                    )
-                }
-                if (isEditing && (
-                        (editingExpense != null && onDeleteExpense != null) ||
-                            (editingTransfer != null && onDeleteTransfer != null) ||
-                            (editingIncome != null && onDeleteIncome != null)
-                        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (isEditing && (
+                            (editingExpense != null && onDeleteExpense != null) ||
+                                (editingTransfer != null && onDeleteTransfer != null) ||
+                                (editingIncome != null && onDeleteIncome != null)
+                            )
+                    ) {
+                        ExpressiveIconButton(
+                            onClick = { showDeleteConfirm = true },
+                            icon = Icons.Default.Delete,
+                            contentDescription = stringResource(R.string.bookkeeping_swipe_delete_cd),
+                            style = ExpressiveIconButtonStyle.DANGER_TONAL,
+                            modifier = Modifier.testTag("quick_entry_delete_btn")
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (mode == DailyQuickEntryMode.EXPENSE && !isEditing) {
+                        ExpressiveIconButton(
+                            onClick = onScanInvoiceClick,
+                            icon = Icons.Default.QrCodeScanner,
+                            contentDescription = stringResource(R.string.quick_entry_scan_invoice_cd),
+                            style = ExpressiveIconButtonStyle.TONAL,
+                            modifier = Modifier.testTag("quick_entry_scan_invoice_btn")
+                        )
+                    }
                     ExpressiveIconButton(
-                        onClick = {
-                            when {
-                                editingExpense != null -> onDeleteExpense?.invoke(editingExpense)
-                                editingTransfer != null -> onDeleteTransfer?.invoke(editingTransfer)
-                                editingIncome != null -> onDeleteIncome?.invoke(editingIncome)
-                            }
-                        },
-                        icon = Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.bookkeeping_swipe_delete_cd),
-                        style = ExpressiveIconButtonStyle.TONAL,
-                        modifier = Modifier.testTag("quick_entry_delete_btn")
+                        onClick = onDismiss,
+                        icon = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                        style = ExpressiveIconButtonStyle.STANDARD,
+                        modifier = Modifier.testTag("quick_entry_close_btn")
                     )
                 }
-                ExpressiveIconButton(
-                    onClick = onDismiss,
-                    icon = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    style = ExpressiveIconButtonStyle.STANDARD,
-                    modifier = Modifier.testTag("quick_entry_close_btn")
-                )
             }
             ExpressiveConnectedButtonGroup(
                 items = if (isEditing) listOf(mode) else DailyQuickEntryMode.entries,
@@ -2052,6 +2057,28 @@ internal fun DailyQuickEntryContent(
                 }
             }
         }
+    }
+
+    if (showDeleteConfirm) {
+        ExpressiveConfirmDialog(
+            title = stringResource(R.string.bookkeeping_swipe_delete_cd),
+            message = stringResource(R.string.quick_entry_delete_confirm_message),
+            confirmText = stringResource(R.string.action_remove),
+            cancelText = stringResource(R.string.ledger_cancel),
+            isDestructive = true,
+            dialogTestTag = "quick_entry_delete_confirm_dialog",
+            confirmTestTag = "quick_entry_delete_confirm_btn",
+            cancelTestTag = "quick_entry_delete_cancel_btn",
+            onDismiss = { showDeleteConfirm = false },
+            onConfirm = {
+                showDeleteConfirm = false
+                when {
+                    editingExpense != null -> onDeleteExpense?.invoke(editingExpense)
+                    editingTransfer != null -> onDeleteTransfer?.invoke(editingTransfer)
+                    editingIncome != null -> onDeleteIncome?.invoke(editingIncome)
+                }
+            }
+        )
     }
 
     if (showDatePicker) {

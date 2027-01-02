@@ -19,6 +19,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `CoachPersonaSwitcherRow` 改用共用 `ExpressiveSelectChip`（新增 `enabled`／色票可選參數）。
 
 ### Added
+- **新增 4 個共用 M3 Expressive UI 元件（金水形狀規範：正圓圖示容器＋膠囊按鈕）**（`ExpressiveSurfaces.kt`）：
+  - `ExpressiveModalHeader`、`ExpressiveFormFooter`（固定 `liveRegion` 錯誤槽）、`ExpressiveConfirmDialog`（含 `ExpressiveConfirmDialogContent`）與 `ExpressiveEmptyStateCard`。
+
+### Changed
+- **全站 UI/UX 響應式、防誤觸、無障礙與預覽一致化**（`ExpressiveSurfaces.kt`、`DashboardScreen.kt`、`LedgerScreen.kt`、`MortgageScreen.kt`、`CharityScreen.kt`、`DailyQuickEntrySheet.kt`、`DailyExpenseLedgerSection.kt`、`MainActivity.kt`、`BankReminderChecklistDialog.kt`）：
+  - `ExpressiveDialogSurface` 新增預設 `maxWidth = 560.dp`，解決平板／摺疊機彈窗全寬爆版；`ExpressiveSectionHeader` 有 `trailing` 時允許標題 2 行避免 360dp 英文截斷。
+  - `DashboardScreen`、`LedgerScreen`、`MortgageScreen` 底部留白統一提升為 `88.dp` 避免 FAB 遮擋；`DashboardScreen` 公益徽章改用 `FlowRow`、`CharityHeroCard` 左側補齊 `weight(1f)`。
+  - `DailyQuickEntrySheet` 編輯模式刪除鈕移至頂部左側、改用 `DANGER_TONAL` 並加上 `ExpressiveConfirmDialog` 二次確認。
+  - 導覽列圖示 `contentDescription = null` 消除 TalkBack 重複播報；負擔比與預算徽章補上色弱友善語意圖示；子分類選單改用 `Icons.Default.AccountTree`。
+  - `BankReminderChecklistDialog` 抽離 `BankReminderChecklistContent` 修復靜態預覽黑圖，並對齊 Pixel 8 Pro（`412dp`）雙語預覽基準。
+
+### Added
 - **支援偵測同版號 GitHub 重新打包 APK 更新與下載 SHA-256 完整性校驗**（`release-apk.yml`、`InAppUpdateManager.kt`、`GitHubReleaseUpdateChecker.kt`、`LedgerViewModel.kt`、`AppUpdateDialog.kt`、`ToolsSettingsScreen.kt`、`MainActivity.kt`、`values*/strings.xml`、`GitHubReleaseUpdateCheckerTest.kt`）：
   - GitHub Actions `workflow_dispatch` 新增 `force_republish` 選項可覆蓋發布同 tag APK 與 `latest.json`，並於 `latest.json` 寫入 `apk_sha256`、`signing_cert_sha256` 與 `published_at_utc`。
   - App 端透過 `applicationInfo.sourceDir` 串流計算已安裝 APK 的 SHA-256 與簽章憑證指紋（進程內快取），同版號且內容不同、簽章相符時觸發友善的「重新打包更新」提示（顯示前 8 碼 SHA-256），同時對下載完成檔進行完整性校驗。

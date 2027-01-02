@@ -42,6 +42,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.BankReminderGroup
 import io.github.bojiunwang.dreambar.domain.model.ReminderEntryType
 import io.github.bojiunwang.dreambar.domain.model.ReminderLeadDay
@@ -70,13 +71,31 @@ fun BankReminderChecklistDialog(
     onSelectEntry: (ReminderNotificationEntry) -> Unit = {},
     onOpenBankInLedger: (String) -> Unit = {}
 ) {
-    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
     ) {
-        ExpressiveDialogSurface(
+        BankReminderChecklistContent(
+            group = group,
+            onDismiss = onDismiss,
+            onSelectEntry = onSelectEntry,
+            onOpenBankInLedger = onOpenBankInLedger
+        )
+    }
+}
+
+/**
+ * 抽離無 Window 包裝的內容層，供正式 `Dialog` 與 `layoutlib` `@Preview` 共用（避免預覽黑圖）。
+ */
+@Composable
+internal fun BankReminderChecklistContent(
+    group: BankReminderGroup,
+    onDismiss: () -> Unit,
+    onSelectEntry: (ReminderNotificationEntry) -> Unit = {},
+    onOpenBankInLedger: (String) -> Unit = {}
+) {
+    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
+    ExpressiveDialogSurface(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
             modifier = Modifier
                 .padding(horizontal = 20.dp)
@@ -279,7 +298,6 @@ fun BankReminderChecklistDialog(
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -386,11 +404,11 @@ private fun ReminderChecklistEntryCard(
     }
 }
 
-@Preview(name = "Bank Reminder Checklist (zh-TW)", locale = "zh-rTW", showBackground = true)
+@Preview(name = "Bank Reminder Checklist (zh-TW)", locale = "zh-rTW", showBackground = true, widthDp = 412)
 @Composable
 private fun BankReminderChecklistDialogPreviewZh() {
-    InstallmentLedgerTheme {
-        BankReminderChecklistDialog(
+    InstallmentLedgerTheme(language = AppLanguage.ZH_TW, dynamicColor = false) {
+        BankReminderChecklistContent(
             group = BankReminderGroup(
                 bankName = "兆豐銀行",
                 leadDay = ReminderLeadDay.THREE_DAYS_BEFORE,
@@ -408,11 +426,11 @@ private fun BankReminderChecklistDialogPreviewZh() {
     }
 }
 
-@Preview(name = "Bank Reminder Checklist (en)", locale = "en", showBackground = true)
+@Preview(name = "Bank Reminder Checklist (en)", locale = "en", showBackground = true, widthDp = 412)
 @Composable
 private fun BankReminderChecklistDialogPreviewEn() {
-    InstallmentLedgerTheme {
-        BankReminderChecklistDialog(
+    InstallmentLedgerTheme(language = AppLanguage.EN, dynamicColor = false) {
+        BankReminderChecklistContent(
             group = BankReminderGroup(
                 bankName = "Mega Bank",
                 leadDay = ReminderLeadDay.ON_DUE_DAY,

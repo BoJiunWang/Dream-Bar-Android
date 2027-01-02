@@ -1269,7 +1269,7 @@ private fun MainAppScaffold(
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes)
+                                        contentDescription = null
                                     )
                                 },
                                 label = {
@@ -1396,7 +1396,7 @@ private fun MainAppScaffold(
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes)
+                                        contentDescription = null
                                     )
                                 },
                                 label = {
