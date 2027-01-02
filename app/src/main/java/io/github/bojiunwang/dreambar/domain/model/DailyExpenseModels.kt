@@ -229,7 +229,7 @@ enum class BookkeepingAccountType(
 ) {
     CASH(labelRes = R.string.account_type_cash, zhLabel = "現金錢包", enLabel = "Cash Wallet", isLiability = false),
     BANK(labelRes = R.string.account_type_bank, zhLabel = "活存銀行", enLabel = "Bank Account", isLiability = false),
-    E_WALLET(labelRes = R.string.account_type_ewallet, zhLabel = "行動支付", enLabel = "E-Wallet", isLiability = false),
+    E_WALLET(labelRes = R.string.account_type_ewallet, zhLabel = "行動支付", enLabel = "Mobile Pay", isLiability = false),
     CREDIT_CARD(labelRes = R.string.account_type_credit_card, zhLabel = "信用卡", enLabel = "Credit Card", isLiability = true),
     INVESTMENT(labelRes = R.string.account_type_investment, zhLabel = "投資帳戶", enLabel = "Investment", isLiability = false);
 

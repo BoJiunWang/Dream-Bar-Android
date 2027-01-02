@@ -106,7 +106,7 @@ class DashboardFabMenuTest {
         composeRule.waitForIdle()
         assertTrue("點擊主按鈕後應展開選單", expandedState)
         composeRule.onNodeWithText("記一筆小帳").assertIsDisplayed()
-        composeRule.onNodeWithText("新增分期").assertIsDisplayed()
+        composeRule.onNodeWithText("新增夢想").assertIsDisplayed()
 
         // 驗證上下順序：記一筆小帳在上方、新增分期在最下方（最靠近右下角展開按鈕）
         val dailyBounds = composeRule.onNodeWithTag("fab_menu_daily_expense")
