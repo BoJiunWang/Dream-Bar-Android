@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.VolunteerActivism
@@ -35,11 +36,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -154,17 +155,16 @@ fun ScheduledBillOverrideSheet(
     onOpenSourceEditor: (ProjectedScheduledBill) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberCompatModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { true }
-    )
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentWindowInsets = { WindowInsets(0) },
-        modifier = Modifier.testTag("scheduled_bill_override_sheet")
-    ) {
+    var isDirty by remember { mutableStateOf(false) }
+
+    ExpressiveAdaptiveFormSheet(
+        onDismiss = onDismiss,
+        isDirty = isDirty,
+        sheetTestTag = "scheduled_bill_override_sheet",
+        fullBleedContent = true,
+        sheetHeightFraction = 0.88f,
+        wideDialogHeight = 640.dp
+    ) { requestDismiss ->
         ScheduledBillOverrideContent(
             bill = bill,
             accounts = accounts,
@@ -180,7 +180,8 @@ fun ScheduledBillOverrideSheet(
                 onDismiss()
                 onOpenSourceEditor(bill)
             },
-            onDismiss = onDismiss
+            onDismiss = requestDismiss,
+            onDirtyChange = { isDirty = it }
         )
     }
 }
@@ -194,7 +195,8 @@ internal fun ScheduledBillOverrideContent(
     onResetOverride: () -> Unit,
     onOpenSourceEditor: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDirtyChange: (Boolean) -> Unit = {}
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val assetAccounts = remember(accounts) {
@@ -202,16 +204,23 @@ internal fun ScheduledBillOverrideContent(
     }
     val accountMap = remember(accounts) { accounts.associateBy { it.id } }
 
+    val initialAmountStr = if (bill.isAmountOverridden) bill.amount.toString() else ""
+    val initialAccountId = if (bill.isAccountOverridden) bill.paymentAccountId else ""
     var selectedDateIso by rememberSaveable(bill.overrideKey) { mutableStateOf(bill.dateIso) }
-    var amountInput by rememberSaveable(bill.overrideKey) {
-        mutableStateOf(if (bill.isAmountOverridden) bill.amount.toString() else "")
-    }
-    var selectedAccountId by rememberSaveable(bill.overrideKey) {
-        mutableStateOf(if (bill.isAccountOverridden) bill.paymentAccountId else "")
-    }
+    var amountInput by rememberSaveable(bill.overrideKey) { mutableStateOf(initialAmountStr) }
+    var selectedAccountId by rememberSaveable(bill.overrideKey) { mutableStateOf(initialAccountId) }
     var noteInput by rememberSaveable(bill.overrideKey) { mutableStateOf(bill.notes) }
     var skipped by rememberSaveable(bill.overrideKey) { mutableStateOf(bill.isSkipped) }
     var showDatePicker by remember { mutableStateOf(false) }
+
+    val isDirty = selectedDateIso != bill.dateIso ||
+        amountInput != initialAmountStr ||
+        selectedAccountId != initialAccountId ||
+        noteInput != bill.notes ||
+        skipped != bill.isSkipped
+    LaunchedEffect(isDirty) {
+        onDirtyChange(isDirty)
+    }
 
     val isAmountZeroOrInvalid = amountInput.isNotBlank() &&
         ((amountInput.trim().toLongOrNull() ?: 0L) <= 0L)
@@ -231,19 +240,13 @@ internal fun ScheduledBillOverrideContent(
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. 標題列與歸屬月份說明
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(R.string.scheduled_bill_sheet_title),
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = stringResource(R.string.scheduled_bill_sheet_cycle_fmt, bill.cycleYearMonth),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        // 1. 標題列與歸屬月份說明（共用 ExpressiveModalHeader）
+        ExpressiveModalHeader(
+            title = stringResource(R.string.scheduled_bill_sheet_title),
+            subtitle = stringResource(R.string.scheduled_bill_sheet_cycle_fmt, bill.cycleYearMonth),
+            icon = Icons.Default.EventRepeat,
+            onClose = onDismiss
+        )
 
         // 2. 帳單摘要卡片（顯示名稱、類型徽章、系統預設金額與日期，以及卡費細項拆解）
         ExpressiveCard(

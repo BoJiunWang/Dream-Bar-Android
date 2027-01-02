@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,6 +46,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -863,36 +865,81 @@ fun IncomeRecordFormDialog(
     onAddCustomCategoryInline: (String) -> Unit,
     onSave: (IncomeRecord, Boolean) -> Unit
 ) {
-    val isEdit = initialRecord != null
-    val today = remember { LocalDate.now() }
+    var isDirty by remember { mutableStateOf(false) }
 
-    var kind by remember(initialRecord) {
-        mutableStateOf(initialRecord?.kind ?: IncomeKind.FIXED_MONTHLY)
-    }
-    var selectedCategory by remember(initialRecord) {
-        mutableStateOf(initialRecord?.category ?: IncomeCategory.SALARY.name)
-    }
-    var titleInput by remember(initialRecord) {
-        mutableStateOf(initialRecord?.title.orEmpty())
-    }
-    var amountInput by remember(initialRecord) {
-        mutableStateOf(initialRecord?.amount?.toString().orEmpty())
-    }
-    var receivedDateInput by remember(initialRecord) {
-        mutableStateOf(
-            initialRecord?.receivedDate?.takeIf { it.isNotBlank() }
-                ?: IncomeEngine.todayIsoString(today)
+    ExpressiveAdaptiveFormSheet(
+        onDismiss = onDismiss,
+        isDirty = isDirty,
+        sheetTestTag = "income_record_form_sheet",
+        sheetHeightFraction = 0.86f,
+        wideDialogHeight = 620.dp
+    ) { requestDismiss ->
+        IncomeRecordFormContent(
+            initialRecord = initialRecord,
+            customIncomeCategories = customIncomeCategories,
+            isEnglish = isEnglish,
+            onDismiss = requestDismiss,
+            onAddCustomCategoryInline = onAddCustomCategoryInline,
+            onSave = onSave,
+            embeddedInSheet = true,
+            onDirtyChange = { isDirty = it }
         )
     }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var notesInput by remember(initialRecord) {
-        mutableStateOf(initialRecord?.notes.orEmpty())
+}
+
+/**
+ * 收入紀錄表單內層內容，供正式 [ExpressiveAdaptiveFormSheet] 與無模擬器 `@Preview` 共用。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun IncomeRecordFormContent(
+    initialRecord: IncomeRecord?,
+    customIncomeCategories: List<String>,
+    isEnglish: Boolean,
+    onDismiss: () -> Unit,
+    onAddCustomCategoryInline: (String) -> Unit,
+    onSave: (IncomeRecord, Boolean) -> Unit,
+    embeddedInSheet: Boolean = false,
+    onDirtyChange: (Boolean) -> Unit = {}
+) {
+    val isEdit = initialRecord != null
+    val today = remember { LocalDate.now() }
+    val initialKind = initialRecord?.kind ?: IncomeKind.FIXED_MONTHLY
+    val initialCategory = initialRecord?.category ?: IncomeCategory.SALARY.name
+    val initialDate = remember(initialRecord, today) {
+        initialRecord?.receivedDate?.takeIf { it.isNotBlank() }
+            ?: IncomeEngine.todayIsoString(today)
     }
+
+    var kind by remember(initialRecord) { mutableStateOf(initialKind) }
+    var selectedCategory by remember(initialRecord) { mutableStateOf(initialCategory) }
+    var titleInput by remember(initialRecord) { mutableStateOf(initialRecord?.title.orEmpty()) }
+    var amountInput by remember(initialRecord) { mutableStateOf(initialRecord?.amount?.toString().orEmpty()) }
+    var receivedDateInput by remember(initialRecord) { mutableStateOf(initialDate) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var notesInput by remember(initialRecord) { mutableStateOf(initialRecord?.notes.orEmpty()) }
 
     var showInlineCategoryCreator by remember { mutableStateOf(false) }
     var inlineCategoryInput by remember { mutableStateOf("") }
     var inlineCategoryError by remember { mutableStateOf<IncomeCategoryValidationResult?>(null) }
     var formErrorRes by remember { mutableStateOf<Int?>(null) }
+
+    val isDirty = if (initialRecord == null) {
+        titleInput.isNotBlank() ||
+            amountInput.isNotBlank() ||
+            notesInput.isNotBlank() ||
+            showInlineCategoryCreator
+    } else {
+        kind != initialKind ||
+            selectedCategory != initialCategory ||
+            titleInput != initialRecord.title ||
+            amountInput != initialRecord.amount.toString() ||
+            receivedDateInput != initialDate ||
+            notesInput != initialRecord.notes
+    }
+    LaunchedEffect(isDirty) {
+        onDirtyChange(isDirty)
+    }
 
     val allCustomOptions = remember(customIncomeCategories, selectedCategory) {
         val list = customIncomeCategories.toMutableList()
@@ -904,26 +951,30 @@ fun IncomeRecordFormDialog(
         list
     }
 
-    AlertDialog(
-        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = true),
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(
-                    if (isEdit) R.string.income_form_edit_title else R.string.income_form_add_title
-                )
-            )
-        },
-        text = {
-            // 固定捲動表單視口高度（於小螢幕或鍵盤彈出時自動受限於父容器上限），
-            // 避免切換「每月固定／單筆收入」或展開「＋自訂類別」時讓整顆 AlertDialog 上下跳動。
-            Column(
-                modifier = Modifier
+    val body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        ExpressiveModalHeader(
+            title = stringResource(
+                if (isEdit) R.string.income_form_edit_title else R.string.income_form_add_title
+            ),
+            icon = Icons.Default.Payments,
+            onClose = onDismiss,
+            closeTestTag = "income_form_close_btn"
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Column(
+            modifier = if (embeddedInSheet) {
+                Modifier
                     .fillMaxWidth()
-                    .height(420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            },
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
                 // 1. 收入型態切換（每月固定 / 單筆收入）
                 Text(
                     text = stringResource(R.string.income_form_kind_label),
@@ -1130,28 +1181,21 @@ fun IncomeRecordFormDialog(
                         .fillMaxWidth()
                         .testTag("income_form_notes_input")
                 )
-
-                val err = formErrorRes
-                if (err != null) {
-                    Text(
-                        text = stringResource(err),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
             }
-        },
-        confirmButton = {
-            ExpressiveButton(
-                onClick = {
+
+            Spacer(modifier = Modifier.height(12.dp))
+            ExpressiveFormFooter(
+                errorMessage = formErrorRes?.let { stringResource(it) },
+                onCancel = onDismiss,
+                onConfirm = {
                     val parsedAmount = amountInput.toLongOrNull()?.takeIf { it > 0L }
                     if (parsedAmount == null) {
                         formErrorRes = R.string.income_form_validation_amount
-                        return@ExpressiveButton
+                        return@ExpressiveFormFooter
                     }
                     val safeDate = if (IncomeEngine.parseLocalDateOrNull(receivedDateInput) == null) {
                         formErrorRes = R.string.income_form_validation_date
-                        return@ExpressiveButton
+                        return@ExpressiveFormFooter
                     } else {
                         receivedDateInput.trim()
                     }
@@ -1177,23 +1221,24 @@ fun IncomeRecordFormDialog(
                     )
                     onSave(record, !isEdit)
                 },
-                variant = ExpressiveButtonVariant.FILLED,
-                size = ExpressiveButtonSize.SMALL,
-                modifier = Modifier.testTag("income_form_save_btn")
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            ExpressiveButton(
-                onClick = onDismiss,
-                variant = ExpressiveButtonVariant.TEXT,
-                size = ExpressiveButtonSize.SMALL
-            ) {
-                Text(stringResource(R.string.ledger_cancel))
-            }
+                confirmText = stringResource(R.string.action_save),
+                cancelText = stringResource(R.string.ledger_cancel),
+                confirmTestTag = "income_form_save_btn"
+            )
+    }
+
+    if (embeddedInSheet) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            body()
         }
-    )
+    } else {
+        ExpressiveDialogSurface(
+            modifier = Modifier.padding(16.dp),
+            contentPadding = PaddingValues(24.dp)
+        ) {
+            body()
+        }
+    }
 
     // 原生 Material 3 DatePickerDialog：以 UTC 毫秒與 LocalDate 互轉，避免時區偏移跨日
     if (showDatePicker) {
@@ -1401,6 +1446,36 @@ private fun PreviewIncomeManagementSheetEn() {
             onAddCustomCategory = {},
             onRenameCustomCategory = { _, _ -> },
             onDeleteCustomCategory = {}
+        )
+    }
+}
+
+@Preview(name = "IncomeRecordForm ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 412)
+@Composable
+private fun IncomeRecordFormPreviewZh() {
+    InstallmentLedgerTheme(language = io.github.bojiunwang.dreambar.domain.model.AppLanguage.ZH_TW, dynamicColor = false) {
+        IncomeRecordFormContent(
+            initialRecord = null,
+            customIncomeCategories = listOf("家教鐘點"),
+            isEnglish = false,
+            onDismiss = {},
+            onAddCustomCategoryInline = {},
+            onSave = { _, _ -> }
+        )
+    }
+}
+
+@Preview(name = "IncomeRecordForm EN", locale = "en", showBackground = true, widthDp = 412)
+@Composable
+private fun IncomeRecordFormPreviewEn() {
+    InstallmentLedgerTheme(language = io.github.bojiunwang.dreambar.domain.model.AppLanguage.EN, dynamicColor = false) {
+        IncomeRecordFormContent(
+            initialRecord = null,
+            customIncomeCategories = listOf("Tutoring"),
+            isEnglish = true,
+            onDismiss = {},
+            onAddCustomCategoryInline = {},
+            onSave = { _, _ -> }
         )
     }
 }

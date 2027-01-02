@@ -26,6 +26,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -911,14 +912,19 @@ fun BankSettingsDialog(
     onBindExistingAccountToBank: ((BookkeepingAccount, String) -> Unit)? = null,
     isEnglish: Boolean = false
 ) {
-    BasicAlertDialog(
-        onDismissRequest = onDismiss,
-        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    var isDirty by remember { mutableStateOf(false) }
+
+    ExpressiveAdaptiveFormSheet(
+        onDismiss = onDismiss,
+        isDirty = isDirty,
+        sheetTestTag = "bank_settings_sheet",
+        sheetHeightFraction = 0.90f,
+        wideDialogHeight = 680.dp
+    ) { requestDismiss ->
         BankSettingsDialogContent(
             bankSettings = bankSettings,
             existingBanks = existingBanks,
-            onDismiss = onDismiss,
+            onDismiss = requestDismiss,
             onSaveBank = onSaveBank,
             onDeleteBank = onDeleteBank,
             onSavedFeedback = onSavedFeedback,
@@ -929,7 +935,9 @@ fun BankSettingsDialog(
             onQuickAddAccountForBank = onQuickAddAccountForBank,
             onEditAccount = onEditAccount,
             onBindExistingAccountToBank = onBindExistingAccountToBank,
-            isEnglish = isEnglish
+            isEnglish = isEnglish,
+            embeddedInSheet = true,
+            onDirtyChange = { isDirty = it }
         )
     }
 }
@@ -959,14 +967,26 @@ internal fun BankSettingsDialogContent(
     onQuickAddAccountForBank: ((BookkeepingAccountType, String) -> Unit)? = null,
     onEditAccount: ((BookkeepingAccount) -> Unit)? = null,
     onBindExistingAccountToBank: ((BookkeepingAccount, String) -> Unit)? = null,
-    isEnglish: Boolean = false
+    isEnglish: Boolean = false,
+    embeddedInSheet: Boolean = false,
+    onDirtyChange: (Boolean) -> Unit = {}
 ) {
     var editingId by remember { mutableStateOf<String?>(null) }
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
     var bankName by remember { mutableStateOf("") }
     var closingDay by remember { mutableStateOf(15) }
     var dueDay by remember { mutableStateOf(28) }
+    var baselineBankName by remember { mutableStateOf("") }
+    var baselineClosingDay by remember { mutableStateOf(15) }
+    var baselineDueDay by remember { mutableStateOf(28) }
     var validationError by remember { mutableStateOf(false) }
+
+    val isDirty = bankName != baselineBankName ||
+        closingDay != baselineClosingDay ||
+        dueDay != baselineDueDay
+    LaunchedEffect(isDirty) {
+        onDirtyChange(isDirty)
+    }
 
     val unconfiguredLedgerBanks = remember(unconfiguredBanks, existingBanks, bankSettings) {
         unconfiguredBanks ?: existingBanks.filter { candidate ->
@@ -999,6 +1019,9 @@ internal fun BankSettingsDialogContent(
             closingDay = 15
             dueDay = 28
         }
+        baselineBankName = bankName
+        baselineClosingDay = closingDay
+        baselineDueDay = dueDay
     }
 
     LaunchedEffect(initialSelectedBankName) {
@@ -1072,6 +1095,9 @@ internal fun BankSettingsDialogContent(
         )
         onSaveBank(setting, existing == null)
         onSavedFeedback(trimmedName)
+        baselineBankName = bankName
+        baselineClosingDay = closingDay
+        baselineDueDay = dueDay
         validationError = false
         onDismiss()
     }
@@ -1079,16 +1105,11 @@ internal fun BankSettingsDialogContent(
     val bankNameInvalid = validationError && bankName.trim().isEmpty()
     val fieldInvalidMsg = stringResource(R.string.validation_field_invalid)
 
-    // 固定銀行設定彈窗高度，避免編輯、新增或刪除銀行時造成整體彈窗高度跳動
-    ExpressiveDialogSurface(
-        modifier = Modifier
-            .padding(16.dp)
-            .height(640.dp)
-    ) {
-            Text(
-                text = stringResource(R.string.bank_modal_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface
+    val body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+            ExpressiveModalHeader(
+                title = stringResource(R.string.bank_modal_title),
+                icon = Icons.Default.AccountBalance,
+                onClose = onDismiss
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -1396,6 +1417,9 @@ internal fun BankSettingsDialogContent(
                                             bankName = ""
                                             closingDay = 15
                                             dueDay = 28
+                                            baselineBankName = ""
+                                            baselineClosingDay = 15
+                                            baselineDueDay = 28
                                         }
                                         onDeleteBank(bank.id)
                                         onDeletedFeedback(bank.bankName)
@@ -1451,6 +1475,21 @@ internal fun BankSettingsDialogContent(
                     )
                 }
             }
+    }
+
+    if (embeddedInSheet) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            body()
+        }
+    } else {
+        // 固定銀行設定彈窗高度，避免編輯、新增或刪除銀行時造成整體彈窗高度跳動
+        ExpressiveDialogSurface(
+            modifier = Modifier
+                .padding(16.dp)
+                .height(640.dp)
+        ) {
+            body()
+        }
     }
 }
 

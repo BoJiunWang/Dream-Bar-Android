@@ -1156,8 +1156,8 @@ private fun MainAppScaffold(
 
     LaunchedEffect(uiState.syncError) {
         val err = uiState.syncError
-        if (!err.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(err)
+        if (err != null) {
+            snackbarHostState.showSnackbar(err.asString(context))
             ledgerViewModel.dismissSyncError()
         }
     }

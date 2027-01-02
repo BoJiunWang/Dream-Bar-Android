@@ -18,6 +18,8 @@ import io.github.bojiunwang.dreambar.domain.model.RecurringExpenseTemplate
 import io.github.bojiunwang.dreambar.domain.model.SpriteInsightLens
 import io.github.bojiunwang.dreambar.domain.model.SpriteLedgerSnapshot
 import io.github.bojiunwang.dreambar.domain.model.SpriteMood
+import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.ui.model.UiText
 import io.github.bojiunwang.dreambar.core.AppCheckVerificationException
 import io.github.bojiunwang.dreambar.data.remote.AiTemplateNotFoundException
 import io.github.bojiunwang.dreambar.domain.engine.DebtInsightTriggerEngine
@@ -506,7 +508,7 @@ class DreamSpriteContextBuilderTest {
         assertEquals(0, aiCalls)
         assertFalse(vm.uiState.value.isVerifyingSecurity)
         assertFalse(vm.uiState.value.isStreaming)
-        assertTrue(vm.uiState.value.errorMessage.orEmpty().contains("reCAPTCHA"))
+        assertEquals(UiText.StringResource(R.string.sprite_err_recaptcha_failed), vm.uiState.value.errorMessage)
 
         // 1b. 若觸發 Too many attempts 冷卻，應保留 reCAPTCHA 字樣並明確告知等待秒數
         val cooldownVerifier = object : SpriteSecurityVerifier {
@@ -523,8 +525,7 @@ class DreamSpriteContextBuilderTest {
         )
         cooldownVm.analyzeSelectedLens(snap)
         advanceUntilIdle()
-        assertTrue(cooldownVm.uiState.value.errorMessage.orEmpty().contains("reCAPTCHA"))
-        assertTrue(cooldownVm.uiState.value.errorMessage.orEmpty().contains("45"))
+        assertEquals(UiText.StringResource(R.string.sprite_err_recaptcha_limit, 45L), cooldownVm.uiState.value.errorMessage)
 
         // 2. 驗證通過後重試：正常呼叫 Gemini AI 並記錄本次 App 期間已驗證
         allowVerification = true
@@ -759,14 +760,14 @@ class DreamSpriteContextBuilderTest {
 
         vm.analyzeSelectedLens(sampleSnapshot(language = AppLanguage.ZH_TW))
         advanceUntilIdle()
-        val zhError = vm.uiState.value.errorMessage.orEmpty()
+        val zhError = (vm.uiState.value.errorMessage as? UiText.DynamicString)?.value.orEmpty()
         assertTrue(zhError.contains("dream-sprite-structured-v1"))
         assertTrue(zhError.contains("Firebase Console"))
         assertEquals(0, vm.uiState.value.dailyGeneratedCount)
 
         vm.analyzeSelectedLens(sampleSnapshot(language = AppLanguage.EN))
         advanceUntilIdle()
-        val enError = vm.uiState.value.errorMessage.orEmpty()
+        val enError = (vm.uiState.value.errorMessage as? UiText.DynamicString)?.value.orEmpty()
         assertTrue(enError.contains("dream-sprite-structured-v1"))
         assertTrue(enError.contains("Firebase Console"))
     }
@@ -799,14 +800,14 @@ class DreamSpriteContextBuilderTest {
         advanceUntilIdle()
         assertEquals(0, verifyCalls)
         assertEquals(0, apiCalls)
-        assertTrue(vm.uiState.value.errorMessage.orEmpty().contains("保養"))
+        assertTrue(((vm.uiState.value.errorMessage as? UiText.DynamicString)?.value).orEmpty().contains("保養"))
         assertEquals(SpriteMood.GENTLE_CARE, vm.uiState.value.mood)
 
         vm.analyzeSelectedLens(sampleSnapshot(language = AppLanguage.EN).copy(spriteAiEnabled = false))
         advanceUntilIdle()
         assertEquals(0, verifyCalls)
         assertEquals(0, apiCalls)
-        assertTrue(vm.uiState.value.errorMessage.orEmpty().contains("tune-up"))
+        assertTrue(((vm.uiState.value.errorMessage as? UiText.DynamicString)?.value).orEmpty().contains("tune-up"))
 
         // 2. 遠端將每日額度調整為 3 次：滿 3 次後自動輪播不再多呼叫 AI
         val cappedSnap = sampleSnapshot().copy(maxDailyWhispersOverride = 3, spriteAiEnabled = true)

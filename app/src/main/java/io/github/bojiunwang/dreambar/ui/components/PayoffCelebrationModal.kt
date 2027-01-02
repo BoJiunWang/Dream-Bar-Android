@@ -537,7 +537,7 @@ private fun PayoffCelebrationPreviewSingleZh() {
             event = CelebrationEvent(
                 mode = CelebrationMode.SINGLE_PERIOD,
                 itemName = "MacBook Air",
-                bankName = "玉山銀行",
+                bankName = stringResource(R.string.celebrate_preview_default_bank),
                 totalPeriods = 12,
                 paidPeriods = 6,
                 amountPerPeriod = 3_000L,
@@ -557,7 +557,7 @@ private fun PayoffCelebrationPreviewPaidOffZh() {
             event = CelebrationEvent(
                 mode = CelebrationMode.PAID_OFF,
                 itemName = "MacBook Air",
-                bankName = "玉山銀行",
+                bankName = stringResource(R.string.celebrate_preview_default_bank),
                 totalPeriods = 12,
                 paidPeriods = 12,
                 amountPerPeriod = 3_000L,

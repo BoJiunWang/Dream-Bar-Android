@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.bojiunwang.dreambar.R
@@ -573,6 +576,36 @@ fun MortgagePrepaymentDialog(
     onDismiss: () -> Unit,
     onConfirm: (MortgagePrepayment) -> Unit
 ) {
+    var isDirty by remember { mutableStateOf(false) }
+
+    ExpressiveAdaptiveFormSheet(
+        onDismiss = onDismiss,
+        isDirty = isDirty,
+        sheetTestTag = "mortgage_prepayment_sheet",
+        sheetHeightFraction = 0.86f,
+        wideDialogHeight = 620.dp
+    ) { requestDismiss ->
+        MortgagePrepaymentContent(
+            summary = summary,
+            onDismiss = requestDismiss,
+            onConfirm = onConfirm,
+            embeddedInSheet = true,
+            onDirtyChange = { isDirty = it }
+        )
+    }
+}
+
+/**
+ * 提前還本表單內層內容，供正式 [ExpressiveAdaptiveFormSheet] 與無模擬器 `@Preview` 共用。
+ */
+@Composable
+internal fun MortgagePrepaymentContent(
+    summary: MortgageScheduleSummary,
+    onDismiss: () -> Unit,
+    onConfirm: (MortgagePrepayment) -> Unit,
+    embeddedInSheet: Boolean = false,
+    onDirtyChange: (Boolean) -> Unit = {}
+) {
     val defaultPeriod = summary.currentPeriodIndex.coerceIn(1, summary.loan.totalMonths)
     val draftPrepayId = remember(summary.loan.id) {
         "pre_${UUID.randomUUID().toString().replace("-", "").take(10)}"
@@ -583,6 +616,14 @@ fun MortgagePrepaymentDialog(
     var note by remember { mutableStateOf("") }
     var showError by remember { mutableStateOf(false) }
     var isSaving by remember(summary.loan.id) { mutableStateOf(false) }
+
+    val isDirty = amountText != "500000" ||
+        periodText != defaultPeriod.toString() ||
+        strategy != PrepaymentStrategy.SHORTEN_TERM ||
+        note.isNotBlank()
+    LaunchedEffect(isDirty) {
+        onDirtyChange(isDirty)
+    }
 
     val parsedAmount = amountText.replace(",", "").trim().toLongOrNull()
     val parsedPeriod = periodText.trim().toIntOrNull()
@@ -604,47 +645,29 @@ fun MortgagePrepaymentDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        ExpressiveDialogSurface(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 20.dp)
-                .fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.mortgage_prepay_title), style = MaterialTheme.typography.titleLarge)
-                }
-                ExpressiveIconButton(
-                    onClick = onDismiss,
-                    icon = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    style = ExpressiveIconButtonStyle.STANDARD
-                )
-            }
-            Text(
-                text = stringResource(R.string.mortgage_prepay_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+    val body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        ExpressiveModalHeader(
+            title = stringResource(R.string.mortgage_prepay_title),
+            subtitle = stringResource(R.string.mortgage_prepay_subtitle),
+            icon = Icons.Default.Bolt,
+            onClose = onDismiss
+        )
+        Spacer(modifier = Modifier.height(12.dp))
 
-            // 固定捲動視口高度，避免切換「縮短期數／降低月付」或即時試算卡出現時彈窗上下跳動
-            Column(
-                modifier = Modifier
+        Column(
+            modifier = if (embeddedInSheet) {
+                Modifier
                     .fillMaxWidth()
-                    .height(440.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState())
+            },
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -758,39 +781,48 @@ fun MortgagePrepaymentDialog(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                ExpressiveButton(onClick = onDismiss, variant = ExpressiveButtonVariant.TEXT) {
-                    Text(stringResource(R.string.ledger_cancel))
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                ExpressiveButton(
-                    onClick = {
-                        if (isSaving) return@ExpressiveButton
-                        if (parsedAmount == null || parsedAmount <= 0L || parsedPeriod == null || parsedPeriod !in 1..summary.loan.totalMonths) {
-                            showError = true
-                            return@ExpressiveButton
-                        }
-                        isSaving = true
-                        onConfirm(
-                            MortgagePrepayment(
-                                id = draftPrepayId,
-                                targetPeriod = parsedPeriod,
-                                amount = parsedAmount,
-                                strategy = strategy,
-                                note = note.trim()
-                            )
+            val hasFieldError = showError && (
+                parsedAmount == null || parsedAmount <= 0L ||
+                    parsedPeriod == null || parsedPeriod !in 1..summary.loan.totalMonths
+                )
+            ExpressiveFormFooter(
+                errorMessage = if (hasFieldError) stringResource(R.string.validation_field_invalid) else null,
+                onCancel = onDismiss,
+                onConfirm = {
+                    if (isSaving) return@ExpressiveFormFooter
+                    if (parsedAmount == null || parsedAmount <= 0L || parsedPeriod == null || parsedPeriod !in 1..summary.loan.totalMonths) {
+                        showError = true
+                        return@ExpressiveFormFooter
+                    }
+                    isSaving = true
+                    onConfirm(
+                        MortgagePrepayment(
+                            id = draftPrepayId,
+                            targetPeriod = parsedPeriod,
+                            amount = parsedAmount,
+                            strategy = strategy,
+                            note = note.trim()
                         )
-                    },
-                    enabled = !isSaving,
-                    variant = ExpressiveButtonVariant.FILLED,
-                    modifier = Modifier.testTag("prepay_confirm_btn")
-                ) {
-                    Text(stringResource(R.string.mortgage_prepay_submit))
-                }
-            }
+                    )
+                },
+                confirmText = stringResource(R.string.mortgage_prepay_submit),
+                cancelText = stringResource(R.string.ledger_cancel),
+                confirmEnabled = !isSaving,
+                confirmTestTag = "prepay_confirm_btn"
+            )
+    }
+
+    if (embeddedInSheet) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            body()
+        }
+    } else {
+        ExpressiveDialogSurface(
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .fillMaxWidth()
+        ) {
+            body()
         }
     }
 }
@@ -1276,5 +1308,61 @@ fun MortgageReconcileDialog(
                 }
             }
         }
+    }
+}
+
+@Preview(name = "MortgagePrepayment ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 412)
+@Composable
+private fun MortgagePrepaymentPreviewZh() {
+    val sampleLoan = MortgageLoan(
+        id = "loan_preview",
+        loanName = "築巢計畫",
+        bankName = "玉山銀行",
+        principalAmount = 10_000_000L,
+        totalMonths = 360,
+        gracePeriodMonths = 36,
+        initialAnnualRate = 1.775,
+        startDate = "2024-06-01",
+        paymentDay = 15,
+        repaymentMethod = MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT
+    )
+    val summary = MortgageAmortizationEngine.calculateSchedule(sampleLoan)
+    io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme(
+        language = io.github.bojiunwang.dreambar.domain.model.AppLanguage.ZH_TW,
+        dynamicColor = false
+    ) {
+        MortgagePrepaymentContent(
+            summary = summary,
+            onDismiss = {},
+            onConfirm = {}
+        )
+    }
+}
+
+@Preview(name = "MortgagePrepayment EN", locale = "en", showBackground = true, widthDp = 412)
+@Composable
+private fun MortgagePrepaymentPreviewEn() {
+    val sampleLoan = MortgageLoan(
+        id = "loan_preview",
+        loanName = "Dream Nest",
+        bankName = "E.SUN Bank",
+        principalAmount = 10_000_000L,
+        totalMonths = 360,
+        gracePeriodMonths = 36,
+        initialAnnualRate = 1.775,
+        startDate = "2024-06-01",
+        paymentDay = 15,
+        repaymentMethod = MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT
+    )
+    val summary = MortgageAmortizationEngine.calculateSchedule(sampleLoan)
+    io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme(
+        language = io.github.bojiunwang.dreambar.domain.model.AppLanguage.EN,
+        dynamicColor = false
+    ) {
+        MortgagePrepaymentContent(
+            summary = summary,
+            onDismiss = {},
+            onConfirm = {}
+        )
     }
 }

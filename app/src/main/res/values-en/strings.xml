@@ -21,8 +21,6 @@
     <string name="auth_sign_in_google">Sign in with Google</string>
     <string name="auth_sign_out">Sign out</string>
     <string name="auth_migrate_banner_title">%1$d local dreams ready to sync</string>
-    <string name="auth_migrate_banner_desc">Move them to your Google Cloud in one tap so your progress stays safe across devices.</string>
-    <string name="auth_migrate_action">Sync Now</string>
     <string name="auth_migrated_toast">Synced %1$d dreams to the cloud!</string>
     <string name="auth_section_title">Account &amp; Cloud Sync</string>
     <string name="auth_guest_desc">Sign in with Google to back up and sync your Dream Bar across devices</string>
@@ -47,7 +45,6 @@
     <string name="chart_range_full">Full Journey</string>
     <string name="chart_milestone_label">Unlocked this month: %1$s 🎉</string>
     <string name="chart_monthly_due_label">Monthly fuel</string>
-    <string name="chart_monthly_payment">Monthly fuel: %1$s</string>
     <string name="chart_remaining_balance">Left to unlock: %1$s</string>
     <string name="bank_summary_title">Bank Bills</string>
     <string name="bank_summary_manage">Bill Dates</string>
@@ -90,7 +87,6 @@
     <string name="ledger_filter_almost">Almost There</string>
     <string name="ledger_filter_paid">Unlocked</string>
     <string name="ledger_all_banks">All Banks</string>
-    <string name="ledger_sort_label">Sort</string>
     <string name="sort_remaining_asc">Closest to Unlock</string>
     <string name="sort_remaining_desc">Most Periods Left</string>
     <string name="sort_monthly_desc">Monthly Fuel: High to Low</string>
@@ -102,7 +98,6 @@
     <string name="ledger_per_month">NT$%1$s / mo</string>
     <string name="ledger_remaining_amount">NT$%1$s to go</string>
     <string name="ledger_total_amount">Total NT$%1$s</string>
-    <string name="ledger_billing_day_badge">Day %1$d</string>
     <string name="ledger_closing_due_badge">Close %1$d · Due %2$d</string>
     <string name="ledger_due_day_badge">Due Day %1$d</string>
     <string name="ledger_notes_expand">Expand full notes</string>
@@ -124,9 +119,6 @@
     <string name="field_bank_name">Bank / Lender</string>
     <string name="field_total_amount">Total Amount (NT$)</string>
     <string name="field_total_periods">Total Periods</string>
-    <string name="field_remaining_periods">Remaining Periods</string>
-    <string name="field_amount_per_period">Amount Per Period (NT$)</string>
-    <string name="field_billing_day">Payment Due Day (1–31)</string>
     <string name="field_purchase_date">Purchase Date</string>
     <string name="field_bank_schedule_synced">Bank schedule: Closes day %1$d · Due day %2$d (due day marks completion)</string>
     <string name="field_bank_schedule_unconfigured">No bank dates yet — using day %1$d for now (adjust anytime in Tools → Banks)</string>
@@ -158,14 +150,11 @@
     <string name="bank_field_due">Due Day (1–31)</string>
     <string name="bank_add_button">Add Bank Schedule</string>
     <string name="bank_update_button">Update Bank Schedule</string>
-    <string name="bank_cancel_edit">Cancel Edit</string>
     <string name="bank_quick_pick">Quick Select Bank</string>
     <string name="bank_unconfigured_hint">Banks in your list without a schedule yet</string>
     <string name="bank_empty_hint">No banks added yet—set closing &amp; due days for auto-progress and gentle reminders.</string>
-    <string name="validation_day_range">Enter a day from 1 to 31</string>
     <string name="bank_saved_toast">Saved schedule for %1$s</string>
     <string name="bank_deleted_toast">Deleted schedule for %1$s</string>
-    <string name="bank_settings_short">Banks</string>
     <string name="section_bank_settings">Banks &amp; Billing Schedules</string>
     <string name="section_bank_settings_desc">Set each bank or lender\'s monthly closing and due day for auto-progress updates and daily reminders.</string>
     <string name="bank_manage_action">Add / Manage Banks</string>
@@ -242,17 +231,11 @@
     <string name="reminder_lead_joiner">, </string>
     <string name="reminder_lead_min_one_hint">Keep at least one timing selected, or turn off reminders above</string>
     <string name="reminder_permission_grant">Grant Notification Permission</string>
-    <string name="reminder_permission_granted">Notifications Permitted</string>
     <string name="reminder_test_btn">Send Test Notification</string>
     <string name="reminder_test_sent">Test notification sent — check your status bar!</string>
     <string name="reminder_export_ics">Export All to Calendar (.ics)</string>
     <string name="notification_channel_name">Dream Bar Reminders</string>
     <string name="notification_channel_desc">Daily notifications at your chosen time in Tools reminders</string>
-    <string name="test_notif_title">Dream Bar Test Notification ✨</string>
-    <string name="test_notif_body">Your daily dream reminder is up and running!</string>
-    <string name="reminder_due_in_3_days_title">Dream Boost in 3 Days: %1$s</string>
-    <string name="reminder_due_today_title">Progress Day Today: %1$s ✨</string>
-    <string name="reminder_due_tomorrow_title">Coming Up Tomorrow: %1$s</string>
     <string name="reminder_due_body">%1$s · NT$%2$s dream fuel (%3$d periods to go)</string>
 
     <string name="section_export">Spreadsheet Export &amp; Backup</string>
@@ -277,7 +260,6 @@
     <!-- App Update (GitHub Releases In-App Update) -->
     <string name="section_app_update">In-App Updates (GitHub Releases)</string>
     <string name="section_app_update_desc">Check GitHub Releases for newer versions and download &amp; install directly inside the app.</string>
-    <string name="update_current_version">Current Version: v%1$s</string>
     <string name="update_auto_check_switch">Auto-check for updates on launch</string>
     <string name="update_check_btn">Check for Updates</string>
     <string name="update_checking">Checking…</string>
@@ -290,7 +272,6 @@
     <string name="update_rebuild_version_badge">%1$s · Updated Build</string>
     <string name="update_release_notes_label">Release Notes</string>
     <string name="update_release_notes_empty">Quiet behind-the-scenes polish — no extra notes this time ✨</string>
-    <string name="update_download_apk">Download Latest APK</string>
     <string name="update_in_app_btn">Download &amp; Update Now</string>
     <string name="update_downloading_title">Downloading update…</string>
     <string name="update_downloading_percent">%1$d%%</string>
@@ -465,11 +446,8 @@
     <string name="sprite_lens_dream_title">Dream Achievement &amp; Castle Progress 🏰</string>
     <string name="sprite_budget_chip_unset">Add Monthly Income · Check Pace</string>
     <string name="sprite_budget_chip_set">Income %1$s · Pace %2$s%%</string>
-    <string name="sprite_budget_input_label">Monthly Income / Budget (Optional, NT$)</string>
     <string name="sprite_thinking_hint">Dream Sprite is deeply analyzing</string>
     <string name="sprite_thinking_deep_hint">Dream Sprite is organizing your dream blueprint and pace…</string>
-    <string name="sprite_hear_another_btn">Hear Another</string>
-    <string name="sprite_rotate_next_btn">Next Whisper</string>
     <string name="sprite_prev_whisper_cd">Previous whisper today</string>
     <string name="sprite_next_whisper_cd">Next whisper today</string>
     <string name="sprite_retry">Retry</string>
@@ -477,7 +455,6 @@
     <string name="sprite_settings_desc">Cute castle-crowned floating fairy giving deep financial whispers on tap (up to 10/day with instant rotation)</string>
     <string name="sprite_settings_toggle">Show floating Dream Sprite</string>
     <string name="sprite_settings_toggle_desc">Temporarily hide the floating sprite whenever you want a cleaner screen</string>
-    <string name="sprite_settings_budget_saved">Updated Dream Sprite monthly budget! ✨</string>
     <string name="ai_model_config_section_title">Cloud AI Engine &amp; Templates</string>
     <string name="ai_model_config_card_desc">Shared cloud template routing and daily whisper allowance powering both Dream Sprite and AI statement parsing.</string>
     <string name="ai_model_config_source_remote">Cloud Templates Active</string>
@@ -646,7 +623,6 @@
     <!-- Charity Donations (Recurring & One-Time Giving) -->
     <string name="nav_charity">Charity</string>
     <string name="charity_title">Charity Giving</string>
-    <string name="charity_subtitle">Recurring kindness, streaks &amp; gentle due reminders 💛</string>
     <string name="charity_hero_active_caption">Steady monthly kindness</string>
     <string name="charity_add">Add Charity Donation</string>
     <string name="charity_dashboard_card_title">Charity Giving</string>
@@ -722,7 +698,6 @@
     <string name="charity_action_pause">Pause</string>
     <string name="charity_action_resume">Resume</string>
     <string name="charity_action_edit">Edit</string>
-    <string name="charity_action_delete">Delete</string>
     <string name="charity_form_title_new">New Charity Donation</string>
     <string name="charity_form_title_edit">Edit Charity Donation</string>
     <string name="charity_form_org_label">Charity / Organization Name</string>
@@ -761,9 +736,6 @@
     <string name="charity_paused_toast">Paused %1$s (past history preserved)</string>
     <string name="charity_resumed_toast">Resumed %1$s 💛</string>
     <string name="charity_deleted_toast">Deleted %1$s</string>
-    <string name="reminder_charity_due_today_title">Charity Donation Due Today: %1$s</string>
-    <string name="reminder_charity_due_tomorrow_title">Charity Donation Tomorrow: %1$s</string>
-    <string name="reminder_charity_due_in_3_days_title">Charity Donation in 3 Days: %1$s</string>
     <string name="reminder_charity_due_body">%1$s: NT$%2$s via %3$s. Thank you for your ongoing kindness 💛</string>
 
     <!-- Multi-Source Income & Custom Income Categories -->
@@ -823,7 +795,6 @@
     <string name="income_form_validation_amount">Enter an amount above 0</string>
     <string name="income_form_validation_date">Pick a valid received date</string>
 
-    <string name="income_cat_manager_title">Custom Income Categories</string>
     <string name="income_cat_manager_desc">Add, rename, or remove your own income categories alongside built-in presets (e.g., Tutoring, Delivery, Freelance).</string>
     <string name="income_cat_input_label">New custom income category</string>
     <string name="income_cat_empty_hint">No custom income categories yet. Enter a name above and tap Add.</string>
@@ -886,8 +857,6 @@
     <string name="action_cancel">Cancel</string>
 
     <!-- Ledger Top Sub-Tabs -->
-    <string name="ledger_subtab_installments">Dream Plans</string>
-    <string name="ledger_subtab_daily_expenses">Daily Pocket</string>
 
     <!-- Daily Pocket: Life Categories (Playful & Positive) -->
     <string name="daily_cat_food">Foodie Fuel</string>
@@ -927,27 +896,15 @@
     <string name="daily_empty_title">No daily moments logged yet</string>
 
     <!-- Daily Pocket: Expense Form -->
-    <string name="daily_form_title_new">New Daily Pocket</string>
-    <string name="daily_form_title_edit">Edit Daily Pocket</string>
-    <string name="daily_form_amount_label">Amount</string>
     <string name="daily_form_amount_placeholder">e.g. 150</string>
-    <string name="daily_form_item_label">Item Name</string>
-    <string name="daily_form_item_placeholder">e.g. Latte, MRT (blank = "%1$s")</string>
-    <string name="daily_form_category_label">Category</string>
-    <string name="daily_cat_inline_add_chip">+ Custom</string>
     <string name="daily_cat_custom_input_hint">New tag name (e.g. Pet Treats)</string>
     <string name="daily_cat_err_empty">Give your new category a fun name first</string>
     <string name="daily_cat_err_too_long">Love the detail! Keep tag names within 40 characters</string>
     <string name="daily_cat_err_duplicate">That tag is already waiting in your list</string>
     <string name="daily_cat_err_limit">All 20 custom tags are full—tidy an older tag to add a new one!</string>
-    <string name="daily_form_payment_label">Payment Method</string>
-    <string name="daily_form_bank_label">Card Issuing Bank (Optional)</string>
-    <string name="daily_form_bank_hint">Selecting a bank rolls this swipe into that bank\'s monthly bill when Dashboard inclusion is on</string>
     <string name="daily_form_bank_placeholder">Enter or pick card bank</string>
-    <string name="daily_form_date_label">Date</string>
     <string name="daily_date_today">Today</string>
     <string name="daily_date_yesterday">Yesterday</string>
-    <string name="daily_form_notes_label">Note (Optional)</string>
     <string name="daily_form_notes_placeholder">Mood, shop name, or little reminder…</string>
 
     <!-- Daily Pocket: Budget Dialog -->
@@ -1017,8 +974,6 @@
     <string name="widget_daily_quick_log_label">+ Log</string>
 
     <!-- AI PDF Credit Card Statement Import -->
-    <string name="ledger_ai_import_pdf_btn">AI PDF</string>
-    <string name="ledger_ai_import_pdf_cd">AI Scan PDF Credit Card Statement</string>
     <string name="statement_import_title">AI Smart Statement Reader</string>
     <string name="statement_step_unlock_title">Unlock Protected PDF</string>
     <string name="statement_step_pages_title">Pick Pages to Scan</string>
@@ -1092,8 +1047,6 @@
     <string name="statement_filter_existing_fmt">Existing (%1$d)</string>
     <string name="statement_dest_daily">Daily Pocket</string>
     <string name="statement_dest_installment">Dream Plan</string>
-    <string name="statement_dest_switch_daily">Save to Daily Pocket</string>
-    <string name="statement_dest_switch_installment">Move to Dream Plan</string>
     <string name="statement_badge_new">New Item</string>
     <string name="statement_badge_existing_skip">In Ledger · Skip</string>
     <string name="statement_badge_existing_update">In Ledger · Update</string>
@@ -1270,8 +1223,6 @@
     <string name="subcat_manager_custom_empty">No custom subcategories here yet. Add one below.</string>
 
     <!-- Credit Card PDF Statement × Multi-Account Bookkeeping Integration -->
-    <string name="bookkeeping_import_pdf_cd">AI Read Credit Card PDF Statement</string>
-    <string name="bookkeeping_menu_import_pdf">AI Read Card Statement PDF</string>
     <string name="statement_account_section_title">Card Account Binding</string>
     <string name="statement_account_badge_matched">Card Auto-Matched</string>
     <string name="statement_account_badge_new_card">New Card Account</string>
@@ -1296,7 +1247,6 @@
     <string name="accounts_card_month_spend_fmt">Month Spend NT$%1$s</string>
     <string name="accounts_card_settled_fmt">Settled NT$%1$s</string>
     <string name="accounts_card_action_pay">Pay Bill</string>
-    <string name="accounts_card_action_import_pdf">AI Import PDF</string>
     <string name="card_detail_sheet_title_fmt">%1$s Statement Charges</string>
     <string name="card_detail_unpaid">Unpaid Bill</string>
     <string name="card_detail_month_spend">Month Spend</string>
@@ -1510,7 +1460,7 @@
     <string name="sprite_err_incomplete">Dream Sprite got distracted mid-sentence — tap again to hear the rest!</string>
     <string name="sprite_err_timeout">Dream Sprite took a quick breather while connecting — please try again!</string>
     <string name="sprite_err_connection">Dream Sprite\'s cloud signal blinked — tap again in a moment!</string>
-    <string name="sprite_err_recaptcha_limit">Security check was triggered too quickly — please wait a moment and try again!</string>
+    <string name="sprite_err_recaptcha_limit">Security check was triggered too quickly — please wait about %1$ds and try again!</string>
     <string name="sprite_err_recaptcha_failed">Security check hit a snag — check your connection and try again!</string>
     <string name="sync_err_cloud_generic">Cloud sync hit a brief snag — please try again in a moment!</string>
     <string name="sync_err_migration_generic">Local migration hit a snag — please try again in a moment!</string>

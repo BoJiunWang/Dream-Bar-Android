@@ -592,7 +592,7 @@ private fun DreamSpriteWhisperBubble(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = uiState.errorMessage,
+                                        text = uiState.errorMessage.asString(),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
