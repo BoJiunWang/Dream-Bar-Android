@@ -281,8 +281,11 @@
     <string name="update_checking">Checking…</string>
     <string name="update_up_to_date">You\'re up to date (%1$s) ✨</string>
     <string name="update_available_banner">New version %1$s is ready for in-app update!</string>
+    <string name="update_rebuild_available_banner">Fresh build available for %1$s!</string>
     <string name="update_view_btn">View &amp; Update</string>
     <string name="update_dialog_title">Update Available!</string>
+    <string name="update_rebuild_dialog_title">Updated Build Ready!</string>
+    <string name="update_rebuild_version_badge">%1$s · Updated Build</string>
     <string name="update_release_notes_label">Release Notes</string>
     <string name="update_release_notes_empty">Quiet behind-the-scenes polish — no extra notes this time ✨</string>
     <string name="update_download_apk">Download Latest APK</string>

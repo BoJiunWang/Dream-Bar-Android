@@ -2707,7 +2707,11 @@ private fun ToolsSettingsScreenContent(
                                     ) {
                                         Text(
                                             text = stringResource(
-                                                R.string.update_available_banner,
+                                                if (updateState.isSameVersionRebuild) {
+                                                    R.string.update_rebuild_available_banner
+                                                } else {
+                                                    R.string.update_available_banner
+                                                },
                                                 updateState.release.tagName
                                             ),
                                             style = MaterialTheme.typography.titleSmall,

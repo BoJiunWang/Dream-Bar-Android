@@ -14,6 +14,11 @@ on:
         description: "自訂更新說明（留空則自動依 Commit 產生）"
         required: false
         default: ""
+      force_republish:
+        description: "即使相同版號 tag 已存在也強制重新打包並覆蓋上傳 APK 與 latest.json"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -47,7 +52,11 @@ jobs:
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_tag=${VERSION_TAG}" >> "$GITHUB_OUTPUT"
 
-          if git rev-parse "refs/tags/${VERSION_TAG}" >/dev/null 2>&1; then
+          FORCE_REPUBLISH="${{ github.event.inputs.force_republish }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${FORCE_REPUBLISH}" = "true" ]; then
+            echo "force_republish=true -> forcing APK rebuild & asset overwrite for ${VERSION_TAG}!"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          elif git rev-parse "refs/tags/${VERSION_TAG}" >/dev/null 2>&1; then
             echo "Tag ${VERSION_TAG} already exists -> skipping APK build & release."
             echo "should_release=false" >> "$GITHUB_OUTPUT"
           else
@@ -206,11 +215,15 @@ jobs:
           REPO="${REPO_SLUG}" \
           APK_OUT="${APK_OUT}" \
           MANIFEST_OUT="${MANIFEST_OUT}" \
+          ANDROID_SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}" \
           python3 - <<'PY'
           import datetime
+          import glob
+          import hashlib
           import json
           import os
           import re
+          import subprocess
           from pathlib import Path
 
           version_name = os.environ["VERSION_NAME"].strip()
@@ -229,6 +242,28 @@ jobs:
                   if match:
                       notes = match.group(1).strip()
 
+          apk_bytes = apk_path.read_bytes()
+          apk_sha256 = hashlib.sha256(apk_bytes).hexdigest().lower()
+
+          signing_cert_sha256 = ""
+          sdk_root = os.environ.get("ANDROID_SDK_ROOT", "").strip()
+          apksigner_candidates = sorted(glob.glob(f"{sdk_root}/build-tools/*/apksigner")) if sdk_root else []
+          if apksigner_candidates:
+              apksigner = apksigner_candidates[-1]
+              try:
+                  res = subprocess.run(
+                      [apksigner, "verify", "--print-certs", str(apk_path)],
+                      capture_output=True,
+                      text=True,
+                      check=False,
+                  )
+                  m = re.search(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]+)", res.stdout)
+                  if m:
+                      signing_cert_sha256 = m.group(1).strip().lower()
+              except Exception as exc:
+                  print(f"::warning::Failed to read signing cert SHA-256 via apksigner: {exc}")
+
+          now_utc = datetime.datetime.now(datetime.timezone.utc)
           apk_name = apk_path.name
           manifest = {
               "tag_name": version_tag,
@@ -238,11 +273,18 @@ jobs:
               "html_url": f"https://github.com/{repo}/releases/tag/{version_tag}",
               "apk_download_url": f"https://github.com/{repo}/releases/download/{version_tag}/{apk_name}",
               "apk_file_name": apk_name,
-              "apk_size_bytes": apk_path.stat().st_size,
-              "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"),
+              "apk_size_bytes": len(apk_bytes),
+              "apk_sha256": apk_sha256,
+              "published_at": now_utc.strftime("%Y-%m-%d"),
+              "published_at_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
           }
+          if signing_cert_sha256:
+              manifest["signing_cert_sha256"] = signing_cert_sha256
           manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-          print(f"Generated static release manifest: {manifest_path} ({apk_name}, {manifest['apk_size_bytes']} bytes)")
+          print(
+              f"Generated static release manifest: {manifest_path} "
+              f"({apk_name}, {manifest['apk_size_bytes']} bytes, sha256={apk_sha256[:12]}...)"
+          )
           PY
 
           echo "apk_path=${APK_OUT}" >> "$GITHUB_OUTPUT"
