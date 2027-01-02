@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -72,6 +73,7 @@ import io.github.bojiunwang.dreambar.domain.engine.MortgageAmortizationEngine
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BankSummaryRow
+import io.github.bojiunwang.dreambar.domain.model.BankSummarySortOption
 import io.github.bojiunwang.dreambar.domain.model.CharityDonation
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationFrequency
 import io.github.bojiunwang.dreambar.domain.model.CharityDonationKind
@@ -102,6 +104,7 @@ import io.github.bojiunwang.dreambar.ui.components.ExpressiveInlineDeleteAction
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveLinearProgressBar
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveListRow
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSectionHeader
+import io.github.bojiunwang.dreambar.ui.components.ExpressiveSortIconButton
 import io.github.bojiunwang.dreambar.ui.components.ExpressiveSwitchRow
 import io.github.bojiunwang.dreambar.ui.components.IncomeSheetTab
 import io.github.bojiunwang.dreambar.ui.components.InteractiveDonutChartCard
@@ -139,6 +142,7 @@ fun DashboardScreen(
     onDeleteBankSetting: (String, String) -> Unit,
     onDonutDimensionChange: (DonutDimension) -> Unit,
     onTimelineRangeChange: (TimelineRange) -> Unit,
+    onBankSummarySortChange: (BankSummarySortOption) -> Unit = {},
     onToggleIncludeMortgages: (Boolean) -> Unit = {},
     onToggleIncludeDonations: (Boolean) -> Unit = {},
     onToggleIncludeDailyExpenses: (Boolean) -> Unit = {},
@@ -155,6 +159,14 @@ fun DashboardScreen(
 ) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val summary = uiState.summary
+    val bankSummarySortOption = uiState.filters.bankSummarySortOption
+    val isActiveBankSort = bankSummarySortOption != BankSummarySortOption.MONTHLY_DUE_DESC
+    val sortedBankSummaryRows = remember(summary.bankSummaryRows, bankSummarySortOption) {
+        FinancialSummaryCalculator.sortBankSummaryRows(
+            rows = summary.bankSummaryRows,
+            sortOption = bankSummarySortOption
+        )
+    }
     val paidOffColor = MaterialTheme.semanticColors.paidOff
     var pendingDeleteBankId by remember { mutableStateOf<String?>(null) }
     var selectedBankDetailName by remember { mutableStateOf<String?>(null) }
@@ -223,7 +235,8 @@ fun DashboardScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 840.dp),
+                .widthIn(max = 840.dp)
+                .testTag("dashboard_lazy_list"),
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 64.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -808,7 +821,7 @@ fun DashboardScreen(
                 )
             }
 
-            // 6. 銀行帳單彙整表
+            // 6. 銀行帳單彙整表（複用全站一致的 ExpressiveSortIconButton 支援依金額／扣款日／結帳日排序）
             item(key = "bank_summary") {
                 ExpressiveCard(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     ExpressiveSectionHeader(
@@ -826,9 +839,8 @@ fun DashboardScreen(
                         }
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    if (summary.bankSummaryRows.isEmpty()) {
+                    if (sortedBankSummaryRows.isEmpty()) {
+                        Spacer(modifier = Modifier.height(14.dp))
                         Text(
                             text = stringResource(R.string.bank_summary_empty),
                             style = MaterialTheme.typography.bodyMedium,
@@ -839,8 +851,47 @@ fun DashboardScreen(
                                 .padding(vertical = 24.dp)
                         )
                     } else {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        // 獨立排序列：避免在 360dp 窄螢幕與「結帳日設定」並排擠壓標題，同時直接複用全站 M3 Expressive 排序鈕
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.charity_sort_current_label,
+                                    bankSummarySortLabel(bankSummarySortOption)
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isActiveBankSort) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isActiveBankSort) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("dashboard_bank_active_sort_label")
+                            )
+                            ExpressiveSortIconButton(
+                                options = BankSummarySortOption.entries,
+                                selectedOption = bankSummarySortOption,
+                                onOptionSelected = onBankSummarySortChange,
+                                optionLabelProvider = { option -> bankSummarySortLabel(option) },
+                                isActiveSort = isActiveBankSort,
+                                buttonTestTag = "dashboard_bank_sort_button",
+                                optionTagProvider = { option ->
+                                    "dashboard_bank_sort_opt_${option.name.lowercase()}"
+                                }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            summary.bankSummaryRows.forEach { row ->
+                            sortedBankSummaryRows.forEach { row ->
                                 val matchedSetting = uiState.bankSettings.firstOrNull {
                                     it.bankName.trim().equals(row.bankName.trim(), ignoreCase = true)
                                 }
@@ -1130,14 +1181,19 @@ private fun DashboardBankStatementCard(
                             MaterialTheme.colorScheme.primary
                         }
                     )
-                    Text(
-                        text = stringResource(
-                            R.string.ledger_remaining_amount,
-                            numFmt.format(row.remainingTotal)
-                        ),
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    // 僅於尚有未完成分期夢想金額時顯示副標，避免純刷卡銀行出現「離圓夢還差 NT$0」
+                    if (row.remainingTotal > 0L) {
+                        Text(
+                            text = stringResource(
+                                R.string.bank_summary_remaining_dream_amount,
+                                numFmt.format(row.remainingTotal)
+                            ),
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -1197,6 +1253,18 @@ private fun DashboardBankStatementCard(
             }
         }
     }
+}
+
+/**
+ * 將 [BankSummarySortOption] 映射為對應語系的排序標籤文字。
+ */
+@Composable
+private fun bankSummarySortLabel(option: BankSummarySortOption): String = when (option) {
+    BankSummarySortOption.MONTHLY_DUE_DESC -> stringResource(R.string.bank_sort_monthly_due_desc)
+    BankSummarySortOption.MONTHLY_DUE_ASC -> stringResource(R.string.bank_sort_monthly_due_asc)
+    BankSummarySortOption.PAYMENT_DUE_DAY_ASC -> stringResource(R.string.bank_sort_payment_due_day_asc)
+    BankSummarySortOption.CLOSING_DAY_ASC -> stringResource(R.string.bank_sort_closing_day_asc)
+    BankSummarySortOption.REMAINING_DESC -> stringResource(R.string.bank_sort_remaining_desc)
 }
 
 @Preview(showBackground = true, locale = "zh-rTW")
@@ -1268,19 +1336,69 @@ private fun sampleBankStatementRows(): List<Pair<BankSummaryRow, BankSetting>> =
     ) to BankSetting(id = "bs_taishin", bankName = "台新銀行", statementClosingDay = 17, paymentDueDay = 4)
 )
 
-@Preview(showBackground = true, locale = "zh-rTW", widthDp = 360)
 @Composable
-private fun DashboardBankSummaryRowsPreviewZh() {
+private fun DashboardBankSummaryPreviewCard(language: AppLanguage) {
     val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
     val unset = stringResource(R.string.bank_day_unset)
-    InstallmentLedgerTheme(language = AppLanguage.ZH_TW, dynamicColor = false) {
+    val sortOption = BankSummarySortOption.MONTHLY_DUE_DESC
+    val isActiveSort = sortOption != BankSummarySortOption.MONTHLY_DUE_DESC
+    val sortedRows = remember {
+        val pairs = sampleBankStatementRows()
+        FinancialSummaryCalculator.sortBankSummaryRows(pairs.map { it.first }, sortOption)
+            .map { row -> row to pairs.first { it.first.bankName == row.bankName }.second }
+    }
+    InstallmentLedgerTheme(language = language, dynamicColor = false) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             ExpressiveCard(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.padding(16.dp)
             ) {
+                ExpressiveSectionHeader(
+                    icon = Icons.Default.AccountBalance,
+                    title = stringResource(R.string.bank_summary_title),
+                    trailing = {
+                        ExpressiveButton(
+                            onClick = {},
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL
+                        ) {
+                            Text(stringResource(R.string.bank_summary_manage))
+                        }
+                    }
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.charity_sort_current_label,
+                            bankSummarySortLabel(sortOption)
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isActiveSort) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isActiveSort) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ExpressiveSortIconButton(
+                        options = BankSummarySortOption.entries,
+                        selectedOption = sortOption,
+                        onOptionSelected = {},
+                        optionLabelProvider = { option -> bankSummarySortLabel(option) },
+                        isActiveSort = isActiveSort
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    sampleBankStatementRows().forEach { (row, setting) ->
+                    sortedRows.forEach { (row, setting) ->
                         DashboardBankStatementCard(
                             row = row,
                             matchedSetting = setting,
@@ -1300,34 +1418,14 @@ private fun DashboardBankSummaryRowsPreviewZh() {
     }
 }
 
+@Preview(showBackground = true, locale = "zh-rTW", widthDp = 360)
+@Composable
+private fun DashboardBankSummaryRowsPreviewZh() {
+    DashboardBankSummaryPreviewCard(language = AppLanguage.ZH_TW)
+}
+
 @Preview(showBackground = true, locale = "en", widthDp = 360)
 @Composable
 private fun DashboardBankSummaryRowsPreviewEn() {
-    val numFmt = remember { NumberFormat.getNumberInstance(Locale.US) }
-    val unset = stringResource(R.string.bank_day_unset)
-    InstallmentLedgerTheme(language = AppLanguage.EN, dynamicColor = false) {
-        Surface(color = MaterialTheme.colorScheme.surface) {
-            ExpressiveCard(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.padding(16.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    sampleBankStatementRows().forEach { (row, setting) ->
-                        DashboardBankStatementCard(
-                            row = row,
-                            matchedSetting = setting,
-                            unsetDayLabel = unset,
-                            openRowDesc = row.bankName,
-                            numFmt = numFmt,
-                            isConfirmingDelete = false,
-                            onClick = {},
-                            onRequestDelete = {},
-                            onCancelDelete = {},
-                            onConfirmDelete = {}
-                        )
-                    }
-                }
-            }
-        }
-    }
+    DashboardBankSummaryPreviewCard(language = AppLanguage.EN)
 }

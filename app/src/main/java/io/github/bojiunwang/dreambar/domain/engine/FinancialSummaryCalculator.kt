@@ -3,6 +3,7 @@ package io.github.bojiunwang.dreambar.domain.engine
 import io.github.bojiunwang.dreambar.domain.model.BalancePoint
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
 import io.github.bojiunwang.dreambar.domain.model.BankSummaryRow
+import io.github.bojiunwang.dreambar.domain.model.BankSummarySortOption
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
 import io.github.bojiunwang.dreambar.domain.model.CharityPortfolioSummary
 import io.github.bojiunwang.dreambar.domain.model.DailyExpense
@@ -360,7 +361,7 @@ object FinancialSummaryCalculator {
             .filter { it.isNotBlank() }
             .distinct()
 
-        val bankSummaryRows = allBankNames.map { bank ->
+        val rawBankSummaryRows = allBankNames.map { bank ->
             val bankActive = activeItems
                 .filter { canonicalBankName(it.bankName) == bank }
                 .sortedWith(
@@ -400,10 +401,10 @@ object FinancialSummaryCalculator {
                 relatedMortgages = bankMortgages,
                 relatedCharities = bankCharities
             )
-        }.sortedWith(
-            compareByDescending<BankSummaryRow> { it.remainingTotal }
-                .thenByDescending { it.monthlyDue }
-                .thenBy { it.bankName }
+        }
+        val bankSummaryRows = sortBankSummaryRows(
+            rows = rawBankSummaryRows,
+            sortOption = BankSummarySortOption.MONTHLY_DUE_DESC
         )
 
         return FinancialSummary(
@@ -418,6 +419,46 @@ object FinancialSummaryCalculator {
             paidOffCount = paidOffCount + paidOffMortgages,
             bankSummaryRows = bankSummaryRows
         )
+    }
+
+    /**
+     * 依使用者選擇的 [BankSummarySortOption] 排序各銀行本期帳單列（純函式，便於單元測試與 Compose remember 快取）。
+     *
+     * 為什麼未設定結帳日／扣款日以 `Int.MAX_VALUE` 排至最末（Why）：
+     * 使用者切換「扣款日由早到晚」或「結帳日由早到晚」是為了優先檢查近期將結帳或扣款的卡片，
+     * 尚未設定日期的銀行（「待定」）放在清單尾端才不會蓋掉真正有日期的帳單。
+     */
+    fun sortBankSummaryRows(
+        rows: List<BankSummaryRow>,
+        sortOption: BankSummarySortOption
+    ): List<BankSummaryRow> {
+        val comparator = when (sortOption) {
+            BankSummarySortOption.MONTHLY_DUE_DESC ->
+                compareByDescending<BankSummaryRow> { it.monthlyDue }
+                    .thenByDescending { it.remainingTotal }
+                    .thenBy { it.bankName }
+
+            BankSummarySortOption.MONTHLY_DUE_ASC ->
+                compareBy<BankSummaryRow> { it.monthlyDue }
+                    .thenBy { it.remainingTotal }
+                    .thenBy { it.bankName }
+
+            BankSummarySortOption.PAYMENT_DUE_DAY_ASC ->
+                compareBy<BankSummaryRow> { it.paymentDueDay ?: Int.MAX_VALUE }
+                    .thenByDescending { it.monthlyDue }
+                    .thenBy { it.bankName }
+
+            BankSummarySortOption.CLOSING_DAY_ASC ->
+                compareBy<BankSummaryRow> { it.statementClosingDay ?: Int.MAX_VALUE }
+                    .thenByDescending { it.monthlyDue }
+                    .thenBy { it.bankName }
+
+            BankSummarySortOption.REMAINING_DESC ->
+                compareByDescending<BankSummaryRow> { it.remainingTotal }
+                    .thenByDescending { it.monthlyDue }
+                    .thenBy { it.bankName }
+        }
+        return rows.sortedWith(comparator)
     }
 
     /**

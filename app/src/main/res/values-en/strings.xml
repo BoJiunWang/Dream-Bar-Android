@@ -52,6 +52,12 @@
     <string name="bank_summary_title">Bank Statements</string>
     <string name="bank_summary_manage">Billing Dates</string>
     <string name="bank_summary_empty">No active dreams yet. Tap Add Dream to start your first progress bar!</string>
+    <string name="bank_summary_remaining_dream_amount">NT$%1$s to unlock</string>
+    <string name="bank_sort_monthly_due_desc">Statement Due (High to Low)</string>
+    <string name="bank_sort_monthly_due_asc">Statement Due (Low to High)</string>
+    <string name="bank_sort_payment_due_day_asc">Due Day (Earliest)</string>
+    <string name="bank_sort_closing_day_asc">Closing Day (Earliest)</string>
+    <string name="bank_sort_remaining_desc">Left to Unlock (High to Low)</string>
     <string name="bank_col_count">%1$d dreams</string>
     <string name="bank_col_closing_due">Close Day %1$s · Due Day %2$s</string>
     <string name="bank_col_closing_due_cycle">Close Day %1$s · Due Day %2$s\n(Cycle %3$s)</string>
@@ -1194,6 +1200,11 @@
     <string name="quick_entry_add_tag_placeholder">Add #tag (e.g. Travel, Work)</string>
     <string name="quick_entry_title_placeholder">Item title (optional, defaults to category)</string>
     <string name="quick_entry_notes_placeholder">Notes (optional)</string>
+    <string name="quick_entry_notes_hint">Add details, who it was with, or a reminder…</string>
+    <string name="form_discard_title">Unsaved changes</string>
+    <string name="form_discard_message">Your edits haven\'t been saved yet. Leave without saving?</string>
+    <string name="form_discard_keep_editing">Keep Editing</string>
+    <string name="form_discard_confirm">Discard</string>
     <string name="quick_entry_suggestions_label">Recent</string>
     <string name="quick_entry_save_continue">Save &amp; Next</string>
     <string name="quick_entry_save_done">Save</string>

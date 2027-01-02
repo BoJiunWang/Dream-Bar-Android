@@ -607,11 +607,21 @@ fun DailyExpenseCalendarView(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (tr.fee > 0L) {
+                                    val subMeta = listOfNotNull(
+                                        if (tr.fee > 0L) {
+                                            stringResource(R.string.bookkeeping_transfer_fee_fmt, numFmt.format(tr.fee))
+                                        } else {
+                                            null
+                                        },
+                                        tr.notes.takeIf { it.isNotBlank() }
+                                    ).joinToString(" · ")
+                                    if (subMeta.isNotBlank()) {
                                         Text(
-                                            text = stringResource(R.string.bookkeeping_transfer_fee_fmt, numFmt.format(tr.fee)),
+                                            text = subMeta,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }

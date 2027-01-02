@@ -11,8 +11,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -40,9 +47,11 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -54,7 +63,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -66,22 +78,33 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.LocalIsDarkTheme
 import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
 import kotlinx.coroutines.flow.collectLatest
 
 /**
- * 檔案層級：UI / 官方 Material Design 3 Expressive 容器、輸入框、開關與波浪進度條封裝層
- * 套用模式：Facade Pattern（官方 Card / Surface / AlertDialogDefaults / OutlinedTextField /
+ * 檔案層級：UI / 官方 Material Design 3 Expressive 容器、輸入框、開關、波浪進度條與自適應表單容器封裝層
+ * 套用模式：Facade Pattern（官方 Card / Surface / ModalBottomSheet / BasicAlertDialog / OutlinedTextField /
  *           Switch / LinearWavyProgressIndicator）
+ *
+ * 為什麼這樣設計（Why）：
+ * 統一提供 [ExpressiveAdaptiveFormSheet] 與 [DiscardFormChangesDialog]，讓全站四大表單在手機／平板皆擁有一致的
+ * 滑出體驗與兩段式防誤關保護（空表單輕滑即關，有未儲存內容則停用下滑手勢並彈出放棄確認框）。
  */
 
 /**
@@ -764,4 +787,225 @@ fun ExpressiveLinearProgressBar(
         },
         waveSpeed = if (reducedMotion) 0.dp else WavyProgressIndicatorDefaults.LinearDeterminateWavelength
     )
+}
+
+/**
+ * 全站共用的自適應表單工作表容器（統一小帳、夢想分期、愛心公益與築巢房貸四大表單體驗）。
+ *
+ * 為什麼這樣設計（Why）：
+ * 1. 手機窄螢幕（`screenWidthDp < 600`）一律採 M3 Expressive `ModalBottomSheet` 滑出呈現，
+ *    平板／展開摺疊機自動切換為置中 `BasicAlertDialog` + [ExpressiveDialogSurface]，避免四大表單互動割裂。
+ * 2. 兩段式防誤關保護：
+ *    - 尚無任何輸入或異動（`isDirty == false`）：維持輕滑即關、點擊「×／取消」或系統返回直接關閉的俐落手感。
+ *    - 已有未儲存內容（`isDirty == true`）：立刻關閉工作表下滑手勢（`sheetGesturesEnabled = false`）並隱藏拖曳手把，
+ *      徹底杜絕長表單捲動時被誤滑關閉；同時攔截系統返回、外部遮罩點擊與表單內的 `requestDismiss()`，
+ *      改彈出正向語氣的 [DiscardFormChangesDialog] 讓使用者明確決定「繼續編輯」或「放棄離開」。
+ *
+ * @param onDismiss 使用者確認放棄或空表單關閉時的實際關閉回呼
+ * @param isDirty 表單是否已有未儲存的新輸入或異動
+ * @param sheetTestTag 供自動化測試辨識此表單容器的 `testTag`
+ * @param fullBleedContent true 時由內層內容自理左右邊距與停駐底部列（例如小帳計算機面板）
+ * @param showDragHandle 空表單狀態下是否顯示官方拖曳手把；進入 `isDirty` 鎖定態時自動隱藏手把以維持誠實視覺提示
+ * @param sheetHeightFraction 標準表單在手機工作表的固定高度比例，避免欄位展開收合造成跳動
+ * @param wideDialogHeight 寬螢幕對話框高度
+ * @param contentWindowInsets 底部工作表系統安全區域設定
+ * @param content 表單內容；內建接收 `requestDismiss` 回呼供右上角「×」與底部「取消」按鈕直接呼叫
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExpressiveAdaptiveFormSheet(
+    onDismiss: () -> Unit,
+    isDirty: Boolean,
+    modifier: Modifier = Modifier,
+    sheetTestTag: String? = null,
+    fullBleedContent: Boolean = false,
+    showDragHandle: Boolean = true,
+    sheetHeightFraction: Float = 0.88f,
+    wideDialogHeight: Dp = 660.dp,
+    contentWindowInsets: @Composable () -> WindowInsets = { WindowInsets(0) },
+    content: @Composable ColumnScope.(requestDismiss: () -> Unit) -> Unit
+) {
+    val isCompact = LocalConfiguration.current.screenWidthDp < 600
+    val dirtyState = rememberUpdatedState(isDirty)
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+
+    val requestDismiss: () -> Unit = {
+        if (dirtyState.value) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
+
+    val taggedModifier = if (sheetTestTag != null) {
+        modifier.testTag(sheetTestTag)
+    } else {
+        modifier
+    }
+
+    if (isCompact) {
+        val sheetState = rememberCompatModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { targetValue ->
+                if (targetValue == SheetValue.Hidden && dirtyState.value) {
+                    showDiscardConfirm = true
+                    false
+                } else {
+                    true
+                }
+            }
+        )
+        ModalBottomSheet(
+            onDismissRequest = requestDismiss,
+            sheetState = sheetState,
+            sheetGesturesEnabled = !isDirty,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            dragHandle = when {
+                showDragHandle && !isDirty -> {
+                    { BottomSheetDefaults.DragHandle() }
+                }
+                showDragHandle -> {
+                    // 鎖定下滑手勢時移除可拖曳視覺手把但保留頂部呼吸留白
+                    { Spacer(modifier = Modifier.height(16.dp)) }
+                }
+                else -> null
+            },
+            contentWindowInsets = contentWindowInsets,
+            modifier = taggedModifier
+        ) {
+            if (fullBleedContent) {
+                content(requestDismiss)
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(sheetHeightFraction)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(start = 24.dp, end = 24.dp, bottom = 16.dp)
+                ) {
+                    content(requestDismiss)
+                }
+            }
+        }
+    } else {
+        BasicAlertDialog(
+            onDismissRequest = requestDismiss,
+            properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false),
+            modifier = taggedModifier
+        ) {
+            ExpressiveDialogSurface(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .height(wideDialogHeight),
+                contentPadding = if (fullBleedContent) PaddingValues(0.dp) else PaddingValues(24.dp)
+            ) {
+                content(requestDismiss)
+            }
+        }
+    }
+
+    if (showDiscardConfirm) {
+        DiscardFormChangesDialog(
+            onKeepEditing = { showDiscardConfirm = false },
+            onDiscard = {
+                showDiscardConfirm = false
+                onDismiss()
+            }
+        )
+    }
+}
+
+/**
+ * 全站共用的「放棄未儲存變更」確認對話框（M3 Expressive 按鈕與正向不責備文案）。
+ *
+ * 為什麼抽離內層 [DiscardFormChangesDialogContent]（Why）：
+ * `layoutlib` 靜態預覽無法合成 `BasicAlertDialog` 獨立 Window（直接預覽會出全黑圖）；
+ * 拆分後正式彈窗與雙語 `@Preview` 100% 共用同一份版面實作。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DiscardFormChangesDialog(
+    onKeepEditing: () -> Unit,
+    onDiscard: () -> Unit
+) {
+    BasicAlertDialog(
+        onDismissRequest = onKeepEditing,
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.testTag("form_discard_confirm_dialog")
+    ) {
+        DiscardFormChangesDialogContent(
+            onKeepEditing = onKeepEditing,
+            onDiscard = onDiscard
+        )
+    }
+}
+
+@Composable
+internal fun DiscardFormChangesDialogContent(
+    onKeepEditing: () -> Unit,
+    onDiscard: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    ExpressiveDialogSurface(modifier = modifier.padding(horizontal = 24.dp)) {
+        Text(
+            text = stringResource(R.string.form_discard_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.form_discard_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ExpressiveButton(
+                onClick = onKeepEditing,
+                variant = ExpressiveButtonVariant.TEXT,
+                size = ExpressiveButtonSize.SMALL,
+                modifier = Modifier.testTag("form_discard_keep_btn")
+            ) {
+                Text(stringResource(R.string.form_discard_keep_editing))
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            ExpressiveButton(
+                onClick = onDiscard,
+                variant = ExpressiveButtonVariant.DANGER,
+                size = ExpressiveButtonSize.SMALL,
+                modifier = Modifier.testTag("form_discard_confirm_btn")
+            ) {
+                Text(stringResource(R.string.form_discard_confirm))
+            }
+        }
+    }
+}
+
+@Preview(name = "DiscardFormChanges ZH-TW", locale = "zh-rTW", showBackground = true, widthDp = 360)
+@Composable
+private fun DiscardFormChangesDialogPreviewZh() {
+    InstallmentLedgerTheme(language = AppLanguage.ZH_TW, dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Box(modifier = Modifier.padding(vertical = 24.dp)) {
+                DiscardFormChangesDialogContent(onKeepEditing = {}, onDiscard = {})
+            }
+        }
+    }
+}
+
+@Preview(name = "DiscardFormChanges EN", locale = "en", showBackground = true, widthDp = 360)
+@Composable
+private fun DiscardFormChangesDialogPreviewEn() {
+    InstallmentLedgerTheme(language = AppLanguage.EN, dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Box(modifier = Modifier.padding(vertical = 24.dp)) {
+                DiscardFormChangesDialogContent(onKeepEditing = {}, onDiscard = {})
+            }
+        }
+    }
 }

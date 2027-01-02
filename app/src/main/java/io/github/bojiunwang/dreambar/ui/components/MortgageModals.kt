@@ -72,12 +72,14 @@ import java.util.UUID
 import kotlin.math.abs
 
 /**
- * 檔案層級：UI / 築巢房貸互動彈窗集合（新增編輯、丟大招還本、利率風向、帳單捉蟲雷達）
- * 套用模式：Stateless Modal Dialogs + Live Domain Engine Preview
+ * 檔案層級：UI / 築巢房貸互動表單集合（新增編輯、丟大招還本、利率風向、帳單捉蟲雷達）
+ * 套用模式：Stateless Adaptive Form Sheet / Modal Dialogs + Live Domain Engine Preview
  *
  * 為什麼這樣設計（Why）：
- * 所有彈窗統一採用 M3 Expressive 高色階容器（ExpressiveDialogSurface -> surfaceContainerHigh），
- * 內部巢狀試算預覽與按鈕群組一律提升至 surfaceContainerHighest，維持清晰色彩層次並確保雙 SDK 相容。
+ * 新增／編輯房貸表單統一採用共用 `ExpressiveAdaptiveFormSheet`（手機為底部工作表、寬螢幕為自適應對話框），
+ * 並搭配 `isDirty` 兩段式防誤關保護（`DiscardFormChangesDialog`）；其餘輕量彈窗統一採用 M3 Expressive
+ * 高色階容器（`ExpressiveDialogSurface` -> `surfaceContainerHigh`），內部巢狀試算預覽與按鈕群組一律提升至
+ * `surfaceContainerHighest`，維持清晰色彩層次並確保雙 SDK 相容。
  */
 
 @Composable
@@ -194,50 +196,65 @@ fun MortgageFormDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        ExpressiveDialogSurface(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 20.dp)
-                .fillMaxWidth()
+    val initialPrincipalText = initialLoan?.principalAmount?.toString() ?: "10000000"
+    val initialYearsText = ((initialLoan?.totalMonths ?: 360) / 12).coerceIn(1, 40).toString()
+    val initialGraceYearsText = ((initialLoan?.gracePeriodMonths ?: 0) / 12).coerceIn(0, 10).toString()
+    val initialRateText = initialLoan?.initialAnnualRate?.let { formatRateString(it) } ?: "2.185"
+    val initialStartDate = initialLoan?.startDate ?: todayStr
+    val initialPaymentDay = (initialLoan?.paymentDay ?: 15).coerceIn(1, 31)
+    val isDirty = loanName != initialLoan?.loanName.orEmpty() ||
+        bankName != initialLoan?.bankName.orEmpty() ||
+        principalText != initialPrincipalText ||
+        yearsText != initialYearsText ||
+        graceYearsText != initialGraceYearsText ||
+        rateText != initialRateText ||
+        startDate != initialStartDate ||
+        paymentDay != initialPaymentDay ||
+        method != (initialLoan?.repaymentMethod ?: MortgageRepaymentMethod.EQUAL_TOTAL_PAYMENT) ||
+        bankActualText != initialLoan?.bankActualMonthlyPayment?.toString().orEmpty() ||
+        notes != initialLoan?.notes.orEmpty()
+
+    ExpressiveAdaptiveFormSheet(
+        onDismiss = onDismiss,
+        isDirty = isDirty,
+        sheetTestTag = "mortgage_form_sheet"
+    ) { requestDismiss ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.HomeWork,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(if (isNew) R.string.mortgage_add else R.string.mortgage_edit),
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                }
-                ExpressiveIconButton(
-                    onClick = onDismiss,
-                    icon = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    style = ExpressiveIconButtonStyle.STANDARD
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.HomeWork,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(if (isNew) R.string.mortgage_add else R.string.mortgage_edit),
+                    style = MaterialTheme.typography.titleLarge
                 )
             }
+            ExpressiveIconButton(
+                onClick = requestDismiss,
+                icon = Icons.Default.Close,
+                contentDescription = stringResource(R.string.action_close),
+                style = ExpressiveIconButtonStyle.STANDARD,
+                modifier = Modifier.testTag("mortgage_form_close_btn")
+            )
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-            // 固定表單視口高度，避免即時試算卡與寬限期欄位切換造成彈窗高度跳動
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(520.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        // 使用 weight(1f) 撐滿共用自適應工作表捲動視口，避免即時試算卡與寬限期切換造成高度跳動
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
                 ExpressiveTextField(
                     value = loanName,
                     onValueChange = { loanName = it },
@@ -444,8 +461,9 @@ fun MortgageFormDialog(
                 horizontalArrangement = Arrangement.End
             ) {
                 ExpressiveButton(
-                    onClick = onDismiss,
-                    variant = ExpressiveButtonVariant.TEXT
+                    onClick = requestDismiss,
+                    variant = ExpressiveButtonVariant.TEXT,
+                    modifier = Modifier.testTag("mortgage_form_cancel_btn")
                 ) {
                     Text(stringResource(R.string.ledger_cancel))
                 }
@@ -493,7 +511,6 @@ fun MortgageFormDialog(
                     Text(stringResource(R.string.action_save))
                 }
             }
-        }
     }
 
     if (showStartDatePicker) {
