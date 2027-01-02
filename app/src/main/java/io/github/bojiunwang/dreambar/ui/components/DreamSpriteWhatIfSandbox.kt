@@ -208,7 +208,7 @@ private fun MortgagePrepaySandboxContent(
                     } else {
                         R.string.mortgage_strategy_reduce
                     }
-                )
+                ).replace("・", "\n")
             },
             tagProvider = { strategy ->
                 if (strategy == PrepaymentStrategy.SHORTEN_TERM) {

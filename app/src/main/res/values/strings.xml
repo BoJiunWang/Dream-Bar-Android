@@ -147,7 +147,7 @@
 
     <string name="bank_modal_title">銀行與結帳日設定</string>
     <string name="bank_field_closing">結帳日 (1–31)</string>
-    <string name="bank_field_due">扣款日 (1–31)</string>
+    <string name="bank_field_due">繳款日 (1–31)</string>
     <string name="bank_add_button">新增銀行設定</string>
     <string name="bank_update_button">更新銀行設定</string>
     <string name="bank_quick_pick">快速選擇銀行</string>

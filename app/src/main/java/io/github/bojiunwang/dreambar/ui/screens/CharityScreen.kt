@@ -457,7 +457,8 @@ private fun CharityEmptyStateCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.charity_empty_add_recurring),
-                        maxLines = 1,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -470,7 +471,8 @@ private fun CharityEmptyStateCard(
                 ) {
                     Text(
                         text = stringResource(R.string.charity_empty_add_one_time),
-                        maxLines = 1,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

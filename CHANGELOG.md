@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **全專案選項群組與雙欄操作按鈕改採「完整文案優先」最多 2 行置中顯示，消除 `...` 截斷**（`ExpressiveComponents.kt`、`MortgageModals.kt`、`DreamSpriteWhatIfSandbox.kt`、`CharityScreen.kt`、`CreditCardAccountDetailSheet.kt`、`BankReminderChecklistDialog.kt`、`InstallmentModals.kt`、`InvoiceScanIntroDialog.kt`、`StatementImportIntroDialog.kt`、`StatementImportSheet.kt`、`StatementReviewSection.kt`、`ToolsSettingsScreen.kt`、`values*/strings.xml`、`docs/DESIGN_AND_UX_GUIDELINES.md`）：
+  - `ExpressiveConnectedButtonGroup` 與 `ExpressiveMultiSelectButtonGroup` 在 `equalWeights = true` 時放寬水平內距、啟用 `maxLines = 2` 置中換行並透過 `IntrinsicSize.Max`＋`fillMaxHeight()` 齊平同排按鈕高度（保留 `equalWeights = false` 橫向捲動列原行為）。
+  - 保留 `mortgage_strategy_shorten`／`mortgage_strategy_reduce` 完整說明文案並於分段按鈕中依 `・` 自然換行（如 `暴擊縮期\n提早拿權狀 🚀` / `減壓護盾\n每月更輕鬆 🛡️`）。
+  - 將全專案 9 處雙欄／長文案操作按鈕從 `maxLines = 1` 調整為 `maxLines = 2, textAlign = TextAlign.Center`，避免窄螢幕與英文模式出現省略號。
+  - 對齊詞彙表將銀行設定彈窗 `bank_field_due` 從 `扣款日 (1–31)` 修正為 `繳款日 (1–31)`。
+
 ### Added
 - **新增跨層文字封裝模型 `UiText` 並接回全部 9 個未接線多語系錯誤與預覽字串**（`UiText.kt`、`DreamSpriteViewModel.kt`、`DreamSpriteOverlay.kt`、`LedgerViewModel.kt`、`MainActivity.kt`、`InAppUpdateManager.kt`、`AppUpdateDialog.kt`、`PayoffCelebrationModal.kt`）：
   - 接回 `sprite_err_incomplete`、`sprite_err_timeout`、`sprite_err_connection`、`sprite_err_recaptcha_limit`（支援 `%1$d` 冷卻秒數）、`sprite_err_recaptcha_failed`、`sync_err_cloud_generic`、`sync_err_migration_generic`、`update_err_launch_installer` 與 `celebrate_preview_default_bank`，不再將原始 `e.localizedMessage` 曝露給使用者。

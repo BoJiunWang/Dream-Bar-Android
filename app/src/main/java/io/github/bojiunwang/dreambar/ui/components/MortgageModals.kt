@@ -710,7 +710,7 @@ internal fun MortgagePrepaymentContent(
                                 PrepaymentStrategy.SHORTEN_TERM -> R.string.mortgage_strategy_shorten
                                 PrepaymentStrategy.REDUCE_PAYMENT -> R.string.mortgage_strategy_reduce
                             }
-                        )
+                        ).replace("・", "\n")
                     },
                     onElevatedSurface = true
                 )

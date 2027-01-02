@@ -9,7 +9,7 @@
 | 裝置分級 | 寬度基準 | 規範要求 |
 | --- | --- | --- |
 | **主要基準機** | **Pixel 8 Pro**（`412–448dp`） | `@Preview` 預設寬度基準統一採 `widthDp = 412`，所有視覺驗收與間距比例以 Pixel 8 Pro 為準。 |
-| **窄螢幕安全底線** | `360dp` | 雙語（ZH-TW / EN）文案不得在 360dp 出現按鈕重疊、溢出或關鍵標題被截斷；並排徽章一律採 `FlowRow`；`ExpressiveSectionHeader` 有 `trailing` 時允許標題 2 行顯示。 |
+| **窄螢幕安全底線** | `360dp` | 雙語（ZH-TW / EN）文案不得在 360dp 出現按鈕重疊、溢出或關鍵標題被截斷；並排徽章一律採 `FlowRow`；`ExpressiveSectionHeader` 有 `trailing` 時允許標題 2 行顯示；**選項與操作按鈕優先完整呈現文案**（禁止為塞單行而過度精簡導致語意不明，改採最多 2 行置中換行並齊平高度）。 |
 | **平板／摺疊機上限** | `>= 600dp` | 主畫面清單統一 `widthIn(max = 840.dp)` 置中；彈窗 `ExpressiveDialogSurface` 強制預設 `maxWidth = 560.dp`，禁止 `usePlatformDefaultWidth = false` 拉成全寬。 |
 | **FAB 底部留白** | 全主頁籤 | 凡含 FAB 或 `ExpressiveFabMenu` 之頁面（總覽、夢想、築巢、愛心、記帳），`LazyColumn` 底部留白一律 `>= 84.dp`（建議統一 **`88.dp`**），確保最底卡片按鈕不被遮擋。 |
 | **Edge-to-Edge** | `targetSdk = 37` | 頂部狀態列／挖孔與底部手勢列／鍵盤一律由 `Scaffold` `innerPadding`、`navigationBarsPadding()`、`imePadding()` 妥善處理。 |
@@ -69,7 +69,7 @@
 
 | 模組 | 共用元件 | 用途 |
 | --- | --- | --- |
-| `ExpressiveComponents.kt` | `ExpressiveButton`、`ExpressiveIconButton`、`ExpressiveFab`、`ExpressiveFabMenu`、`ExpressiveSelectChip`、`ExpressiveSelectChipRow`、`ExpressiveConnectedButtonGroup`、`ExpressiveMultiSelectButtonGroup`、`ExpressiveInlineDeleteAction`、`ExpressiveAnimatedAmount`、`ExpressiveSortIconButton`、`ExpressiveFilterSortBar` | 互動控制、篩選排序、二段行內刪除與物理形狀變形 |
+| `ExpressiveComponents.kt` | `ExpressiveButton`、`ExpressiveIconButton`、`ExpressiveFab`、`ExpressiveFabMenu`、`ExpressiveSelectChip`、`ExpressiveSelectChipRow`、`ExpressiveConnectedButtonGroup`（`equalWeights = true` 支援最多 2 行置中＋`IntrinsicSize.Max` 齊平高度）、`ExpressiveMultiSelectButtonGroup`（同上）、`ExpressiveInlineDeleteAction`、`ExpressiveAnimatedAmount`、`ExpressiveSortIconButton`、`ExpressiveFilterSortBar` | 互動控制、篩選排序、二段行內刪除與物理形狀變形 |
 | `ExpressiveSurfaces.kt` | `ExpressiveHeroCard`、`ExpressiveHeroBadge`、`ExpressiveCard`、`ExpressiveSurfacePanel`、`ExpressiveDialogSurface`（`maxWidth=560.dp`）、`ExpressiveSectionHeader`、`ExpressiveBadge`、`ExpressiveTextField`、`ExpressiveListRow`、`ExpressiveSearchBar`、`ExpressiveSwitch`、`ExpressiveSwitchRow`、`ExpressiveLinearProgressBar`、`ExpressiveIndeterminateProgressBar` | 卡片容器、輸入框、開關與遵守 `reducedMotion` 之波浪進度條 |
 | `ExpressiveSurfaces.kt`（表單與彈窗家族） | **`ExpressiveAdaptiveFormSheet`**、**`DiscardFormChangesDialog`**、**`ExpressiveModalHeader`**、**`ExpressiveFormFooter`**、**`ExpressiveConfirmDialog`**、**`ExpressiveEmptyStateCard`** | 全站統一表單工作表、防誤關、標題列（正圓圖示＋`×`）、固定 `liveRegion` 錯誤底列、確認對話框與空狀態卡 |
 | `ExpressiveScrollPickers.kt` | `ExpressiveScrollWheel`、`ExpressiveTimeScrollPickerDialog`、`ExpressiveDayOfMonthScrollPickerDialog`、`ExpressiveDayOfMonthField` | 滾輪時間與日期挑選器 |
