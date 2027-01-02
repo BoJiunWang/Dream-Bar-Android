@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.runtime.Immutable
+import io.github.bojiunwang.dreambar.ui.model.UiText
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import io.github.bojiunwang.dreambar.core.CrashReporter
@@ -59,7 +60,7 @@ sealed interface InAppUpdateDownloadState {
     ) : InAppUpdateDownloadState
 
     data class Error(
-        val message: String
+        val message: UiText
     ) : InAppUpdateDownloadState
 }
 
@@ -149,7 +150,7 @@ object InAppUpdateManager {
     ): File? = withContext(Dispatchers.IO) {
         val downloadUrl = release.apkDownloadUrl?.takeIf { it.isNotBlank() }
             ?: run {
-                onStateChange(InAppUpdateDownloadState.Error("No direct APK asset available"))
+                onStateChange(InAppUpdateDownloadState.Error(UiText.DynamicString("No direct APK asset available")))
                 return@withContext null
             }
 
@@ -240,7 +241,7 @@ object InAppUpdateManager {
                         "APK SHA-256 mismatch (expected ${expectedSha.take(8)}, got ${actualSha?.take(8) ?: "null"})"
                     )
                     CrashReporter.recordNonFatal("InAppUpdateChecksumMismatch", mismatch)
-                    onStateChange(InAppUpdateDownloadState.Error("SHA-256 verification failed"))
+                    onStateChange(InAppUpdateDownloadState.Error(UiText.DynamicString("SHA-256 verification failed")))
                     return@withContext null
                 }
             }
@@ -259,7 +260,7 @@ object InAppUpdateManager {
             partFile.delete()
             CrashReporter.recordNonFatal("InAppUpdateDownload", e)
             onStateChange(
-                InAppUpdateDownloadState.Error(e.localizedMessage ?: "Download failed")
+                InAppUpdateDownloadState.Error(UiText.DynamicString(e.localizedMessage ?: "Download failed"))
             )
             null
         } finally {

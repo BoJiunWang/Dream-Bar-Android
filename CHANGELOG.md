@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **新增跨層文字封裝模型 `UiText` 並接回全部 9 個未接線多語系錯誤與預覽字串**（`UiText.kt`、`DreamSpriteViewModel.kt`、`DreamSpriteOverlay.kt`、`LedgerViewModel.kt`、`MainActivity.kt`、`InAppUpdateManager.kt`、`AppUpdateDialog.kt`、`PayoffCelebrationModal.kt`）：
+  - 接回 `sprite_err_incomplete`、`sprite_err_timeout`、`sprite_err_connection`、`sprite_err_recaptcha_limit`（支援 `%1$d` 冷卻秒數）、`sprite_err_recaptcha_failed`、`sync_err_cloud_generic`、`sync_err_migration_generic`、`update_err_launch_installer` 與 `celebrate_preview_default_bank`，不再將原始 `e.localizedMessage` 曝露給使用者。
+
+### Changed
+- **六個次要表單全面遷移至共用 `ExpressiveAdaptiveFormSheet`（統一防誤關與 `ExpressiveModalHeader`）**（`IncomeManagementSheet.kt`、`BookkeepingAccountModals.kt`、`InstallmentModals.kt`、`ScheduledBillOverrideSheet.kt`、`MortgageModals.kt`、`DailyExpenseModals.kt`、`docs/DESIGN_AND_UX_GUIDELINES.md`）：
+  - 涵蓋 `IncomeRecordFormDialog`、`BookkeepingAccountFormDialog`、`BankSettingsDialog`（以 baseline snapshot 避免預設帶入銀行時誤判 dirty）、`ScheduledBillOverrideSheet`、`MortgagePrepaymentDialog` 與 `RecurringExpenseFormDialog`。
+  - 抽離 `IncomeRecordFormContent` 與 `MortgagePrepaymentContent` 並補齊 Pixel 8 Pro `412dp` 雙語 `@Preview`。
+
+### Removed
+- **移除孤立的 `DailyExpenseFormDialog` 與全部 50 個未使用字串資源**（`DailyExpenseModals.kt`、`DailyExpenseUiTest.kt`、`values*/strings.xml`）：
+  - 移除舊版未使用之 `DailyExpenseFormDialog`（已統一由 `DailyQuickEntrySheet` 承擔）及對應過時測試案例。
+  - 同步自 `values`、`values-zh-rTW`、`values-en` 清理 38 個歷史未使用 key 與 12 個因移除 `DailyExpenseFormDialog` 而孤立的 `daily_form_*` key（三檔 key 集合一致、`values` 與 `values-zh-rTW` 維持位元組同步、未使用 key 歸零）。
+
 ### Changed
 - **依官方 Material Color Utilities（MCU）「金白水清」原則重算 Light/Dark 色系並手動鎖定 Tertiary 安全區**（`Color.kt`、`ShareCardRenderer.kt`、`ShareCardDialog.kt`、`DailyQuickEntrySheet.kt`、`ExpressiveComponents.kt`、`ColorSchemeMcuAuditTest.kt`）：
   - 以使用者指定品牌主色 **Light `#1953D6`** 與 **Dark `#B6C8FF`**，避開 `SchemeExpressive` 預設色相漂移（防飄出綠／紫紅），改以官方 `@material/material-color-utilities@0.3.0` 之 `TonalPalette` + `Hct` 精算單調 5 階 Surface Ladder（修復 `surfaceDim > surfaceContainerHighest` 與 `Lowest == Low`）並將 `Tertiary` 與圖表補充色鎖定於「金、水、微冷土」安全區。

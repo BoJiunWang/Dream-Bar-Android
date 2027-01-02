@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.firestore.FirebaseFirestoreException
 import io.github.bojiunwang.dreambar.BuildConfig
+import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.ui.model.UiText
 import io.github.bojiunwang.dreambar.core.CrashReporter
 import io.github.bojiunwang.dreambar.data.local.PreferencesRepository
 import io.github.bojiunwang.dreambar.data.remote.AppUpdateState
@@ -164,7 +166,7 @@ data class LedgerUiState(
     val isSyncingToCloud: Boolean = false,
     val guestPendingMigrationCount: Int = 0,
     val isMigrating: Boolean = false,
-    val syncError: String? = null,
+    val syncError: UiText? = null,
     val activeCelebration: CelebrationEvent? = null
 )
 
@@ -180,7 +182,7 @@ class LedgerViewModel(
     private val _isMigrating = MutableStateFlow(false)
     // 以並行計數器追蹤雙軌同步狀態，避免其中一條協程先結束就提前關閉 loading 狀態
     private val _activeSyncOps = MutableStateFlow(0)
-    private val _syncError = MutableStateFlow<String?>(null)
+    private val _syncError = MutableStateFlow<UiText?>(null)
     private val _celebrationQueue = MutableStateFlow<List<CelebrationEvent>>(emptyList())
     private var autoSettlementChecked = false
     private var autoRecurringExpenseChecked = false
@@ -531,7 +533,7 @@ class LedgerViewModel(
         val guestCount: Int,
         val migrating: Boolean,
         val isSyncingToCloud: Boolean,
-        val syncError: String?,
+        val syncError: UiText?,
         val activeCelebration: CelebrationEvent?
     )
 
@@ -621,7 +623,7 @@ class LedgerViewModel(
                 val err = catchUpRes.exceptionOrNull() ?: IllegalStateException("Cloud sync error")
                 if (err is CancellationException) throw err
                 CrashReporter.recordNonFatal("LedgerCatchUpSync", err)
-                _syncError.value = err.localizedMessage ?: "Cloud sync error"
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 // 補傳失敗時不可繼續啟動 observeRemote*AndCache（內含 replace*ForScope），以免覆寫本機尚未同步的紀錄
                 return@launch
             }
@@ -640,7 +642,7 @@ class LedgerViewModel(
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         CrashReporter.recordNonFatal("FirestoreInstallmentsSync", root)
-                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                        _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                     }
                     .collect {
                         _syncError.value = null
@@ -655,7 +657,7 @@ class LedgerViewModel(
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         CrashReporter.recordNonFatal("FirestoreBankSettingsSync", root)
-                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                        _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                     }
                     .collect { /* synced into Room cache */ }
             }
@@ -668,7 +670,7 @@ class LedgerViewModel(
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         CrashReporter.recordNonFatal("FirestoreMortgagesSync", root)
-                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                        _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                     }
                     .collect { /* synced into Room cache */ }
             }
@@ -681,7 +683,7 @@ class LedgerViewModel(
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         CrashReporter.recordNonFatal("FirestoreCharitySync", root)
-                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                        _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                     }
                     .collect { /* synced into Room cache */ }
             }
@@ -694,7 +696,7 @@ class LedgerViewModel(
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         CrashReporter.recordNonFatal("FirestoreIncomeSync", root)
-                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                        _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                     }
                     .collect { syncedRecords ->
                         if (syncedRecords.isNotEmpty()) {
@@ -711,7 +713,7 @@ class LedgerViewModel(
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         CrashReporter.recordNonFatal("FirestoreDailyExpensesSync", root)
-                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                        _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                     }
                     .collect { syncedExpenses ->
                         if (syncedExpenses.isNotEmpty()) {
@@ -728,7 +730,7 @@ class LedgerViewModel(
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         CrashReporter.recordNonFatal("FirestoreRecurringExpensesSync", root)
-                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                        _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                     }
                     .collect { syncedTemplates ->
                         if (syncedTemplates.isNotEmpty()) {
@@ -745,7 +747,7 @@ class LedgerViewModel(
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         CrashReporter.recordNonFatal("FirestoreBookkeepingAccountsSync", root)
-                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                        _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                     }
                     .collect { cloudAccounts ->
                         // 僅在首次收到雲端快照且雲端確實無任何帳戶時，以 Create-If-Absent 安全種入預設帳戶，
@@ -771,7 +773,7 @@ class LedgerViewModel(
                         if (firestoreError == null && error is CancellationException) throw error
                         val root = firestoreError ?: error
                         CrashReporter.recordNonFatal("FirestoreAccountTransfersSync", root)
-                        _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                        _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                     }
                     .collect { /* synced into Room cache */ }
             }
@@ -813,7 +815,7 @@ class LedgerViewModel(
                 val err = catchUpRes.exceptionOrNull() ?: IllegalStateException("Cloud sync error")
                 if (err is CancellationException) throw err
                 CrashReporter.recordNonFatal("StatementRulesCatchUpSync", err)
-                _syncError.value = err.localizedMessage ?: "Cloud sync error"
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 return@launch
             }
             launchStatementRulesRemoteObservers(uid)
@@ -831,7 +833,7 @@ class LedgerViewModel(
                     if (firestoreError == null && error is CancellationException) throw error
                     val root = firestoreError ?: error
                     CrashReporter.recordNonFatal("FirestoreStatementRulesSync", root)
-                    _syncError.value = root.localizedMessage ?: "Cloud sync error"
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
                 .collect { /* synced into Room cache */ }
         }
@@ -878,7 +880,7 @@ class LedgerViewModel(
                     val ledgerRes = repository.syncLocalLedgerToCloud(uid)
                     if (ledgerRes.isFailure) {
                         val err = ledgerRes.exceptionOrNull() ?: IllegalStateException("Sync failed")
-                        _syncError.value = err.localizedMessage
+                        _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                         onCompleted(Result.failure(err))
                         return@withCloudSyncInProgress
                     }
@@ -893,7 +895,7 @@ class LedgerViewModel(
                     val rulesRes = repository.syncLocalStatementRulesToCloud(uid)
                     if (rulesRes.isFailure) {
                         val err = rulesRes.exceptionOrNull() ?: IllegalStateException("Sync failed")
-                        _syncError.value = err.localizedMessage
+                        _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                         onCompleted(Result.failure(err))
                         return@withCloudSyncInProgress
                     }
@@ -916,7 +918,7 @@ class LedgerViewModel(
         viewModelScope.launch {
             repository.deleteStatementImportRule(currentUid, ruleId).onFailure {
                 CrashReporter.recordNonFatal("DeleteStatementImportRule", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
         }
     }
@@ -926,7 +928,7 @@ class LedgerViewModel(
         viewModelScope.launch {
             repository.clearAllStatementImportRules(currentUid).onFailure {
                 CrashReporter.recordNonFatal("ClearStatementImportRules", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
             onCompleted()
         }
@@ -941,7 +943,7 @@ class LedgerViewModel(
         viewModelScope.launch {
             repository.upsertStatementImportRules(currentUid, rules).onFailure {
                 CrashReporter.recordNonFatal("ImportStatementImportRules", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
             onImported(rules.size)
         }
@@ -1052,7 +1054,7 @@ class LedgerViewModel(
                 onComplete(count)
             }.onFailure { err ->
                 CrashReporter.recordNonFatal("GuestDataMigration", err)
-                _syncError.value = err.localizedMessage ?: "Migration failed"
+                _syncError.value = UiText.StringResource(R.string.sync_err_migration_generic)
             }
         }
     }
@@ -1286,7 +1288,7 @@ class LedgerViewModel(
             val result = repository.upsertInstallment(currentUid, normalized, isNew = isNew)
             result.onFailure {
                 CrashReporter.recordNonFatal("SaveInstallment", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
             if (isNew) {
                 enqueueCelebrations(
@@ -1318,7 +1320,7 @@ class LedgerViewModel(
                 item.copy(category = normCat)
             }
             val res = repository.upsertInstallments(currentUid, normalizedItems)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             onImported(normalizedItems.size)
         }
     }
@@ -1339,7 +1341,7 @@ class LedgerViewModel(
             val safeCycle = AutoSettlementEngine.safeCycleBaseline(updatedBase, matchedBank)
             val updated = updatedBase.copy(lastAutoSettledCycle = safeCycle)
             val res = repository.upsertInstallment(currentUid, updated, isNew = false)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             if (delta < 0) {
                 val mode = if (nextRemaining == 0) {
                     CelebrationMode.PAID_OFF
@@ -1368,7 +1370,7 @@ class LedgerViewModel(
             val res = repository.deleteInstallment(currentUid, itemId)
             res.onSuccess {
                 preferencesRepository.removeScheduledBillOverridesForSource(ScheduledBillKind.INSTALLMENT, itemId)
-            }.onFailure { _syncError.value = it.localizedMessage }
+            }.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
         }
     }
 
@@ -1389,7 +1391,7 @@ class LedgerViewModel(
                 if (bankKey.isNotBlank()) {
                     preferencesRepository.removeDismissedUnconfiguredBankKey(bankKey)
                 }
-            }.onFailure { _syncError.value = it.localizedMessage }
+            }.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
 
             // 若該銀行已綁定「信用卡常態愛心捐款」，同步將該些捐款的扣款日更新為最新銀行信用卡繳款日
             val affectedCharityDonations = uiState.value.charityDonations
@@ -1424,7 +1426,7 @@ class LedgerViewModel(
                 if (bankKey.isNotBlank()) {
                     preferencesRepository.addDismissedUnconfiguredBankKey(bankKey)
                 }
-            }.onFailure { _syncError.value = it.localizedMessage }
+            }.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
         }
     }
 
@@ -1456,7 +1458,7 @@ class LedgerViewModel(
             val res = repository.upsertMortgage(currentUid, normalized, isNew = isNew)
             res.onFailure {
                 CrashReporter.recordNonFatal("SaveMortgage", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
             if (isNew) {
                 val schedule = MortgageAmortizationEngine.calculateSchedule(normalized)
@@ -1487,7 +1489,7 @@ class LedgerViewModel(
             val res = repository.deleteMortgage(currentUid, loanId)
             res.onSuccess {
                 preferencesRepository.removeScheduledBillOverridesForSource(ScheduledBillKind.MORTGAGE, loanId)
-            }.onFailure { _syncError.value = it.localizedMessage }
+            }.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
         }
     }
 
@@ -1495,7 +1497,7 @@ class LedgerViewModel(
         if (loans.isEmpty()) return
         viewModelScope.launch {
             val res = repository.upsertMortgages(currentUid, loans)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             onImported(loans.size)
         }
     }
@@ -1612,7 +1614,7 @@ class LedgerViewModel(
             val res = repository.resetAiLearning(currentUid)
             res.onFailure {
                 CrashReporter.recordNonFatal("ResetAiLearning", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
             onComplete()
         }
@@ -1732,7 +1734,7 @@ class LedgerViewModel(
             val res = repository.upsertCharityDonation(currentUid, normalized, isNew = isNew)
             res.onFailure {
                 CrashReporter.recordNonFatal("SaveCharityDonation", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
             onSaved()
         }
@@ -1781,7 +1783,7 @@ class LedgerViewModel(
             val res = repository.deleteCharityDonation(currentUid, donationId)
             res.onSuccess {
                 preferencesRepository.removeScheduledBillOverridesForSource(ScheduledBillKind.CHARITY, donationId)
-            }.onFailure { _syncError.value = it.localizedMessage }
+            }.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
         }
     }
 
@@ -1789,7 +1791,7 @@ class LedgerViewModel(
         if (donations.isEmpty()) return
         viewModelScope.launch {
             val res = repository.upsertCharityDonations(currentUid, donations)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             onImported(donations.size)
         }
     }
@@ -1831,7 +1833,7 @@ class LedgerViewModel(
             val res = repository.upsertIncomeRecord(currentUid, normalized, isNew = isNew)
             res.onFailure {
                 CrashReporter.recordNonFatal("SaveIncomeRecord", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
             onSaved()
         }
@@ -1942,7 +1944,7 @@ class LedgerViewModel(
             val res = repository.deleteIncomeRecord(currentUid, recordId)
             res.onSuccess {
                 preferencesRepository.removeFixedIncomeDateOverridesForIncome(recordId)
-            }.onFailure { _syncError.value = it.localizedMessage }
+            }.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
         }
     }
 
@@ -1951,7 +1953,7 @@ class LedgerViewModel(
             val res = repository.upsertIncomeRecord(currentUid, record, isNew = true)
             res.onFailure {
                 CrashReporter.recordNonFatal("RestoreIncomeRecord", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
         }
     }
@@ -1982,7 +1984,7 @@ class LedgerViewModel(
                 val res = repository.upsertIncomeRecords(currentUid, affected)
                 res.onFailure {
                     CrashReporter.recordNonFatal("RenameCustomIncomeCategory", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
         }
@@ -2004,7 +2006,7 @@ class LedgerViewModel(
                 val res = repository.upsertIncomeRecords(currentUid, affected)
                 res.onFailure {
                     CrashReporter.recordNonFatal("DeleteCustomIncomeCategory", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
         }
@@ -2026,7 +2028,7 @@ class LedgerViewModel(
             }
             if (records.isNotEmpty()) {
                 val res = repository.upsertIncomeRecords(currentUid, records)
-                res.onFailure { _syncError.value = it.localizedMessage }
+                res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             }
             onImported(records.size)
         }
@@ -2121,7 +2123,7 @@ class LedgerViewModel(
             val res = repository.upsertDailyExpense(currentUid, normalized, isNew = isNew)
             res.onFailure {
                 CrashReporter.recordNonFatal("SaveDailyExpense", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
             onSaved()
         }
@@ -2130,7 +2132,7 @@ class LedgerViewModel(
     fun deleteDailyExpense(expenseId: String) {
         viewModelScope.launch {
             val res = repository.deleteDailyExpense(currentUid, expenseId)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
         }
     }
 
@@ -2140,7 +2142,7 @@ class LedgerViewModel(
             val res = repository.upsertDailyExpense(currentUid, expense, isNew = true)
             res.onFailure {
                 CrashReporter.recordNonFatal("RestoreDailyExpense", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
         }
     }
@@ -2174,7 +2176,7 @@ class LedgerViewModel(
             val res = repository.upsertBookkeepingAccount(currentUid, normalized, isNew = isNew)
             res.onFailure {
                 CrashReporter.recordNonFatal("SaveBookkeepingAccount", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
             onSaved()
         }
@@ -2183,7 +2185,7 @@ class LedgerViewModel(
     fun deleteBookkeepingAccount(accountId: String) {
         viewModelScope.launch {
             val res = repository.deleteBookkeepingAccount(currentUid, accountId)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             if (_filters.value.dailyExpenseAccountFilter == accountId) {
                 _filters.update { it.copy(dailyExpenseAccountFilter = null) }
             }
@@ -2222,7 +2224,7 @@ class LedgerViewModel(
             val res = repository.upsertAccountTransfer(currentUid, normalized, isNew = isNew)
             res.onFailure {
                 CrashReporter.recordNonFatal("SaveAccountTransfer", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
             onSaved()
         }
@@ -2231,7 +2233,7 @@ class LedgerViewModel(
     fun deleteAccountTransfer(transferId: String) {
         viewModelScope.launch {
             val res = repository.deleteAccountTransfer(currentUid, transferId)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
         }
     }
 
@@ -2241,7 +2243,7 @@ class LedgerViewModel(
             val res = repository.upsertAccountTransfer(currentUid, transfer, isNew = true)
             res.onFailure {
                 CrashReporter.recordNonFatal("RestoreAccountTransfer", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
         }
     }
@@ -2302,7 +2304,7 @@ class LedgerViewModel(
             val res = repository.upsertRecurringExpense(currentUid, normalized, isNew = isNew)
             res.onFailure {
                 CrashReporter.recordNonFatal("SaveRecurringExpenseTemplate", it)
-                _syncError.value = it.localizedMessage
+                _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
             }
             var autoLogged = 0
             if (normalized.active) {
@@ -2330,7 +2332,7 @@ class LedgerViewModel(
     fun deleteRecurringExpenseTemplate(templateId: String) {
         viewModelScope.launch {
             val res = repository.deleteRecurringExpense(currentUid, templateId)
-            res.onFailure { _syncError.value = it.localizedMessage }
+            res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
         }
     }
 
@@ -2351,11 +2353,11 @@ class LedgerViewModel(
             )
             if (plan.newExpenses.isNotEmpty()) {
                 val res = repository.upsertDailyExpenses(currentUid, plan.newExpenses)
-                res.onFailure { _syncError.value = it.localizedMessage }
+                res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             }
             if (plan.updatedTemplates.isNotEmpty()) {
                 val res = repository.upsertRecurringExpenses(currentUid, plan.updatedTemplates)
-                res.onFailure { _syncError.value = it.localizedMessage }
+                res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             }
             onCompleted(plan.newExpenses.size)
         }
@@ -2387,7 +2389,7 @@ class LedgerViewModel(
                 val res = repository.upsertDailyExpenses(currentUid, affectedExpenses)
                 res.onFailure {
                     CrashReporter.recordNonFatal("RenameCustomExpenseCategory", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
             val affectedTemplates = DailyExpenseEngine.templatesAffectedByCategoryRename(
@@ -2399,7 +2401,7 @@ class LedgerViewModel(
                 val res = repository.upsertRecurringExpenses(currentUid, affectedTemplates)
                 res.onFailure {
                     CrashReporter.recordNonFatal("RenameCustomExpenseCategoryTemplates", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
         }
@@ -2421,7 +2423,7 @@ class LedgerViewModel(
                 val res = repository.upsertDailyExpenses(currentUid, affectedExpenses)
                 res.onFailure {
                     CrashReporter.recordNonFatal("DeleteCustomExpenseCategory", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
             val affectedTemplates = DailyExpenseEngine.templatesAffectedByCategoryDelete(
@@ -2432,7 +2434,7 @@ class LedgerViewModel(
                 val res = repository.upsertRecurringExpenses(currentUid, affectedTemplates)
                 res.onFailure {
                     CrashReporter.recordNonFatal("DeleteCustomExpenseCategoryTemplates", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
         }
@@ -2478,19 +2480,19 @@ class LedgerViewModel(
             }
             if (bookkeepingAccounts.isNotEmpty()) {
                 val res = repository.upsertBookkeepingAccounts(currentUid, bookkeepingAccounts)
-                res.onFailure { _syncError.value = it.localizedMessage }
+                res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             }
             if (expenses.isNotEmpty()) {
                 val res = repository.upsertDailyExpenses(currentUid, expenses)
-                res.onFailure { _syncError.value = it.localizedMessage }
+                res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             }
             if (templates.isNotEmpty()) {
                 val res = repository.upsertRecurringExpenses(currentUid, templates)
-                res.onFailure { _syncError.value = it.localizedMessage }
+                res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             }
             if (accountTransfers.isNotEmpty()) {
                 val res = repository.upsertAccountTransfers(currentUid, accountTransfers)
-                res.onFailure { _syncError.value = it.localizedMessage }
+                res.onFailure { _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic) }
             }
             onImported(expenses.size + templates.size + bookkeepingAccounts.size + accountTransfers.size)
         }
@@ -2522,7 +2524,7 @@ class LedgerViewModel(
                     }
                 }.onFailure {
                     CrashReporter.recordNonFatal("StatementImportBank", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
 
@@ -2533,7 +2535,7 @@ class LedgerViewModel(
                     createdAccountName = newAccount.name
                 }.onFailure {
                     CrashReporter.recordNonFatal("StatementImportAccount", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
 
@@ -2542,7 +2544,7 @@ class LedgerViewModel(
                 val res = repository.upsertBookkeepingAccount(currentUid, linkedAccount, isNew = false)
                 res.onFailure {
                     CrashReporter.recordNonFatal("StatementImportAccountLink", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
 
@@ -2568,7 +2570,7 @@ class LedgerViewModel(
                     if (upsert.isNew) addedInstallments++ else updatedInstallments++
                 }.onFailure {
                     CrashReporter.recordNonFatal("StatementImportInstallment", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
 
@@ -2580,7 +2582,7 @@ class LedgerViewModel(
                     if (upsert.isNew) addedDaily++ else updatedDaily++
                 }.onFailure {
                     CrashReporter.recordNonFatal("StatementImportDailyExpense", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
 
@@ -2592,7 +2594,7 @@ class LedgerViewModel(
                     if (upsert.isNew) addedCharities++ else updatedCharities++
                 }.onFailure {
                     CrashReporter.recordNonFatal("StatementImportCharity", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
 
@@ -2604,7 +2606,7 @@ class LedgerViewModel(
                     if (upsert.isNew) addedMortgages++ else updatedMortgages++
                 }.onFailure {
                     CrashReporter.recordNonFatal("StatementImportMortgage", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
 
@@ -2618,7 +2620,7 @@ class LedgerViewModel(
                     learnedRuleCount = request.learnedRulesToUpsert.size
                 }.onFailure {
                     CrashReporter.recordNonFatal("StatementImportLearnedRules", it)
-                    _syncError.value = it.localizedMessage
+                    _syncError.value = UiText.StringResource(R.string.sync_err_cloud_generic)
                 }
             }
 
@@ -2742,7 +2744,7 @@ class LedgerViewModel(
                 )
             }
             ApkInstallLaunchResult.FAILED -> {
-                _inAppUpdateState.value = InAppUpdateDownloadState.Error("Unable to launch installer")
+                _inAppUpdateState.value = InAppUpdateDownloadState.Error(UiText.StringResource(R.string.update_err_launch_installer))
             }
         }
     }

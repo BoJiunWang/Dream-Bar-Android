@@ -83,7 +83,7 @@
   - 轉場一律取用 `MaterialTheme.motionScheme`（`fastEffectsSpec()` / `defaultSpatialSpec()` / `slowSpatialSpec()`）。
   - 所有無限迴圈動畫（如 `DreamSpriteMascot`）、圖表進場與波浪進度條必讀 `MaterialTheme.reducedMotion`，系統停用動畫時直接顯示靜態最終狀態。
 - **表單與防誤關保護**：
-  - 四大主要表單（新增／編輯小帳、夢想分期、愛心公益、築巢房貸）統一使用 `ExpressiveAdaptiveFormSheet`：空表單可自由下滑關閉；有未儲存輸入（`isDirty == true`）即停用下滑手勢、隱藏拖曳手把，按返回／關閉／遮罩皆彈出 `DiscardFormChangesDialog`。
+  - 四大主要表單（新增／編輯小帳、夢想分期、愛心公益、築巢房貸）與六個次要表單（`IncomeRecordFormDialog`、`BookkeepingAccountFormDialog`、`BankSettingsDialog`、`ScheduledBillOverrideSheet`、`MortgagePrepaymentDialog`、`RecurringExpenseFormDialog`）均已統一使用 `ExpressiveAdaptiveFormSheet`：空表單可自由下滑關閉；有未儲存輸入（`isDirty == true`）即停用下滑手勢、隱藏拖曳手把，按返回／關閉／遮罩皆彈出 `DiscardFormChangesDialog`。
   - 表單驗證失敗時搭配 `BringIntoViewRequester` 自動捲至第一個錯誤欄位，並於 `ExpressiveFormFooter` 固定顯示 `liveRegion = LiveRegionMode.Polite` 錯誤訊息。
 - **兩層刪除規範**：
   - **高頻單筆紀錄（日常小帳）**：清單支援滑刪＋Undo Snackbar；編輯面板刪除鈕須採 `DANGER_TONAL` 並與 `×` 分居兩側，點擊彈出 `ExpressiveConfirmDialog` 二次確認。

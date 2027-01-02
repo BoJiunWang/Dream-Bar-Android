@@ -46,6 +46,7 @@ import androidx.core.net.toUri
 import io.github.bojiunwang.dreambar.R
 import io.github.bojiunwang.dreambar.data.remote.GitHubReleaseInfo
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
+import io.github.bojiunwang.dreambar.ui.model.UiText
 import io.github.bojiunwang.dreambar.system.InAppUpdateDownloadState
 import io.github.bojiunwang.dreambar.system.InAppUpdateManager
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
@@ -332,8 +333,12 @@ internal fun AppUpdateDialogContent(
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.size(18.dp)
                             )
+                            val errorText = when (val msg = downloadState.message) {
+                                is UiText.StringResource -> msg.asString()
+                                is UiText.DynamicString -> stringResource(R.string.update_download_failed, msg.value)
+                            }
                             Text(
-                                text = stringResource(R.string.update_download_failed, downloadState.message),
+                                text = errorText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )

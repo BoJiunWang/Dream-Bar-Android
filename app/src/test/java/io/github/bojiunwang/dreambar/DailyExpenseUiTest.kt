@@ -34,7 +34,6 @@ import io.github.bojiunwang.dreambar.domain.engine.AccountBalanceEngine
 import io.github.bojiunwang.dreambar.domain.model.DailyLedgerViewMode
 import io.github.bojiunwang.dreambar.domain.model.DailyPaymentMethod
 import io.github.bojiunwang.dreambar.domain.model.ThemeMode
-import io.github.bojiunwang.dreambar.ui.components.DailyExpenseFormDialog
 import io.github.bojiunwang.dreambar.ui.screens.DailyExpenseLedgerSection
 import io.github.bojiunwang.dreambar.ui.screens.DashboardScreen
 import io.github.bojiunwang.dreambar.ui.screens.LedgerScreen
@@ -62,10 +61,10 @@ import kotlin.math.abs
  * 套用模式：Robolectric + Jetpack Compose UI Test（無須模擬器即可驗證完整互動流程）
  *
  * 為什麼這樣設計（Why）：
- * 1. 驗證帳本頁頂部雙模式切換（`ledger_subtab_installments` ↔ `ledger_subtab_daily_expenses`）順暢顯示日常預算卡片與明細。
- * 2. 驗證記帳表單在選擇「現金」時不顯示刷卡銀行欄、切換「信用卡」後立即展開銀行歸戶輸入欄，並支援行內新增自訂分類。
- * 3. 驗證小工具設定頁新增的「日常小帳」開關（`widget_toggle_daily_expenses`）與即時預覽條（`widget_preview_daily_strip`）正確渲染。
- * 4. 驗證總覽頁「日常小帳 · 生活節奏」摘要卡在 360dp 窄螢幕下將雙操作按鈕獨立置於標題下方，維持等寬且間距達 8dp。
+ * 1. 驗證獨立記帳頁頂部總覽與四視角（明細／月曆／帳戶／分析）順暢顯示日常預算卡片與明細。
+ * 2. 驗證小工具設定頁新增的「日常小帳」開關（`widget_toggle_daily_expenses`）與即時預覽條（`widget_preview_daily_strip`）正確渲染。
+ * 3. 驗證總覽頁「日常小帳 · 生活節奏」摘要卡在 360dp 窄螢幕下將雙操作按鈕獨立置於標題下方，維持等寬且間距達 8dp。
+ * （單筆日常小帳表單與防誤關保護已統一由 `UnifiedFormSheetAndNotesTest` 針對 `DailyQuickEntrySheet` 驗證。）
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "zh-rTW")
@@ -151,71 +150,6 @@ class DailyExpenseUiTest {
         composeRule.onNodeWithTag("daily_expense_list")
             .performScrollToNode(hasText("早午餐鬆餅"))
         composeRule.onNodeWithText("早午餐鬆餅").assertIsDisplayed()
-    }
-
-    @Test
-    fun dailyExpenseForm_showsBankInputOnlyForCreditCardAndSupportsInlineCustomCategory() {
-        val addedCategories = mutableListOf<String>()
-        var savedExpense: DailyExpense? = null
-
-        composeRule.setContent {
-            var customCategories by remember { mutableStateOf(emptyList<String>()) }
-            InstallmentLedgerTheme(themeMode = ThemeMode.LIGHT, dynamicColor = false) {
-                DailyExpenseFormDialog(
-                    initialExpense = null,
-                    existingBanks = listOf("國泰世華"),
-                    bankSettings = listOf(
-                        BankSetting(
-                            id = "b1",
-                            bankName = "玉山銀行",
-                            statementClosingDay = 15,
-                            paymentDueDay = 28
-                        )
-                    ),
-                    customCategories = customCategories,
-                    isEnglish = false,
-                    onDismiss = {},
-                    onAddCustomCategory = { cat ->
-                        addedCategories += cat
-                        customCategories = customCategories + cat
-                    },
-                    onSave = { expense, _ -> savedExpense = expense }
-                )
-            }
-        }
-
-        // 驗證「品項名稱」排序於「金額」之前，與夢想清單新增表單順序一致
-        val titleTop = composeRule.onNodeWithTag("daily_form_title_input").getUnclippedBoundsInRoot().top
-        val amountTop = composeRule.onNodeWithTag("daily_form_amount_input").getUnclippedBoundsInRoot().top
-        assertTrue(
-            "日常小帳表單品項名稱應位於金額上方（titleTop=$titleTop, amountTop=$amountTop）",
-            titleTop < amountTop
-        )
-
-        // 預設為現金，刷卡銀行欄位不應存在
-        composeRule.onNodeWithTag("daily_form_bank_input").assertDoesNotExist()
-
-        // 輸入金額並新增行內自訂分類
-        composeRule.onNodeWithTag("daily_form_amount_input").performScrollTo().performTextInput("480")
-        composeRule.onNodeWithTag("daily_cat_inline_add_btn").performScrollTo().performClick()
-        composeRule.onNodeWithTag("daily_cat_inline_input").performScrollTo().performTextInput("毛孩點心")
-        composeRule.onNodeWithTag("daily_cat_inline_confirm_btn").performScrollTo().performClick()
-        assertEquals(listOf("毛孩點心"), addedCategories)
-
-        // 切換為信用卡，立即顯示刷卡銀行輸入欄與快速銀行晶片
-        composeRule.onNodeWithTag("daily_payment_credit_card").performScrollTo().performClick()
-        composeRule.onNodeWithTag("daily_bank_chip_玉山銀行").performScrollTo().performClick()
-        composeRule.onNodeWithTag("daily_form_bank_input").performScrollTo().assertIsDisplayed()
-
-        // 儲存並驗證帶出的模型欄位
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("daily_form_save_btn").performClick()
-        composeRule.waitForIdle()
-        assertTrue(savedExpense != null)
-        assertEquals(480L, savedExpense?.amount)
-        assertEquals("毛孩點心", savedExpense?.category)
-        assertEquals(DailyPaymentMethod.CREDIT_CARD, savedExpense?.paymentMethod)
-        assertEquals("玉山銀行", savedExpense?.bankName)
     }
 
     @Test

@@ -12,6 +12,8 @@ import io.github.bojiunwang.dreambar.core.verifyAppCheckBeforeAiCall
 import io.github.bojiunwang.dreambar.data.remote.AiFeaturePausedException
 import io.github.bojiunwang.dreambar.data.remote.AiTemplateNotFoundException
 import io.github.bojiunwang.dreambar.data.remote.FirebaseDreamSpriteAdvisor
+import io.github.bojiunwang.dreambar.R
+import io.github.bojiunwang.dreambar.ui.model.UiText
 import io.github.bojiunwang.dreambar.domain.engine.BibleWisdomCatalog
 import io.github.bojiunwang.dreambar.domain.engine.CoachLearningProfileEngine
 import io.github.bojiunwang.dreambar.domain.engine.DebtInsightTriggerEngine
@@ -180,7 +182,7 @@ data class DreamSpriteUiState(
     val analysisBundle: DebtAnalysisBundle? = null,
     val isVerifyingSecurity: Boolean = false,
     val isStreaming: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: UiText? = null,
     val isUsingOfflineFallback: Boolean = false,
     val dailyWhispers: List<DailySpriteWhisper> = emptyList(),
     val currentWhisperIndex: Int = 0,
@@ -963,7 +965,7 @@ class DreamSpriteViewModel(
                     analysisBundle = analysisBundle,
                     isVerifyingSecurity = false,
                     isStreaming = false,
-                    errorMessage = buildAiPausedMessage(snapshot.language),
+                    errorMessage = UiText.DynamicString(buildAiPausedMessage(snapshot.language)),
                     isUsingOfflineFallback = false,
                     dailyWhispers = existing,
                     maxDailyCount = dailyCap,
@@ -1058,11 +1060,7 @@ class DreamSpriteViewModel(
             if (displayText.isEmpty()) {
                 CrashReporter.log("[DreamSprite] Empty Gemini response for lens=${chosenLens.name}")
                 handleFailure(
-                    errorMsg = if (effectiveSnapshot.language == AppLanguage.EN) {
-                        "Dream Sprite got distracted mid-sentence — tap again to hear the rest!"
-                    } else {
-                        "小精靈剛剛分神沒說完話，再點一次試試看！"
-                    },
+                    errorMsg = UiText.StringResource(R.string.sprite_err_incomplete),
                     offlineFallback = DebtInsightTriggerEngine.buildOfflineFallbackInsight(effectiveSnapshot, analysisBundle),
                     analysisBundle = analysisBundle
                 )
@@ -1170,20 +1168,15 @@ class DreamSpriteViewModel(
                 Log.e(TAG, "Pre-AI reCAPTCHA App Check verification failed", e)
             } catch (_: Throwable) {
             }
-            val message = when {
-                e.cooldownSeconds > 0L && snapshot.language == AppLanguage.EN ->
-                    "reCAPTCHA security check was triggered too quickly (${e.detailMessage}). Please wait ~${e.cooldownSeconds}s and try again!"
-                e.cooldownSeconds > 0L ->
-                    "reCAPTCHA 安全小檢查剛才太頻繁啦（${e.detailMessage}），稍候約 ${e.cooldownSeconds} 秒再試一次喔！"
-                snapshot.language == AppLanguage.EN ->
-                    "reCAPTCHA security check hit a snag (${e.detailMessage}) — check your connection and try again!"
-                else ->
-                    "reCAPTCHA 安全小檢查暫時沒過關（${e.detailMessage}），確認網路後再試一次吧！"
+            val message = if (e.cooldownSeconds > 0L) {
+                UiText.StringResource(R.string.sprite_err_recaptcha_limit, e.cooldownSeconds)
+            } else {
+                UiText.StringResource(R.string.sprite_err_recaptcha_failed)
             }
             handleFailure(errorMsg = message, offlineFallback = null, analysisBundle = analysisBundle)
         } catch (e: AiFeaturePausedException) {
             handleFailure(
-                errorMsg = buildAiPausedMessage(snapshot.language),
+                errorMsg = UiText.DynamicString(buildAiPausedMessage(snapshot.language)),
                 offlineFallback = null,
                 analysisBundle = analysisBundle
             )
@@ -1198,7 +1191,7 @@ class DreamSpriteViewModel(
             } else {
                 "尚未在 Firebase Console 找到雲端 AI 模板「${e.templateId}」，請先於 Firebase AI Logic → Prompt templates 建立後再試。"
             }
-            handleFailure(errorMsg = message, offlineFallback = null, analysisBundle = analysisBundle)
+            handleFailure(errorMsg = UiText.DynamicString(message), offlineFallback = null, analysisBundle = analysisBundle)
         } catch (e: TimeoutCancellationException) {
             CrashReporter.recordNonFatal("DreamSpriteTimeout", e)
             try {
@@ -1206,11 +1199,7 @@ class DreamSpriteViewModel(
             } catch (_: Throwable) {
             }
             handleFailure(
-                errorMsg = if (snapshot.language == AppLanguage.EN) {
-                    "Dream Sprite took a quick breather while connecting — please try again!"
-                } else {
-                    "連線逾時了，小精靈剛剛飛得有點喘，請再試一次！"
-                },
+                errorMsg = UiText.StringResource(R.string.sprite_err_timeout),
                 offlineFallback = DebtInsightTriggerEngine.buildOfflineFallbackInsight(snapshot, analysisBundle),
                 analysisBundle = analysisBundle
             )
@@ -1231,11 +1220,7 @@ class DreamSpriteViewModel(
             } catch (_: Throwable) {
             }
             handleFailure(
-                errorMsg = e.localizedMessage ?: if (snapshot.language == AppLanguage.EN) {
-                    "Dream Sprite's cloud signal blinked — tap again in a moment!"
-                } else {
-                    "小精靈雲端訊號暫時斷線了，稍後再點我一次吧！"
-                },
+                errorMsg = UiText.StringResource(R.string.sprite_err_connection),
                 offlineFallback = DebtInsightTriggerEngine.buildOfflineFallbackInsight(snapshot, analysisBundle),
                 analysisBundle = analysisBundle
             )
@@ -1412,7 +1397,7 @@ class DreamSpriteViewModel(
         }
 
     private fun handleFailure(
-        errorMsg: String,
+        errorMsg: UiText,
         offlineFallback: StructuredSpriteInsight?,
         analysisBundle: DebtAnalysisBundle?
     ) {

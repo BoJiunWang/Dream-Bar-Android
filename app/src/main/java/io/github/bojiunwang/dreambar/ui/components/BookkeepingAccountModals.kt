@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,25 +82,32 @@ fun BookkeepingAccountFormDialog(
     initialPrefillType: BookkeepingAccountType? = null,
     initialPrefillBankName: String = ""
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    var isDirty by remember { mutableStateOf(false) }
+
+    ExpressiveAdaptiveFormSheet(
+        onDismiss = onDismiss,
+        isDirty = isDirty,
+        sheetTestTag = "bookkeeping_account_form_dialog",
+        sheetHeightFraction = 0.84f,
+        wideDialogHeight = 600.dp
+    ) { requestDismiss ->
         BookkeepingAccountFormContent(
             initialAccount = initialAccount,
             existingBanks = existingBanks,
             canDelete = canDelete,
             isEnglish = isEnglish,
-            onDismiss = onDismiss,
+            onDismiss = requestDismiss,
             onSave = onSave,
             onDelete = onDelete,
             initialPrefillType = initialPrefillType,
-            initialPrefillBankName = initialPrefillBankName
+            initialPrefillBankName = initialPrefillBankName,
+            embeddedInSheet = true,
+            onDirtyChange = { isDirty = it }
         )
     }
 }
 
-/** 帳戶表單內層內容（供正式 Dialog 與無模擬器 `@Preview` 共用）。 */
+/** 帳戶表單內層內容（供正式 [ExpressiveAdaptiveFormSheet] 與無模擬器 `@Preview` 共用）。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun BookkeepingAccountFormContent(
@@ -111,72 +119,60 @@ internal fun BookkeepingAccountFormContent(
     onSave: (BookkeepingAccount, Boolean) -> Unit,
     onDelete: (String) -> Unit,
     initialPrefillType: BookkeepingAccountType? = null,
-    initialPrefillBankName: String = ""
+    initialPrefillBankName: String = "",
+    embeddedInSheet: Boolean = false,
+    onDirtyChange: (Boolean) -> Unit = {}
 ) {
     val isNew = initialAccount == null
+    val initialType = initialAccount?.type ?: initialPrefillType ?: BookkeepingAccountType.BANK
+    val initialBalanceStr = initialAccount?.initialBalance?.takeIf { it != 0L }?.toString().orEmpty()
+    val initialBank = initialAccount?.linkedBankName ?: initialPrefillBankName.trim()
+    val initialIncludeNetWorth = initialAccount?.includeInNetWorth ?: true
+
     var name by remember(initialAccount) { mutableStateOf(initialAccount?.name.orEmpty()) }
-    var type by remember(initialAccount, initialPrefillType) {
-        mutableStateOf(initialAccount?.type ?: initialPrefillType ?: BookkeepingAccountType.BANK)
-    }
-    var initialBalanceText by remember(initialAccount) {
-        mutableStateOf(initialAccount?.initialBalance?.takeIf { it != 0L }?.toString().orEmpty())
-    }
-    var linkedBankName by remember(initialAccount, initialPrefillBankName) {
-        mutableStateOf(initialAccount?.linkedBankName ?: initialPrefillBankName.trim())
-    }
-    var includeInNetWorth by remember(initialAccount) {
-        mutableStateOf(initialAccount?.includeInNetWorth ?: true)
-    }
+    var type by remember(initialAccount, initialPrefillType) { mutableStateOf(initialType) }
+    var initialBalanceText by remember(initialAccount) { mutableStateOf(initialBalanceStr) }
+    var linkedBankName by remember(initialAccount, initialPrefillBankName) { mutableStateOf(initialBank) }
+    var includeInNetWorth by remember(initialAccount) { mutableStateOf(initialIncludeNetWorth) }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    val isDirty = name != initialAccount?.name.orEmpty() ||
+        type != initialType ||
+        initialBalanceText != initialBalanceStr ||
+        linkedBankName != initialBank ||
+        includeInNetWorth != initialIncludeNetWorth
+    LaunchedEffect(isDirty) {
+        onDirtyChange(isDirty)
+    }
 
     val parsedBalance = initialBalanceText.trim().toLongOrNull() ?: 0L
     val canSave = name.trim().isNotEmpty()
 
-    ExpressiveDialogSurface(
-        modifier = Modifier
-            .fillMaxWidth(0.92f)
-            .imePadding()
-            .testTag("bookkeeping_account_form_dialog"),
-        contentPadding = PaddingValues(20.dp)
-    ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(
-                        imageVector = Icons.Default.AccountBalanceWallet,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(
-                            if (isNew) R.string.account_form_title_new else R.string.account_form_title_edit
-                        ),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                ExpressiveIconButton(
-                    onClick = onDismiss,
-                    icon = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    style = ExpressiveIconButtonStyle.STANDARD
-                )
-            }
+    val body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        ExpressiveModalHeader(
+            title = stringResource(
+                if (isNew) R.string.account_form_title_new else R.string.account_form_title_edit
+            ),
+            icon = Icons.Default.AccountBalanceWallet,
+            onClose = onDismiss
+        )
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-            Column(
-                modifier = Modifier
+        Column(
+            modifier = if (embeddedInSheet) {
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier
                     .fillMaxWidth()
                     .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+                    .verticalScroll(rememberScrollState())
+            },
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
                 ExpressiveTextField(
                     value = name,
                     onValueChange = { name = it.take(60) },
@@ -337,7 +333,23 @@ internal fun BookkeepingAccountFormContent(
                     ) { Text(stringResource(R.string.action_save)) }
                 }
             }
+    }
+
+    if (embeddedInSheet) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            body()
         }
+    } else {
+        ExpressiveDialogSurface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .imePadding()
+                .testTag("bookkeeping_account_form_dialog"),
+            contentPadding = PaddingValues(20.dp)
+        ) {
+            body()
+        }
+    }
 }
 
 /**
