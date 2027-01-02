@@ -93,6 +93,7 @@ import io.github.bojiunwang.dreambar.domain.model.SpriteScopeMode
 import io.github.bojiunwang.dreambar.domain.model.SpriteVoiceStyle
 import io.github.bojiunwang.dreambar.domain.model.StructuredSpriteInsight
 import io.github.bojiunwang.dreambar.domain.model.TargetRecordType
+import io.github.bojiunwang.dreambar.domain.model.ThemeMode
 import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.LocalReducedMotion
 import io.github.bojiunwang.dreambar.ui.theme.reducedMotion
@@ -491,7 +492,7 @@ internal fun DreamSpriteSheetContent(
                                     shapes = MenuDefaults.itemShape(idx, uiState.todayThreads.size),
                                     text = {
                                         Text(
-                                            text = "${idx + 1}. ${thread.scopeLabel}",
+                                            text = "${idx + 1}. ${formatLockedScopeLabel(thread.scope)}",
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -518,8 +519,7 @@ internal fun DreamSpriteSheetContent(
             if (activeThread != null) {
                 item(key = "manifest") {
                     SpriteScopeManifestBar(
-                        scopeLabel = activeThread.scopeLabel,
-                        manifestText = activeThread.scopeManifest
+                        scopeLabel = formatLockedScopeLabel(activeThread.scope)
                     )
                 }
             }
@@ -879,6 +879,17 @@ private fun formatScopePillLabel(
     return "$period · $bank"
 }
 
+@Composable
+private fun formatLockedScopeLabel(scope: SpriteAnalysisScope): String {
+    val period = if (scope.isMultiMonth) {
+        "${scope.startYearMonth}–${scope.endYearMonth}"
+    } else {
+        scope.startYearMonth.toString()
+    }
+    val bank = scope.canonicalBankName ?: stringResource(R.string.sprite_scope_bank_all)
+    return "$period · $bank"
+}
+
 private fun previewSampleState(): DreamSpriteUiState {
     val ym = YearMonth.of(2026, 12)
     val thread = SpriteAnalysisThread(
@@ -931,7 +942,36 @@ internal fun DreamSpriteSheetContentZhPreview() {
     InstallmentLedgerTheme(language = AppLanguage.ZH_TW, dynamicColor = false) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
             DreamSpriteSheetContent(
-                uiState = previewSampleState(),
+                uiState = previewSampleState().copy(isLedgerStale = true),
+                referenceYearMonth = YearMonth.of(2026, 12),
+                onClose = {},
+                onOpenScopePicker = {},
+                onStartAnalysisClick = {},
+                onSelectThread = {},
+                onSelectVoiceStyle = {},
+                onComposerDraftChange = {},
+                onSendFollowUp = {},
+                onFocusRecord = { _, _ -> },
+                onGapFillAnswer = { _, _ -> },
+                onOpenIncomeSheet = {},
+                onOpenWhatIfSandbox = {},
+                onSelectWhatIfMode = {},
+                onWhatIfMortgagePrepayChange = { _, _ -> },
+                onWhatIfNewInstallmentChange = { _, _ -> },
+                onWhatIfConfirmAskAi = {},
+                onCloseWhatIfSandbox = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "DreamSprite Sheet Dark Stale", locale = "zh-rTW", showBackground = true, widthDp = 412, heightDp = 760)
+@Composable
+internal fun DreamSpriteSheetContentDarkStalePreview() {
+    InstallmentLedgerTheme(themeMode = ThemeMode.DARK, language = AppLanguage.ZH_TW, dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            DreamSpriteSheetContent(
+                uiState = previewSampleState().copy(isLedgerStale = true),
                 referenceYearMonth = YearMonth.of(2026, 12),
                 onClose = {},
                 onOpenScopePicker = {},

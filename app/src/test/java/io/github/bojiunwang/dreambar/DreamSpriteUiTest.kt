@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.SpriteAnalysisScope
@@ -18,6 +19,7 @@ import io.github.bojiunwang.dreambar.ui.theme.InstallmentLedgerTheme
 import io.github.bojiunwang.dreambar.ui.theme.LocalReducedMotion
 import io.github.bojiunwang.dreambar.ui.viewmodel.DreamSpriteUiState
 import io.github.bojiunwang.dreambar.ui.viewmodel.SpriteWhatIfMode
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -142,5 +144,54 @@ class DreamSpriteUiTest {
         composeRule.onNodeWithTag("sprite_composer_input").assertIsNotEnabled()
         composeRule.onNodeWithTag("sprite_whatif_confirm_btn").assertIsNotEnabled()
         composeRule.onNodeWithTag("sprite_turn_zero_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun `locked scope bar localizes ALL to Traditional Chinese and hides raw manifest while stale banner shows refresh button`() {
+        val thread = threadFixture().copy(
+            scopeManifest = "Scope=2026-12..2026-12; Bank=ALL (incl. cash & unlinked); Included=installments"
+        )
+        composeRule.setContent {
+            InstallmentLedgerTheme(language = AppLanguage.ZH_TW, dynamicColor = false) {
+                DreamSpriteSheetContent(
+                    uiState = DreamSpriteUiState(
+                        isSheetExpanded = true,
+                        selectedScope = thread.scope,
+                        todayThreads = listOf(thread),
+                        activeThreadId = thread.id,
+                        isLedgerStale = true
+                    ),
+                    referenceYearMonth = refYm,
+                    onClose = {},
+                    onOpenScopePicker = {},
+                    onStartAnalysisClick = {},
+                    onSelectThread = {},
+                    onSelectVoiceStyle = {},
+                    onComposerDraftChange = {},
+                    onSendFollowUp = {},
+                    onFocusRecord = { _, _ -> },
+                    onGapFillAnswer = { _, _ -> },
+                    onOpenIncomeSheet = {},
+                    onOpenWhatIfSandbox = {},
+                    onSelectWhatIfMode = {},
+                    onWhatIfMortgagePrepayChange = { _, _ -> },
+                    onWhatIfNewInstallmentChange = { _, _ -> },
+                    onWhatIfConfirmAskAi = {},
+                    onCloseWhatIfSandbox = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag("sprite_scope_manifest_bar", useUnmergedTree = true)
+            .assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("鎖定範圍：2026-12 · 全部（含現金）")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        )
+        assertTrue(composeRule.onAllNodesWithText("ALL", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Scope=", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Included=", substring = true).fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("sprite_stale_ledger_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("sprite_stale_refresh_btn").assertIsDisplayed()
     }
 }
