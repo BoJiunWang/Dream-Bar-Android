@@ -7,7 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -176,7 +176,7 @@ class BankSummarySortTest {
             .getUnclippedBoundsInRoot().top
         assertTrue("預設應依本期金額高至低排序，玉山應在中國信託上方", esunTopBefore < ctbcTopBefore)
 
-        // 開啟 M3 Expressive 排序選單並切換為「扣款日由早到晚」
+        // 開啟 M3 Expressive 排序選單並切換為「繳款日由早到晚」
         composeRule.onNodeWithTag("dashboard_bank_sort_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("dashboard_bank_sort_opt_payment_due_day_asc")
             .assertIsDisplayed()
@@ -185,7 +185,7 @@ class BankSummarySortTest {
 
         assertEquals(BankSummarySortOption.PAYMENT_DUE_DAY_ASC, activeSort)
         composeRule.onNodeWithTag("dashboard_bank_active_sort_label")
-            .assertTextContains("扣款日由早到晚", substring = true)
+            .assertTextContains("繳款日由早到晚", substring = true)
 
         // 切換為扣款日後：中國信託(2日) 應排在 玉山(7日) 上方
         val ctbcTopAfterDue = composeRule.onNodeWithTag("dashboard_bank_row_中國信託")

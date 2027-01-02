@@ -55,16 +55,16 @@
     <string name="bank_summary_remaining_dream_amount">離圓夢還差 NT$%1$s</string>
     <string name="bank_sort_monthly_due_desc">本期金額由高到低</string>
     <string name="bank_sort_monthly_due_asc">本期金額由低到高</string>
-    <string name="bank_sort_payment_due_day_asc">扣款日由早到晚</string>
+    <string name="bank_sort_payment_due_day_asc">繳款日由早到晚</string>
     <string name="bank_sort_closing_day_asc">結帳日由早到晚</string>
     <string name="bank_sort_remaining_desc">待解鎖金額由高到低</string>
     <string name="bank_col_count">%1$d 項</string>
-    <string name="bank_col_closing_due">結帳 %1$s 日 · 扣款 %2$s 日</string>
-    <string name="bank_col_closing_due_cycle">結帳 %1$s 日 · 扣款 %2$s 日\n（本期 %3$s）</string>
+    <string name="bank_col_closing_due">結帳 %1$s 日 · 繳款 %2$s 日</string>
+    <string name="bank_col_closing_due_cycle">結帳 %1$s 日 · 繳款 %2$s 日\n（本期 %3$s）</string>
     <string name="bank_col_cycle_only">（本期 %1$s）</string>
-    <string name="bank_day_unset">待定</string>
+    <string name="bank_day_unset">待補</string>
     <string name="bank_detail_sheet_title">%1$s 本期帳單明細</string>
-    <string name="bank_detail_monthly_due_label">本期應繳合計</string>
+    <string name="bank_detail_monthly_due_label">本期帳單合計</string>
     <string name="bank_detail_remaining_label">分期／房貸剩餘</string>
     <string name="bank_detail_item_count_label">關聯項目數</string>
     <string name="bank_detail_item_count_value">共 %1$d 筆</string>
@@ -129,7 +129,7 @@
     <string name="field_billing_day">繳款日 (1–31)</string>
     <string name="field_purchase_date">入手日期</string>
     <string name="field_bank_schedule_synced">跟隨銀行設定：每月 %1$d 日結帳 · %2$d 日繳款（以繳款日計為完成日）</string>
-    <string name="field_bank_schedule_unconfigured">尚未設定該銀行週期，預設每月 %1$d 日為繳款完成日（可至工具箱的銀行設定調整）</string>
+    <string name="field_bank_schedule_unconfigured">這家銀行還沒排入週期，先暫定每月 %1$d 日完成（可至工具箱 → 銀行設定調整）</string>
     <string name="calc_initial_progress_summary">自動計算進度：已完成 %1$d / %2$d 期（剩 %3$d 期）</string>
     <string name="calc_initial_progress_paid_off">依起始日與繳款日試算：已全數 %1$d 期圓夢完成 🎉</string>
     <string name="field_category">夢想分類</string>
@@ -161,12 +161,12 @@
     <string name="bank_cancel_edit">取消編輯</string>
     <string name="bank_quick_pick">快速選擇銀行</string>
     <string name="bank_unconfigured_hint">夢想清單中尚待設定結帳日的銀行</string>
-    <string name="bank_empty_hint">尚未設定任何銀行資訊，新增後即可自動套用帳單日、每月自動推進進度並準時提醒。</string>
+    <string name="bank_empty_hint">還沒加入銀行週期喔！新增結帳與繳款日後，就能自動推進進度並準時提醒。</string>
     <string name="validation_day_range">請輸入 1–31 的日期</string>
     <string name="bank_saved_toast">已儲存「%1$s」的結帳／扣款日設定</string>
     <string name="bank_deleted_toast">已刪除「%1$s」的銀行設定</string>
     <string name="bank_settings_short">銀行設定</string>
-    <string name="section_bank_settings">銀行與帳單日設定</string>
+    <string name="section_bank_settings">銀行與結帳日設定</string>
     <string name="section_bank_settings_desc">設定各銀行或貸款機構的每月結帳日與自動扣款日，支援到期自動推進進度與每日準時提醒。</string>
     <string name="bank_manage_action">新增／管理銀行</string>
 
@@ -318,7 +318,7 @@
     <string name="mortgage_add">新增築巢計畫</string>
     <string name="mortgage_edit">編輯築巢計畫</string>
     <string name="mortgage_dashboard_toggle">把築巢進度也算進來 🏡</string>
-    <string name="mortgage_dashboard_toggle_desc">同步併入本月應繳、剩餘本金與圖表分析</string>
+    <string name="mortgage_dashboard_toggle_desc">同步併入本月投入、剩餘本金與圖表分析</string>
     <string name="mortgage_category_label">築巢進度</string>
     <string name="mortgage_hero_ownership">城堡已收編 %1$s%%</string>
     <string name="mortgage_hero_ownership_sub">這座夢想城堡已有 %1$s%% 寫著你的名字 ✨</string>
@@ -417,7 +417,7 @@
     <string name="mortgage_diag_delta">差額：%1$s</string>
     <string name="mortgage_diag_actual365">改用日計息（%1$d/365 天）試算約：%2$s</string>
     <string name="mortgage_diag_reason_exact">太神了！App 試算與銀行帳單一毛不差 ✨</string>
-    <string name="mortgage_diag_reason_rounding">差額僅在 ±$5 內，屬於銀行整數四捨五入或無條件進位的正常微差。</string>
+    <string name="mortgage_diag_reason_rounding">銀行尾差四捨五入（約 ±NT 內）</string>
     <string name="mortgage_diag_reason_365">抓到了！銀行這期很可能採「實際天數計息（%1$d/365 天）」而非固定 1/12 月利率。</string>
     <string name="mortgage_diag_reason_366">抓到了！銀行這期很可能採「閏年實際天數（%1$d/366 天）」日計息。</string>
     <string name="mortgage_diag_reason_mid_rate">抓到了！本期適逢利率調整，銀行多半會依生效日前後切期採新舊利率分段計息。</string>
@@ -457,7 +457,7 @@
     <string name="sprite_daily_carousel_badge">輪播 %1$d/%2$d ✨</string>
     <string name="sprite_lens_holistic">綜合深度 ✨</string>
     <string name="sprite_lens_necessity">必要消費 🛍️</string>
-    <string name="sprite_lens_burden">月繳與銀行 ⚖️</string>
+    <string name="sprite_lens_burden">月節奏與銀行 ⚖️</string>
     <string name="sprite_lens_dream">圓夢進度 🏰</string>
     <string name="sprite_lens_holistic_title">綜合深度財務解析 ✨</string>
     <string name="sprite_lens_necessity_title">消費結構與必要度剖析 🛍️</string>
@@ -508,9 +508,9 @@
     <string name="sprite_style_coach">精煉教練</string>
     <string name="sprite_style_custom_label">自訂語氣補充（選填，限 60 字）</string>
     <string name="sprite_style_custom_placeholder">例：語氣溫柔敬語、偶爾引用箴言鼓勵我</string>
-    <string name="sprite_style_guard_hint">僅影響帳務悄悄話的表達語氣，無法改寫系統規則或處理非本 App 任務。</string>
+    <string name="sprite_style_guard_hint">只用來微調小精靈聊帳務時的語氣喔，系統規則與理財專注力會一直穩穩守著 ✨</string>
     <string name="sprite_style_saved_toast">已儲存小精靈說話風格，下次生成生效 ✨</string>
-    <string name="sprite_style_error_too_long">自訂語氣最多 %1$d 字喔，請精簡描述。</string>
+    <string name="sprite_style_error_too_long">自訂語氣精簡到 %1$d 字以內會更合拍喔 ✨</string>
     <string name="sprite_style_error_injection">小精靈只能調整說話語氣喔，這段設定先幫你擋下來囉 ✨</string>
     <string name="sprite_style_error_offtopic">這格專門幫小精靈調音色喔！請輸入理財或圓夢相關的語氣偏好 ✨</string>
     <string name="sprite_status_verifying_recaptcha">reCAPTCHA 安全驗證中…</string>
@@ -746,7 +746,7 @@
     <string name="charity_form_notes_label">備註／收據資訊（選填）</string>
     <string name="charity_form_preview_title">排程與年度估算預覽</string>
     <string name="charity_form_preview_annual">預估年捐 %1$s · 下次扣款 %2$s</string>
-    <string name="charity_form_validation_error">請填寫受贈單位名稱並輸入大於 0 的捐款金額</string>
+    <string name="charity_form_validation_error">幫這份善意補上單位名稱與大於 0 的金額吧</string>
     <string name="charity_adjust_title">調整常態捐款金額</string>
     <string name="charity_adjust_desc">歷史已扣款月份將維持原金額，僅從指定年月起套用新金額，確保累積總額不失真。</string>
     <string name="charity_adjust_current_label">目前金額：%1$s</string>
@@ -755,7 +755,7 @@
     <string name="charity_adjust_this_month">本月起（%1$s）</string>
     <string name="charity_adjust_next_month">下月起（%1$s）</string>
     <string name="charity_adjust_note_label">異動備註（選填）</string>
-    <string name="charity_adjust_error">請輸入大於 0 的有效金額</string>
+    <string name="charity_adjust_error">填一個大於 0 的新金額吧</string>
     <string name="charity_saved_toast">已儲存「%1$s」捐款紀錄 💛</string>
     <string name="charity_amount_adjusted_toast">已自 %1$s 起調整為 NT$%2$s</string>
     <string name="charity_paused_toast">已暫停「%1$s」常態扣款，歷史紀錄已完整保留</string>
@@ -820,8 +820,8 @@
     <string name="income_form_amount_label">金額（NT$）</string>
     <string name="income_form_date_label">入帳日期</string>
     <string name="income_form_notes_label">備註（選填）</string>
-    <string name="income_form_validation_amount">請輸入大於 0 的有效金額</string>
-    <string name="income_form_validation_date">請選擇有效的入帳日期</string>
+    <string name="income_form_validation_amount">幫這筆收入填個大於 0 的金額吧</string>
+    <string name="income_form_validation_date">幫這筆收入挑個入帳日期吧</string>
 
     <string name="income_cat_manager_title">自訂收入類別管理</string>
     <string name="income_cat_manager_desc">除了常用預設類別，可自由新增、重新命名或刪除專屬收入類別（例：家教、外送、接案、租金）。</string>
@@ -834,8 +834,8 @@
     <string name="income_cat_rename_desc">修改後，原本使用「%1$s」的收入紀錄會一併自動更新為新名稱。</string>
     <string name="income_cat_rename_input_label">新的類別名稱</string>
     <string name="income_cat_delete_title">刪除自訂收入類別</string>
-    <string name="income_cat_delete_confirm_with_records">「%1$s」目前有 %2$d 筆收入紀錄使用中。刪除後這些紀錄的金額將完整保留，並自動歸類為「其他收入」。確定刪除嗎？</string>
-    <string name="income_cat_delete_confirm_empty">確定要刪除自訂類別「%1$s」嗎？</string>
+    <string name="income_cat_delete_confirm_with_records">「%1$s」目前有 %2$d 筆紀錄使用中，移除後金額都會安穩保留並自動歸入「其他收入」，要繼續嗎？</string>
+    <string name="income_cat_delete_confirm_empty">要移除自訂類別「%1$s」嗎？</string>
 
     <string name="income_cat_err_empty">幫新收入類別取個響亮的名字吧</string>
     <string name="income_cat_err_too_long">名字精簡到 40 字以內會更好看喔</string>
@@ -911,7 +911,7 @@
     <string name="dashboard_fab_menu_open_cd">展開快速新增選單</string>
     <string name="dashboard_fab_menu_close_cd">收合快速新增選單</string>
     <string name="dashboard_fab_add_daily_expense">記一筆小帳</string>
-    <string name="dashboard_fab_add_installment">新增分期</string>
+    <string name="dashboard_fab_add_installment">新增夢想</string>
     <string name="daily_prev_month_cd">切換至上個月</string>
     <string name="daily_next_month_cd">切換至下個月</string>
     <string name="daily_back_to_this_month">回本月</string>
@@ -1000,7 +1000,7 @@
 
     <!-- 日常小帳：正向有趣提示 Toast -->
     <string name="daily_saved_toast">記好囉！「%1$s」已收進日常小帳 ✨</string>
-    <string name="daily_budget_saved_toast">本月日常預算 NT$%1$s 已就位，一起輕盈生活！</string>
+    <string name="daily_budget_saved_toast">本月安心額度 NT$%1$s 已就位</string>
     <string name="daily_budget_cleared_toast">已切換回自由節奏，輕鬆花、開心記～</string>
     <string name="daily_recurring_saved_toast">固定開銷「%1$s」已設好鬧鐘，每月自動幫你記！</string>
     <string name="daily_recurring_auto_logged_toast">固定開銷小幫手已自動入帳 %1$d 筆！</string>
@@ -1175,7 +1175,7 @@
     <string name="bookkeeping_menu_cat_budgets">各分類月預算</string>
     <string name="bookkeeping_menu_categories">自訂支出分類</string>
     <string name="bookkeeping_menu_subcategories">管理子分類</string>
-    <string name="bookkeeping_menu_overall_budget">每月安心總預算</string>
+    <string name="bookkeeping_menu_overall_budget">每月安心額度</string>
     <string name="bookkeeping_menu_export_csv">匯出本月明細 CSV</string>
     <string name="bookkeeping_menu_include_dashboard">併入總覽月節奏</string>
     <string name="bookkeeping_swipe_delete_cd">刪除這筆紀錄</string>
@@ -1199,17 +1199,17 @@
     <string name="quick_entry_from_account">轉出帳戶</string>
     <string name="quick_entry_to_account">轉入帳戶</string>
     <string name="quick_entry_swap_accounts_cd">對調轉出與轉入帳戶</string>
-    <string name="quick_entry_transfer_same_error">轉出與轉入帳戶不可相同喔</string>
+    <string name="quick_entry_transfer_same_error">轉出跟轉入要挑兩個不同帳戶喔</string>
     <string name="quick_entry_transfer_fee">手續費</string>
     <string name="quick_entry_tags_label">專案／事件標籤</string>
     <string name="quick_entry_add_tag_placeholder">新增 #標籤（例如 旅遊、報帳）</string>
     <string name="quick_entry_title_placeholder">品項名稱（可留空，預設套用分類名）</string>
     <string name="quick_entry_notes_placeholder">備註（選填）</string>
     <string name="quick_entry_notes_hint">補充消費細節、對象或小提醒…</string>
-    <string name="form_discard_title">還沒儲存這筆紀錄喔</string>
-    <string name="form_discard_message">離開後剛才填寫的內容不會保留，要直接離開嗎？</string>
+    <string name="form_discard_title">還沒存下這筆紀錄喔</string>
+    <string name="form_discard_message">剛才填好的內容還沒存起來，確定要先離開嗎？</string>
     <string name="form_discard_keep_editing">繼續編輯</string>
-    <string name="form_discard_confirm">放棄離開</string>
+    <string name="form_discard_confirm">不儲存離開</string>
     <string name="quick_entry_suggestions_label">歷史常用</string>
     <string name="quick_entry_save_continue">再記一筆</string>
     <string name="quick_entry_save_done">儲存</string>
@@ -1389,7 +1389,7 @@
     <string name="statement_dest_charity">愛心公益</string>
     <string name="statement_dest_mortgage">築巢房貸</string>
     <string name="statement_badge_needs_info">待補欄位</string>
-    <string name="statement_mortgage_incomplete_banner_fmt">尚有 %1$d 筆新建房貸未填寫貸款本金或利率，請展開補齊後再匯入</string>
+    <string name="statement_mortgage_incomplete_banner_fmt">還有 %1$d 筆築巢計畫少填了本金或利率，展開補齊就能輕鬆入帳囉！</string>
     <string name="statement_charity_kind_label">捐款型態</string>
     <string name="statement_charity_kind_recurring">常態定額</string>
     <string name="statement_charity_kind_one_time">單筆捐款</string>
@@ -1397,15 +1397,15 @@
     <string name="statement_charity_pay_method_label">扣款方式</string>
     <string name="statement_charity_deduction_day_label">每月扣款日</string>
     <string name="statement_mortgage_target_label">對應房貸項目</string>
-    <string name="statement_mortgage_create_new_option">建立新房貸</string>
+    <string name="statement_mortgage_create_new_option">建立新築巢計畫</string>
     <string name="statement_mortgage_formula_compare_fmt">第 %1$d 期公式月付：%2$s</string>
     <string name="statement_mortgage_diff_exact">與公式月付完全一致</string>
     <string name="statement_mortgage_diff_higher_fmt">較公式多 %1$s（匯入後將記錄實繳差異診斷）</string>
     <string name="statement_mortgage_diff_lower_fmt">較公式少 %1$s（匯入後將記錄實繳差異診斷）</string>
     <string name="statement_mortgage_reconcile_hint">確認匯入後將寫入該期實繳金額與本息明細，供築巢房貸差異診斷使用。</string>
     <string name="statement_mortgage_new_principal_label">原始核貸總本金（必填）</string>
-    <string name="statement_mortgage_principal_required">請填寫原始核貸總本金（元）</string>
-    <string name="statement_mortgage_months_invalid">請填入 1～480 期（月）</string>
+    <string name="statement_mortgage_principal_required">幫這筆補上原始核貸總本金吧</string>
+    <string name="statement_mortgage_months_invalid">總期數可填 1～480 期（月）喔</string>
     <string name="statement_mortgage_rate_invalid" formatted="false">請填入 0.05%～30% 年利率</string>
     <string name="statement_mortgage_term_preset_fmt">%1$d 年（%2$d 期）</string>
     <string name="statement_mortgage_new_months_label">總貸款期數（月）</string>
@@ -1419,8 +1419,8 @@
     <string name="statement_mortgage_ending_principal_label">扣款後剩餘本金（選填）</string>
     <string name="statement_mortgage_period_short_fmt">第 %1$d 期</string>
     <string name="statement_mortgage_pi_short_fmt">本金 NT$%1$s / 息 NT$%2$s</string>
-    <string name="statement_match_charity_found_fmt">已比對既有愛心「%1$s」（%2$s，預設略過避免重複）</string>
-    <string name="statement_match_charity_amount_changed_fmt">已比對既有愛心「%1$s」（原 %2$s → 本期 %3$s，將新增調額歷程）</string>
+    <string name="statement_match_charity_found_fmt">已比對既有愛心捐款「%1$s」（%2$s，預設略過避免重複）</string>
+    <string name="statement_match_charity_amount_changed_fmt">已比對既有愛心捐款「%1$s」（原 %2$s → 本期 %3$s，將新增調額歷程）</string>
     <string name="statement_match_mortgage_found_fmt">已比對既有房貸「%1$s」（第 %2$d 期，公式 %3$s）</string>
     <string name="statement_match_mortgage_already_recorded_fmt">已比對既有房貸「%1$s」第 %2$d 期已記錄相同實繳（預設略過）</string>
 
@@ -1543,7 +1543,7 @@
     <string name="quick_entry_unlinked_card_option">刷卡（其他銀行）</string>
     <string name="quick_entry_bank_locked_hint">已依所選信用卡鎖定發卡銀行</string>
     <string name="quick_entry_unlinked_card_banner_with_bank">此筆為「%1$s」刷卡，尚無對應信用卡帳戶，可保留未關聯刷卡或一鍵建立專屬卡片。</string>
-    <string name="quick_entry_unlinked_card_mismatch_banner">已自動解除跨行錯配：此筆為「%1$s」刷卡，不應關聯至他行信用卡。</string>
+    <string name="quick_entry_unlinked_card_mismatch_banner">已幫你換回「%1$s」刷卡歸屬，避免算進其他銀行的卡片喔</string>
     <string name="quick_entry_unlinked_card_no_bank_hint">請選擇此筆刷卡所屬的發卡銀行，方便自動歸入該行帳單統計。</string>
     <string name="quick_entry_create_card_action_fmt">建立「%1$s」</string>
     <string name="quick_entry_created_card_toast">已建立並關聯信用卡「%1$s」</string>
@@ -1552,7 +1552,7 @@
     <string name="quick_entry_item_rebate_active_fmt">本筆折抵 -NT$%1$s</string>
     <string name="quick_entry_item_rebate_input_label">折抵金額（點數／刷卡金／優惠券）</string>
     <string name="quick_entry_item_rebate_preview_fmt">原額 NT$%1$s − 折抵 NT$%2$s ＝ 實付 NT$%3$s</string>
-    <string name="quick_entry_item_rebate_invalid_hint">折抵金額須小於消費金額；若為全額折抵或純回饋，請改開啟上方「折抵／退款（負數）」。</string>
+    <string name="quick_entry_item_rebate_invalid_hint">折抵金額需比原消費小一點喔；若為全額折抵或純回饋，改開上方「折抵／退款（負數）」就行！</string>
     <string name="bookkeeping_fixed_income_badge">固定收入</string>
     <string name="bookkeeping_fixed_income_date_adjusted_badge">已改入帳日</string>
     <string name="income_form_fixed_date_label">預設入帳日（每月幾日）</string>
@@ -1578,10 +1578,10 @@
     <string name="invoice_scan_intro_retry_btn">再試一次</string>
     <string name="invoice_scan_intro_manual_btn">改用手動 3 秒快記</string>
     <string name="invoice_scan_err_play_services_old">Google Play 服務版本較舊，請先至 Play 商店更新後再試，或先用手動 3 秒快記！</string>
-    <string name="invoice_scan_err_module_download">系統掃碼元件暫時無法下載，請確認網路與 Google Play 服務正常後再試一次，或先改用手動 3 秒快記。</string>
-    <string name="invoice_scan_err_camera_unavailable">系統掃碼器目前無法存取相機，請檢查系統相機隱私開關後再試，或先改用手動快記。</string>
-    <string name="invoice_scan_err_unavailable_detail_fmt">系統掃碼器暫時無法啟動（%1$s），可點「再試一次」或先用手動 3 秒快記。</string>
-    <string name="scheduled_bill_kind_mortgage">房貸自動扣款</string>
+    <string name="invoice_scan_err_module_download">掃碼小幫手暫時還沒下載好，確認網路後再試一次，或先改用手動 3 秒快記吧！</string>
+    <string name="invoice_scan_err_camera_unavailable">系統掃碼器暫時連不上相機，檢查一下相機隱私開關再試，或先改用手動快記吧！</string>
+    <string name="invoice_scan_err_unavailable_detail_fmt">系統掃碼器剛才打了個盹（%1$s），點「再試一次」或先用手動 3 秒快記吧！</string>
+    <string name="scheduled_bill_kind_mortgage">築巢房貸自動扣款</string>
     <string name="scheduled_bill_kind_installment">分期自動帶入</string>
     <string name="scheduled_bill_kind_charity">愛心自動扣款</string>
     <string name="scheduled_bill_kind_card_bill">卡費自動扣款</string>
@@ -1604,7 +1604,7 @@
     <string name="scheduled_bill_field_date_reset_action">恢復預設日</string>
     <string name="scheduled_bill_field_amount_label">本月實際金額（留空則跟隨預設）</string>
     <string name="scheduled_bill_field_amount_placeholder_fmt">預設 NT$%1$s</string>
-    <string name="scheduled_bill_field_amount_zero_error">金額需大於 0；若本月不扣款可開啟下方「本月略過」開關</string>
+    <string name="scheduled_bill_field_amount_zero_error">填一個大於 0 的金額吧；若本月不扣款，打開下方「本月略過」就行</string>
     <string name="scheduled_bill_field_account_label">實際扣款帳戶</string>
     <string name="scheduled_bill_field_account_default">跟隨預設帳戶</string>
     <string name="scheduled_bill_field_account_none">不指定（僅紀錄）</string>

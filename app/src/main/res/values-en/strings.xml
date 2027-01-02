@@ -42,15 +42,15 @@
     <string name="chart_dim_category">Category</string>
     <string name="chart_dim_item">Dream</string>
     <string name="chart_timeline_title">Upcoming Monthly Fuel</string>
-    <string name="chart_timeline_subtitle">Watch your monthly load lighten over time</string>
+    <string name="chart_timeline_subtitle">Watch your monthly pace lighten over time</string>
     <string name="chart_range_12m">12 Months</string>
     <string name="chart_range_full">Full Journey</string>
     <string name="chart_milestone_label">Unlocked this month: %1$s 🎉</string>
     <string name="chart_monthly_due_label">Monthly fuel</string>
     <string name="chart_monthly_payment">Monthly fuel: %1$s</string>
     <string name="chart_remaining_balance">Left to unlock: %1$s</string>
-    <string name="bank_summary_title">Bank Statements</string>
-    <string name="bank_summary_manage">Billing Dates</string>
+    <string name="bank_summary_title">Bank Bills</string>
+    <string name="bank_summary_manage">Bill Dates</string>
     <string name="bank_summary_empty">No active dreams yet. Tap Add Dream to start your first progress bar!</string>
     <string name="bank_summary_remaining_dream_amount">NT$%1$s to unlock</string>
     <string name="bank_sort_monthly_due_desc">Statement Due (High to Low)</string>
@@ -64,7 +64,7 @@
     <string name="bank_col_cycle_only">(Cycle %1$s)</string>
     <string name="bank_day_unset">—</string>
     <string name="bank_detail_sheet_title">%1$s Statement Items</string>
-    <string name="bank_detail_monthly_due_label">Statement Due</string>
+    <string name="bank_detail_monthly_due_label">Statement Total</string>
     <string name="bank_detail_remaining_label">Remaining Balance</string>
     <string name="bank_detail_item_count_label">Included Items</string>
     <string name="bank_detail_item_count_value">%1$d items</string>
@@ -97,7 +97,7 @@
     <string name="sort_billing_day">Payment Due Day</string>
     <string name="sort_purchase_desc">Newest First</string>
     <string name="ledger_empty_title">Ready to light up your first Dream Bar? ✨</string>
-    <string name="ledger_empty_desc">Tap the "+" button below to start your first dream plan, or batch-import in Tools.</string>
+    <string name="ledger_empty_desc">Tap the "+" button to start your first Dream Plan!</string>
     <string name="ledger_period_ratio">%1$d / %2$d left</string>
     <string name="ledger_per_month">NT$%1$s / mo</string>
     <string name="ledger_remaining_amount">NT$%1$s to go</string>
@@ -129,7 +129,7 @@
     <string name="field_billing_day">Payment Due Day (1–31)</string>
     <string name="field_purchase_date">Purchase Date</string>
     <string name="field_bank_schedule_synced">Bank schedule: Closes day %1$d · Due day %2$d (due day marks completion)</string>
-    <string name="field_bank_schedule_unconfigured">No bank schedule set yet — defaults to day %1$d due date (configure in Tools → Banks)</string>
+    <string name="field_bank_schedule_unconfigured">No bank dates yet — using day %1$d for now (adjust anytime in Tools → Banks)</string>
     <string name="calc_initial_progress_summary">Auto-calculated progress: %1$d / %2$d paid (%3$d left)</string>
     <string name="calc_initial_progress_paid_off">Based on start &amp; due date: all %1$d periods complete 🎉</string>
     <string name="field_category">Category</string>
@@ -151,7 +151,7 @@
     <string name="action_remove">Remove</string>
     <string name="quick_entry_delete_confirm_message">You can still undo from the snackbar right after. Remove this entry?</string>
     <string name="action_close">Close</string>
-    <string name="validation_field_invalid">Please fill in a valid value</string>
+    <string name="validation_field_invalid">Pop in a valid value here</string>
 
     <string name="bank_modal_title">Banks &amp; Billing Dates</string>
     <string name="bank_field_closing">Closing Day (1–31)</string>
@@ -161,7 +161,7 @@
     <string name="bank_cancel_edit">Cancel Edit</string>
     <string name="bank_quick_pick">Quick Select Bank</string>
     <string name="bank_unconfigured_hint">Banks in your list without a schedule yet</string>
-    <string name="bank_empty_hint">No banks configured yet. Add closing and due days for auto-progress and timely daily reminders.</string>
+    <string name="bank_empty_hint">No banks added yet—set closing &amp; due days for auto-progress and gentle reminders.</string>
     <string name="validation_day_range">Enter a day from 1 to 31</string>
     <string name="bank_saved_toast">Saved schedule for %1$s</string>
     <string name="bank_deleted_toast">Deleted schedule for %1$s</string>
@@ -318,7 +318,7 @@
     <string name="mortgage_add">Add Dream Nest Loan</string>
     <string name="mortgage_edit">Edit Dream Nest Loan</string>
     <string name="mortgage_dashboard_toggle">Include Dream Nest 🏡</string>
-    <string name="mortgage_dashboard_toggle_desc">Include monthly payment, remaining principal, and charts</string>
+    <string name="mortgage_dashboard_toggle_desc">Include monthly payment, remaining principal &amp; charts</string>
     <string name="mortgage_category_label">Dream Nest</string>
     <string name="mortgage_hero_ownership">%1$s%% Yours</string>
     <string name="mortgage_hero_ownership_sub">%1$s%% of this dream castle already has your name on it ✨</string>
@@ -340,7 +340,7 @@
     <string name="mortgage_term_badge">%1$d yrs (%2$d mo)</string>
     <string name="mortgage_payoff_est">Deed yours est. %1$s</string>
     <string name="mortgage_period_progress">Mo %1$d / %2$d</string>
-    <string name="mortgage_action_detail">Schedule &amp; Insights</string>
+    <string name="mortgage_action_detail">Schedule</string>
     <string name="mortgage_action_prepay">Power-Up ⚡</string>
     <string name="mortgage_action_rate">Rate Wind 🌬️</string>
     <string name="mortgage_action_reconcile">Bill Radar 🔎</string>
@@ -401,7 +401,7 @@
     <!-- Bank Statement Reconciliation Radar -->
     <string name="mortgage_reconcile_title">Bill Detective Radar 🔎</string>
     <string name="mortgage_reconcile_subtitle">Enter your bank\'s actual bill amount to compare with formula math and uncover the difference!</string>
-    <string name="mortgage_reconcile_loan_level_label">Current Bank Actual Monthly Payment (NT$)</string>
+    <string name="mortgage_reconcile_loan_level_label">Bank Actual Monthly Bill (NT$)</string>
     <string name="mortgage_reconcile_period_section">Or override a specific month\'s bank statement</string>
     <string name="mortgage_reconcile_period_num">Period #</string>
     <string name="mortgage_reconcile_period_num_hint">Month #</string>
@@ -457,7 +457,7 @@
     <string name="sprite_daily_carousel_badge">Loop %1$d/%2$d ✨</string>
     <string name="sprite_lens_holistic">Deep Dive ✨</string>
     <string name="sprite_lens_necessity">Necessity 🛍️</string>
-    <string name="sprite_lens_burden">Banks &amp; Load ⚖️</string>
+    <string name="sprite_lens_burden">Banks &amp; Pace ⚖️</string>
     <string name="sprite_lens_dream">Dream Rate 🏰</string>
     <string name="sprite_lens_holistic_title">Holistic Deep Financial Insight ✨</string>
     <string name="sprite_lens_necessity_title">Spending Structure &amp; Necessity 🛍️</string>
@@ -508,15 +508,15 @@
     <string name="sprite_style_coach">Crisp Coach</string>
     <string name="sprite_style_custom_label">Custom tone note (optional, max 60 chars)</string>
     <string name="sprite_style_custom_placeholder">e.g. Polite formal tone with a Proverbs verse</string>
-    <string name="sprite_style_guard_hint">Controls speaking tone for financial whispers only; cannot override rules or run non-app tasks.</string>
+    <string name="sprite_style_guard_hint">Shapes Dream Sprite\'s money-coaching tone only—core rules stay cozy &amp; steady ✨</string>
     <string name="sprite_style_saved_toast">Saved sprite voice style for next whisper ✨</string>
-    <string name="sprite_style_error_too_long">Custom tone note must be %1$d characters or fewer.</string>
+    <string name="sprite_style_error_too_long">Keep your tone note within %1$d characters ✨</string>
     <string name="sprite_style_error_injection">Sprite can only adjust voice tone—let\'s keep system rules cozy &amp; safe ✨</string>
     <string name="sprite_style_error_offtopic">This field is just for Dream Sprite\'s tone—share a money or dream style preference ✨</string>
     <string name="sprite_status_verifying_recaptcha">Verifying reCAPTCHA…</string>
     <string name="sprite_verifying_recaptcha_hint">Confirming reCAPTCHA security token before summoning Dream Sprite…</string>
     <string name="sprite_ready_title">Ready for a deep-dive whisper ✨</string>
-    <string name="sprite_ready_desc">Pick an analysis angle below (or set your optional monthly budget), then tap "Analyze" for a personalized breakdown of your ledger and bank dates.</string>
+    <string name="sprite_ready_desc">Tap a prompt or pick a lens, then tap "Analyze" to hear what Dream Sprite notices ✨</string>
     <string name="sprite_analyze_btn">Analyze</string>
     <string name="sprite_apply_analyze_btn">Apply &amp; Analyze</string>
     <string name="sprite_apply_rotate_btn">Apply &amp; Rotate</string>
@@ -746,7 +746,7 @@
     <string name="charity_form_notes_label">Notes / Receipt Info (Optional)</string>
     <string name="charity_form_preview_title">Schedule Preview</string>
     <string name="charity_form_preview_annual">Est. %1$s/yr · Next %2$s</string>
-    <string name="charity_form_validation_error">Please enter an organization name and an amount greater than 0</string>
+    <string name="charity_form_validation_error">Add an organization name and an amount above 0</string>
     <string name="charity_adjust_title">Adjust Recurring Amount</string>
     <string name="charity_adjust_desc">Past months stay at their original amount; the new amount applies from the selected month onward so lifetime totals stay accurate.</string>
     <string name="charity_adjust_current_label">Current: %1$s</string>
@@ -755,7 +755,7 @@
     <string name="charity_adjust_this_month">This month (%1$s)</string>
     <string name="charity_adjust_next_month">Next month (%1$s)</string>
     <string name="charity_adjust_note_label">Reason / Note (Optional)</string>
-    <string name="charity_adjust_error">Please enter a valid amount greater than 0</string>
+    <string name="charity_adjust_error">Enter an amount above 0</string>
     <string name="charity_saved_toast">Saved donation for %1$s 💛</string>
     <string name="charity_amount_adjusted_toast">Adjusted to NT$%2$s starting %1$s</string>
     <string name="charity_paused_toast">Paused %1$s (past history preserved)</string>
@@ -779,7 +779,7 @@
     <string name="income_filter_all">All</string>
 
     <string name="income_dashboard_card_title">Income &amp; Monthly Pace</string>
-    <string name="income_dashboard_empty_hint">Add your fixed pay, side gigs, and one-time income to see your dream load &amp; monthly surplus ✨</string>
+    <string name="income_dashboard_empty_hint">Add your salary, side gigs &amp; one-time income to see your dream pace &amp; monthly surplus ✨</string>
     <string name="income_dashboard_active_summary">%1$d active fixed source(s) · Effective %2$s/mo</string>
     <string name="income_dashboard_fixed_badge">Fixed %1$s</string>
     <string name="income_dashboard_bonus_badge">One-time +%1$s</string>
@@ -815,13 +815,13 @@
     <string name="income_form_add_custom_cat_chip">+ Custom</string>
     <string name="income_form_custom_cat_input_label">New category (e.g., Delivery, Tutoring)</string>
     <string name="income_form_custom_cat_add_btn">Add &amp; Select</string>
-    <string name="income_form_title_label">Title (Optional; defaults to category)</string>
-    <string name="income_form_title_placeholder">e.g., Main Salary, Weekend Gig, Freelance Project</string>
+    <string name="income_form_title_label">Title (optional)</string>
+    <string name="income_form_title_placeholder">e.g. Salary, Side Gig, Freelance</string>
     <string name="income_form_amount_label">Amount (NT$)</string>
     <string name="income_form_date_label">Received Date</string>
     <string name="income_form_notes_label">Notes (Optional)</string>
-    <string name="income_form_validation_amount">Please enter an amount greater than 0</string>
-    <string name="income_form_validation_date">Please select a valid received date</string>
+    <string name="income_form_validation_amount">Enter an amount above 0</string>
+    <string name="income_form_validation_date">Pick a valid received date</string>
 
     <string name="income_cat_manager_title">Custom Income Categories</string>
     <string name="income_cat_manager_desc">Add, rename, or remove your own income categories alongside built-in presets (e.g., Tutoring, Delivery, Freelance).</string>
@@ -834,8 +834,8 @@
     <string name="income_cat_rename_desc">All existing records under \"%1$s\" will automatically update to the new name.</string>
     <string name="income_cat_rename_input_label">New category name</string>
     <string name="income_cat_delete_title">Delete Custom Category</string>
-    <string name="income_cat_delete_confirm_with_records">\"%1$s\" is used by %2$d income record(s). Deleting it keeps all amounts intact and reassigns those records to \"Other Income\". Continue?</string>
-    <string name="income_cat_delete_confirm_empty">Delete custom category \"%1$s\"?</string>
+    <string name="income_cat_delete_confirm_with_records">"%1$s" has %2$d record(s). Removing it keeps every amount safe under "Other Income"—continue?</string>
+    <string name="income_cat_delete_confirm_empty">Remove custom category "%1$s"?</string>
 
     <string name="income_cat_err_empty">Give your new income category a name first</string>
     <string name="income_cat_err_too_long">Keep category names within 40 characters</string>
@@ -910,8 +910,8 @@
     <string name="daily_add_fab_cd">Log a daily expense</string>
     <string name="dashboard_fab_menu_open_cd">Open quick add menu</string>
     <string name="dashboard_fab_menu_close_cd">Close quick add menu</string>
-    <string name="dashboard_fab_add_daily_expense">Add Daily Expense</string>
-    <string name="dashboard_fab_add_installment">Add Installment</string>
+    <string name="dashboard_fab_add_daily_expense">Log Expense</string>
+    <string name="dashboard_fab_add_installment">Add Dream</string>
     <string name="daily_prev_month_cd">Previous month</string>
     <string name="daily_next_month_cd">Next month</string>
     <string name="daily_back_to_this_month">This Month</string>
@@ -927,12 +927,12 @@
     <string name="daily_empty_title">No daily moments logged yet</string>
 
     <!-- Daily Pocket: Expense Form -->
-    <string name="daily_form_title_new">Log Daily Expense</string>
+    <string name="daily_form_title_new">New Daily Pocket</string>
     <string name="daily_form_title_edit">Edit Daily Pocket</string>
     <string name="daily_form_amount_label">Amount</string>
     <string name="daily_form_amount_placeholder">e.g. 150</string>
     <string name="daily_form_item_label">Item Name</string>
-    <string name="daily_form_item_placeholder">e.g. Iced Latte, Transit (leave blank for "%1$s")</string>
+    <string name="daily_form_item_placeholder">e.g. Latte, MRT (blank = "%1$s")</string>
     <string name="daily_form_category_label">Category</string>
     <string name="daily_cat_inline_add_chip">+ Custom</string>
     <string name="daily_cat_custom_input_hint">New tag name (e.g. Pet Treats)</string>
@@ -1000,7 +1000,7 @@
 
     <!-- Daily Pocket: Playful Toasts -->
     <string name="daily_saved_toast">Logged! \"%1$s\" tucked into Daily Pocket ✨</string>
-    <string name="daily_budget_saved_toast">Monthly daily budget set to NT$%1$s—smooth sailing ahead!</string>
+    <string name="daily_budget_saved_toast">Monthly Cozy Target NT$%1$s is set!</string>
     <string name="daily_budget_cleared_toast">Switched back to free pace—spend at your own comfy rhythm!</string>
     <string name="daily_recurring_saved_toast">Fixed expense \"%1$s\" scheduled—we\'ll log it each month!</string>
     <string name="daily_recurring_auto_logged_toast">Auto-logged %1$d fixed expense(s) for you!</string>
@@ -1155,7 +1155,7 @@
     <string name="tools_back_cd">Back to main view</string>
     <string name="dashboard_daily_scan_invoice">Scan QR</string>
     <string name="filter_all">All</string>
-    <string name="daily_search_placeholder">Search items, categories, notes, or #tags</string>
+    <string name="daily_search_placeholder">Search items, notes, or #tags</string>
     <string name="daily_empty_subtitle">Tap + to log in 3 seconds, or scan a Taiwan e-invoice QR code</string>
     <string name="daily_add_action">Log Expense</string>
     <string name="daily_allowance_per_day_fmt">%1$s / day left</string>
@@ -1175,7 +1175,7 @@
     <string name="bookkeeping_menu_cat_budgets">Category Budgets</string>
     <string name="bookkeeping_menu_categories">Custom Categories</string>
     <string name="bookkeeping_menu_subcategories">Manage Subcategories</string>
-    <string name="bookkeeping_menu_overall_budget">Monthly Cozy Budget</string>
+    <string name="bookkeeping_menu_overall_budget">Monthly Cozy Target</string>
     <string name="bookkeeping_menu_export_csv">Export Monthly CSV</string>
     <string name="bookkeeping_menu_include_dashboard">Include in Overview</string>
     <string name="bookkeeping_swipe_delete_cd">Delete entry</string>
@@ -1186,7 +1186,7 @@
     <string name="bookkeeping_transfer_fee_fmt">Fee NT$%1$s</string>
     <string name="bookkeeping_transfer_saved_toast">Account transfer saved ✨</string>
     <string name="bookkeeping_account_saved_toast">Saved account \"%1$s\" ✨</string>
-    <string name="bookkeeping_account_deleted_toast">Bookkeeping account removed</string>
+    <string name="bookkeeping_account_deleted_toast">Account removed</string>
     <string name="bookkeeping_invoice_badge_fmt">Invoice %1$s</string>
     <string name="quick_entry_mode_expense">Expense</string>
     <string name="quick_entry_mode_income">Income</string>
@@ -1199,17 +1199,17 @@
     <string name="quick_entry_from_account">From Account</string>
     <string name="quick_entry_to_account">To Account</string>
     <string name="quick_entry_swap_accounts_cd">Swap source and destination accounts</string>
-    <string name="quick_entry_transfer_same_error">Source and destination accounts must differ</string>
+    <string name="quick_entry_transfer_same_error">Pick two different accounts to transfer between</string>
     <string name="quick_entry_transfer_fee">Fee</string>
     <string name="quick_entry_tags_label">Project / Event Tags</string>
     <string name="quick_entry_add_tag_placeholder">Add #tag (e.g. Travel, Work)</string>
-    <string name="quick_entry_title_placeholder">Item title (optional, defaults to category)</string>
+    <string name="quick_entry_title_placeholder">Item name (optional)</string>
     <string name="quick_entry_notes_placeholder">Notes (optional)</string>
     <string name="quick_entry_notes_hint">Add details, who it was with, or a reminder…</string>
-    <string name="form_discard_title">Unsaved changes</string>
-    <string name="form_discard_message">Your edits haven\'t been saved yet. Leave without saving?</string>
+    <string name="form_discard_title">Leave without saving?</string>
+    <string name="form_discard_message">Your latest edits aren\'t saved yet—head out anyway?</string>
     <string name="form_discard_keep_editing">Keep Editing</string>
-    <string name="form_discard_confirm">Discard</string>
+    <string name="form_discard_confirm">Leave</string>
     <string name="quick_entry_suggestions_label">Recent</string>
     <string name="quick_entry_save_continue">Save &amp; Next</string>
     <string name="quick_entry_save_done">Save</string>
@@ -1253,7 +1253,7 @@
     <string name="stats_category_budgets_title">Category Monthly Budgets</string>
     <string name="stats_category_budgets_subtitle">Track remaining cozy allowances by category</string>
     <string name="stats_category_budgets_manage">Set Budgets</string>
-    <string name="stats_category_budgets_empty">Currently on a free pace — tap "Set Budgets" to plan cozy allowances for dining or shopping.</string>
+    <string name="stats_category_budgets_empty">No category targets yet — tap "Set Targets" to pace your month comfortably!</string>
     <string name="stats_cat_budget_over_fmt">Slightly over NT$%1$s</string>
     <string name="stats_cat_budget_left_fmt">NT$%1$s left</string>
     <string name="stats_tags_title">Project &amp; Event Tags</string>
@@ -1262,7 +1262,7 @@
     <string name="cat_budgets_dialog_title">Category Monthly Budgets</string>
     <string name="cat_budgets_dialog_subtitle">Set monthly cozy targets (NT$). Leave blank to stay flexible.</string>
     <string name="cat_budgets_spent_fmt">Spent NT$%1$s this month</string>
-    <string name="cat_budgets_limit_placeholder">Flexible</string>
+    <string name="cat_budgets_limit_placeholder">Free Pace</string>
     <string name="subcat_manager_title">Categories &amp; Subcategories</string>
     <string name="subcat_manager_subtitle">Built-in subcategories are ready to use, plus your own custom tags.</string>
     <string name="subcat_manager_builtin">Built-in Subcategories</string>
@@ -1272,11 +1272,11 @@
     <!-- Credit Card PDF Statement × Multi-Account Bookkeeping Integration -->
     <string name="bookkeeping_import_pdf_cd">AI Read Credit Card PDF Statement</string>
     <string name="bookkeeping_menu_import_pdf">AI Read Card Statement PDF</string>
-    <string name="statement_account_section_title">Bookkeeping Card Account</string>
+    <string name="statement_account_section_title">Card Account Binding</string>
     <string name="statement_account_badge_matched">Card Auto-Matched</string>
     <string name="statement_account_badge_new_card">New Card Account</string>
-    <string name="statement_account_mode_existing">Use Existing Account</string>
-    <string name="statement_account_mode_create_card">Create Dedicated Card</string>
+    <string name="statement_account_mode_existing">Existing</string>
+    <string name="statement_account_mode_create_card">New Card</string>
     <string name="statement_account_new_name_label">New Card Account Name</string>
     <string name="statement_account_new_name_placeholder">e.g. DBS Credit Card</string>
     <string name="statement_account_create_hint">Automatically creates and links this bank\'s card account so future statements match automatically.</string>
@@ -1389,7 +1389,7 @@
     <string name="statement_dest_charity">Charity</string>
     <string name="statement_dest_mortgage">Dream Nest</string>
     <string name="statement_badge_needs_info">Info needed</string>
-    <string name="statement_mortgage_incomplete_banner_fmt">%1$d new mortgage item(s) still need loan principal or rate before importing</string>
+    <string name="statement_mortgage_incomplete_banner_fmt">%1$d new Dream Nest item(s) just need principal &amp; rate—expand to finish!</string>
     <string name="statement_charity_kind_label">Donation type</string>
     <string name="statement_charity_kind_recurring">Recurring</string>
     <string name="statement_charity_kind_one_time">One-time</string>
@@ -1397,15 +1397,15 @@
     <string name="statement_charity_pay_method_label">Payment method</string>
     <string name="statement_charity_deduction_day_label">Deduction day</string>
     <string name="statement_mortgage_target_label">Target mortgage</string>
-    <string name="statement_mortgage_create_new_option">Create new mortgage</string>
+    <string name="statement_mortgage_create_new_option">New Dream Nest Loan</string>
     <string name="statement_mortgage_formula_compare_fmt">Period %1$d formula payment: %2$s</string>
     <string name="statement_mortgage_diff_exact">Matches formula payment exactly</string>
     <string name="statement_mortgage_diff_higher_fmt">%1$s above formula (recorded for bank diff diagnosis)</string>
     <string name="statement_mortgage_diff_lower_fmt">%1$s below formula (recorded for bank diff diagnosis)</string>
     <string name="statement_mortgage_reconcile_hint">Importing records this period\'s actual payment and principal/interest breakdown for bank diff diagnosis.</string>
-    <string name="statement_mortgage_new_principal_label">Total loan principal (required)</string>
-    <string name="statement_mortgage_principal_required">Enter the total loan principal</string>
-    <string name="statement_mortgage_months_invalid">Enter 1–480 months</string>
+    <string name="statement_mortgage_new_principal_label">Loan principal (required)</string>
+    <string name="statement_mortgage_principal_required">Pop in the total loan principal</string>
+    <string name="statement_mortgage_months_invalid">Pick between 1 and 480 months</string>
     <string name="statement_mortgage_rate_invalid" formatted="false">Enter rate between 0.05% and 30%</string>
     <string name="statement_mortgage_term_preset_fmt">%1$d yr (%2$d mo)</string>
     <string name="statement_mortgage_new_months_label">Total months</string>
@@ -1515,7 +1515,7 @@
     <string name="sync_err_cloud_generic">Cloud sync hit a brief snag — please try again in a moment!</string>
     <string name="sync_err_migration_generic">Local migration hit a snag — please try again in a moment!</string>
     <string name="update_err_launch_installer">Couldn\'t launch the installer right now — please try again!</string>
-    <string name="celebrate_preview_default_bank">ESUN Bank</string>
+    <string name="celebrate_preview_default_bank">E.SUN Bank</string>
     <string name="transfer_dir_internal">Internal</string>
     <string name="transfer_dir_external_out">Send Out</string>
     <string name="transfer_dir_external_in">Receive In</string>
@@ -1538,22 +1538,22 @@
     <string name="bookkeeping_external_out_badge">Sent Out</string>
     <string name="bookkeeping_external_in_badge">Received</string>
     <string name="bookkeeping_income_badge">One-Time Income</string>
-    <string name="bookkeeping_deleted_income_msg">Deleted income "%1$s"</string>
+    <string name="bookkeeping_deleted_income_msg">Removed income "%1$s"</string>
     <string name="quick_entry_category_label">Category</string>
     <string name="daily_method_unlinked_credit_card">Unlinked Card</string>
     <string name="quick_entry_unlinked_card_option">Card (Other Bank)</string>
     <string name="quick_entry_bank_locked_hint">Issuing bank locked to selected card</string>
     <string name="quick_entry_unlinked_card_banner_with_bank">This %1$s card charge has no linked card account yet. Keep it unlinked or create one in one tap.</string>
-    <string name="quick_entry_unlinked_card_mismatch_banner">Cross-bank link cleared: this %1$s charge cannot be linked to another bank\'s card.</string>
+    <string name="quick_entry_unlinked_card_mismatch_banner">Switched back to %1$s so this charge stays with the right bank</string>
     <string name="quick_entry_unlinked_card_no_bank_hint">Pick the issuing bank for this card charge so it rolls into the right bank statement.</string>
     <string name="quick_entry_create_card_action_fmt">Create "%1$s"</string>
     <string name="quick_entry_created_card_toast">Created &amp; linked credit card "%1$s"</string>
     <string name="daily_entry_rebate_switch_sub">Logs as a negative credit to offset monthly spend &amp; card bill</string>
     <string name="quick_entry_item_rebate_toggle">Add item rebate</string>
     <string name="quick_entry_item_rebate_active_fmt">Item rebate -NT$%1$s</string>
-    <string name="quick_entry_item_rebate_input_label">Rebate amount (points / credit / coupon)</string>
+    <string name="quick_entry_item_rebate_input_label">Rebate amount (points / coupon)</string>
     <string name="quick_entry_item_rebate_preview_fmt">Orig. NT$%1$s − Rebate NT$%2$s = Net NT$%3$s</string>
-    <string name="quick_entry_item_rebate_invalid_hint">Rebate must be less than the charge amount. For full credit or standalone rebates, turn on "Rebate / Refund (-)" above.</string>
+    <string name="quick_entry_item_rebate_invalid_hint">Keep rebate below the charge—for full credits or refunds, toggle "Rebate / Refund (-)" above.</string>
     <string name="bookkeeping_fixed_income_badge">Fixed Income</string>
     <string name="bookkeeping_fixed_income_date_adjusted_badge">Date Adjusted</string>
     <string name="income_form_fixed_date_label">Default Payday</string>
@@ -1578,11 +1578,11 @@
     <string name="invoice_scan_intro_preparing_btn">Preparing…</string>
     <string name="invoice_scan_intro_retry_btn">Try Again</string>
     <string name="invoice_scan_intro_manual_btn">Log Manually Instead</string>
-    <string name="invoice_scan_err_play_services_old">Google Play services is outdated. Update it in Play Store and try again, or log manually!</string>
-    <string name="invoice_scan_err_module_download">Couldn\'t download the scanner module right now. Check your internet connection &amp; Google Play services and retry, or log manually.</string>
-    <string name="invoice_scan_err_camera_unavailable">The system scanner couldn\'t access the camera. Check your device camera privacy toggle and retry, or log manually.</string>
-    <string name="invoice_scan_err_unavailable_detail_fmt">System scanner couldn\'t start (%1$s). Tap Try Again or log manually.</string>
-    <string name="scheduled_bill_kind_mortgage">Mortgage Auto-Pay</string>
+    <string name="invoice_scan_err_play_services_old">Google Play services needs a quick update in Play Store—or log manually in 3 seconds!</string>
+    <string name="invoice_scan_err_module_download">The scanner module is taking a breather—check your connection and retry, or log manually!</string>
+    <string name="invoice_scan_err_camera_unavailable">The system scanner can\'t reach the camera right now—check camera privacy settings or log manually.</string>
+    <string name="invoice_scan_err_unavailable_detail_fmt">System scanner hit a quick snag (%1$s)—tap Try Again or log manually.</string>
+    <string name="scheduled_bill_kind_mortgage">Dream Nest Auto-Pay</string>
     <string name="scheduled_bill_kind_installment">Installment Auto-Entry</string>
     <string name="scheduled_bill_kind_charity">Charity Auto-Pay</string>
     <string name="scheduled_bill_kind_card_bill">Card Bill Auto-Pay</string>
@@ -1603,9 +1603,9 @@
     <string name="scheduled_bill_field_date_label">Actual Payment Date</string>
     <string name="scheduled_bill_field_date_pick_action">Change Date</string>
     <string name="scheduled_bill_field_date_reset_action">Reset Date</string>
-    <string name="scheduled_bill_field_amount_label">Actual Amount This Month (blank = default)</string>
+    <string name="scheduled_bill_field_amount_label">This Month\'s Amount (optional)</string>
     <string name="scheduled_bill_field_amount_placeholder_fmt">Default NT$%1$s</string>
-    <string name="scheduled_bill_field_amount_zero_error">Amount must be greater than 0; toggle Skip This Month below instead</string>
+    <string name="scheduled_bill_field_amount_zero_error">Enter an amount above 0, or toggle Skip This Month below</string>
     <string name="scheduled_bill_field_account_label">Payment Account</string>
     <string name="scheduled_bill_field_account_default">Follow Default</string>
     <string name="scheduled_bill_field_account_none">Unassigned (record only)</string>

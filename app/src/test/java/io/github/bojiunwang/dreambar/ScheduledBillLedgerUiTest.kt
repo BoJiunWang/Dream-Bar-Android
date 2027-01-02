@@ -322,7 +322,7 @@ class ScheduledBillLedgerUiTest {
             .performTextReplacement("0")
         composeRule.waitForIdle()
 
-        composeRule.onNode(hasText("金額需大於 0", substring = true))
+        composeRule.onNode(hasText("填一個大於 0 的金額吧", substring = true))
             .assertIsDisplayed()
         composeRule.onNodeWithTag("scheduled_bill_save_button")
             .performScrollTo()

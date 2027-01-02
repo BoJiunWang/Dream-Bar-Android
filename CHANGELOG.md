@@ -31,6 +31,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `BankReminderChecklistDialog` 抽離 `BankReminderChecklistContent` 修復靜態預覽黑圖，並對齊 Pixel 8 Pro（`412dp`）雙語預覽基準。
 
 ### Added
+- **建立全專案設計、色彩、UI/UX 與雙語規範文件**（`docs/DESIGN_AND_UX_GUIDELINES.md`、`AGENTS.md`）：完整收錄 Pixel 8 Pro（`412dp`）基準、官方 MCU「金白水清」色系（Light `#1953D6`／Dark `#B6C8FF`）、共用 M3 Expressive 元件庫清冊、表單／刪除／空狀態 UX、無障礙／`reducedMotion`、雙語詞彙表與同版號重打包 APK 更新規格，並由 `AGENTS.md` 統一指向。
+
+### Changed
+- **全站雙語正向趣味文案打磨與名詞統一**（`values/strings.xml`、`values-zh-rTW/strings.xml`、`values-en/strings.xml`、`DailyExpenseModels.kt`、`BankSummarySortTest.kt`）：
+  - 信用卡日期統一為「結帳日／繳款日」（房貸與愛心自動扣款保留「扣款日」）；日常預算統一「安心額度／Cozy Target」與「自由節奏／Free Pace」；`E-Wallet` 統一為 `Mobile Pay`。
+  - 精簡 14+ 組 360dp 易截斷英文文案（如 `Bank Statements` → `Bank Bills`、`Billing Dates` → `Bill Dates`），並將約 28 處偏冷硬或焦慮之驗證／錯誤提示改寫為溫暖正向語氣；確保 `values` 與 `values-zh-rTW` 100% 位元組同步。
+
+### Fixed
+- **修復 `values-en/strings.xml` 10 處未跳脫雙引號 `"`**：全面改為 `\"` 避免 AAPT2 編譯時靜默吃掉引號。
+- **消除 `BankSummarySortTest` 棄用警告**：改用 `androidx.compose.ui.test.junit4.v2.createComposeRule`（`StandardTestDispatcher`）。
+
+### Added
 - **支援偵測同版號 GitHub 重新打包 APK 更新與下載 SHA-256 完整性校驗**（`release-apk.yml`、`InAppUpdateManager.kt`、`GitHubReleaseUpdateChecker.kt`、`LedgerViewModel.kt`、`AppUpdateDialog.kt`、`ToolsSettingsScreen.kt`、`MainActivity.kt`、`values*/strings.xml`、`GitHubReleaseUpdateCheckerTest.kt`）：
   - GitHub Actions `workflow_dispatch` 新增 `force_republish` 選項可覆蓋發布同 tag APK 與 `latest.json`，並於 `latest.json` 寫入 `apk_sha256`、`signing_cert_sha256` 與 `published_at_utc`。
   - App 端透過 `applicationInfo.sourceDir` 串流計算已安裝 APK 的 SHA-256 與簽章憑證指紋（進程內快取），同版號且內容不同、簽章相符時觸發友善的「重新打包更新」提示（顯示前 8 碼 SHA-256），同時對下載完成檔進行完整性校驗。
