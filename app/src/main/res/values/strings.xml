@@ -148,6 +148,8 @@
     <string name="calc_interest_summary">總利息 NT$%1$s · 總計 NT$%2$s</string>
     <string name="action_confirm">確認</string>
     <string name="action_save">儲存</string>
+    <string name="action_remove">移除</string>
+    <string name="quick_entry_delete_confirm_message">移除後可從底部提示復原，確定要移除這筆紀錄嗎？</string>
     <string name="action_close">關閉</string>
     <string name="validation_field_invalid">幫這格補上有效內容喔</string>
 

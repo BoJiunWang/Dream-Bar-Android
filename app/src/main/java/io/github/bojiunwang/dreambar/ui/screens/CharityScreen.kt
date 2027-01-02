@@ -250,7 +250,10 @@ private fun CharityHeroCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Icon(
                     imageVector = Icons.Default.VolunteerActivism,
                     contentDescription = null,
@@ -261,9 +264,12 @@ private fun CharityHeroCard(
                 Text(
                     text = stringResource(R.string.charity_hero_lifetime_label),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(modifier = Modifier.width(8.dp))
             ExpressiveHeroBadge(
                 text = if (portfolio.currentStreakMonths > 0) {
                     stringResource(R.string.charity_hero_streak_badge, portfolio.currentStreakMonths)

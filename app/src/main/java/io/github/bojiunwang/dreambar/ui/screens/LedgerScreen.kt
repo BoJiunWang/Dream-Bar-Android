@@ -145,7 +145,7 @@ fun LedgerScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 840.dp),
-                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 64.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
             // 頂部搜尋列＋共用單列「狀態篩選＋排序」操作列（銀行設定統一收納於工具箱）

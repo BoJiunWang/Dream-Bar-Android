@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -40,6 +42,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -83,7 +86,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -298,10 +304,12 @@ fun ExpressiveSurfacePanel(
 
 /**
  * 官方 Material 3 Dialog 容器（採用 AlertDialogDefaults.shape、containerColor 與 TonalElevation）。
+ * 預設加上 `maxWidth = 560.dp`，避免平板或展開摺疊機上 `usePlatformDefaultWidth = false` 之彈窗拉成全寬。
  */
 @Composable
 fun ExpressiveDialogSurface(
     modifier: Modifier = Modifier,
+    maxWidth: Dp = 560.dp,
     shadowElevation: Dp = 6.dp,
     contentPadding: PaddingValues = PaddingValues(24.dp),
     content: @Composable ColumnScope.() -> Unit
@@ -312,7 +320,9 @@ fun ExpressiveDialogSurface(
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = AlertDialogDefaults.TonalElevation,
         shadowElevation = shadowElevation,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .widthIn(max = maxWidth)
+            .fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(contentPadding),
@@ -363,7 +373,7 @@ fun ExpressiveSectionHeader(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = if (trailing != null) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
@@ -1025,6 +1035,302 @@ private fun DiscardFormChangesDialogPreviewEn() {
         Surface(color = MaterialTheme.colorScheme.surface) {
             Box(modifier = Modifier.padding(vertical = 24.dp)) {
                 DiscardFormChangesDialogContent(onKeepEditing = {}, onDiscard = {})
+            }
+        }
+    }
+}
+
+/**
+ * 全站共用的彈窗／工作表標題列（正圓形圖示容器補金＋標題＋選配副標＋右上角關閉鈕）。
+ */
+@Composable
+fun ExpressiveModalHeader(
+    title: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    subtitle: String? = null,
+    iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    iconTint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    closeTestTag: String? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (icon != null) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(iconContainerColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        ExpressiveIconButton(
+            onClick = onClose,
+            icon = Icons.Default.Close,
+            contentDescription = stringResource(R.string.action_close),
+            style = ExpressiveIconButtonStyle.STANDARD,
+            modifier = closeTestTag?.let { Modifier.testTag(it) } ?: Modifier
+        )
+    }
+}
+
+/**
+ * 全站共用的表單底部操作列（固定 `liveRegion` 錯誤訊息槽＋分隔線＋取消／確認膠囊按鈕）。
+ */
+@Composable
+fun ExpressiveFormFooter(
+    cancelText: String,
+    confirmText: String,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    confirmEnabled: Boolean = true,
+    errorMessage: String? = null,
+    cancelTestTag: String? = null,
+    confirmTestTag: String? = null,
+    leadingAction: (@Composable () -> Unit)? = null
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (!errorMessage.isNullOrBlank()) {
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (leadingAction != null) {
+                leadingAction()
+                Spacer(modifier = Modifier.weight(1f))
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+            ExpressiveButton(
+                onClick = onCancel,
+                variant = ExpressiveButtonVariant.TEXT,
+                size = ExpressiveButtonSize.SMALL,
+                modifier = cancelTestTag?.let { Modifier.testTag(it) } ?: Modifier
+            ) {
+                Text(cancelText)
+            }
+            ExpressiveButton(
+                onClick = onConfirm,
+                enabled = confirmEnabled,
+                variant = ExpressiveButtonVariant.FILLED,
+                size = ExpressiveButtonSize.SMALL,
+                modifier = confirmTestTag?.let { Modifier.testTag(it) } ?: Modifier
+            ) {
+                Text(confirmText)
+            }
+        }
+    }
+}
+
+/**
+ * 全站共用的確認對話框（`BasicAlertDialog` + `ExpressiveDialogSurface` + 內層 `*Content` 供預覽共用）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExpressiveConfirmDialog(
+    title: String,
+    message: String,
+    confirmText: String,
+    cancelText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    isDestructive: Boolean = false,
+    dialogTestTag: String? = null,
+    confirmTestTag: String? = null,
+    cancelTestTag: String? = null
+) {
+    BasicAlertDialog(
+        onDismissRequest = onDismiss,
+        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false),
+        modifier = dialogTestTag?.let { Modifier.testTag(it) } ?: Modifier
+    ) {
+        ExpressiveConfirmDialogContent(
+            title = title,
+            message = message,
+            confirmText = confirmText,
+            cancelText = cancelText,
+            onConfirm = onConfirm,
+            onDismiss = onDismiss,
+            isDestructive = isDestructive,
+            confirmTestTag = confirmTestTag,
+            cancelTestTag = cancelTestTag
+        )
+    }
+}
+
+@Composable
+internal fun ExpressiveConfirmDialogContent(
+    title: String,
+    message: String,
+    confirmText: String,
+    cancelText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    isDestructive: Boolean = false,
+    confirmTestTag: String? = null,
+    cancelTestTag: String? = null,
+    modifier: Modifier = Modifier
+) {
+    ExpressiveDialogSurface(modifier = modifier.padding(horizontal = 24.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ExpressiveButton(
+                onClick = onDismiss,
+                variant = ExpressiveButtonVariant.TEXT,
+                size = ExpressiveButtonSize.SMALL,
+                modifier = cancelTestTag?.let { Modifier.testTag(it) } ?: Modifier
+            ) {
+                Text(cancelText)
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            ExpressiveButton(
+                onClick = onConfirm,
+                variant = if (isDestructive) ExpressiveButtonVariant.DANGER else ExpressiveButtonVariant.FILLED,
+                size = ExpressiveButtonSize.SMALL,
+                modifier = confirmTestTag?.let { Modifier.testTag(it) } ?: Modifier
+            ) {
+                Text(confirmText)
+            }
+        }
+    }
+}
+
+/**
+ * 全站共用的空狀態卡片（明確區分「尚無資料新手導引」與「篩選無符合結果＋清除篩選」）。
+ */
+@Composable
+fun ExpressiveEmptyStateCard(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    primaryActionText: String? = null,
+    onPrimaryAction: (() -> Unit)? = null,
+    secondaryActionText: String? = null,
+    onSecondaryAction: (() -> Unit)? = null
+) {
+    ExpressiveCard(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 20.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (primaryActionText != null && onPrimaryAction != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (secondaryActionText != null && onSecondaryAction != null) {
+                        ExpressiveButton(
+                            onClick = onSecondaryAction,
+                            variant = ExpressiveButtonVariant.TONAL,
+                            size = ExpressiveButtonSize.SMALL
+                        ) {
+                            Text(secondaryActionText)
+                        }
+                    }
+                    ExpressiveButton(
+                        onClick = onPrimaryAction,
+                        variant = ExpressiveButtonVariant.FILLED,
+                        size = ExpressiveButtonSize.SMALL
+                    ) {
+                        Text(primaryActionText)
+                    }
+                }
             }
         }
     }

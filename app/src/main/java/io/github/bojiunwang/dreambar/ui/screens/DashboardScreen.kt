@@ -33,11 +33,14 @@ import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -237,7 +240,7 @@ fun DashboardScreen(
                 .fillMaxSize()
                 .widthIn(max = 840.dp)
                 .testTag("dashboard_lazy_list"),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 64.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. M3 Expressive 統一主視覺卡（與愛心、築巢進度共用 ExpressiveHeroCard 與霜白徽章／子面板）
@@ -535,11 +538,17 @@ fun DashboardScreen(
                                     burdenPct <= 55 -> MaterialTheme.semanticColors.onAlmostDoneContainer
                                     else -> MaterialTheme.colorScheme.onErrorContainer
                                 }
+                                val burdenIcon = when {
+                                    burdenPct < 35 -> Icons.Default.CheckCircle
+                                    burdenPct <= 55 -> Icons.Default.WarningAmber
+                                    else -> Icons.Default.ErrorOutline
+                                }
                                 ExpressiveBadge(
                                     text = stringResource(
                                         R.string.income_dashboard_burden_badge,
                                         burdenPct
                                     ),
+                                    leadingIcon = burdenIcon,
                                     containerColor = burdenContainer,
                                     contentColor = burdenContent,
                                     textStyle = MaterialTheme.typography.labelMedium.tabular(),
@@ -624,9 +633,10 @@ fun DashboardScreen(
 
                     if (cp.items.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ExpressiveBadge(
                                 text = stringResource(
@@ -722,12 +732,18 @@ fun DashboardScreen(
                             )
                             dpSummary.monthlyBudget?.let { limit ->
                                 val pct = (dpSummary.budgetUsageRatio * 100f).roundToInt()
+                                val budgetIcon = when {
+                                    pct <= 80 -> Icons.Default.CheckCircle
+                                    pct <= 100 -> Icons.Default.WarningAmber
+                                    else -> Icons.Default.ErrorOutline
+                                }
                                 ExpressiveBadge(
                                     text = stringResource(
                                         R.string.daily_dashboard_budget_badge,
                                         pct,
                                         "NT$${numFmt.format(limit)}"
                                     ),
+                                    leadingIcon = budgetIcon,
                                     containerColor = budgetContainer,
                                     contentColor = budgetContent,
                                     textStyle = MaterialTheme.typography.labelMedium.tabular(),
