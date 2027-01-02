@@ -17,10 +17,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -663,12 +665,23 @@ fun <T> ExpressiveConnectedButtonGroup(
 ) {
     if (items.isEmpty()) return
 
-    // 官方 token：ToggleButtonDefaults.shapesFor / ButtonDefaults.contentPaddingFor / iconSizeFor / textStyleFor
+    // 官方 token：ToggleButtonDefaults.shapesFor / iconSizeFor / textStyleFor
+    // 等寬模式（equalWeights = true）優先完整呈現文案：放寬水平內距、最多兩行置中，並以 IntrinsicSize.Max 齊平各按鈕高度
     val height = size.containerHeight()
-    val contentPadding = ButtonDefaults.contentPaddingFor(height)
+    val contentPadding = if (equalWeights) {
+        when (size) {
+            ExpressiveButtonSize.EXTRA_SMALL -> PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+            ExpressiveButtonSize.SMALL -> PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+            else -> PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        }
+    } else {
+        ButtonDefaults.contentPaddingFor(height)
+    }
 
     val rowModifier = if (equalWeights) {
-        modifier.fillMaxWidth()
+        modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Max)
     } else {
         modifier
             .fillMaxWidth()
@@ -686,7 +699,7 @@ fun <T> ExpressiveConnectedButtonGroup(
             val baseModifier = Modifier
                 .heightIn(min = height)
                 .semantics { role = Role.RadioButton }
-                .let { mod -> if (equalWeights) mod.weight(1f) else mod }
+                .let { mod -> if (equalWeights) mod.weight(1f).fillMaxHeight() else mod }
                 .let { mod -> tagProvider?.invoke(item)?.let { mod.testTag(it) } ?: mod }
 
             val buttonContent: @Composable RowScope.() -> Unit = {
@@ -706,9 +719,10 @@ fun <T> ExpressiveConnectedButtonGroup(
                 Text(
                     text = labelProvider(item),
                     style = ButtonDefaults.textStyleFor(height),
-                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    maxLines = if (equalWeights) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
-                    softWrap = false
+                    softWrap = equalWeights
                 )
             }
 
@@ -763,6 +777,7 @@ fun <T> ExpressiveConnectedButtonGroup(
  * `connectedLeading/Middle/TrailingButtonShapes()` 實作多選切換群組；
  * 預設於選中時顯示勾選圖示（[showCheckmarkWhenSelected] = true）並宣告 `Role.Checkbox`，
  * 兼顧無障礙朗讀與色弱友善（不單靠色彩傳達選中狀態）。
+ * 當 [equalWeights] 為 true 時允許最多兩行置中顯示並以 `IntrinsicSize.Max` 齊平按鈕高度，避免選項文字被截斷。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -781,9 +796,19 @@ fun <T> ExpressiveMultiSelectButtonGroup(
     if (items.isEmpty()) return
 
     val height = size.containerHeight()
-    val contentPadding = ButtonDefaults.contentPaddingFor(height)
+    val contentPadding = if (equalWeights) {
+        when (size) {
+            ExpressiveButtonSize.EXTRA_SMALL -> PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+            ExpressiveButtonSize.SMALL -> PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+            else -> PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        }
+    } else {
+        ButtonDefaults.contentPaddingFor(height)
+    }
     val rowModifier = if (equalWeights) {
-        modifier.fillMaxWidth()
+        modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Max)
     } else {
         modifier
             .fillMaxWidth()
@@ -814,7 +839,7 @@ fun <T> ExpressiveMultiSelectButtonGroup(
             val baseModifier = Modifier
                 .heightIn(min = height)
                 .semantics { role = Role.Checkbox }
-                .let { mod -> if (equalWeights) mod.weight(1f) else mod }
+                .let { mod -> if (equalWeights) mod.weight(1f).fillMaxHeight() else mod }
                 .let { mod -> tagProvider?.invoke(item)?.let { mod.testTag(it) } ?: mod }
 
             val buttonShapes = if (items.size == 1) {
@@ -846,9 +871,10 @@ fun <T> ExpressiveMultiSelectButtonGroup(
                 Text(
                     text = labelProvider(item),
                     style = ButtonDefaults.textStyleFor(height),
-                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    maxLines = if (equalWeights) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
-                    softWrap = false
+                    softWrap = equalWeights
                 )
             }
         }

@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.bojiunwang.dreambar.R
@@ -1469,8 +1470,8 @@ internal fun BankSettingsDialogContent(
                         text = stringResource(
                             if (editingId != null) R.string.bank_update_button else R.string.bank_add_button
                         ),
-                        maxLines = 1,
-                        softWrap = false,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

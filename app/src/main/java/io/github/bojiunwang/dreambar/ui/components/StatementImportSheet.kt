@@ -690,7 +690,8 @@ private fun StatementPageSelectionStage(
                                 R.string.statement_action_analyze_pages_fmt,
                                 state.selectedPages.size
                             ),
-                            maxLines = 1,
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
