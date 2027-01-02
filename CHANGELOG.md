@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **總覽頁「各銀行本期帳單」新增 M3 Expressive 排序功能（扣款日／結帳日／金額）**（`Models.kt`、`FinancialSummaryCalculator.kt`、`LedgerViewModel.kt`、`DashboardScreen.kt`、`MainActivity.kt`、`values*/strings.xml`、`BankSummarySortTest.kt`）：
+  - 新增 `BankSummarySortOption` 與純函式 `FinancialSummaryCalculator.sortBankSummaryRows`，支援依**本期金額（由高到低／由低到高）**、**扣款日（由早到晚）**、**結帳日（由早到晚）**與**待解鎖金額（由高到低）**即時重排，未設定結帳日或扣款日的銀行自動排至清單尾端。
+  - 複用全站一致的共用元件 `ExpressiveSortIconButton` 與三態視覺回饋（預設外框、非預設 Tonal＋雙環原點、展開填滿＋官方 `SelectableDropdownMenuItem`），搭配獨立排序狀態列避免窄螢幕擠壓標題。
+- **新增小帳全模式（支出／收入／轉帳）備註欄，並統一全站四大表單底部工作表與防誤滑／防誤關保護**（`ExpressiveSurfaces.kt`、`DailyQuickEntrySheet.kt`、`InstallmentModals.kt`、`CharityModals.kt`、`MortgageModals.kt`、`values*/strings.xml`、`UnifiedFormSheetAndNotesTest.kt`）：
+  - 在日常記帳快速輸入面板表單下方為支出、收入與轉帳三種模式全面開放「備註（選填）」輸入欄（自動保留支出單筆折抵明細合併邏輯，並同步顯示於明細與月曆卡片）。
+  - 抽離跨模組共用元件 `ExpressiveAdaptiveFormSheet` 與 `DiscardFormChangesDialog`，統一承載**新增／編輯小帳、夢想分期、愛心公益與築巢房貸**四張表單（手機皆為 M3 Expressive 底部工作表、寬螢幕為自適應對話框）。
+  - 全四表單支援完整欄位異動偵測（`isDirty`）：尚無輸入時可自由下滑與單擊關閉；一旦有未儲存資料即自動停用下滑手勢並隱藏拖曳手把，按下系統返回、點外部遮罩或按「×／取消」時改彈出正向的「還沒儲存這筆紀錄喔（繼續編輯／放棄離開）」確認框。
+
+### Changed
+- **優化「各銀行本期帳單」剩餘金額副標文案**（`DashboardScreen.kt`、`values*/strings.xml`）：將銀行帳單卡片的「還差 NT$...」調整為更符合夢想進度語境、不與本期未繳卡費混淆的「離圓夢還差 NT$...」（英文：`NT$... to unlock`），並於 `remainingTotal == 0L`（純日常刷卡無分期夢想）時自動隱藏副標避免顯示「離圓夢還差 NT$0」。
+
+### Fixed
+- **補齊轉帳備註於明細與月曆卡片顯示**（`DailyExpenseLedgerSection.kt`、`DailyExpenseCalendarView.kt`）：同步於記帳明細列與月曆日卡片呈現 `AccountTransfer.notes`。
+- **統一夢想分期表單標題列關閉鈕並修正卡片快選 `isDirty` 誤判**（`InstallmentModals.kt`、`ExpressiveSurfaces.kt`）：補齊與愛心／房貸表單一致的右上角關閉鈕（`installment_form_close_btn`）、移除不會持久化之 `selectedCreditCardId != null` 髒表單條件，並將 `DiscardFormChangesDialog` 改以 `BasicAlertDialog` + `ExpressiveDialogSurface` 拆分共用內容以支援雙語 `@Preview`。
+
 ## [1.1.7.3] - 2027-01-01
 
 ### Added

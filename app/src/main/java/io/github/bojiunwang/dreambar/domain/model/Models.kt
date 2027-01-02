@@ -311,6 +311,22 @@ enum class LedgerSortOption {
     PURCHASE_DATE_DESC
 }
 
+/**
+ * 總覽頁「各銀行本期帳單」排序策略（Strategy Pattern 維度）：
+ * - [MONTHLY_DUE_DESC]：預設排序，依本期應繳金額由高到低
+ * - [MONTHLY_DUE_ASC]：依本期應繳金額由低到高
+ * - [PAYMENT_DUE_DAY_ASC]：依扣款日由早到晚（未設定扣款日排至最末）
+ * - [CLOSING_DAY_ASC]：依結帳日由早到晚（未設定結帳日排至最末）
+ * - [REMAINING_DESC]：依夢想待解鎖總額由高到低
+ */
+enum class BankSummarySortOption {
+    MONTHLY_DUE_DESC,
+    MONTHLY_DUE_ASC,
+    PAYMENT_DUE_DAY_ASC,
+    CLOSING_DAY_ASC,
+    REMAINING_DESC
+}
+
 enum class DonutDimension { BANK, CATEGORY, ITEM }
 
 enum class TimelineRange { TWELVE_MONTHS, FULL_HORIZON }

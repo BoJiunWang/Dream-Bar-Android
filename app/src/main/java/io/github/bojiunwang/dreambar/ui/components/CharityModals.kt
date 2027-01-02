@@ -71,10 +71,11 @@ import java.util.UUID
 
 /**
  * 檔案層級：UI / 愛心公益互動表單彈窗集合（新增／編輯捐款、調整常態捐款金額）
- * 套用模式：Stateless Modal Dialogs + Live Domain Engine Schedule Preview
+ * 套用模式：Stateless Adaptive Form Sheet + Live Domain Engine Schedule Preview
  *
  * 為什麼這樣設計（Why）：
- * 1. 將「新建／編輯捐款」與「調整常態金額」拆成獨立對話框，避免使用者直接覆寫原金額而破壞過去已捐總額與往年報稅數字。
+ * 1. 將「新建／編輯捐款」與「調整常態金額」拆成獨立表單：新增／編輯表單統一採用共用 `ExpressiveAdaptiveFormSheet`
+ *    （手機為 M3 Expressive 底部工作表、寬螢幕為自適應對話框），並支援 `isDirty` 兩段式防誤關保護（`DiscardFormChangesDialog`）。
  * 2. 表單內嵌 `CharityDonationEngine` 即時試算預估年捐與下次扣款日，送出時使用草稿 ID 與 `isSaving` 防連點鎖確保資料冪等。
  */
 
@@ -249,55 +250,69 @@ fun CharityDonationFormDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = rememberExpressiveDialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        ExpressiveDialogSurface(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 20.dp)
-                .fillMaxWidth()
+    val initialAmountText = initialDonation?.amount?.toString() ?: "500"
+    val initialFrequency = initialDonation?.frequency?.takeUnless { it == CharityDonationFrequency.ONE_TIME }
+        ?: CharityDonationFrequency.MONTHLY
+    val initialStartDate = initialDonation?.startDate?.ifBlank { todayStr } ?: todayStr
+    val initialCustomMonths = initialDonation?.normalizedCustomMonths?.ifEmpty { listOf(initialStartMonth) }
+        ?: listOf(initialStartMonth)
+    val initialDeductionDay = (initialDonation?.deductionDay ?: today.dayOfMonth).coerceIn(1, 31)
+    val isDirty = orgName != initialDonation?.organizationName.orEmpty() ||
+        kind != (initialDonation?.kind ?: initialKind) ||
+        amountText != initialAmountText ||
+        frequency != initialFrequency ||
+        startDate != initialStartDate ||
+        customMonths != initialCustomMonths ||
+        (!isBankDueDayLinked && deductionDay != initialDeductionDay) ||
+        paymentMethod != (initialDonation?.paymentMethod ?: CharityPaymentMethod.CREDIT_CARD) ||
+        bankName != initialDonation?.bankName.orEmpty() ||
+        reminderEnabled != (initialDonation?.reminderEnabled ?: true) ||
+        notes != initialDonation?.notes.orEmpty()
+
+    ExpressiveAdaptiveFormSheet(
+        onDismiss = onDismiss,
+        isDirty = isDirty,
+        sheetTestTag = "charity_form_sheet"
+    ) { requestDismiss ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.VolunteerActivism,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(
-                            if (isNew) R.string.charity_form_title_new else R.string.charity_form_title_edit
-                        ),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                ExpressiveIconButton(
-                    onClick = onDismiss,
-                    icon = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    style = ExpressiveIconButtonStyle.STANDARD,
-                    modifier = Modifier.testTag("charity_form_close_btn")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.VolunteerActivism,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(
+                        if (isNew) R.string.charity_form_title_new else R.string.charity_form_title_edit
+                    ),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
+            ExpressiveIconButton(
+                onClick = requestDismiss,
+                icon = Icons.Default.Close,
+                contentDescription = stringResource(R.string.action_close),
+                style = ExpressiveIconButtonStyle.STANDARD,
+                modifier = Modifier.testTag("charity_form_close_btn")
+            )
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-            // 固定捲動表單視口高度（小螢幕或鍵盤彈出時自動受限於父容器上限），
-            // 避免切換「常態定額／單筆捐款」展開或收合週期與扣款日欄位時，整張彈窗上下跳動。
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(500.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        // 使用 weight(1f) 撐滿共用自適應工作表捲動視口，避免切換常態定額／單筆捐款或彈出鍵盤時版面跳動
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
                 // 捐款型態（常態定額／單筆捐款）
                 Text(
                     text = stringResource(R.string.charity_form_kind_label),
@@ -641,7 +656,7 @@ fun CharityDonationFormDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ExpressiveButton(
-                    onClick = onDismiss,
+                    onClick = requestDismiss,
                     variant = ExpressiveButtonVariant.OUTLINED,
                     modifier = Modifier
                         .weight(1f)
@@ -717,7 +732,6 @@ fun CharityDonationFormDialog(
                     Text(stringResource(R.string.action_save))
                 }
             }
-        }
     }
 
     if (showDatePicker) {

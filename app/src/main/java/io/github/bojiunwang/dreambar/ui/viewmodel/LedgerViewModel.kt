@@ -31,6 +31,7 @@ import io.github.bojiunwang.dreambar.domain.model.AiInteractionLog
 import io.github.bojiunwang.dreambar.domain.model.AppLanguage
 import io.github.bojiunwang.dreambar.domain.model.AppPreferences
 import io.github.bojiunwang.dreambar.domain.model.BankSetting
+import io.github.bojiunwang.dreambar.domain.model.BankSummarySortOption
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccount
 import io.github.bojiunwang.dreambar.domain.model.BookkeepingAccountType
 import io.github.bojiunwang.dreambar.domain.model.CelebrationEvent
@@ -112,6 +113,7 @@ data class LedgerFilterState(
     val sortOption: LedgerSortOption = LedgerSortOption.REMAINING_ASC,
     val donutDimension: DonutDimension = DonutDimension.BANK,
     val timelineRange: TimelineRange = TimelineRange.TWELVE_MONTHS,
+    val bankSummarySortOption: BankSummarySortOption = BankSummarySortOption.MONTHLY_DUE_DESC,
     val charityFilter: CharityStatusFilter = CharityStatusFilter.ALL,
     val charitySortOption: CharitySortOption = CharitySortOption.DEFAULT,
     val ledgerSubTab: LedgerSubTab = LedgerSubTab.INSTALLMENTS,
@@ -1077,6 +1079,13 @@ class LedgerViewModel(
 
     fun updateTimelineRange(range: TimelineRange) {
         _filters.update { it.copy(timelineRange = range) }
+    }
+
+    /**
+     * 更新總覽頁「各銀行本期帳單」排序方式（保留於本次工作階段記憶體中，與愛心／夢想清單排序行為一致）。
+     */
+    fun updateBankSummarySortOption(option: BankSummarySortOption) {
+        _filters.update { it.copy(bankSummarySortOption = option) }
     }
 
     fun updateCharityFilter(filter: CharityStatusFilter) {

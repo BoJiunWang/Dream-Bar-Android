@@ -1141,6 +1141,7 @@ private fun CompactDayGroupCard(
                                         add(stringResource(R.string.bookkeeping_transfer_fee_fmt, numFmt.format(tr.fee)))
                                     }
                                     tr.tags.take(2).forEach { add("#$it") }
+                                    if (tr.notes.isNotBlank()) add(tr.notes)
                                 }.joinToString(" · ")
                                 Text(
                                     text = sub,

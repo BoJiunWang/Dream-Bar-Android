@@ -47,14 +47,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,16 +104,17 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * 檔案層級：UI / 主流 3 秒快速記帳計算機面板（ModalBottomSheet）
- * 套用模式：Stateless Content + ModalBottomSheet Wrapper + State Hoisting
- * 原生 API：Material 3 ModalBottomSheet、M3 Expressive Connected Button Group、
- *           M3 Expressive FilterChip、Material 3 DatePickerDialog
+ * 檔案層級：UI / 主流 3 秒快速記帳計算機面板（共用 ExpressiveAdaptiveFormSheet）
+ * 套用模式：Stateless Content + ExpressiveAdaptiveFormSheet Wrapper + State Hoisting
+ * 原生 API：Material 3 ModalBottomSheet（經由 ExpressiveAdaptiveFormSheet 統一封裝）、
+ *           M3 Expressive Connected Button Group、M3 Expressive FilterChip、Material 3 DatePickerDialog
  *
  * 為什麼這樣設計（Why）：
  * 1. 上半部採「支出／收入／轉帳」三合一 + 單列橫滑彩色圖示分類晶片（避免多列網格佔用首屏篇幅）+
- *    緊接分類正下方的品項輸入框與歷史常用建議，再承接帳戶、銀行、日期與信用卡進階選項，
+ *    緊接分類正下方的品項輸入框與歷史常用建議，再承接帳戶、銀行、日期、信用卡進階選項與全模式備註欄，
  *    讓使用者開啟快記頁後無須捲動即可順暢完成「選分類 → 填品項 → 輸金額存檔」。
  * 2. 下半部停駐預設收合的四則計算機金額條與「再記一筆／完成儲存」，點擊金額條才展開鍵盤並與系統軟鍵盤互斥；
+ *    並透過 `ExpressiveAdaptiveFormSheet` 啟用 `isDirty` 兩段式防誤關保護（`DiscardFormChangesDialog`），
  *    自動帶入上次使用帳戶（[lastAccountId]）、支援歷史品項建議與掃描台灣電子發票 QR Code 自動回填。
  */
 private const val UNLINKED_CREDIT_CARD_SENTINEL = "__unlinked_credit_card__"
@@ -158,27 +158,39 @@ fun DailyQuickEntrySheet(
     defaultFixedIncomeDay: Int? = null,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberCompatModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { true })
-    // 保留頂部狀態列與螢幕挖孔安全距離，避免全高展開時掃描發票與關閉按鈕被狀態列遮擋；
-    // 底部由 DailyQuickCalculatorKeypad 的 navigationBarsPadding() 與軟鍵盤列的 imePadding() 自行處理，避免雙重留白。
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    var isDirty by remember(
+        editingExpense,
+        editingTransfer,
+        editingIncome,
+        prefilledInvoice,
+        prefilledTransferAmount,
+        prefilledNotes
+    ) {
+        mutableStateOf(false)
+    }
+    // 統一採用全站共用 ExpressiveAdaptiveFormSheet：保留頂部狀態列與螢幕挖孔安全距離，
+    // 底部由 DailyQuickCalculatorKeypad 的 navigationBarsPadding() 與軟鍵盤列的 imePadding() 自理；
+    // 一旦有輸入內容即鎖定下滑手勢，按返回／關閉則跳出放棄確認對話框。
+    ExpressiveAdaptiveFormSheet(
+        onDismiss = onDismiss,
+        isDirty = isDirty,
+        sheetTestTag = "daily_quick_entry_sheet",
+        fullBleedContent = true,
+        showDragHandle = false,
+        wideDialogHeight = 680.dp,
         contentWindowInsets = {
             WindowInsets.statusBars
                 .union(WindowInsets.displayCutout)
                 .only(WindowInsetsSides.Top)
-        },
-        dragHandle = null,
-        modifier = Modifier.testTag("daily_quick_entry_sheet")
-    ) {
+        }
+    ) { requestDismiss ->
         DailyQuickEntryContent(
             initialMode = initialMode,
             initialDateIso = initialDateIso,
             editingExpense = editingExpense,
             editingTransfer = editingTransfer,
             editingIncome = editingIncome,
+            initialTransferDirection = initialTransferDirection,
             prefilledInvoice = prefilledInvoice,
             prefilledTransferToAccountId = prefilledTransferToAccountId,
             prefilledTransferAmount = prefilledTransferAmount,
@@ -206,7 +218,8 @@ fun DailyQuickEntrySheet(
             onQuickCreateCreditCard = onQuickCreateCreditCard,
             editingFixedIncomeCycle = editingFixedIncomeCycle,
             defaultFixedIncomeDay = defaultFixedIncomeDay,
-            onDismiss = onDismiss
+            onDirtyChange = { isDirty = it },
+            onDismiss = requestDismiss
         )
     }
 }
@@ -252,6 +265,7 @@ internal fun DailyQuickEntryContent(
     onQuickCreateCreditCard: ((bankName: String) -> Unit)? = null,
     editingFixedIncomeCycle: String? = null,
     defaultFixedIncomeDay: Int? = null,
+    onDirtyChange: ((Boolean) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -488,6 +502,8 @@ internal fun DailyQuickEntryContent(
     var newTagText by remember { mutableStateOf("") }
     // 計算機鍵盤預設收合：把視域留給上方表單，點擊金額條展開或與系統軟鍵盤互斥收合
     var isKeypadExpanded by remember { mutableStateOf(false) }
+    // 「再記一筆」成功存檔後遞增，讓保留的分類／帳戶成為新一筆的乾淨基準，不會在未輸入下一筆前誤判為有未儲存異動
+    var dirtyBaselineVersion by remember { mutableIntStateOf(0) }
 
     // 掃描發票成功回填
     LaunchedEffect(prefilledInvoice) {
@@ -502,6 +518,89 @@ internal fun DailyQuickEntryContent(
                 notes = suggestedNotes
             }
         }
+    }
+
+    val initialCalcAmount = remember(
+        editingExpense,
+        editingTransfer,
+        editingIncome,
+        prefilledTransferAmount,
+        initialParsedItemRebate,
+        dirtyBaselineVersion
+    ) {
+        if (dirtyBaselineVersion > 0) {
+            0L
+        } else {
+            when {
+                editingExpense != null -> initialParsedItemRebate?.first ?: kotlin.math.abs(editingExpense.amount)
+                editingTransfer != null -> editingTransfer.amount
+                editingIncome != null -> editingIncome.amount
+                prefilledTransferAmount != null && prefilledTransferAmount > 0L -> prefilledTransferAmount
+                else -> 0L
+            }
+        }
+    }
+    val initialTitleSnapshot = remember(editingExpense, editingIncome, dirtyBaselineVersion) { title }
+    val initialNotesSnapshot = remember(
+        editingExpense,
+        editingTransfer,
+        editingIncome,
+        prefilledNotes,
+        initialParsedItemRebate,
+        dirtyBaselineVersion
+    ) { notes }
+    val initialDateSnapshot = remember(editingExpense, editingTransfer, editingIncome, initialDateIso, dirtyBaselineVersion) {
+        entryDate
+    }
+    val initialCategorySnapshot = remember(editingExpense, dirtyBaselineVersion) { selectedCategory }
+    val initialSubcategorySnapshot = remember(editingExpense, dirtyBaselineVersion) { selectedSubcategory }
+    val initialIncomeCategorySnapshot = remember(editingIncome, dirtyBaselineVersion) { selectedIncomeCategory }
+    val initialAccountSnapshot = remember(editingExpense, editingIncome, defaultAccountId, activeAccounts, dirtyBaselineVersion) {
+        selectedAccountId
+    }
+    val initialBankSnapshot = remember(editingExpense, defaultAccountId, activeAccounts, dirtyBaselineVersion) {
+        selectedBankName
+    }
+    val initialFromAccountSnapshot = remember(editingTransfer, activeAccounts, validPrefilledToId, dirtyBaselineVersion) {
+        fromAccountId
+    }
+    val initialToAccountSnapshot = remember(editingTransfer, activeAccounts, validPrefilledToId, dirtyBaselineVersion) {
+        toAccountId
+    }
+    val initialTagsSnapshot = remember(editingExpense, editingTransfer, dirtyBaselineVersion) { selectedTags }
+    val initialRebateTextSnapshot = remember(editingExpense, initialParsedItemRebate, dirtyBaselineVersion) { itemRebateText }
+    val initialTransferFeeSnapshot = remember(editingTransfer, editingExpense, dirtyBaselineVersion) { transferFeeText }
+    val initialCounterpartyNameSnapshot = remember(editingExpense, editingIncome, dirtyBaselineVersion) { counterpartyName }
+    val initialCounterpartyBankSnapshot = remember(editingExpense, editingIncome, dirtyBaselineVersion) { counterpartyBank }
+    val initialInvoiceSnapshot = remember(editingExpense, dirtyBaselineVersion) { invoiceNumber }
+    val initialRebateCreditSnapshot = remember(editingExpense, dirtyBaselineVersion) { isRebateCredit }
+    val initialCardBillSettledSnapshot = remember(editingExpense, dirtyBaselineVersion) { cardBillSettled }
+    val initialBillingCycleSnapshot = remember(editingExpense, dirtyBaselineVersion) { selectedBillingCycle }
+
+    val isDirty = (calcState.evaluatedAmount != initialCalcAmount) ||
+        (!isEditing && (prefilledTransferAmount == null || dirtyBaselineVersion > 0) && calcState != QuickCalculatorEngine.clear()) ||
+        title != initialTitleSnapshot ||
+        notes != initialNotesSnapshot ||
+        entryDate != initialDateSnapshot ||
+        selectedCategory != initialCategorySnapshot ||
+        selectedSubcategory != initialSubcategorySnapshot ||
+        selectedIncomeCategory != initialIncomeCategorySnapshot ||
+        selectedAccountId != initialAccountSnapshot ||
+        selectedBankName != initialBankSnapshot ||
+        fromAccountId != initialFromAccountSnapshot ||
+        toAccountId != initialToAccountSnapshot ||
+        selectedTags != initialTagsSnapshot ||
+        itemRebateText != initialRebateTextSnapshot ||
+        transferFeeText != initialTransferFeeSnapshot ||
+        counterpartyName != initialCounterpartyNameSnapshot ||
+        counterpartyBank != initialCounterpartyBankSnapshot ||
+        invoiceNumber != initialInvoiceSnapshot ||
+        isRebateCredit != initialRebateCreditSnapshot ||
+        cardBillSettled != initialCardBillSettledSnapshot ||
+        selectedBillingCycle != initialBillingCycleSnapshot
+
+    LaunchedEffect(isDirty) {
+        onDirtyChange?.invoke(isDirty)
     }
 
     val allExpenseCategories = remember(customExpenseCategories) {
@@ -765,6 +864,7 @@ internal fun DailyQuickEntryContent(
             counterpartyBank = ""
             showExternalDetails = false
             cardBillSettled = false
+            dirtyBaselineVersion += 1
         }
     }
 
@@ -1876,15 +1976,19 @@ internal fun DailyQuickEntryContent(
                         }
                     }
 
-                    // 轉帳備註輸入框（支出與收入之品項輸入框與歷史建議已移至分類正下方）
-                    if (mode == DailyQuickEntryMode.TRANSFER) {
-                        ExpressiveTextField(
-                            value = notes,
-                            onValueChange = { notes = it.take(500) },
-                            placeholder = stringResource(R.string.quick_entry_notes_placeholder),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    // 全模式備註輸入框（支出／收入／轉帳統一置於表單下方，支出模式會自動保留單筆折抵摘要）
+                    ExpressiveTextField(
+                        value = notes,
+                        onValueChange = { notes = it.take(500) },
+                        label = stringResource(R.string.quick_entry_notes_placeholder),
+                        placeholder = stringResource(R.string.quick_entry_notes_hint),
+                        singleLine = false,
+                        minLines = 1,
+                        maxLines = 4,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("quick_entry_notes_input")
+                    )
                 }
             }
         }

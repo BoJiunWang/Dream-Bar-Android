@@ -1648,6 +1648,7 @@ private fun MainAppScaffold(
                                     onDeleteBankSetting = handleDeleteBank,
                                     onDonutDimensionChange = ledgerViewModel::updateDonutDimension,
                                     onTimelineRangeChange = ledgerViewModel::updateTimelineRange,
+                                    onBankSummarySortChange = ledgerViewModel::updateBankSummarySortOption,
                                     onToggleIncludeMortgages = ledgerViewModel::setIncludeMortgagesInDashboard,
                                     onToggleIncludeDonations = ledgerViewModel::setIncludeDonationsInDashboard,
                                     onToggleIncludeDailyExpenses = ledgerViewModel::setIncludeDailyExpensesInDashboard,
